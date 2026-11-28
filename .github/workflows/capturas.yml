@@ -166,6 +166,16 @@ jobs:
           cp .env.e2e .env.local
           pnpm exec tsx scripts/seed-e2e-credentials.ts
 
+      # Sem cenário, a captura entrega tela vazia — e tela vazia não prova o
+      # selo "Publicada" nem a fila paginada. O seed cria duas cargas (uma
+      # montando, uma em rota) e 205 pedidos elegíveis, e devolve as rotas com
+      # os ids gerados.
+      - name: Semear o cenário da Expedição (2 cargas + fila com 205 pedidos)
+        run: |
+          set -euo pipefail
+          pnpm exec tsx scripts/seed-e2e-expedicao.ts | tee /tmp/seed-expedicao.txt
+          grep '^ROTAS_EXTRA=' /tmp/seed-expedicao.txt >> "$GITHUB_ENV"
+
       - name: Subir o app
         run: |
           pnpm exec next start -p 3001 > /tmp/app.log 2>&1 &
@@ -212,7 +222,7 @@ jobs:
           case "$PERFIL" in manager|dono) ;; *) echo "::error::perfil inválido: '$PERFIL'"; exit 2 ;; esac
 
           node scripts/auditoria/captura-visual.mjs \
-            --rotas "$ROTAS" \
+            --rotas "${ROTAS}${ROTAS_EXTRA:+,$ROTAS_EXTRA}" \
             --larguras "$LARGURAS" \
             --perfil "$PERFIL"
           # CONTA o que saiu, em vez de afirmar: 0 PNG é run verde que não provou nada.
