@@ -180,11 +180,34 @@ jobs:
       - name: Capturar
         env:
           AUDIT_BASE_URL: http://127.0.0.1:3001
+          # Os inputs do `workflow_dispatch` entram por `env`, NUNCA
+          # interpolados direto no `run:`. `${{ inputs.x }}` é substituído no
+          # texto do shell antes de ele rodar: um valor com `"; comando #`
+          # executaria no runner. Por `env`, o valor é DADO — o shell só o vê
+          # entre aspas, e a validação abaixo recusa o que não é rota/largura.
+          ROTAS: ${{ inputs.rotas }}
+          LARGURAS: ${{ inputs.larguras }}
+          PERFIL: ${{ inputs.perfil }}
         run: |
+          set -euo pipefail
+          # Allowlist: rota começa com `/` e só tem letra, número, `/`, `.`, `_`,
+          # `-`; largura está no conjunto que o instrumento conhece.
+          alvo_ok='^/[A-Za-z0-9/_.-]+$'
+          largura_ok='^(desktop|tablet|celular|estreito|compacto|grande|zoom200)$'
+          IFS=',' read -r -a lista_rotas <<< "$ROTAS"
+          for rota in "${lista_rotas[@]}"; do
+            [[ "$rota" =~ $alvo_ok ]] || { echo "::error::rota inválida: '$rota'"; exit 2; }
+          done
+          IFS=',' read -r -a lista_larguras <<< "$LARGURAS"
+          for largura in "${lista_larguras[@]}"; do
+            [[ "$largura" =~ $largura_ok ]] || { echo "::error::largura inválida: '$largura'"; exit 2; }
+          done
+          case "$PERFIL" in manager|dono) ;; *) echo "::error::perfil inválido: '$PERFIL'"; exit 2 ;; esac
+
           node scripts/auditoria/captura-visual.mjs \
-            --rotas "${{ inputs.rotas }}" \
-            --larguras "${{ inputs.larguras }}" \
-            --perfil "${{ inputs.perfil }}"
+            --rotas "$ROTAS" \
+            --larguras "$LARGURAS" \
+            --perfil "$PERFIL"
           # CONTA o que saiu, em vez de afirmar: 0 PNG é run verde que não provou nada.
           QTD=$(find docs/auditoria/capturas -name '*.png' -newermt '-20 minutes' | wc -l | tr -d ' ')
           echo "PNGs gerados nesta execução: $QTD"
