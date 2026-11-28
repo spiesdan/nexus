@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { diaDeReferencia, filtrarEmbarcaveisPor, temCidade } from "@/lib/expedicao/buscar-embarcavel";
+import { alcanceDaSelecao, alternarNaSelecao, resumoDaPagina } from "@/lib/expedicao/fila-da-expedicao";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import { prontidaoDaCarga } from "@/lib/expedicao/prontidao";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
@@ -189,11 +190,12 @@ export function NovaCargaClient({
   );
 
   function alternar(p: PedidoComercial) {
-    setSelecionados((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]));
+    setSelecionados((s) => alternarNaSelecao(s, p.id));
     setDetalhePorId((atual) => (atual[p.id] ? atual : { ...atual, [p.id]: p }));
   }
 
-  const totalPaginas = Math.max(1, Math.ceil(totalNaFila / Math.max(1, limite)));
+  const { totalPaginas } = resumoDaPagina(totalNaFila, pagina, limite);
+  const alcance = alcanceDaSelecao(totalNaFila, embarcaveis.length);
 
   /** URL da fila preservando a busca remota; página 1 não suja a URL. */
   function urlDaPagina(n: number) {
@@ -348,7 +350,7 @@ export function NovaCargaClient({
         <fieldset className="space-y-3">
           <legend className="w-full">
             <span className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              {t("1 · Quem leva")}
+              {t("2 · Quem leva")}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
               {t("Veículo e motorista são opcionais, mas é o que sai no romaneio.")}
@@ -405,7 +407,7 @@ export function NovaCargaClient({
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-stage-2/60 px-4 py-3">
             <div className="min-w-0">
               <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                {t("2 · O que leva")}
+                {t("1 · O que leva")}
               </p>
               <h2 className="text-base font-medium text-text">{t("Pedidos na fila")}</h2>
             </div>
@@ -554,7 +556,7 @@ export function NovaCargaClient({
                 data-testid="carga-selecionar-filtrados"
               >
                 {`${t("Selecionar os")} ${filtrados.length} ${t("filtrados")}`}
-                {totalNaFila > embarcaveis.length ? ` ${t("desta página")}` : ""}
+                {alcance === "pagina" ? ` ${t("desta página")}` : ""}
               </Button>
               {selecionados.length > 0 ? (
                 <Button
@@ -702,7 +704,7 @@ export function NovaCargaClient({
             <header className="flex items-center justify-between gap-2 border-b border-border bg-accent-soft px-4 py-2.5">
               <div>
                 <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  {t("3 · O que vai")}
+                  {t("Resumo da carga")}
                 </p>
                 <h2 className="text-sm font-medium text-accent-ink">
                   {t("Na carga")} ({jaSelecionados.length})
@@ -796,6 +798,9 @@ export function NovaCargaClient({
 
       {passo === 3 && (
         <Card className="space-y-3 p-4">
+          <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            {t("3 · Revisão")}
+          </p>
           <h2 className="text-base font-semibold text-text">{t("Revisão da carga")}</h2>
           <ul className="space-y-1 text-sm text-text">
             <li>{t("Pedidos")}: {jaSelecionados.length}</li>

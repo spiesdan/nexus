@@ -86,6 +86,18 @@ export default async function NovaCargaPage({
     .order("id", { ascending: false })
     .range(inicio, inicio + LIMITE - 1);
 
+  // Página além do total devolve lista vazia pelo contrato; a tela não pode
+  // dizer "Página 9 de 5". Volta para a última página com o mesmo filtro.
+  const totalSeguro = totalNaFila ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(totalSeguro / LIMITE));
+  if (pagina > totalPaginas) {
+    const params = new URLSearchParams();
+    if (seguro !== "") params.set("q", seguro);
+    if (totalPaginas > 1) params.set("pagina", String(totalPaginas));
+    const query = params.toString();
+    redirect(`/app/expedicao/nova${query ? `?${query}` : ""}`);
+  }
+
   // A CIDADE DE CADA PEDIDO, para o filtro de cidade.
   //
   // O endereço de entrega é digitado por pedido e boa parte da base não tem
