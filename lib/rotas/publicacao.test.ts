@@ -53,46 +53,46 @@ describe("estado da publicação da rota", () => {
 
   it("montando com ordem salva NÃO é publicada: rascunho não é rua", () => {
     // O defeito medido em 28/11/2026: salvar a ordem deixava `ordemMudou` falso
-    // e o selo dizia "Publicada" com o botão "Publicar rota" ao lado. A única
-    // prova de publicação é `rota_em`, gravado pelo servidor no ato.
-    const entrada = {
-      statusDaCarga: "montando",
-      ordemMudou: false,
-      paradas: 3,
-      publicadaEm: null,
-    };
+    // e o selo dizia "Publicada" com o botão "Publicar rota" ao lado.
+    //
+    // A armadilha é `rota_em`: `rota/ordem/route.ts` grava esse campo ao
+    // SALVAR a ordem, ainda em `montando`. Por isso o selo não pode lê-lo —
+    // a publicação é o status `em_rota`, com `started_at` carimbado pelo ato.
+    // Este caso representa "ordem salva + rota_em preenchido": o status
+    // continua `montando` e a tela tem de dizer Proposta.
+    const entrada = { statusDaCarga: "montando", ordemMudou: false, paradas: 3 };
     expect(estadoDaPublicacao(entrada)).toEqual({ tipo: "publicar", precisaSalvar: false });
     expect(seloDaRota(entrada).chave).toBe("proposta");
   });
 
-  it("montando com rota_em persistido: publicada, e não se publica de novo", () => {
-    const entrada = {
-      statusDaCarga: "montando",
-      ordemMudou: true,
-      paradas: 3,
-      publicadaEm: "2026-11-28T12:00:00.000Z",
-    };
+  it("em rota (started_at) é publicada: o selo não é 'Em andamento'", () => {
+    const entrada = { statusDaCarga: "em_rota", ordemMudou: false, paradas: 3 };
+    expect(estadoDaPublicacao(entrada)).toEqual({ tipo: "publicada" });
+    expect(seloDaRota(entrada)).toEqual({ chave: "publicada", variante: "success" });
+  });
+
+  it("em rota com alteração depois da publicação continua publicada", () => {
+    // `rota_em > started_at` = a ordem foi salva DEPOIS de a rota sair; o
+    // aviso de alterações é da faixa, mas o selo não volta para Proposta.
+    const entrada = { statusDaCarga: "em_rota", ordemMudou: true, paradas: 3 };
     expect(estadoDaPublicacao(entrada)).toEqual({ tipo: "publicada" });
     expect(seloDaRota(entrada).chave).toBe("publicada");
   });
 
   it("selo e botão nunca dizem 'Publicada' e 'Publicar' ao mesmo tempo", () => {
     const status = ["montando", "em_rota", "concluida"];
-    const publicadaEm = [null, "2026-11-28T12:00:00.000Z"];
     const ordemMudou = [true, false];
     const paradas = [0, 3];
     for (const s of status) {
-      for (const p of publicadaEm) {
-        for (const m of ordemMudou) {
-          for (const n of paradas) {
-            const entrada = { statusDaCarga: s, publicadaEm: p, ordemMudou: m, paradas: n };
-            const selo = seloDaRota(entrada);
-            const pub = estadoDaPublicacao(entrada);
-            expect(
-              selo.chave === "publicada" && pub.tipo === "publicar",
-              `coexistência em ${JSON.stringify(entrada)}`,
-            ).toBe(false);
-          }
+      for (const m of ordemMudou) {
+        for (const n of paradas) {
+          const entrada = { statusDaCarga: s, ordemMudou: m, paradas: n };
+          const selo = seloDaRota(entrada);
+          const pub = estadoDaPublicacao(entrada);
+          expect(
+            selo.chave === "publicada" && pub.tipo === "publicar",
+            `coexistência em ${JSON.stringify(entrada)}`,
+          ).toBe(false);
         }
       }
     }

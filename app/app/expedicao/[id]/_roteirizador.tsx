@@ -594,12 +594,8 @@ export function Roteirizador({
     statusDaCarga: rota.carga.status,
     ordemMudou,
     paradas: paradasOrdenadas.length,
-    publicadaEm: rota.carga.rota_em,
   });
-  const selo = seloDaRota({
-    statusDaCarga: rota.carga.status,
-    publicadaEm: rota.carga.rota_em,
-  });
+  const selo = seloDaRota({ statusDaCarga: rota.carga.status });
 
   // ── Distribuição por veículo: derivados ──────────────────────────────────
   const veiculosAtivos = (frota?.veiculos ?? []).filter((v) => v.ativo);
@@ -1477,11 +1473,9 @@ export function Roteirizador({
           const rotulo =
             selo.chave === "concluida"
               ? t("Concluída")
-              : selo.chave === "em_andamento"
-                ? t("Em andamento")
-                : selo.chave === "publicada"
-                  ? t("Publicada")
-                  : t("Proposta");
+              : selo.chave === "publicada"
+                ? t("Publicada")
+                : t("Proposta");
           return <Badge variant={selo.variante}>{rotulo}</Badge>;
         })()}
 
@@ -1511,9 +1505,9 @@ export function Roteirizador({
           ) : null}
           </>
         )}
-        {publicacao.tipo === "publicada" && rota.carga.rota_em ? (
+        {publicacao.tipo === "publicada" && rota.carga.started_at ? (
           <p className="text-xs text-text-muted tabular-nums">
-            {t("Publicada em")} {new Date(rota.carga.rota_em).toLocaleString(tagDeIdioma)} ·{" "}
+            {t("Publicada em")} {new Date(rota.carga.started_at).toLocaleString(tagDeIdioma)} ·{" "}
             {t("versão")} {rota.carga.rota_versao}
             {rota.carga.rota_versao_confirmada === null ? (
               <span className="block">{t("Motorista ainda não confirmou esta rota.")}</span>
