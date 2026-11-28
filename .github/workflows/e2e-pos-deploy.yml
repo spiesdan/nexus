@@ -142,7 +142,11 @@ jobs:
       #
       # `printf '%s\n'` com valor entre aspas: secret com `$`, `&` ou `@`
       # (uma URL de banco tem todos) chega intacto, sem expansão de shell.
-      - name: Montar o .env.e2e do alvo (a partir dos secrets do repo)
+      #
+      # A falha NÃO é "setup quebrado": é produção SEM PROVA de comportamento.
+      # Por isso o resumo do run recebe isso em letras grandes — quem abre a
+      # aba Actions precisa ver o veredito, não um passo de infraestrutura.
+      - name: "Pré-voo: secrets do alvo (sem eles, produção fica SEM PROVA)"
         env:
           E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
           E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
@@ -159,7 +163,21 @@ jobs:
           [ -n "$E2E_INTERNAL_SECRET" ]        || faltando+=("E2E_INTERNAL_SECRET")
           if [ "${#faltando[@]}" -gt 0 ]; then
             {
-              echo "::error::Secrets do alvo ausentes: ${faltando[*]}"
+              echo "## ❌ Produção SEM PROVA de comportamento"
+              echo
+              echo "Nenhum teste rodou. O alvo **não foi exercitado** — este run não é"
+              echo "evidência de que a produção funciona, e não pode ser lido como se fosse."
+              echo
+              echo "Secrets ausentes (valores DO ALVO, do \`.env\` da instalação):"
+              echo
+              for s in "${faltando[@]}"; do echo "- \`$s\`"; done
+              echo
+              echo '```bash'
+              for s in "${faltando[@]}"; do echo "gh secret set $s"; done
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "::error title=Produção sem prova de comportamento::Nenhum teste rodou: secrets do alvo ausentes (${faltando[*]})."
               echo "São os valores DO ALVO (não do CI local). Exemplo:"
               echo "  gh secret set E2E_SUPABASE_URL   # valor do .env da instalação"
             } >&2
