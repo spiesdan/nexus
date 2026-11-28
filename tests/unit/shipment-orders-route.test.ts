@@ -38,7 +38,8 @@ function banco(linhas: Record<string, Record<string, unknown>[]>): Gravado[] {
   const proto: Record<string, unknown> = {
     __tabela: "",
     __inserido: null as Record<string, unknown>[] | null,
-    __filtros: [] as { coluna: string; valores: unknown[] }[],
+    __filtros: [] as { coluna: string; valores: unknown[]; negado?: boolean }[],
+    __range: null as [number, number] | null,
     select() {
       return this;
     },
@@ -47,7 +48,26 @@ function banco(linhas: Record<string, Record<string, unknown>[]>): Gravado[] {
       return this;
     },
     in(this: Record<string, unknown>, coluna: string, valores: unknown[]) {
-      (this.__filtros as { coluna: string; valores: unknown[] }[]).push({ coluna, valores });
+      (this.__filtros as { coluna: string; valores: unknown[]; negado?: boolean }[]).push({ coluna, valores });
+      return this;
+    },
+    not(this: Record<string, unknown>, coluna: string, _op: string, valor: string) {
+      const valores = String(valor).replace(/^\(/, "").replace(/\)$/, "").split(",");
+      (this.__filtros as { coluna: string; valores: unknown[]; negado?: boolean }[]).push({
+        coluna,
+        valores,
+        negado: true,
+      });
+      return this;
+    },
+    ilike(this: Record<string, unknown>, _coluna: string, _valor: string) {
+      return this;
+    },
+    or(this: Record<string, unknown>, _expr: string) {
+      return this;
+    },
+    range(this: Record<string, unknown>, de: number, ate: number) {
+      this.__range = [de, ate];
       return this;
     },
     order() {
@@ -63,9 +83,12 @@ function banco(linhas: Record<string, Record<string, unknown>[]>): Gravado[] {
      * que este teste mede).
      */
     __filtrar(this: Record<string, unknown>, linhas: Record<string, unknown>[]) {
-      const filtros = this.__filtros as { coluna: string; valores: unknown[] }[];
+      const filtros = this.__filtros as { coluna: string; valores: unknown[]; negado?: boolean }[];
       return linhas.filter((linha) =>
-        filtros.every((f) => !(f.coluna in linha) || f.valores.includes(linha[f.coluna])),
+        filtros.every((f) => {
+          const passa = !(f.coluna in linha) || f.valores.includes(linha[f.coluna]);
+          return f.negado ? !passa : passa;
+        }),
       );
     },
     maybeSingle(this: Record<string, unknown>) {
@@ -75,12 +98,13 @@ function banco(linhas: Record<string, Record<string, unknown>[]>): Gravado[] {
       return Promise.resolve({ data: filtradas[0] ?? null, error: null });
     },
     then(this: Record<string, unknown>, ok: (v: unknown) => void) {
-      const dados =
-        this.__inserido ??
+      const filtradas = (this.__inserido ??
         (this.__filtrar as (l: Record<string, unknown>[]) => Record<string, unknown>[])(
           linhas[this.__tabela as string] ?? [],
-        );
-      return Promise.resolve({ data: dados, error: null }).then(ok);
+        )) as Record<string, unknown>[];
+      const faixa = this.__range as [number, number] | null;
+      const dados = faixa ? filtradas.slice(faixa[0], faixa[1] + 1) : filtradas;
+      return Promise.resolve({ data: dados, count: filtradas.length, error: null }).then(ok);
     },
     insert(this: Record<string, unknown>, carga: Record<string, unknown>[]) {
       gravados.push({ tabela: this.__tabela as string, operacao: "insert", carga });
@@ -118,6 +142,7 @@ function banco(linhas: Record<string, Record<string, unknown>[]>): Gravado[] {
       // todas as cadeias, e a segunda consulta herdaria os filtros da primeira.
       cadeia.__filtros = [];
       cadeia.__inserido = null;
+      cadeia.__range = null;
       return cadeia;
     },
   };
@@ -293,6 +318,43 @@ describe("GET /api/v1/shipments/[id]/orders", () => {
       cliente_nome: "Wanderlei Machado",
       cidade: "Mafra/SC",
     });
+  });
+
+  it("250 elegíveis: página 2 traz os restantes com total real e sem duplicar", async () => {
+    const linhas = cenario();
+    linhas.commercial_orders = Array.from({ length: 250 }, (_, i) => ({
+      id: `ped-${i}`,
+      numero: 5000 + i,
+      cliente_nome: `Cliente ${i}`,
+      status: "aprovado",
+      total_cents: 100,
+      contact_id: null,
+      endereco_entrega: null,
+      created_at: `2026-11-${String(28 - (i % 28)).padStart(2, "0")}T10:00:00Z`,
+    }));
+    linhas.shipment_orders = [];
+    banco(linhas);
+
+    const pagina = (n: number) =>
+      new NextRequest(
+        `http://x/api/v1/shipments/${CARGA}/orders?pagina=${n}&limite=50`,
+        { method: "GET" },
+      );
+    const { GET } = await import("@/app/api/v1/shipments/[id]/orders/route");
+    const p2 = await GET(pagina(2), { params: Promise.resolve({ id: CARGA }) });
+    const c2 = (await p2.json()) as {
+      data: { pedidos: { id: string }[]; total: number; pagina: number; limite: number };
+    };
+    expect(c2.data.total).toBe(250);
+    expect(c2.data.pagina).toBe(2);
+    expect(c2.data.limite).toBe(50);
+    expect(c2.data.pedidos).toHaveLength(50);
+    expect(c2.data.pedidos[0]?.id).toBe("ped-50");
+
+    const p1 = await GET(pagina(1), { params: Promise.resolve({ id: CARGA }) });
+    const c1 = (await p1.json()) as { data: { pedidos: { id: string }[] } };
+    const ids1 = new Set(c1.data.pedidos.map((p) => p.id));
+    expect(c2.data.pedidos.some((p) => ids1.has(p.id))).toBe(false);
   });
 
   it("carga fora de montagem não oferece pedido nenhum", async () => {
