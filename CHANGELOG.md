@@ -8,6 +8,17 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.0.1] — 2026-11-28
+
+### Corrigido
+
+- **A busca de pedidos procura o que foi digitado, sem quebrar na vírgula** A busca da lista de Pedidos (e a mesma busca usada pela paleta ⌘K e pelo
+  agente) tratava `%`, `*` e `_` como curinga e deixava a vírgula do texto virar
+  separador de condição. "50%" filtrava qualquer coisa começando com 50 e um nome
+  como "SILVA, MARIA" derrubava a consulta. Agora cada palavra é procurada como
+  texto literal e as palavras são combinadas com E — "cabo, 3m" acha o pedido que
+  tem as duas. O formato da resposta não muda: só o filtro.
+
 ## [3.0.0] — 2026-11-28
 
 ### ⚠️ Requer atenção
@@ -9502,7 +9513,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/spiesdan/nexus/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/spiesdan/nexus/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/spiesdan/nexus/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/spiesdan/nexus/compare/v2.2.0...v2.3.0
