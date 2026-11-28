@@ -36,7 +36,7 @@ test("captura — barra do editor com dado nas duas larguras", async ({ page }) 
   await expect(page.getByRole("spinbutton", { name: "Quantidade" })).toBeVisible();
 
   const barra = page.getByTestId("barra-acoes-pedido");
-  await expect(barra).toContainText("1 itens · 1 un");
+  await expect(barra).toContainText("1 item · 1 un");
   for (const vp of [
     { nome: "1440", width: 1440, height: 900 },
     { nome: "390", width: 390, height: 844 },

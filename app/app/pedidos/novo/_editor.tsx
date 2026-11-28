@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { apiClient } from "@/lib/api/client";
 import { comoMoeda } from "@/lib/format/moeda";
+import { rotuloItensEUnidades } from "@/lib/pedidos/rotulo-itens";
 import { enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
@@ -1486,7 +1487,7 @@ export function OrderEditor({
         data-testid="barra-acoes-pedido"
       >
         <p className="min-w-0 truncate text-[11px] text-muted-foreground sm:text-sm">
-          {linhas.length} {t("itens")} · {qtdUnidades} un{" "}
+          {rotuloItensEUnidades(linhas.length, qtdUnidades, t)}{" "}
           <span className="font-semibold text-text tabular-nums">
             {comoMoeda(total, "BRL")}
           </span>
