@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { apiClient } from "@/lib/api/client";
 import { comoMoeda } from "@/lib/format/moeda";
+import { rotuloItensEUnidades } from "@/lib/pedidos/rotulo-itens";
 import { enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
@@ -1388,7 +1389,7 @@ export function OrderEditor({
                 tetoDesconto: t("Teto de desconto do vendedor"),
                 revisar: textos.revisar,
                 resumoDoPedido: t("Resumo do pedido"),
-                itensUnidades: (itens, un) => `${itens} itens · ${un} un`,
+                itensUnidades: (itens, un) => rotuloItensEUnidades(itens, un, t),
               }}
             />
           </div>
@@ -1402,7 +1403,7 @@ export function OrderEditor({
         style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
       >
         <p className="text-sm text-muted-foreground">
-          {linhas.length} {t("itens")} · {qtdUnidades} un
+          {rotuloItensEUnidades(linhas.length, qtdUnidades, t)}
         </p>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           <p className="whitespace-nowrap text-lg font-semibold tabular-nums">
