@@ -173,7 +173,14 @@ async function main(): Promise<void> {
   if (erroParadas) throw new Error(`paradas: ${erroParadas.message}`);
 
   // ── Saída para o workflow e para o artefato ──────────────────────────────
-  const rotas = [`/app/expedicao/${idDaMontando}`, `/app/expedicao/${idDaPublicada}`];
+  // A raiz mostra a carga; o SELO (Proposta/Publicada) mora na subtela /rota.
+  // As quatro entram na captura: as duas raízes e as duas rotas.
+  const rotas = [
+    `/app/expedicao/${idDaMontando}`,
+    `/app/expedicao/${idDaPublicada}`,
+    `/app/expedicao/${idDaMontando}/rota`,
+    `/app/expedicao/${idDaPublicada}/rota`,
+  ];
   writeFileSync(
     path.join(process.cwd(), "docs", "auditoria", "capturas", "ids-cargas.json"),
     `${JSON.stringify({ montando: idDaMontando, publicada: idDaPublicada, pedidos: TOTAL_DE_PEDIDOS }, null, 2)}\n`,
