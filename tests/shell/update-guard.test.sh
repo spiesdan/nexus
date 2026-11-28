@@ -79,6 +79,12 @@ case " $* " in
   # FORA, desde que qualquer outro check estivesse de pé.
   # São duas linhas porque o probe imprime o status geral e depois o corpo.
   *" exec "*)   printf 'healthy\n{"data":{"status":"healthy","version":"0.1.0","checks":{"supabase":{"status":"ok","latency_ms":268},"redis":{"status":"ok","latency_ms":4},"waha":{"status":"ok","latency_ms":6}}}}\n' ;;
+  # Digest local e remoto IGUAIS: isola o caso 4b, em que o defeito está só na
+  # comparação da TAG do checkout com a versão gravada no `.env`. Sem estas duas
+  # linhas, `image_desatualizada` devolvia "desatualizada" por falta de resposta
+  # e o teste passaria sem exercitar a correção.
+  *" image inspect "*) printf '%s/nexus@sha256:cafe\n' "$NS" ;;
+  *" buildx imagetools inspect "*) printf 'Digest: sha256:cafe\n' ;;
   # Imagem em execução, que o agent.sh guarda para poder voltar. Precisa
   # devolver algo: com PREV_IMAGE vazio o rollback nem seria tentado, e o teste
   # do agente passaria mesmo com o defeito de volta.
@@ -264,6 +270,27 @@ check "o scheduler herda a política da tag imutável" \
   grep -q '^SCHEDULER_PULL_POLICY=missing$' .env
 check "nenhuma das chaves novas duplicou" \
   test "$(grep -cE '^(WORKER|SCHEDULER)_(IMAGE|PULL_POLICY)=' .env)" -eq 4
+
+
+echo "── 4c. Checkout na tag nova + .env na anterior NÃO pode responder 'em dia'"
+# O estado que uma execução interrompida deixa: o `git checkout` chegou na tag,
+# o `gravar_imagens` não. Em produção (28/11/2026, v3.0.0) o script respondeu
+# "já está na versão mais recente" com o CRM em 2.3.1, e a saída era `--force`.
+git checkout --quiet v1.1.0
+sed -E 's#(IMAGE=[^:]+):1\.1\.0$#\1:0.9.0#' .env > .env.t && mv .env.t .env
+check "fixture: o .env está na versão anterior à tag" grep -q '^APP_IMAGE=.*:0\.9\.0$' .env
+run_update --to v1.1.0
+check "NÃO responde 'já está na versão mais recente'" \
+  bash -c '! grep -q "já está na versão mais recente" "$1"' _ "$OUTFILE"
+check "diz o que o .env registra (a versão anterior)" grep -q "0\.9\.0" "$OUTFILE"
+check "retoma e grava a versão alvo no .env" grep -q "^APP_IMAGE=${NS}/nexus:1.1.0$" .env
+
+echo "── 4d. Instalação realmente em dia continua respondendo 'em dia'"
+# A correção não pode transformar todo update repetido em deploy: tag, .env e
+# parque iguais continuam saindo por aqui, sem backup e sem tocar em nada.
+run_update --to v1.1.0
+check "responde 'já está na versão mais recente'" grep -q "já está na versão mais recente" "$OUTFILE"
+check "e não chegou a rodar o backup" test ! -f "$BACKUP_MARK"
 
 echo "── 4e. Deadlock no schema: repete uma vez e nomeia o objeto travado"
 # Medido em produção em 28/11/2026 (v3.0.0): o app segue atendendo durante o

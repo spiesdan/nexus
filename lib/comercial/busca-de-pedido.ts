@@ -15,13 +15,23 @@
  *
  * ─── Por que a higienização existe ──────────────────────────────────────────
  *
- * O valor entra cru dentro de `or=(...)` do PostgREST, onde `,` e `()`
- * separam filtros. Um cliente chamado "SILVA, MARIA" quebrava a expressão e a
- * rota respondia 500 em vez de filtrar. Trocar por espaço preserva o que
- * importa (as palavras) e não deixa o texto do usuário virar sintaxe.
+ * O valor entra dentro de `or=(...)` do PostgREST, onde `,` e `()` separam
+ * filtros, `"` abre valor citado e `\` escapa o próximo caractere. Um cliente
+ * chamado "SILVA, MARIA" quebrava a expressão. E `%`, `*` e `_` são curingas do
+ * `ilike`: sem tirá-los, "50%" procurava qualquer coisa começando com 50 em vez
+ * do texto digitado.
+ *
+ * A régua é a de `lib/api/busca.ts` — a mesma que a fila da expedição usa.
+ * O termo vira palavras literais; cada palavra é uma condição `or=` própria e
+ * o PostgREST junta as repetidas com E. Por isso "cabo, 3m" procura `cabo` E
+ * `3m` em vez de procurar a frase inteira (que não acharia nada).
  */
+import { termosDeBusca } from "@/lib/api/busca";
+
 export interface BuscaDePedido {
-  /** O texto livre, já sem os caracteres que são sintaxe do PostgREST. */
+  /** As palavras literais, sem os caracteres que são sintaxe do `or=`/`ilike`. */
+  termos: string[];
+  /** O texto plano (as palavras em sequência), para quem só precisa de um `ilike`. */
   texto: string;
   /** O número do pedido quando o termo é `19405`, `PED-19405` ou `#19405`. */
   numero: number | null;
@@ -31,10 +41,7 @@ export interface BuscaDePedido {
 const MAIOR_NUMERO = 2_147_483_647;
 
 export function lerBuscaDePedido(termo: string): BuscaDePedido {
-  const texto = termo
-    .replace(/[,()"\\]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const termos = termosDeBusca(termo);
 
   // `PED-19405` é como a tela mostra; `#19405` é como se anota no papel.
   const semPrefixo = termo
@@ -44,21 +51,25 @@ export function lerBuscaDePedido(termo: string): BuscaDePedido {
   const digitos = /^\d{1,10}$/.test(semPrefixo) ? Number(semPrefixo) : null;
   const numero = digitos !== null && digitos > 0 && digitos <= MAIOR_NUMERO ? digitos : null;
 
-  return { texto, numero };
+  return { termos, texto: termos.join(" "), numero };
 }
 
 /**
- * O `or=` do PostgREST, ou `null` quando não há nada a filtrar.
+ * As condições `or=` do PostgREST, uma por palavra. Lista vazia quando não há
+ * nada a filtrar — `or=` vazio derruba a consulta inteira.
  *
- * Devolver `null` (e não uma string vazia) impede o chamador de aplicar um
- * filtro que não filtra — `or=` vazio derruba a consulta inteira.
+ * O número entra no grupo da última palavra: em `PED 19405`, a busca exige
+ * `PED` e aceita, para o resto, nome, documento ou o próprio número. Quando o
+ * termo é só o número (`19405`), é o único grupo e o comportamento é o mesmo de
+ * antes: nome, documento, `numero` ou `numero_mercos`.
  */
-export function filtroOrDeBuscaDePedido(termo: string): string | null {
-  const { texto, numero } = lerBuscaDePedido(termo);
-  const partes: string[] = [];
-  if (texto !== "") {
-    partes.push(`cliente_nome.ilike.%${texto}%`, `cliente_documento.ilike.%${texto}%`);
-  }
+export function filtrosOrDeBuscaDePedido(termo: string): string[] {
+  const { termos, numero } = lerBuscaDePedido(termo);
+  const grupos = termos.map((t) => [
+    `cliente_nome.ilike.%${t}%`,
+    `cliente_documento.ilike.%${t}%`,
+  ]);
+
   if (numero !== null) {
     // DOIS NÚMEROS, UM TERMO. O pedido tem o número interno (`numero`) e o do
     // Mercos (`numero_mercos`). O operador tem na mão ora um, ora outro — o
@@ -69,7 +80,11 @@ export function filtroOrDeBuscaDePedido(termo: string): string | null {
     //
     // `numero_mercos` é anulável: nos pedidos que não vêm do ERP ele é nulo, e
     // a comparação simplesmente não casa — não quebra nem filtra a mais.
-    partes.push(`numero.eq.${numero}`, `numero_mercos.eq.${numero}`);
+    const numeros = [`numero.eq.${numero}`, `numero_mercos.eq.${numero}`];
+    const ultimo = grupos.at(-1);
+    if (ultimo) ultimo.push(...numeros);
+    else grupos.push(numeros);
   }
-  return partes.length > 0 ? partes.join(",") : null;
+
+  return grupos.map((g) => g.join(","));
 }

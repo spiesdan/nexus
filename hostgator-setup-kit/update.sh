@@ -90,7 +90,29 @@ parque_desatualizado() {
 MESMA_TAG=""
 [ "$CURRENT_TAG" = "$TARGET_TAG" ] && MESMA_TAG=1
 
-if [ -n "$MESMA_TAG" ] && [ -z "$FORCE" ] && ! image_desatualizada && ! parque_desatualizado; then
+# ── A tag do CHECKOUT não diz o que está INSTALADO ───────────────────────────
+# O `.env` é o registro do que o script gravou. Uma execução que morre entre o
+# `git checkout` e o `gravar_imagens` — deadlock no baseline, pull interrompido,
+# schema recusado — deixa o repositório na versão NOVA e o `.env` na ANTIGA.
+# As comparações abaixo usam a imagem do `.env`, então comparam a versão antiga
+# com ela mesma, e o script responde "já está na versão mais recente" com o CRM
+# rodando a versão anterior. Medido em produção em 28/11/2026, na v3.0.0: o
+# checkout ficou em 3.0.0, o `.env` em 2.3.1, e a única saída era `--force`,
+# que ninguém adivinha.
+#
+# A régua passa a ser: checkout E `.env` na mesma versão. Divergiu, não está
+# "em dia" — o script retoma daqui, sem exigir `--force`.
+versao_no_env() {
+  local img
+  img="$(grep -m1 '^APP_IMAGE=' .env 2>/dev/null | cut -d= -f2- || true)"
+  [ -n "$img" ] || return 1
+  printf '%s\n' "${img##*:}"
+}
+VERSAO_ENV="$(versao_no_env || true)"
+VERSAO_ALVO="${TARGET_TAG#v}"
+
+if [ -n "$MESMA_TAG" ] && [ -z "$FORCE" ] && [ "$VERSAO_ENV" = "$VERSAO_ALVO" ] \
+   && ! image_desatualizada && ! parque_desatualizado; then
   c_grn "✓ Você já está na versão mais recente ($TARGET_TAG). Nada a atualizar."
   exit 0
 fi
@@ -156,7 +178,10 @@ if git remote get-url origin >/dev/null 2>&1; then
   fi
 fi
 
-if [ -n "$MESMA_TAG" ]; then
+if [ -n "$MESMA_TAG" ] && [ "$VERSAO_ENV" != "$VERSAO_ALVO" ]; then
+  c_ylw "O código já está na $TARGET_TAG, mas o .env registra ${VERSAO_ENV:-nenhuma versão} — a atualização anterior parou antes de gravar as imagens."
+  c_ylw "Vou retomar daqui, sem --force: regravar as imagens de $TARGET_TAG no .env e subir o parque."
+elif [ -n "$MESMA_TAG" ]; then
   c_ylw "O código já está na $TARGET_TAG, mas o app está rodando uma imagem antiga. Vou atualizar a imagem."
 else
   c_ylw "Vou atualizar para a versão $TARGET_TAG com segurança."

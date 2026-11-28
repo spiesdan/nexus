@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 
 import { listaAgendamentos } from "@/lib/agenda/consulta";
-import { filtroOrDeBuscaDePedido } from "@/lib/comercial/busca-de-pedido";
+import { filtrosOrDeBuscaDePedido } from "@/lib/comercial/busca-de-pedido";
 import { precoDeVitrine } from "@/lib/schemas/produtos";
 import { statusFaturavel } from "@/lib/schemas/fiscal";
 import { responder } from "@/components/assistente/respostas";
@@ -135,9 +135,9 @@ const verPedidos = (ctx: AssistenteCtx) =>
         .eq("organization_id", ctx.organizationId);
       if (args.contact_id) q = q.eq("contact_id", args.contact_id);
       if (args.busca) {
-        // Mesma régua da tela e da rota: `19405`, `PED-19405` e nome/documento.
-        const filtro = filtroOrDeBuscaDePedido(args.busca);
-        if (filtro) q = q.or(filtro);
+        // Mesma régua da tela e da rota: `19405`, `PED-19405` e nome/documento,
+        // uma condição `or=` por palavra literal.
+        for (const filtro of filtrosOrDeBuscaDePedido(args.busca)) q = q.or(filtro);
       }
       const { data, error } = await q.order("created_at", { ascending: false }).limit(args.limite);
       if (error) return { erro: `não consegui listar agora: ${error.message}` };

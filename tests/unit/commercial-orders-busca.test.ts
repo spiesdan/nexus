@@ -95,6 +95,39 @@ describe("GET /api/v1/commercial-orders — busca", () => {
     );
   });
 
+  it("asterisco e % não são curinga", async () => {
+    await pedir("?busca=chave*");
+    expect(or).toHaveBeenCalledTimes(1);
+    expect(or.mock.calls[0]?.[0]).toBe(
+      "cliente_nome.ilike.%chave%,cliente_documento.ilike.%chave%",
+    );
+
+    or.mockReset();
+    await pedir("?busca=50%25");
+    expect(or).toHaveBeenCalledTimes(1);
+    expect(or.mock.calls[0]?.[0]).toBe(
+      "cliente_nome.ilike.%50%,cliente_documento.ilike.%50%",
+    );
+  });
+
+  it("vírgula vira separador de palavras, não quebra a consulta", async () => {
+    const resposta = await pedir("?busca=SILVA%2C%20MARIA");
+    expect(resposta.status).toBe(200);
+    expect(or.mock.calls.map((c) => c[0])).toEqual([
+      "cliente_nome.ilike.%SILVA%,cliente_documento.ilike.%SILVA%",
+      "cliente_nome.ilike.%MARIA%,cliente_documento.ilike.%MARIA%",
+    ]);
+  });
+
+  it("busca normal por nome composto continua achando", async () => {
+    const resposta = await pedir("?busca=BILL%20COMERCIO");
+    expect(resposta.status).toBe(200);
+    expect(or.mock.calls.map((c) => c[0])).toEqual([
+      "cliente_nome.ilike.%BILL%,cliente_documento.ilike.%BILL%",
+      "cliente_nome.ilike.%COMERCIO%,cliente_documento.ilike.%COMERCIO%",
+    ]);
+  });
+
   it("não aplica filtro quando não há termo", async () => {
     await pedir("");
     expect(or).not.toHaveBeenCalled();
