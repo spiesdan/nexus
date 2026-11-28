@@ -25,7 +25,7 @@ import {
   situacaoDoNumero,
 } from "@/lib/rotas/entradas";
 import { horaDoMinuto, minutosDoDia } from "@/lib/rotas/janelas";
-import { estadoDaPublicacao } from "@/lib/rotas/publicacao";
+import { estadoDaPublicacao, seloDaRota } from "@/lib/rotas/publicacao";
 import {
   formatarDistancia,
   formatarDuracao,
@@ -594,6 +594,11 @@ export function Roteirizador({
     statusDaCarga: rota.carga.status,
     ordemMudou,
     paradas: paradasOrdenadas.length,
+    publicadaEm: rota.carga.rota_em,
+  });
+  const selo = seloDaRota({
+    statusDaCarga: rota.carga.status,
+    publicadaEm: rota.carga.rota_em,
   });
 
   // ── Distribuição por veículo: derivados ──────────────────────────────────
@@ -1469,15 +1474,15 @@ export function Roteirizador({
             precisa saber se a rota está publicada. O detalhe do cálculo vai
             para baixo, recolhido. */}
         {(() => {
-          const estado =
-            rota.carga.status === "concluida"
-              ? { rotulo: t("Concluída"), variante: "success" as const }
-              : rota.carga.status === "em_rota"
-                ? { rotulo: t("Em andamento"), variante: "info" as const }
-                : ordemMudou || ordemSalva.length === 0
-                  ? { rotulo: t("Proposta"), variante: "warning" as const }
-                  : { rotulo: t("Publicada"), variante: "success" as const };
-          return <Badge variant={estado.variante}>{estado.rotulo}</Badge>;
+          const rotulo =
+            selo.chave === "concluida"
+              ? t("Concluída")
+              : selo.chave === "em_andamento"
+                ? t("Em andamento")
+                : selo.chave === "publicada"
+                  ? t("Publicada")
+                  : t("Proposta");
+          return <Badge variant={selo.variante}>{rotulo}</Badge>;
         })()}
 
         {/*

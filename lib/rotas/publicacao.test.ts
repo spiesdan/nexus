@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { estadoDaPublicacao } from "./publicacao";
+import { estadoDaPublicacao, seloDaRota } from "./publicacao";
 
 /**
  * PUBLICAR A ROTA — a tabela que decide o que o botão faz.
@@ -49,5 +49,52 @@ describe("estado da publicação da rota", () => {
     // "publicada" com um botão de ação — e não pode ser "publicar".
     const e = estadoDaPublicacao({ statusDaCarga: "em_rota", ordemMudou: false, paradas: 0 });
     expect(e.tipo).toBe("vazia");
+  });
+
+  it("montando com ordem salva NÃO é publicada: rascunho não é rua", () => {
+    // O defeito medido em 28/11/2026: salvar a ordem deixava `ordemMudou` falso
+    // e o selo dizia "Publicada" com o botão "Publicar rota" ao lado. A única
+    // prova de publicação é `rota_em`, gravado pelo servidor no ato.
+    const entrada = {
+      statusDaCarga: "montando",
+      ordemMudou: false,
+      paradas: 3,
+      publicadaEm: null,
+    };
+    expect(estadoDaPublicacao(entrada)).toEqual({ tipo: "publicar", precisaSalvar: false });
+    expect(seloDaRota(entrada).chave).toBe("proposta");
+  });
+
+  it("montando com rota_em persistido: publicada, e não se publica de novo", () => {
+    const entrada = {
+      statusDaCarga: "montando",
+      ordemMudou: true,
+      paradas: 3,
+      publicadaEm: "2026-11-28T12:00:00.000Z",
+    };
+    expect(estadoDaPublicacao(entrada)).toEqual({ tipo: "publicada" });
+    expect(seloDaRota(entrada).chave).toBe("publicada");
+  });
+
+  it("selo e botão nunca dizem 'Publicada' e 'Publicar' ao mesmo tempo", () => {
+    const status = ["montando", "em_rota", "concluida"];
+    const publicadaEm = [null, "2026-11-28T12:00:00.000Z"];
+    const ordemMudou = [true, false];
+    const paradas = [0, 3];
+    for (const s of status) {
+      for (const p of publicadaEm) {
+        for (const m of ordemMudou) {
+          for (const n of paradas) {
+            const entrada = { statusDaCarga: s, publicadaEm: p, ordemMudou: m, paradas: n };
+            const selo = seloDaRota(entrada);
+            const pub = estadoDaPublicacao(entrada);
+            expect(
+              selo.chave === "publicada" && pub.tipo === "publicar",
+              `coexistência em ${JSON.stringify(entrada)}`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
   });
 });

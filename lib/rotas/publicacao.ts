@@ -32,12 +32,39 @@ export function estadoDaPublicacao(entrada: {
   /** A ordem na tela difere da salva (proposta pendente). */
   ordemMudou: boolean;
   paradas: number;
+  /**
+   * `shipments.rota_em` — o estado CANÔNICO de "esta rota já foi publicada".
+   *
+   * Sem ele, a tela deduzia publicação de `ordemMudou`/ordem salva: salvar a
+   * ordem numa carga ainda `montando` fazia o selo dizer "Publicada" e o botão
+   * "Publicar rota" coexistir com ele. `rota_em` é o único campo que o
+   * servidor grava no ato de publicar; a ordem salva é rascunho, não rua.
+   */
+  publicadaEm?: string | null;
 }): EstadoDaPublicacao {
   if (entrada.statusDaCarga === "concluida") return { tipo: "encerrada" };
   if (entrada.paradas === 0) return { tipo: "vazia" };
-  if (entrada.statusDaCarga === "em_rota") return { tipo: "publicada" };
+  if (entrada.statusDaCarga === "em_rota" || entrada.publicadaEm != null) {
+    return { tipo: "publicada" };
+  }
   // `montando` (e qualquer estado anterior à rua que o produto venha a ter):
   // publicar é o caminho. Se a ordem na tela ainda não foi salva, publicar
   // primeiro salva — senão o entregador receberia a ordem anterior.
   return { tipo: "publicar", precisaSalvar: entrada.ordemMudou };
+}
+
+/** O selo da rota — a mesma fonte canônica do botão, sem deduzir de rascunho. */
+export type SeloDaRota = {
+  chave: "concluida" | "em_andamento" | "publicada" | "proposta";
+  variante: "success" | "info" | "warning";
+};
+
+export function seloDaRota(entrada: {
+  statusDaCarga: string;
+  publicadaEm?: string | null;
+}): SeloDaRota {
+  if (entrada.statusDaCarga === "concluida") return { chave: "concluida", variante: "success" };
+  if (entrada.statusDaCarga === "em_rota") return { chave: "em_andamento", variante: "info" };
+  if (entrada.publicadaEm != null) return { chave: "publicada", variante: "success" };
+  return { chave: "proposta", variante: "warning" };
 }
