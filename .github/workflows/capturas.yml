@@ -1,0 +1,206 @@
+name: capturas
+
+# PROVA VISUAL SOB DEMANDA, NO SHA — sem build na máquina de ninguém.
+#
+# O instrumento `scripts/auditoria/captura-visual.mjs` abre o produto de
+# verdade em 1440 e 390, tira PNG e grava um JSON com sinais objetivos. Ele NÃO
+# é gate: não compara pixel com baseline (o baseline versionado tem sufixo de
+# plataforma, darwin × linux — ver FORA_DO_CI em e2e.yml). É evidência para
+# leitura humana, anexada ao PR.
+#
+# Por que um workflow separado, e não o job do e2e: a captura custa um stack
+# Supabase + build de produção (~20–25 min). No `pull_request` isso dobraria o
+# ciclo de todo PR; aqui roda só quando alguém pede, no ref pedido.
+#
+# Uso (o ref pode ser SHA de PR, antes do merge):
+#   gh workflow run capturas.yml \
+#     -f ref=<sha-do-pr> \
+#     -f rotas="/app/expedicao,/app/expedicao/nova" \
+#     -f larguras="desktop,celular"
+#
+# Depois: `gh run download <run> -n capturas-<sha>`.
+#
+# Ambiente: o MESMO do e2e — Supabase local com `supabase/baseline.sql` (o que
+# o self-hoster aplica), seeds de credencial e `next build` de produção. Nada
+# toca a VPS nem o banco de produção.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "SHA, branch ou tag a capturar (ex.: o head do PR)"
+        required: true
+        default: main
+      rotas:
+        description: "Rotas separadas por vírgula"
+        required: true
+        default: "/app/expedicao"
+      larguras:
+        description: "desktop,celular,tablet,estreito,compacto,grande,zoom200"
+        required: true
+        default: "desktop,celular"
+      perfil:
+        description: "Perfil do seed E2E que entra (manager = produto; dono = /admin)"
+        type: choice
+        options:
+          - manager
+          - dono
+        default: manager
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: capturas-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Versão fixa da CLI, pelo mesmo motivo do e2e: o v3 recusa `[inbucket]`.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+
+      # Cota de pull do GHCR: anônimo estoura em `toomanyrequests`.
+      - name: Autenticar no GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      # A cadeia de migrations não sobe em banco novo (quebra na 0010); o que o
+      # self-hoster aplica é o baseline, então é ele que vale aqui.
+      - name: Subir Supabase local (sem a cadeia de migrations)
+        run: |
+          mv supabase/migrations /tmp/migrations-off
+          mkdir -p supabase/migrations
+          for tentativa in 1 2 3 4 5; do
+            supabase start && break
+            echo "supabase start falhou (tentativa $tentativa/5) — esperando e tentando de novo"
+            sleep $((tentativa * 30))
+          done
+          supabase status
+
+      - name: Habilitar extensões exigidas pelo baseline
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q <<'SQL'
+          create schema if not exists extensions;
+          create extension if not exists "uuid-ossp" with schema extensions;
+          create extension if not exists pgcrypto with schema extensions;
+          create extension if not exists vector with schema public;
+          create extension if not exists citext with schema public;
+          create extension if not exists pg_trgm with schema public;
+          SQL
+
+      - name: Aplicar o baseline.sql
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            -v ON_ERROR_STOP=1 -q -f supabase/baseline.sql
+
+      # A publication do Realtime nasceu antes destas tabelas: sem restart, ele
+      # assina e não entrega.
+      - name: Reiniciar o Realtime
+        run: |
+          IDS=$(docker ps -q --filter name=supabase_realtime)
+          [ -n "$IDS" ] || { echo "::error::nenhum supabase_realtime"; exit 1; }
+          docker restart $IDS
+          for i in $(seq 1 30); do
+            estado=$(docker inspect -f '{{.State.Health.Status}}' $IDS 2>/dev/null || echo desconhecido)
+            [ "$estado" = "healthy" ] && { echo "realtime saudável em ~$((i*2))s"; break; }
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' $IDS
+
+      - name: Exportar credenciais do stack local
+        run: |
+          supabase status -o env > /tmp/sb.env
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(grep '^API_URL=' /tmp/sb.env | cut -d'"' -f2)"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' /tmp/sb.env | cut -d'"' -f2)"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$(grep '^SERVICE_ROLE_KEY=' /tmp/sb.env | cut -d'"' -f2)"
+          } >> "$GITHUB_ENV"
+
+      - name: Gerar e publicar o .env.e2e
+        run: |
+          pnpm e2e:env
+          grep -vE '^[[:space:]]*(#|$)' .env.e2e >> "$GITHUB_ENV"
+
+      # `e2e:build`, não `build`: as NEXT_PUBLIC_* são embutidas no bundle.
+      - name: Build de produção
+        run: pnpm e2e:build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          SENTRY_DSN: "off"
+
+      - name: Restaurar Chromium do cache
+        id: cache-chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Instalar o browser
+        run: |
+          if [ "${{ steps.cache-chromium.outputs.cache-hit }}" = "true" ]; then
+            sudo "$(which pnpm)" exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+
+      - name: Semear credenciais de teste
+        run: |
+          cp .env.e2e .env.local
+          pnpm exec tsx scripts/seed-e2e-credentials.ts
+
+      - name: Subir o app
+        run: |
+          pnpm exec next start -p 3001 > /tmp/app.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3001/api/v1/health >/dev/null 2>&1; then
+              echo "app respondeu em ~$((i*2))s"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::o app não respondeu em 120s"; tail -50 /tmp/app.log; exit 1
+
+      - name: Capturar
+        env:
+          AUDIT_BASE_URL: http://127.0.0.1:3001
+        run: |
+          node scripts/auditoria/captura-visual.mjs \
+            --rotas "${{ inputs.rotas }}" \
+            --larguras "${{ inputs.larguras }}" \
+            --perfil "${{ inputs.perfil }}"
+          # CONTA o que saiu, em vez de afirmar: 0 PNG é run verde que não provou nada.
+          QTD=$(find docs/auditoria/capturas -name '*.png' -newermt '-20 minutes' | wc -l | tr -d ' ')
+          echo "PNGs gerados nesta execução: $QTD"
+          [ "$QTD" -gt 0 ] || { echo "::error::nenhum PNG novo — a captura não provou nada"; exit 1; }
+
+      - name: Publicar as capturas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-${{ inputs.ref }}
+          path: |
+            docs/auditoria/capturas/**/*.png
+            docs/auditoria/capturas/**/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Log do app quando algo falha
+        if: failure()
+        run: tail -100 /tmp/app.log || true
