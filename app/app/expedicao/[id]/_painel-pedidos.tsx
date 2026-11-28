@@ -65,6 +65,15 @@ export function PainelDePedidosDisponiveis({
   const [status, setStatus] = React.useState("");
   const [selecionados, setSelecionados] = React.useState<Set<string>>(new Set());
   const [salvando, setSalvando] = React.useState(false);
+  /**
+   * A2: adicionar um pedido sem descer até o rodapé.
+   *
+   * Em carga longa o botão de lote fica no fim do painel, e o pedido que a
+   * pessoa acabou de marcar no topo exige rolar a lista inteira. O botão da
+   * própria linha faz o mesmo POST de um item; `adicionandoId` é o cadeado
+   * para o clique duplo não criar duas tentativas concorrentes.
+   */
+  const [adicionandoId, setAdicionandoId] = React.useState<string | null>(null);
   const buscaRef = React.useRef<HTMLInputElement>(null);
 
   const carregar = React.useCallback(async () => {
@@ -129,24 +138,31 @@ export function PainelDePedidosDisponiveis({
     });
   }
 
-  async function adicionar() {
-    if (selecionados.size === 0) return;
-    setSalvando(true);
+  async function adicionar(ids: string[] = [...selecionados]) {
+    if (ids.length === 0 || salvando || adicionandoId !== null) return;
+    const umSo = ids.length === 1 ? ids[0]! : null;
+    if (umSo) setAdicionandoId(umSo);
+    else setSalvando(true);
     try {
       await apiClient.post(`/api/v1/shipments/${cargaId}/orders`, {
-        order_ids: [...selecionados],
+        order_ids: ids,
       });
-      setSelecionados(new Set());
+      setSelecionados((atual) => {
+        const proximo = new Set(atual);
+        for (const id of ids) proximo.delete(id);
+        return proximo;
+      });
       await aoAdicionar();
       await carregar();
     } catch (e) {
       showApiError(e);
     } finally {
-      setSalvando(false);
+      if (umSo) setAdicionandoId(null);
+      else setSalvando(false);
     }
   }
 
-  const desabilitado = !podeOperar || salvando;
+  const desabilitado = !podeOperar || salvando || adicionandoId !== null;
 
   return (
     <Card id="painel-pedidos-disponiveis" data-testid="painel-pedidos-disponiveis" className="scroll-mt-44 min-w-0 overflow-hidden p-0">
@@ -313,6 +329,24 @@ export function PainelDePedidosDisponiveis({
                           className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
                         />
                       </label>
+                      {/* A2: o pedido marcado ganha a ação na PRÓPRIA linha —
+                          em carga longa o botão de lote fica no rodapé e
+                          obriga a rolar a lista inteira para incluir o que
+                          está no topo. O lote continua no rodapé. */}
+                      {marcado && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="min-h-11 shrink-0 self-end"
+                          data-testid={`adicionar-pedido-${p.id}`}
+                          aria-label={`${t("Adicionar")} ${numeroDoPedido(p.numero)}`}
+                          onClick={() => void adicionar([p.id])}
+                          disabled={desabilitado || adicionandoId !== null}
+                        >
+                          {adicionandoId === p.id ? t("Adicionando…") : t("Adicionar")}
+                        </Button>
+                      )}
                     </li>
                   );
                 })}
