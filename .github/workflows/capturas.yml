@@ -169,13 +169,20 @@ jobs:
       - name: Subir o app
         run: |
           pnpm exec next start -p 3001 > /tmp/app.log 2>&1 &
+          # O health responde 503 quando o rate limit cai para memória — e no
+          # runner não há Redis. `curl -f` trata 503 como falha, então o job
+          # morria com o app de pé (medido no run 46192597382: 120s de probe e
+          # exit 1, com o log do app só mostrando "redis incr falhou").
+          # A pergunta aqui é "o app subiu?", não "a instalação está saudável?":
+          # 200 e 503 provam processo servindo; o resto (5xx de boot, 000) não.
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:3001/api/v1/health >/dev/null 2>&1; then
-              echo "app respondeu em ~$((i*2))s"; exit 0
-            fi
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/api/v1/health || true)
+            case "$codigo" in
+              200|503) echo "app respondeu em ~$((i*2))s (HTTP $codigo)"; exit 0 ;;
+            esac
             sleep 2
           done
-          echo "::error::o app não respondeu em 120s"; tail -50 /tmp/app.log; exit 1
+          echo "::error::o app não respondeu em 120s (último HTTP: ${codigo:-sem resposta})"; tail -50 /tmp/app.log; exit 1
 
       - name: Capturar
         env:
