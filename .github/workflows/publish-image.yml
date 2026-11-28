@@ -95,8 +95,49 @@ jobs:
               ;;
           esac
 
+  # ─────────────────────────────────────────────────────────────────────────
+  # O FILTRO DE CONTEXTO (só em PR).
+  #
+  # Medido em 2026-11-28: `maps-scraper` sozinho levava 9,7–16,6 min e definia
+  # o relógio de todo PR, mesmo quando o PR só mexia em `/app`. Este job decide
+  # quais imagens o `build-and-push` constrói — nunca `paths:` no `on:`, que
+  # impediria o workflow inteiro de rodar e o check obrigatório `imagens-ok` de
+  # existir.
+  #
+  # Fora de `pull_request` devolve TODAS: tag e dispatch constroem o artefato
+  # que o cliente instala, sem filtro. Em PR devolve as de contexto `.` sempre
+  # (qualquer arquivo pode quebrá-las) mais as de contexto próprio cujo caminho
+  # mudou. O catálogo e a regra moram em `scripts/ci/imagens-publicaveis.mjs`
+  # e `scripts/ci/imagens-por-contexto.mjs`, cobertos por teste unitário.
+  o-que-mudou:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matriz: ${{ steps.filtro.outputs.matriz }}
+      esperado: ${{ steps.filtro.outputs.esperado }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Calcular a matriz do build
+        id: filtro
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            echo "evento ${GITHUB_EVENT_NAME}: constrói todas, sem filtro"
+            node scripts/ci/imagens-por-contexto.mjs --todos >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${{ github.event.pull_request.number }}/files" \
+            --paginate --jq '.[].filename' > /tmp/mudou.txt
+          echo "arquivos alterados: $(wc -l < /tmp/mudou.txt | tr -d ' ')"
+          node scripts/ci/imagens-por-contexto.mjs --mudou /tmp/mudou.txt >> "$GITHUB_OUTPUT"
+
   build-and-push:
-    needs: [a-tag-veio-da-main]
+    needs: [a-tag-veio-da-main, o-que-mudou]
     runs-on: ubuntu-latest
     # O maps-scraper é a única perna multi-arquitetura: o arm64 roda por
     # emulação, e a medição local deu ~4 min nativo. 60 min cobre os dois arcos
@@ -112,86 +153,19 @@ jobs:
       # o conserto vira uma rodada por imagem.
       fail-fast: false
       matrix:
-        include:
-          - name: nexus
-            dockerfile: Dockerfile
-            context: .
-            grupo: node
-            title: Nexus
-          - name: nexus-worker
-            dockerfile: Dockerfile.worker
-            context: .
-            grupo: node
-            title: Nexus worker
-          - name: nexus-scheduler
-            dockerfile: Dockerfile.scheduler
-            context: .
-            grupo: node
-            title: Nexus scheduler
-          # O sidecar fiscal (PHP + sped-nfe), o ÚNICO serviço que fala com a
-          # SEFAZ. Entra na matriz pelo motivo do `worker`: serviço construído na
-          # VPS do cliente e nunca atualizado é serviço quebrado sem aviso — foi o
-          # defeito que a doutrina de packaging registrou, e repetir aqui seria
-          # construí-lo de novo.
-          - name: nexus-fiscal-sidecar
-            dockerfile: Dockerfile
-            # O contexto é o PRÓPRIO diretório do sidecar, e não a raiz do
-            # repositório. Motivo medido, não estética: o `Dockerfile` faz
-            # `COPY composer.json ./` e, com a raiz como contexto, o build morre
-            # em `"/src": not found`.
-            #
-            # E o outro motivo é o que mais importa: `fiscal/sidecar/.dockerignore`
-            # exclui `*.pfx`, `*.p12` e `.env`. Com a raiz como contexto ele NÃO
-            # valeria, e o build enviaria o certificado A1 da instalacao para o daemon.
-            # O `.dockerignore` que vale é o do diretório de CONTEXTO — foi por
-            # isso que o contexto virou explícito em vez de um default.
-            context: fiscal/sidecar
-            grupo: fiscal
-            title: Nexus fiscal sidecar
-          # O navegador que importa os pedidos do Mercos (Chromium/Playwright).
-          # Entra aqui pelo mesmo motivo do `worker` e do sidecar: serviço que o
-          # CI não publica é serviço que só o `build:` da VPS consegue criar — e
-          # esse nunca é atualizado. A imagem é grande (traz o Chromium da versão
-          # exata do lockfile), por isso ela tem cache próprio.
-          - name: nexus-mercos
-            dockerfile: Dockerfile.mercos
-            context: .
-            grupo: node
-            title: Nexus mercos
-          # O OCR do pedido (PaddleOCR em CPU, português). Entra aqui pelo mesmo
-          # motivo do worker: imagem construída só na VPS nunca é atualizada, e
-          # uma correção do motor — ou do modelo, que é upstream — ficaria presa
-          # no código do dia da instalação.
-          #
-          # Contexto próprio (`ocr/`): a imagem é Python e não tem package.json.
-          # Com a raiz como contexto, o daemon receberia o repositório inteiro
-          # (incluindo `evidence/`) para copiar dois arquivos. O `.dockerignore`
-          # que vale é o do diretório de CONTEXTO — mesma lição do sidecar.
-          - name: nexus-ocr
-            dockerfile: ocr/Dockerfile
-            context: ocr
-            grupo: ocr
-            title: Nexus OCR
-          # O solver de rotas (F5) — FastAPI + OR-Tools, Python. Entra na
-          # matriz pelo mesmo motivo do OCR: serviço só com `build:` na VPS
-          # nunca é atualizado. Contexto próprio (`services/rota`), sem
-          # package.json.
-          - name: nexus-rota
-            dockerfile: Dockerfile
-            context: services/rota
-            grupo: rota
-            title: Nexus Rota (VRPTW)
-          # O sidecar de prospecção (Google Maps em modo HTTP). Entra na matriz
-          # pelo mesmo motivo dos outros: serviço com `build:` só na VPS nunca é
-          # atualizado. A diferença é que o CONTEXTO dele não é o nosso repo — é
-          # o checkout do upstream `gosom/google-maps-scraper` no commit fixo, e
-          # o Dockerfile (nosso, em `maps-scraper/`) é aplicado a ele. O passo
-          # que prepara esse checkout está mais abaixo, com `if:` de grupo.
-          - name: nexus-maps-scraper
-            dockerfile: maps-scraper/Dockerfile
-            context: maps-scraper-src
-            grupo: maps
-            title: Nexus maps-scraper
+        # A lista VEM do catálogo, filtrada por `o-que-mudou`:
+        #   - contexto `.` (app, worker, scheduler, mercos) constrói sempre —
+        #     qualquer arquivo do repo entra no build dela;
+        #   - contexto próprio (sidecar, ocr, rota, maps) só quando um caminho
+        #     daquele contexto mudou;
+        #   - tag e dispatch constroem TODAS.
+        #
+        # As descrições de cada imagem moram em
+        # `scripts/ci/imagens-publicaveis.mjs`, e a regra em
+        # `scripts/ci/imagens-por-contexto.mjs` — os dois com teste unitário.
+        # O PR que mexe nesses arquivos constrói todas (MUDANCA_DO_FILTRO),
+        # senão o próprio filtro não teria prova.
+        include: ${{ fromJSON(needs.o-que-mudou.outputs.matriz) }}
 
     steps:
       - uses: actions/checkout@v7
