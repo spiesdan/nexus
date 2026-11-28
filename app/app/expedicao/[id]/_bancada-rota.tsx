@@ -245,8 +245,12 @@ export function BancadaRota({
                               <Badge variant="warning">{t("Sem coordenada")}</Badge>
                             ) : parada.precisao === "aproximada" ? (
                               <Badge variant="neutral">{t("Pino aproximado")}</Badge>
-                            ) : (
+                            ) : parada.precisao === "confirmada" ? (
                               <Badge variant="success">{t("Pino confirmado")}</Badge>
+                            ) : (
+                              // `precisao` é opcional na origem: ausência não
+                              // vira "confirmado". A tela só afirma o que sabe.
+                              <Badge variant="neutral">{t("Precisão não informada")}</Badge>
                             )}
                           </span>
                           <span className="flex items-start gap-1.5 text-xs text-muted-foreground">

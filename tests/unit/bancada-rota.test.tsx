@@ -52,6 +52,15 @@ const PARADAS: ParadaDaBancada[] = [
     lng: null,
     endereco: null,
     estado: "problema",
+    // A origem não garante precisão; a tela não pode supor.
+    precisao: undefined,
+  }),
+  parada({
+    chave: "p4",
+    ordem: 4,
+    cliente: "Posto da Serra",
+    endereco: "Rodovia BR-116, km 12",
+    precisao: undefined,
   }),
 ];
 
@@ -63,7 +72,7 @@ function montar(selecionada: string | null = "p2") {
       selecionada={selecionada}
       aoSelecionar={aoSelecionar}
       resumo={{
-        total: 3,
+        total: 4,
         semCoordenada: 1,
         aproximadas: 1,
         fonte: "aproximada",
@@ -83,7 +92,7 @@ describe("BancadaRota", () => {
   it("mostra parada, pedidos, valor, ETA e distância no mesmo item", () => {
     montar();
     expect(screen.getByTestId("bancada-resumo")).toHaveTextContent(
-      "3 paradas · 1 sem coordenada · 1 com pino aproximado",
+      "4 paradas · 1 sem coordenada · 1 com pino aproximado",
     );
     expect(screen.getByText("Padaria do Bairro")).toBeInTheDocument();
     expect(screen.getByText("Rua das Flores, 120")).toBeInTheDocument();
@@ -99,6 +108,13 @@ describe("BancadaRota", () => {
     expect(screen.getByText("Sem coordenada")).toBeInTheDocument();
     expect(screen.getByText("Pino confirmado")).toBeInTheDocument();
     expect(screen.getByText("Endereço não informado")).toBeInTheDocument();
+  });
+
+  it("precisão ausente não vira \"Pino confirmado\"", () => {
+    montar();
+    // p3 não tem coordenada; some uma parada sem precisão informada.
+    expect(screen.getAllByText("Pino confirmado")).toHaveLength(1);
+    expect(screen.getByText("Precisão não informada")).toBeInTheDocument();
   });
 
   it("diz de onde veio o cálculo, sem fingir precisão", () => {
