@@ -35,9 +35,28 @@ export function estadoDaPublicacao(entrada: {
 }): EstadoDaPublicacao {
   if (entrada.statusDaCarga === "concluida") return { tipo: "encerrada" };
   if (entrada.paradas === 0) return { tipo: "vazia" };
+  // A PUBLICAÇÃO É O STATUS, NÃO `rota_em`.
+  //
+  // `rota_em` é gravado quando a ORDEM é salva (`rota/ordem/route.ts`), não
+  // quando a rota sai para a rua. Deduzir publicação dele — ou da ordem salva —
+  // fazia a carga em montagem dizer "Publicada" e oferecer "Publicar rota" ao
+  // mesmo tempo. O ato de publicar é o que leva a carga a `em_rota` e carimba
+  // `started_at`.
   if (entrada.statusDaCarga === "em_rota") return { tipo: "publicada" };
   // `montando` (e qualquer estado anterior à rua que o produto venha a ter):
   // publicar é o caminho. Se a ordem na tela ainda não foi salva, publicar
   // primeiro salva — senão o entregador receberia a ordem anterior.
   return { tipo: "publicar", precisaSalvar: entrada.ordemMudou };
+}
+
+/** O selo da rota — a mesma fonte canônica do botão, sem deduzir de rascunho. */
+export type SeloDaRota = {
+  chave: "concluida" | "publicada" | "proposta";
+  variante: "success" | "warning";
+};
+
+export function seloDaRota(entrada: { statusDaCarga: string }): SeloDaRota {
+  if (entrada.statusDaCarga === "concluida") return { chave: "concluida", variante: "success" };
+  if (entrada.statusDaCarga === "em_rota") return { chave: "publicada", variante: "success" };
+  return { chave: "proposta", variante: "warning" };
 }

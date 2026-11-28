@@ -25,7 +25,7 @@ import {
   situacaoDoNumero,
 } from "@/lib/rotas/entradas";
 import { horaDoMinuto, minutosDoDia } from "@/lib/rotas/janelas";
-import { estadoDaPublicacao } from "@/lib/rotas/publicacao";
+import { estadoDaPublicacao, seloDaRota } from "@/lib/rotas/publicacao";
 import {
   formatarDistancia,
   formatarDuracao,
@@ -595,6 +595,7 @@ export function Roteirizador({
     ordemMudou,
     paradas: paradasOrdenadas.length,
   });
+  const selo = seloDaRota({ statusDaCarga: rota.carga.status });
 
   // ── Distribuição por veículo: derivados ──────────────────────────────────
   const veiculosAtivos = (frota?.veiculos ?? []).filter((v) => v.ativo);
@@ -1469,15 +1470,13 @@ export function Roteirizador({
             precisa saber se a rota está publicada. O detalhe do cálculo vai
             para baixo, recolhido. */}
         {(() => {
-          const estado =
-            rota.carga.status === "concluida"
-              ? { rotulo: t("Concluída"), variante: "success" as const }
-              : rota.carga.status === "em_rota"
-                ? { rotulo: t("Em andamento"), variante: "info" as const }
-                : ordemMudou || ordemSalva.length === 0
-                  ? { rotulo: t("Proposta"), variante: "warning" as const }
-                  : { rotulo: t("Publicada"), variante: "success" as const };
-          return <Badge variant={estado.variante}>{estado.rotulo}</Badge>;
+          const rotulo =
+            selo.chave === "concluida"
+              ? t("Concluída")
+              : selo.chave === "publicada"
+                ? t("Publicada")
+                : t("Proposta");
+          return <Badge variant={selo.variante}>{rotulo}</Badge>;
         })()}
 
         {/*
@@ -1506,9 +1505,9 @@ export function Roteirizador({
           ) : null}
           </>
         )}
-        {publicacao.tipo === "publicada" && rota.carga.rota_em ? (
+        {publicacao.tipo === "publicada" && rota.carga.started_at ? (
           <p className="text-xs text-text-muted tabular-nums">
-            {t("Publicada em")} {new Date(rota.carga.rota_em).toLocaleString(tagDeIdioma)} ·{" "}
+            {t("Publicada em")} {new Date(rota.carga.started_at).toLocaleString(tagDeIdioma)} ·{" "}
             {t("versão")} {rota.carga.rota_versao}
             {rota.carga.rota_versao_confirmada === null ? (
               <span className="block">{t("Motorista ainda não confirmou esta rota.")}</span>
