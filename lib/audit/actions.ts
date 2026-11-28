@@ -470,6 +470,9 @@ export const AUDIT_ACTIONS = [
   // Separação (migration 0240). Conferência antes da rota: quem separou
   // e quando, por item — o romaneio diz o que deveria ir, isto diz o que foi.
   "shipment_order.separado",
+  // Separação em lote: um ato da doca inteira, um evento. N eventos por item
+  // fariam a trilha dizer "N conferências" quando houve um clique.
+  "shipment.separacao_lote",
   "shipment_order.reconferido",
   // Vendedor autônomo (NEXUS FASE 10). Decisões do Orchestrator com a
   // trilha de governança no metadata (quem/agente/dados/ferramentas/
