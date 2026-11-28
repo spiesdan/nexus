@@ -22,7 +22,7 @@ import {
   STATUS_EMBARCAVEIS,
 } from "@/lib/schemas/expedicao";
 import { createClient } from "@/lib/supabase/server";
-import { termoDeBusca } from "@/lib/api/busca";
+import { termosDeBusca } from "@/lib/api/busca";
 
 export const dynamic = "force-dynamic";
 
@@ -65,11 +65,12 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   // Busca no servidor: número/placa/motorista e o cliente dos pedidos da carga.
-  const termo = busca ? termoDeBusca(busca) : "";
-  if (termo) {
+  // Cada palavra é uma condição `or=` própria (o PostgREST as junta com E), e
+  // `termosDeBusca` garante que vírgula/parêntese/curinga não virem sintaxe.
+  for (const termo of busca ? termosDeBusca(busca) : []) {
     const filtros = [`placa.ilike.%${termo}%`, `motorista_nome.ilike.%${termo}%`];
-    const numero = Number(termo.replace(/\D/g, ""));
-    if (Number.isInteger(numero) && numero > 0) filtros.push(`numero.eq.${numero}`);
+    const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
+    if (numero) filtros.push(`numero.eq.${numero}`);
 
     const { data: porCliente } = await supabase
       .from("shipment_orders")

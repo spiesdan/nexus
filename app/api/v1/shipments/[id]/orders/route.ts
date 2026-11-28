@@ -26,7 +26,7 @@ import {
 } from "@/lib/expedicao/endereco-da-entrega";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import { STATUS_EMBARCAVEIS } from "@/lib/schemas/expedicao";
-import { termoDeBusca } from "@/lib/api/busca";
+import { termosDeBusca } from "@/lib/api/busca";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -109,15 +109,16 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     .eq("organization_id", authz.org.orgId)
     .in("status", [...STATUS_EMBARCAVEIS]);
 
-  const termo = busca ? termoDeBusca(busca) : "";
-  if (termo) {
+  // Uma palavra por `or=` (o PostgREST junta os repetidos com E), já sem os
+  // caracteres que o `or=`/`ilike` tratam como sintaxe — ver `lib/api/busca.ts`.
+  for (const termo of busca ? termosDeBusca(busca) : []) {
     const filtros = [
       `cliente_nome.ilike.%${termo}%`,
       `cidade.ilike.%${termo}%`,
       `endereco_entrega.ilike.%${termo}%`,
     ];
-    const numero = Number(termo.replace(/\D/g, ""));
-    if (Number.isInteger(numero) && numero > 0) {
+    const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
+    if (numero) {
       filtros.push(`numero.eq.${numero}`, `numero_mercos.eq.${numero}`);
     }
     q = q.or(filtros.join(","));
