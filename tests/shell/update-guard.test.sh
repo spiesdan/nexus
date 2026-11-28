@@ -83,6 +83,21 @@ case " $* " in
   # devolver algo: com PREV_IMAGE vazio o rollback nem seria tentado, e o teste
   # do agente passaria mesmo com o defeito de volta.
   *" images "*) printf 'sha256:deadbeef\n' ;;
+  # Schema (`psql_run -1 -f -`). O primeiro `-f` devolve um deadlock com o
+  # DETAIL que o Postgres real imprime; o segundo passa. É o que prova a
+  # retentativa e o log do objeto travado (caso 4e).
+  *" psql "*)
+    case " $* " in
+      *" -f "*)
+        printf 'psql-f\n' >> "$PSQL_LOG"
+        if [ "${INJETAR_DEADLOCK:-0}" = "1" ] && [ ! -f "$DEADLOCK_ONCE" ]; then
+          touch "$DEADLOCK_ONCE"
+          printf 'psql:<stdin>:29312: ERROR:  deadlock detected\nDETAIL:  Process 123 waits for AccessExclusiveLock on relation 16384 of database 5; blocked by process 456.\nProcess 456 waits for ShareLock on transaction 789; blocked by process 123.\nHINT:  See server log for query details.\n'
+        else
+          printf 'SET\n'
+        fi ;;
+      *) : ;;
+    esac ;;
 esac
 exit 0
 STUB
@@ -133,7 +148,7 @@ fi
 exec "$REAL_GIT" "\$@"
 STUB
 chmod +x "$WORK/bin/docker" "$WORK/bin/crontab" "$WORK/bin/flock" "$WORK/bin/curl" "$WORK/bin/git"
-export DOCKER_LOG="$WORK/docker.log" CURL_LOG="$WORK/curl.log"
+export DOCKER_LOG="$WORK/docker.log" CURL_LOG="$WORK/curl.log" PSQL_LOG="$WORK/psql.log" DEADLOCK_ONCE="$WORK/deadlock.once"
 export FAKE_CRONTAB="$WORK/crontab.txt"
 export PATH="$WORK/bin:$PATH"
 
@@ -249,6 +264,17 @@ check "o scheduler herda a política da tag imutável" \
   grep -q '^SCHEDULER_PULL_POLICY=missing$' .env
 check "nenhuma das chaves novas duplicou" \
   test "$(grep -cE '^(WORKER|SCHEDULER)_(IMAGE|PULL_POLICY)=' .env)" -eq 4
+
+echo "── 4e. Deadlock no schema: repete uma vez e nomeia o objeto travado"
+# Medido em produção em 28/11/2026 (v3.0.0): o app segue atendendo durante o
+# DDL e o baseline morreu em `deadlock detected`. Sem retentativa, a saída era
+# rodar o update de novo na mão; sem o DETAIL no log, ninguém sabia o objeto.
+rm -f "$DEADLOCK_ONCE" "$PSQL_LOG"
+INJETAR_DEADLOCK=1 run_update --to v1.1.0 --force
+check "termina com sucesso depois da retentativa" test "$RC" -eq 0
+check "avisa que houve conflito de lock" grep -q "Conflito de lock" "$OUTFILE"
+check "imprime o objeto do deadlock (DETAIL)" grep -q "AccessExclusiveLock" "$OUTFILE"
+check "aplicou o schema duas vezes" test "$(wc -l < "$PSQL_LOG" | tr -d ' ')" -eq 2
 
 # ── Clone RASO: a topologia que o install.sh realmente entrega ───────────────
 # `install.sh` instala com `git clone --depth 1`. Num repositório raso o

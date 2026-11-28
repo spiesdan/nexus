@@ -267,7 +267,33 @@ if [ -f supabase/baseline.sql ]; then
   # o comando roda dentro do container do banco ou num container efêmero, e só
   # no segundo caso um bind mount teria sentido. Ler do stdin funciona nos dois
   # — e é o caminho que o próprio `_common.sh` já usa.
-  raw="$(cat "$PROJECT_DIR/supabase/baseline.sql" | psql_run -1 -f - 2>&1 || true)"
+  #
+  # `lock_timeout` curto + UMA retentativa: medido em 28/11/2026 (v3.0.0), o
+  # schema morreu em `deadlock detected` na view `sentinel_contatos_duplicados`
+  # porque o APP continuou servindo tráfego durante o DDL — o script pausa
+  # worker e scheduler, não o app. Sem `lock_timeout`, uma sessão que segura o
+  # lock faz o DDL esperar sem prazo; com ele, a tentativa aborta, o script
+  # imprime o objeto do conflito e repete uma vez. Se o conflito persistir, o
+  # update para ANTES de trocar imagem — e o operador sabe o que estava travado.
+  aplicar_baseline() {
+    {
+      printf "set lock_timeout = '5s';\n"
+      cat "$PROJECT_DIR/supabase/baseline.sql"
+    } | psql_run -1 -f - 2>&1 || true
+  }
+  raw="$(aplicar_baseline)"
+
+  if printf '%s\n' "$raw" | grep -qiE 'deadlock detected|canceling statement due to lock timeout'; then
+    c_ylw "⚠ Conflito de lock ao aplicar o schema (o app segue atendendo durante o DDL)."
+    # O DETAIL do Postgres nomeia os DOIS lados: é o que diz qual objeto travou.
+    printf '%s\n' "$raw" \
+      | grep -iE 'DETAIL|deadlock detected|lock timeout|Process [0-9]+ (waits|still waits)|while (locking|updating|deleting|inserting)' \
+      | head -6 \
+      | sed 's/^/  /' || true
+    c_ylw "  Repetindo em 3s (uma tentativa)…"
+    sleep 3
+    raw="$(aplicar_baseline)"
+  fi
 
   # Erros benignos ao re-aplicar sobre uma base existente:
   benign='already exists|multiple primary keys|multiple default values|is already a member|already a partition'
