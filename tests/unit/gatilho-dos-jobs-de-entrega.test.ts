@@ -104,6 +104,14 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "Ela é SEM `if:` de propósito — pulada, ela deixaria `build-and-push` pulado junto " +
       "e o `imagens-ok` leria `skipped` como reprovação.",
   },
+  "publish-image.yml::o-que-mudou": {
+    condicao: null,
+    efeito:
+      "Calcula a matriz do `build-and-push`: contexto `.` sempre, contexto próprio só " +
+      "quando o caminho mudou. SEM `if:` de propósito — pulado, `build-and-push` é pulado " +
+      "por `needs` e o `imagens-ok` reprova, mas o cálculo precisa rodar em todo evento " +
+      "para a matriz de tag/dispatch sair completa.",
+  },
   "publish-image.yml::build-and-push": {
     condicao: null,
     efeito:

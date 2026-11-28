@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { IMAGENS } from "../../scripts/ci/imagens-por-contexto.mjs";
+
 /**
  * A IMAGEM PUBLICADA TEM DE SER BAIXÁVEL POR QUEM NÃO TEM CONTA.
  *
@@ -42,9 +44,7 @@ const publish = readFileSync(join(RAIZ, ".github/workflows/publish-image.yml"), 
  * `matrix.include`): se alguém acrescentar uma oitava imagem, ela aparece aqui
  * sem ninguém editar o teste.
  */
-const IMAGENS_DA_MATRIZ = [...publish.matchAll(/^\s+- name: (nexus[a-z-]*)\s*$/gm)].map(
-  (m) => m[1]!,
-);
+const IMAGENS_DA_MATRIZ = IMAGENS.map((i) => i.name);
 
 /** O corpo de um job, do cabeçalho até o próximo job (mesmo helper do canal). */
 function job(yml: string, nome: string): string {

@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { IMAGENS } from "../../scripts/ci/imagens-por-contexto.mjs";
+
 /**
  * A ÂNCORA do namespace das imagens publicadas.
  *
@@ -188,7 +190,9 @@ describe("o kit aponta para o que o CI realmente publica", () => {
   });
 
   it("as imagens do kit são exatamente as que o workflow constrói", () => {
-    const naMatriz = [...PUBLICA.matchAll(/^\s{10}- name: (\S+)$/gm)].map((m) => m[1]);
+    // A matriz virou dinâmica (catálogo em scripts/ci/imagens-publicaveis.mjs);
+    // o que o workflow constrói é o que o catálogo declara.
+    const naMatriz = IMAGENS.map((i) => i.name);
     expect(naMatriz.length, "a matriz de publish-image.yml e o kit divergiram de novo").toBe(
       reposDoKit().length,
     );

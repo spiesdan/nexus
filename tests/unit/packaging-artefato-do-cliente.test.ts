@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { IMAGENS } from "../../scripts/ci/imagens-por-contexto.mjs";
+
 /**
  * O gate mecânico da doutrina de packaging (docs/doctrine/packaging.md).
  *
@@ -268,6 +270,8 @@ describe("packaging — o artefato que o cliente instala", () => {
 
   it("o workflow publica as sete imagens e injeta a versão", () => {
     const wf = fs.readFileSync(path.join(RAIZ, ".github/workflows/publish-image.yml"), "utf8");
+    // A matriz virou dinâmica: o catálogo é a fonte do que o workflow constrói.
+    const nomes = IMAGENS.map((i) => i.name);
     for (const imagem of [
       "nexus",
       "nexus-worker",
@@ -277,7 +281,7 @@ describe("packaging — o artefato que o cliente instala", () => {
       "nexus-ocr",
       "nexus-rota",
     ]) {
-      expect(wf, `publish-image.yml não publica '${imagem}'`).toContain(`name: ${imagem}`);
+      expect(nomes, `o catálogo não publica '${imagem}'`).toContain(imagem);
     }
     expect(wf, "publish-image.yml não passa APP_VERSION como build-arg").toContain("APP_VERSION=");
     // O OCR não é Node: a versão dele entra como OCR_VERSAO, que é o nome que o
