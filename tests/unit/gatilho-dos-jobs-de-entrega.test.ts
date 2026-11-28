@@ -188,6 +188,13 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
     condicao: null,
     efeito: "Este é o check obrigatório `build-and-size` (`pnpm build` em Node 22).",
   },
+  "capturas.yml::capturas": {
+    condicao: null,
+    efeito:
+      "Prova visual sob demanda (dispatch com o SHA): sobe o ambiente do e2e, roda o " +
+      "instrumento de captura e publica os PNG. SEM `if:` de propósito — desligado, o " +
+      "PR perde a evidência visual sem nenhum check reprovar.",
+  },
 
   // --- e o que legitimamente tem interruptor -----------------------------------
   "relogio.yml::tick": {
