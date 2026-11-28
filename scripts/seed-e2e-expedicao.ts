@@ -138,6 +138,9 @@ async function main(): Promise<void> {
         veiculo_tipo: "Fiorino",
         motorista_nome: "E2E Motorista",
         status: "montando",
+        // O insert em lote usa a UNIÃO das chaves: omitir aqui manda NULL e
+        // viola o NOT NULL de `rota_versao`. Explícito nas duas cargas.
+        rota_versao: 0,
       },
       {
         organization_id: orgId,
