@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
@@ -21,28 +22,80 @@ import {
   STATUS_EMBARCAVEIS,
 } from "@/lib/schemas/expedicao";
 import { createClient } from "@/lib/supabase/server";
+import { termosDeBusca } from "@/lib/api/busca";
 
 export const dynamic = "force-dynamic";
+
+const listaQuerySchema = z.object({
+  pagina: z.coerce.number().int().min(1).default(1),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+  busca: z.string().trim().max(120).optional(),
+  status: z.string().trim().optional(),
+});
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("viewer", { requestId, resource: "shipments" });
   if (!authz.ok) return authz.response;
 
-  const status = req.nextUrl.searchParams.get("status")?.trim() ?? "";
+  const sp = req.nextUrl.searchParams;
+  const parsed = listaQuerySchema.safeParse({
+    pagina: sp.get("pagina") ?? undefined,
+    limite: sp.get("limite") ?? undefined,
+    busca: sp.get("busca") ?? undefined,
+    status: sp.get("status") ?? undefined,
+  });
+  if (!parsed.success) {
+    return fail("validation_failed", "pagina/limite inválidos (limite até 200).", 422, {
+      requestId,
+      details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
+    });
+  }
+  const { pagina, limite, busca, status } = parsed.data;
+  const de = (pagina - 1) * limite;
+
   const supabase = await createClient();
   let q = supabase
     .from("shipments")
-    .select(COLUNAS_DA_CARGA)
+    .select(COLUNAS_DA_CARGA, { count: "exact" })
     .eq("organization_id", authz.org.orgId);
 
-  if (status !== "" && (STATUS_DA_CARGA as readonly string[]).includes(status)) {
+  if (status && (STATUS_DA_CARGA as readonly string[]).includes(status)) {
     q = q.eq("status", status);
   }
 
-  const { data, error } = await q.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200);
+  // Busca no servidor: número/placa/motorista e o cliente dos pedidos da carga.
+  // Cada palavra é uma condição `or=` própria (o PostgREST as junta com E), e
+  // `termosDeBusca` garante que vírgula/parêntese/curinga não virem sintaxe.
+  for (const termo of busca ? termosDeBusca(busca) : []) {
+    const filtros = [`placa.ilike.%${termo}%`, `motorista_nome.ilike.%${termo}%`];
+    const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
+    if (numero) filtros.push(`numero.eq.${numero}`);
+
+    const { data: porCliente } = await supabase
+      .from("shipment_orders")
+      .select("shipment_id, commercial_orders!inner(cliente_nome)")
+      .eq("organization_id", authz.org.orgId)
+      .ilike("commercial_orders.cliente_nome", `%${termo}%`);
+    const ids = [
+      ...new Set(
+        ((porCliente ?? []) as unknown as { shipment_id: string }[]).map((r) => r.shipment_id),
+      ),
+    ];
+    if (ids.length > 0) filtros.push(`id.in.(${ids.join(",")})`);
+    q = q.or(filtros.join(","));
+  }
+
+  const { data, count, error } = await q
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(de, de + limite - 1);
   if (error) return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
-  return ok(data ?? [], { requestId });
+
+  return ok(data ?? [], {
+    requestId,
+    meta: { total: count ?? (data ?? []).length, pagina, limite },
+  });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {
