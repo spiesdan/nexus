@@ -46,8 +46,20 @@ export function prontidaoDaCarga({
   // O MAPA MANDA quando existe: ele é a resposta do mesmo resolvedor que a
   // rota usa (`enderecoDaEntrega`), que já prefere o snapshot com rua e cai no
   // cadastro. Sem o mapa, vale o snapshot cru — comportamento antigo.
-  const enderecoDe = (id: string): string =>
-    (enderecoResolvido ? (enderecoResolvido[id] ?? "") : (porId.get(id)?.endereco_entrega ?? "")).trim();
+  const enderecoDe = (id: string): string => {
+    // O mapa manda quando TEM a chave — inclusive quando ela é `null` (o
+    // resolvedor disse que não há endereço utilizável, e o snapshot velho não
+    // pode vencer). Sem a chave (seleção trazida de outra página da fila),
+    // vale o snapshot do próprio pedido, que é o dado que sobrou.
+    const temNoMapa =
+      enderecoResolvido != null &&
+      Object.prototype.hasOwnProperty.call(enderecoResolvido, id);
+    return (
+      temNoMapa
+        ? (enderecoResolvido![id] ?? "")
+        : (porId.get(id)?.endereco_entrega ?? "")
+    ).trim();
+  };
   const semEndereco = selecionados.filter((id) => !enderecoDe(id)).length;
   const itens: ItemDeProntidao[] = [
     {

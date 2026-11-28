@@ -51,11 +51,23 @@ function diaCurto(chave: string | null | undefined): string {
  */
 export function NovaCargaClient({
   embarcaveis,
+  totalNaFila = embarcaveis.length,
+  pagina = 1,
+  limite = embarcaveis.length || 1,
+  q = "",
   enderecoResolvido,
   cidadePorContato,
   textos,
 }: {
   embarcaveis: PedidoComercial[];
+  /** Total EXATO da fila (não o tamanho da página). */
+  totalNaFila?: number;
+  /** Página 1-based da fila. */
+  pagina?: number;
+  /** Tamanho da página pedido ao servidor. */
+  limite?: number;
+  /** Busca aplicada no servidor, em toda a fila. */
+  q?: string;
   /** Pedido → endereço efetivo da entrega (cadastro incluído), resolvido no servidor. */
   enderecoResolvido?: Record<string, string | null>;
   /** `contact_id` → "CIDADE/UF". A cidade do cadastro, para o filtro achar quem não tem endereço no pedido. */
@@ -68,12 +80,16 @@ export function NovaCargaClient({
   const [placa, setPlaca] = React.useState("");
   const [veiculo, setVeiculo] = React.useState("");
   const [motorista, setMotorista] = React.useState("");
-  const [busca, setBusca] = React.useState("");
+  const [busca, setBusca] = React.useState(q);
   const [cidade, setCidade] = React.useState("");
   const [de, setDe] = React.useState("");
   const [ate, setAte] = React.useState("");
   const [filtrosAbertos, setFiltrosAbertos] = React.useState(false);
   const [selecionados, setSelecionados] = React.useState<string[]>([]);
+  // A PÁGINA MUDA; A SELEÇÃO NÃO. Guardar só o id perderia o pedido quando a
+  // página seguinte chegasse (ele não está mais em `embarcaveis`) e a revisão
+  // ficaria sem cliente/valor. O detalhe é capturado no clique e sobrevive.
+  const [detalhePorId, setDetalhePorId] = React.useState<Record<string, PedidoComercial>>({});
   // Passos são botões, não abas: a seleção fica no estado do componente e
   // sobrevive a voltar/avançar.
   const [passo, setPasso] = React.useState<1 | 2 | 3>(1);
@@ -131,8 +147,11 @@ export function NovaCargaClient({
    * carga, sem nenhum dos dois fazer o que a caixa diz.
    */
   const jaSelecionados = React.useMemo(
-    () => embarcaveis.filter((p) => selecionados.includes(p.id)),
-    [embarcaveis, selecionados],
+    () =>
+      selecionados
+        .map((id) => detalhePorId[id])
+        .filter((p): p is PedidoComercial => Boolean(p)),
+    [selecionados, detalhePorId],
   );
   /**
    * O filtro é aplicado ANTES de tirar os selecionados: a contagem "3 de 10"
@@ -169,8 +188,42 @@ export function NovaCargaClient({
     [jaSelecionados],
   );
 
-  function alternar(id: string) {
-    setSelecionados((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  function alternar(p: PedidoComercial) {
+    setSelecionados((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]));
+    setDetalhePorId((atual) => (atual[p.id] ? atual : { ...atual, [p.id]: p }));
+  }
+
+  const totalPaginas = Math.max(1, Math.ceil(totalNaFila / Math.max(1, limite)));
+
+  /** URL da fila preservando a busca remota; página 1 não suja a URL. */
+  function urlDaPagina(n: number) {
+    const params = new URLSearchParams();
+    if (q !== "") params.set("q", q);
+    if (n > 1) params.set("pagina", String(n));
+    const query = params.toString();
+    return `/app/expedicao/nova${query ? `?${query}` : ""}`;
+  }
+
+  /** Enter/botão: a busca é do SERVIDOR, em toda a fila — não só do lote. */
+  /** Marca TODOS os resultados visíveis do filtro, com o escopo escrito. */
+  function selecionarFiltrados() {
+    setSelecionados((atual) => {
+      const ids = new Set(atual);
+      for (const p of filtrados) ids.add(p.id);
+      return [...ids];
+    });
+    setDetalhePorId((atual) => {
+      const proximo = { ...atual };
+      for (const p of filtrados) proximo[p.id] = p;
+      return proximo;
+    });
+  }
+
+  function buscarNaFila() {
+    const params = new URLSearchParams();
+    if (busca.trim() !== "") params.set("q", busca.trim());
+    const query = params.toString();
+    router.push(`/app/expedicao/nova${query ? `?${query}` : ""}`);
   }
 
   function limparFiltroDePedido() {
@@ -199,10 +252,7 @@ export function NovaCargaClient({
 
       // Ao gerar a carga, a revisão do Mercos corre sobre TODOS os pedidos que
       // estão saindo — a geração não pode partir de dado do ERP defasado.
-      const numeros = selecionados
-        .map((id) => embarcaveis.find((p) => p.id === id))
-        .filter((p): p is PedidoComercial => Boolean(p))
-        .map((p) => p.numero);
+      const numeros = jaSelecionados.map((p) => p.numero);
       await apiClient.post("/api/v1/commercial-orders/importar-mercos", { revisarNumeros: numeros });
 
       nexusToast.success(`${t("Carga criada")}: ${numeroDaCarga(carga.numero)}`);
@@ -237,7 +287,10 @@ export function NovaCargaClient({
 
   const prontidao = prontidaoDaCarga({
     selecionados,
-    pedidos: embarcaveis as Array<{ id: string; endereco_entrega?: string | null }>,
+    pedidos: [...embarcaveis, ...jaSelecionados] as Array<{
+      id: string;
+      endereco_entrega?: string | null;
+    }>,
     enderecoResolvido,
     placa,
     motorista,
@@ -259,9 +312,9 @@ export function NovaCargaClient({
         title={textos.titulo}
         subtitle={textos.subtitulo}
         actions={
-          <Badge variant={embarcaveis.length > 0 ? "default" : "neutral"}>
-            {embarcaveis.length}{" "}
-            {embarcaveis.length === 1 ? t("pedido na fila") : t("pedidos na fila")}
+          <Badge variant={totalNaFila > 0 ? "default" : "neutral"} data-testid="carga-total-fila">
+            {totalNaFila}{" "}
+            {totalNaFila === 1 ? t("pedido na fila") : t("pedidos na fila")}
           </Badge>
         }
       />
@@ -385,7 +438,26 @@ export function NovaCargaClient({
                     aria-label={t("Buscar pedido")}
                     data-testid="carga-busca"
                     className="h-10 pl-9"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        buscarNaFila();
+                      }
+                    }}
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={buscarNaFila}>
+                    <MagnifyingGlass size={14} /> {t("Buscar na fila inteira")}
+                  </Button>
+                  {q !== "" ? (
+                    <p className="text-xs text-muted-foreground" data-testid="carga-busca-remota">
+                      {t("Resultados para")} <strong>{q}</strong> {t("em toda a fila.")}{" "}
+                      <Link href="/app/expedicao/nova" className="underline underline-offset-4">
+                        {t("Limpar")}
+                      </Link>
+                    </p>
+                  ) : null}
                 </div>
 
                 {(filtrosAbertos || filtroDePedidoAtivo) && (
@@ -449,16 +521,53 @@ export function NovaCargaClient({
 
                 {filtrando && (
                   <p className="text-xs text-muted-foreground" data-testid="carga-busca-conta">
-                    {`${resultadosDoFiltro.length} de ${embarcaveis.length} pedidos`}
+                    {`${resultadosDoFiltro.length} de ${embarcaveis.length} pedidos${totalNaFila > embarcaveis.length ? ` ${t("nesta página")}` : ""}`}
                   </p>
                 )}
                 {semCidade > 0 && (
                   <p className="text-xs text-warning-fg" data-testid="carga-sem-cidade">
                     {t("{n} pedido(s) sem cidade no cadastro").replace("{n}", String(semCidade))}
+                    {totalNaFila > embarcaveis.length ? ` ${t("nesta página")}` : ""}
                   </p>
                 )}
+                {totalNaFila > 0 ? (
+                  <p className="text-xs text-muted-foreground" data-testid="carga-fila-conta">
+                    {t("Mostrando {n} de {total}").replace("{n}", String(embarcaveis.length)).replace("{total}", String(totalNaFila))}
+                    {totalPaginas > 1
+                      ? ` · ${t("página {p} de {t}").replace("{p}", String(pagina)).replace("{t}", String(totalPaginas))}`
+                      : ""}
+                  </p>
+                ) : null}
               </>
             )}
+
+            {/* Seleção em lote com ESCOPO: a página ou o filtro inteiro. O
+                botão só promete o que a tela tem carregado; com paginação, o
+                rótulo diz "desta página" em vez de fingir "todos". */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={selecionarFiltrados}
+                disabled={filtrados.length === 0}
+                data-testid="carga-selecionar-filtrados"
+              >
+                {`${t("Selecionar os")} ${filtrados.length} ${t("filtrados")}`}
+                {totalNaFila > embarcaveis.length ? ` ${t("desta página")}` : ""}
+              </Button>
+              {selecionados.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelecionados([])}
+                  data-testid="carga-desfazer-selecao"
+                >
+                  {`${t("Desfazer seleção")} (${selecionados.length})`}
+                </Button>
+              ) : null}
+            </div>
 
             {/* Busca sem resultado é "não achei", e é diferente de "não há
                 pedidos": a pessoa precisa saber se o pedido não existe ou se
@@ -519,7 +628,7 @@ export function NovaCargaClient({
                         <input
                           type="checkbox"
                           checked={selecionados.includes(p.id)}
-                          onChange={() => alternar(p.id)}
+                          onChange={() => alternar(p)}
                           data-testid={`carga-pedido-${p.numero}`}
                           className="h-4 w-4 shrink-0 accent-accent"
                         />
@@ -555,6 +664,35 @@ export function NovaCargaClient({
                 })}
               </ul>
             )}
+            {totalPaginas > 1 ? (
+              <nav
+                aria-label={t("Paginação da fila")}
+                className="flex flex-wrap items-center justify-between gap-2"
+                data-testid="carga-fila-paginacao"
+              >
+                {pagina > 1 ? (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={urlDaPagina(pagina - 1)}>{t("Anterior")}</Link>
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" disabled>
+                    {t("Anterior")}
+                  </Button>
+                )}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("Página {p} de {t}").replace("{p}", String(pagina)).replace("{t}", String(totalPaginas))}
+                </span>
+                {pagina < totalPaginas ? (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={urlDaPagina(pagina + 1)}>{t("Próxima")}</Link>
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" disabled>
+                    {t("Próxima")}
+                  </Button>
+                )}
+              </nav>
+            ) : null}
           </div>
         </Card>
 
@@ -594,7 +732,7 @@ export function NovaCargaClient({
                         <input
                           type="checkbox"
                           checked
-                          onChange={() => alternar(p.id)}
+                          onChange={() => alternar(p)}
                           data-testid={`carga-selecionado-${p.numero}`}
                           className="h-4 w-4 shrink-0 accent-accent"
                         />
