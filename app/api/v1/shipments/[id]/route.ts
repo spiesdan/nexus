@@ -21,6 +21,7 @@ import {
 } from "@/lib/expedicao/endereco-da-entrega";
 import { cargaPatchSchema, COLUNAS_DA_CARGA } from "@/lib/schemas/expedicao";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
+import { camposDeEquipeFaltando, mensagemEquipeFaltando } from "@/lib/expedicao/equipe";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -189,6 +190,17 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
       });
     }
     if (parsed.data.status === "em_rota" && statusAtual === "montando") {
+      // Mesma pré-condição do POST /rota/iniciar: o ato de pôr a carga na rua
+      // exige motorista e placa; não há formato novo nem UUID.
+      const faltandoEquipe = camposDeEquipeFaltando(
+        antes.carga as unknown as { motorista_nome?: string | null; placa?: string | null },
+      );
+      if (faltandoEquipe.length > 0) {
+        return fail("validation_failed", mensagemEquipeFaltando(faltandoEquipe), 422, {
+          requestId,
+          details: { campos: faltandoEquipe },
+        });
+      }
       // Conferência §49 (mesma regra do iniciar — ver lib/entregas/separacao).
       const naoSeparados = qtdNaoSeparados(antes.itens);
       if (naoSeparados > 0) {

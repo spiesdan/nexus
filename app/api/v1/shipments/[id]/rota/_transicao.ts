@@ -14,6 +14,10 @@ import { createClient } from "@/lib/supabase/server";
 
 import { carregarCargaComParadas } from "./_carga";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
+import {
+  camposDeEquipeFaltando,
+  mensagemEquipeFaltando,
+} from "@/lib/expedicao/equipe";
 
 export async function transicaoDeRota(
   _req: NextRequest,
@@ -31,6 +35,14 @@ export async function transicaoDeRota(
   if (para === "iniciar") {
     if (d.carga.status !== "montando") {
       return fail("validation_failed", "Só carga montando inicia rota.", 422, { requestId });
+    }
+    // Publicar/iniciar é o ato em que a equipe precisa estar completa.
+    const faltandoEquipe = camposDeEquipeFaltando(d.carga);
+    if (faltandoEquipe.length > 0) {
+      return fail("validation_failed", mensagemEquipeFaltando(faltandoEquipe), 422, {
+        requestId,
+        details: { campos: faltandoEquipe },
+      });
     }
     if (d.paradas.length === 0) {
       return fail("validation_failed", "Carga sem pedidos.", 422, { requestId });

@@ -79,10 +79,16 @@ function tabelas(
   statusDaCarga = "montando",
   erroAoExcluir: unknown = null,
   itens: ItemDaCarga[] = [ITEM_PADRAO],
+  equipe: { placa: string | null; motorista_nome: string | null } = {
+    placa: "ABC1D23",
+    motorista_nome: "João",
+  },
 ) {
   return {
     shipments: (op: string) =>
-      op === "delete" ? { data: null, error: erroAoExcluir } : { data: { id: "s1", status: statusDaCarga }, error: null },
+      op === "delete"
+        ? { data: null, error: erroAoExcluir }
+        : { data: { id: "s1", status: statusDaCarga, ...equipe }, error: null },
     shipment_orders: () => ({ data: itens, error: null }),
     commercial_orders: (op: string) =>
       op === "update"
@@ -254,6 +260,23 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
     vi.mocked(createClient).mockResolvedValue({ from: fake(tabelas("em_rota")) } as never);
     const res = await patch("s1", { status: "cancelada" });
     expect(res.status).toBe(403);
+  });
+
+  it("montando→em_rota sem motorista/placa → 422 nomeando a equipe", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1" },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(tabelas("montando", null, [ITEM_PADRAO], { placa: null, motorista_nome: "" })),
+    } as never);
+
+    const res = await patch("s1", { status: "em_rota" });
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { message: string; details: { campos: string[] } } };
+    expect(corpo.error.message).toContain("motorista");
+    expect(corpo.error.details.campos).toEqual(["motorista_nome", "placa"]);
   });
 
   it("manager cancela rota em andamento", async () => {
