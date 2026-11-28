@@ -8,6 +8,61 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.0.0] — 2026-11-28
+
+### ⚠️ Requer atenção
+
+- **Publicar a carga exige motorista e placa preenchidos** Preencha motorista e placa na carga antes de clicar em publicar. Cargas já em
+  rota continuam funcionando sem alteração.
+
+### Adicionado
+
+- **Pedido marcado no painel da carga ganha o botão Adicionar na própria linha** No painel de pedidos disponíveis da carga, o pedido que você marca agora
+  mostra **Adicionar** ao lado do próprio item. Antes, a única ação ficava no
+  rodapé: em carga longa era preciso rolar a lista inteira para incluir um
+  pedido do topo.
+
+  O botão de lote no rodapé continua igual, e cada clique adiciona um único
+  pedido. O pedido sai da lista de disponíveis no mesmo instante em que entra
+  na carga.
+
+- **A fila da expedição pagina, conta e busca no servidor** As listas de cargas e de pedidos elegíveis deixam de parar em 200 itens em
+  silêncio. A resposta mantém `data` como antes e ganha `meta.total`, `pagina` e
+  `limite`; a busca é feita no servidor por número, placa, motorista, cliente ou
+  endereço, e a ordenação é estável para não repetir item entre páginas. Pedido já
+  em outra carga continua fora da lista de disponíveis e nomeado à parte.
+
+  A busca é literal: vírgula, parêntese, aspas, barra invertida e curingas do
+  `ilike` (`%`, `*`, `_`) não quebram mais a consulta nem mudam o significado do
+  termo — "cabo, 3m" procura as duas palavras em vez de derrubar a tela.
+
+- **Separar a carga inteira em um clique** A expedição passa a ter uma chamada única para marcar como separados todos os
+  pedidos ainda pendentes de uma carga em montagem, em vez de um PATCH por pedido.
+  A resposta diz quantos foram marcados, o total da carga e quantos já estavam
+  separados; repetir a chamada devolve zero marcado sem reescrever o carimbo. Carga
+  que já saiu da doca recusa a operação com 409, e a ação fica registrada em um
+  único evento de auditoria.
+
+### Alterado
+
+- **Publicar a carga exige motorista e placa preenchidos** Publicar ou iniciar uma carga em montagem agora exige motorista e placa com
+  texto não vazio. Faltando um dos dois, a API devolve 422 nomeando o campo e a
+  tela pede o preenchimento antes de publicar. Texto legado continua valendo; a
+  regra vale no ato, não retroativamente, então carga que já está em rota não é
+  bloqueada.
+
+### Corrigido
+
+- **Selo da rota só diz Publicada quando a carga saiu para a rua** Na tela de rota, salvar a ordem de uma carga ainda em montagem fazia o selo
+  dizer **Publicada** — e o botão **Publicar rota** continuava ao lado, no mesmo
+  estado. O campo `rota_em` é gravado ao salvar a ordem, não ao publicar; por
+  isso ele não serve de prova.
+
+  Agora o selo segue o estado canônico: **Proposta** até a carga virar
+  **em rota**, **Publicada** depois disso e **Concluída** no fim. O horário
+  "Publicada em" usa a saída para a rua (`started_at`), não o salvamento da
+  ordem. **Publicada** nunca coexiste com o botão de publicar.
+
 ## [2.3.1] — 2026-11-28
 
 ### Corrigido
@@ -9447,7 +9502,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v2.3.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/spiesdan/nexus/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/spiesdan/nexus/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/spiesdan/nexus/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/spiesdan/nexus/compare/v2.1.1...v2.2.0
