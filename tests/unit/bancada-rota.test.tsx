@@ -1,0 +1,151 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BancadaRota, type ParadaDaBancada } from "@/app/app/expedicao/[id]/_bancada-rota";
+
+/**
+ * BANCADA DE ROTA — LISTA E MAPA NA MESMA SELEÇÃO.
+ *
+ * O que este teste prende (e que a integração futura não pode desfazer):
+ *
+ *   - a lista é a fonte da leitura: sequência, cliente, pedidos, estado,
+ *     precisão do pino e ETA no MESMO item;
+ *   - clicar numa parada seleciona aquela chave — é o que destaca o pino;
+ *   - a precisão é texto ("Pino aproximado", "Sem coordenada"), nunca só cor;
+ *   - a fonte do cálculo é uma frase honesta ("pelas ruas" × "aproximada");
+ *   - a bancada NÃO decide publicação: nenhum "Publicar" nasce aqui.
+ */
+function parada(extra: Partial<ParadaDaBancada>): ParadaDaBancada {
+  return {
+    chave: "p1",
+    cliente: "Mercado Central",
+    contact_id: "c1",
+    endereco: "Rua das Flores, 120",
+    fone: null,
+    lat: -26.1,
+    lng: -50.2,
+    ordem: 1,
+    estado: "pendente",
+    precisao: "confirmada",
+    pedidos: [{ order_id: "o1", numero: 101, total_cents: 12_500, status: "na_carga" }],
+    ...extra,
+  };
+}
+
+const PARADAS: ParadaDaBancada[] = [
+  parada({ chave: "p1", ordem: 1, cliente: "Mercado Central" }),
+  parada({
+    chave: "p2",
+    ordem: 2,
+    cliente: "Padaria do Bairro",
+    precisao: "aproximada",
+    estado: "proxima",
+    endereco: "Rua sem número",
+    etaTexto: "14:20",
+    distanciaTexto: "12,4 km",
+  }),
+  parada({
+    chave: "p3",
+    ordem: 3,
+    cliente: "Oficina Silva",
+    lat: null,
+    lng: null,
+    endereco: null,
+    estado: "problema",
+  }),
+];
+
+function montar(selecionada: string | null = "p2") {
+  const aoSelecionar = vi.fn();
+  render(
+    <BancadaRota
+      paradas={PARADAS}
+      selecionada={selecionada}
+      aoSelecionar={aoSelecionar}
+      resumo={{
+        total: 3,
+        semCoordenada: 1,
+        aproximadas: 1,
+        fonte: "aproximada",
+        distanciaTexto: "34,7 km",
+        duracaoTexto: "1 h 10",
+        atualizadoEmTexto: "calculado há 5 min",
+      }}
+      mapa={<div data-testid="mapa-slot" />}
+    />,
+  );
+  return { aoSelecionar };
+}
+
+afterEach(cleanup);
+
+describe("BancadaRota", () => {
+  it("mostra parada, pedidos, valor, ETA e distância no mesmo item", () => {
+    montar();
+    expect(screen.getByTestId("bancada-resumo")).toHaveTextContent(
+      "3 paradas · 1 sem coordenada · 1 com pino aproximado",
+    );
+    expect(screen.getByText("Padaria do Bairro")).toBeInTheDocument();
+    expect(screen.getByText("Rua das Flores, 120")).toBeInTheDocument();
+    expect(screen.getByText(/ETA/)).toHaveTextContent("14:20");
+    expect(screen.getByText(/12,4 km/)).toBeInTheDocument();
+    const linha1 = screen.getByText("Mercado Central").closest("button")!;
+    expect(within(linha1).getByText("R$ 125,00")).toBeInTheDocument();
+  });
+
+  it("marca a precisão e a falta de coordenada com texto, não só cor", () => {
+    montar();
+    expect(screen.getByText("Pino aproximado")).toBeInTheDocument();
+    expect(screen.getByText("Sem coordenada")).toBeInTheDocument();
+    expect(screen.getByText("Pino confirmado")).toBeInTheDocument();
+    expect(screen.getByText("Endereço não informado")).toBeInTheDocument();
+  });
+
+  it("diz de onde veio o cálculo, sem fingir precisão", () => {
+    montar();
+    const fonte = screen.getByTestId("bancada-fonte");
+    expect(fonte).toHaveTextContent("Ordem aproximada (linha reta)");
+    expect(fonte).toHaveTextContent("distância e tempo são estimativas");
+    expect(fonte).toHaveTextContent("34,7 km");
+    expect(fonte).toHaveTextContent("1 h 10");
+  });
+
+  it("clicar na parada seleciona aquela chave", () => {
+    const { aoSelecionar } = montar();
+    fireEvent.click(screen.getByText("Mercado Central"));
+    expect(aoSelecionar).toHaveBeenCalledWith("p1");
+  });
+
+  it("a selecionada é a linha marcada para leitor de tela", () => {
+    montar("p2");
+    const linha = screen.getByText("Padaria do Bairro").closest("button");
+    expect(linha).toHaveAttribute("aria-current", "true");
+    expect(screen.getByText(/Parada selecionada/)).toHaveTextContent("2 Padaria do Bairro");
+  });
+
+  it("a lista recolhe no desktop e o botão anuncia o estado", () => {
+    montar();
+    const recolher = screen.getByRole("button", { name: /Recolher lista/ });
+    expect(recolher).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(recolher);
+    expect(screen.getByRole("button", { name: /Mostrar lista/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(document.querySelector("#bancada-lista")).toHaveClass("lg:hidden");
+  });
+
+  it("no celular alterna Lista/Mapa sem desmontar o mapa", () => {
+    montar();
+    expect(screen.getByTestId("mapa-slot")).toBeInTheDocument();
+    const mapa = screen.getByRole("button", { name: "Mapa" });
+    fireEvent.click(mapa);
+    expect(mapa).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("mapa-slot")).toBeInTheDocument();
+  });
+
+  it("não decide publicação: nenhum botão de publicar nasce na bancada", () => {
+    montar();
+    expect(screen.queryByText(/Publicar/)).toBeNull();
+  });
+});

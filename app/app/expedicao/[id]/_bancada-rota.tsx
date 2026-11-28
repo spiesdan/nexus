@@ -1,0 +1,324 @@
+"use client";
+
+import * as React from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useT } from "@/hooks/i18n/useT";
+import {
+  ArrowsOutSimple,
+  CaretLeft,
+  CaretRight,
+  CheckCircle,
+  Clock,
+  List,
+  MapPin,
+  Warning,
+} from "@/lib/ui/icons";
+import { comoMoeda } from "@/lib/format/moeda";
+import { cn } from "@/lib/utils";
+
+import type { PontoParadaMapa } from "./_mapa-rota";
+
+/**
+ * BANCADA DE ROTA — LISTA E MAPA NA MESMA MESA.
+ *
+ * O problema que ela resolve: a rota era um mapa grande com painéis soltos
+ * embaixo, e a parada selecionada no mapa não era a linha que a pessoa estava
+ * lendo. Aqui a lista manda: clicar numa parada destaca o pino, clicar no pino
+ * destaca a linha, e a mesma parada não aparece em dois lugares com nomes
+ * diferentes.
+ *
+ * ## O que este componente NÃO decide
+ *
+ * Estado de publicação, versão da rota, precondição de motorista/veículo e
+ * qualquer transição são do domínio — a bancada é apresentacional. Ela recebe
+ * `paradas`, `resumo`, o `mapa` já montado (o chamador passa `<MapaRota …>`) e
+ * um slot `acoes` para os botões da página. Nada aqui chama API.
+ *
+ * ## Responsivo
+ *
+ * Em `lg` são duas colunas: lista (320–420 px) e mapa. A lista pode ser
+ * recolhida — o mapa ocupa a largura e a seleção continua. Em telas estreitas
+ * há um seletor Lista/Mapa; o mapa fica montado (escondido por CSS) para não
+ * perder enquadramento nem recriar o MapLibre a cada troca.
+ */
+
+/** Uma parada na bancada: o ponto do mapa + o que a lista mostra a mais. */
+export interface ParadaDaBancada extends PontoParadaMapa {
+  /** ETA até esta parada, já formatado pelo chamador ("14:20", "~35 min"). */
+  etaTexto?: string | null;
+  /** Distância até esta parada, já formatada ("12,4 km"). */
+  distanciaTexto?: string | null;
+}
+
+/** De onde veio a distância/duração — o rótulo não pode fingir precisão. */
+export type FonteDoCalculo = "ruas" | "aproximada" | "nao_calculada";
+
+export interface ResumoDaBancada {
+  total: number;
+  /** Paradas sem latitude/longitude: continuam na lista e fora do mapa. */
+  semCoordenada: number;
+  /** Paradas com pino de rua/bairro/cidade (precisão aproximada). */
+  aproximadas: number;
+  fonte: FonteDoCalculo;
+  distanciaTexto?: string | null;
+  duracaoTexto?: string | null;
+  /** "Calculado há 5 min" — o chamador formata; aqui só se exibe. */
+  atualizadoEmTexto?: string | null;
+}
+
+const TOM_DO_ESTADO: Record<
+  PontoParadaMapa["estado"],
+  { rotulo: string; variante: "neutral" | "info" | "warning" | "success" | "error" }
+> = {
+  pendente: { rotulo: "Pendente", variante: "neutral" },
+  proxima: { rotulo: "Próxima", variante: "info" },
+  atendimento: { rotulo: "Em atendimento", variante: "warning" },
+  entregue: { rotulo: "Entregue", variante: "success" },
+  problema: { rotulo: "Problema", variante: "error" },
+};
+
+const ROTULO_DA_FONTE: Record<FonteDoCalculo, string> = {
+  ruas: "Rota pelas ruas",
+  aproximada: "Ordem aproximada (linha reta)",
+  nao_calculada: "Sem cálculo de rota",
+};
+
+export function BancadaRota({
+  paradas,
+  selecionada,
+  aoSelecionar,
+  resumo,
+  mapa,
+  acoes,
+  vazio,
+}: {
+  paradas: ParadaDaBancada[];
+  selecionada: string | null;
+  aoSelecionar: (chave: string) => void;
+  resumo: ResumoDaBancada;
+  /** O mapa já montado pelo chamador (MapaRota), com a mesma seleção. */
+  mapa: React.ReactNode;
+  /** Botões da página (calcular, otimizar, publicar…). O estado é do domínio. */
+  acoes?: React.ReactNode;
+  /** Estado vazio próprio, quando a carga não tem parada. */
+  vazio?: React.ReactNode;
+}) {
+  const t = useT();
+  /** No celular só uma das duas aparece por vez; o mapa continua montado. */
+  const [vista, setVista] = React.useState<"lista" | "mapa">("lista");
+  /** No desktop a lista pode sair de cena e devolver a largura ao mapa. */
+  const [recolhida, setRecolhida] = React.useState(false);
+  const listaRef = React.useRef<HTMLUListElement>(null);
+
+  // A seleção pode vir do mapa (clique no pino). A lista acompanha.
+  React.useEffect(() => {
+    if (!selecionada || !listaRef.current) return;
+    const linha = listaRef.current.querySelector<HTMLElement>(
+      `[data-chave="${CSS.escape(selecionada)}"]`,
+    );
+    // jsdom não implementa `scrollIntoView`; no navegador ele existe.
+    if (typeof linha?.scrollIntoView === "function") linha.scrollIntoView({ block: "nearest" });
+  }, [selecionada]);
+
+  const selecionadaNaLista = paradas.find((p) => p.chave === selecionada) ?? null;
+
+  return (
+    <section aria-label={t("Bancada da rota")} className="min-w-0">
+      <div
+        className={cn(
+          "grid min-w-0 gap-4",
+          recolhida
+            ? "lg:grid-cols-[auto_minmax(0,1fr)]"
+            : "lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]",
+        )}
+      >
+        {/* ── LISTA / CONTROLES ─────────────────────────────────────────── */}
+        <div className={cn("min-w-0 space-y-3", vista === "mapa" && "hidden lg:block")}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-medium text-text">{t("Paradas da rota")}</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground" data-testid="bancada-resumo">
+                {resumo.total} {resumo.total === 1 ? t("parada") : t("paradas")}
+                {resumo.semCoordenada > 0
+                  ? ` · ${resumo.semCoordenada} ${t("sem coordenada")}`
+                  : ""}
+                {resumo.aproximadas > 0
+                  ? ` · ${resumo.aproximadas} ${t("com pino aproximado")}`
+                  : ""}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="hidden min-h-11 lg:inline-flex"
+                aria-expanded={!recolhida}
+                aria-controls="bancada-lista"
+                onClick={() => setRecolhida((v) => !v)}
+              >
+                {recolhida ? <CaretRight size={15} aria-hidden /> : <CaretLeft size={15} aria-hidden />}
+                {recolhida ? t("Mostrar lista") : t("Recolher lista")}
+              </Button>
+            </div>
+          </div>
+
+          {acoes ? <div className="flex flex-wrap items-center gap-2">{acoes}</div> : null}
+
+          {/* A fonte do cálculo é uma frase, não um número solto. */}
+          <p
+            className={cn(
+              "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-xs",
+              resumo.fonte === "ruas"
+                ? "border-border bg-stage-2 text-text"
+                : "border-warning/40 bg-warning-bg text-warning-fg",
+            )}
+            data-testid="bancada-fonte"
+          >
+            {resumo.fonte === "ruas" ? (
+              <CheckCircle size={14} aria-hidden className="shrink-0" />
+            ) : (
+              <Warning size={14} aria-hidden className="shrink-0" />
+            )}
+            <span className="font-medium">{t(ROTULO_DA_FONTE[resumo.fonte])}</span>
+            {resumo.fonte === "aproximada" ? (
+              <span>{t("distância e tempo são estimativas, não rota de ruas.")}</span>
+            ) : null}
+            {resumo.fonte !== "nao_calculada" && resumo.distanciaTexto ? (
+              <span className="tabular-nums">· {resumo.distanciaTexto}</span>
+            ) : null}
+            {resumo.fonte !== "nao_calculada" && resumo.duracaoTexto ? (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Clock size={13} aria-hidden /> {resumo.duracaoTexto}
+              </span>
+            ) : null}
+            {resumo.atualizadoEmTexto ? (
+              <span className="text-text-subtle">· {resumo.atualizadoEmTexto}</span>
+            ) : null}
+          </p>
+
+          <div id="bancada-lista" className={cn(recolhida && "lg:hidden")}>
+            {paradas.length === 0 ? (
+              (vazio ?? (
+                <p className="rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted-foreground">
+                  {t("Nenhuma parada nesta rota ainda.")}
+                </p>
+              ))
+            ) : (
+              <ul ref={listaRef} className="space-y-2" aria-label={t("Paradas na ordem")}>
+                {paradas.map((parada) => {
+                  const estado = TOM_DO_ESTADO[parada.estado];
+                  const ativa = parada.chave === selecionada;
+                  const semCoord = parada.lat == null || parada.lng == null;
+                  return (
+                    <li key={parada.chave}>
+                      <button
+                        type="button"
+                        data-chave={parada.chave}
+                        aria-current={ativa ? "true" : undefined}
+                        onClick={() => aoSelecionar(parada.chave)}
+                        className={cn(
+                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors",
+                          ativa
+                            ? "border-accent bg-accent-soft/30"
+                            : "border-border hover:border-accent/40",
+                        )}
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                            ativa ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {parada.ordem}
+                        </span>
+                        <span className="min-w-0 flex-1 space-y-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="min-w-0 truncate text-sm font-medium text-text">
+                              {parada.cliente}
+                            </span>
+                            <Badge variant={estado.variante}>{t(estado.rotulo)}</Badge>
+                            {semCoord ? (
+                              <Badge variant="warning">{t("Sem coordenada")}</Badge>
+                            ) : parada.precisao === "aproximada" ? (
+                              <Badge variant="neutral">{t("Pino aproximado")}</Badge>
+                            ) : (
+                              <Badge variant="success">{t("Pino confirmado")}</Badge>
+                            )}
+                          </span>
+                          <span className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                            <MapPin size={13} aria-hidden className="mt-0.5 shrink-0" />
+                            <span className="min-w-0 break-words">
+                              {parada.endereco?.trim() || t("Endereço não informado")}
+                              {parada.semNumero ? ` · ${t("sem número")}` : ""}
+                            </span>
+                          </span>
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-subtle">
+                            <span>
+                              {parada.pedidos.length}{" "}
+                              {parada.pedidos.length === 1 ? t("pedido") : t("pedidos")} ·{" "}
+                              <span className="tabular-nums">
+                                {comoMoeda(
+                                  parada.pedidos.reduce((s, p) => s + (p.total_cents || 0), 0),
+                                  "BRL",
+                                )}
+                              </span>
+                            </span>
+                            {parada.veiculoRotulo ? <span>· {parada.veiculoRotulo}</span> : null}
+                            {parada.etaTexto ? (
+                              <span className="tabular-nums">· {t("ETA")} {parada.etaTexto}</span>
+                            ) : null}
+                            {parada.distanciaTexto ? (
+                              <span className="tabular-nums">· {parada.distanciaTexto}</span>
+                            ) : null}
+                          </span>
+                        </span>
+                        <CaretRight size={14} aria-hidden className="mt-1.5 shrink-0 text-text-subtle" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <p aria-live="polite" className="sr-only">
+            {selecionadaNaLista
+              ? `${t("Parada selecionada")}: ${selecionadaNaLista.ordem} ${selecionadaNaLista.cliente}`
+              : ""}
+          </p>
+        </div>
+
+        {/* ── MAPA ──────────────────────────────────────────────────────── */}
+        <div className={cn("min-w-0", vista === "lista" && "hidden lg:block")}>{mapa}</div>
+      </div>
+
+      {/* Seletor do celular: o mapa fica montado o tempo todo. */}
+      <div className="mt-3 flex items-center gap-2 lg:hidden" role="group" aria-label={t("Ver")}>
+        <Button
+          type="button"
+          size="sm"
+          variant={vista === "lista" ? "default" : "outline"}
+          aria-pressed={vista === "lista"}
+          className="min-h-11 flex-1"
+          onClick={() => setVista("lista")}
+        >
+          <List size={15} aria-hidden /> {t("Lista")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={vista === "mapa" ? "default" : "outline"}
+          aria-pressed={vista === "mapa"}
+          className="min-h-11 flex-1"
+          onClick={() => setVista("mapa")}
+        >
+          <ArrowsOutSimple size={15} aria-hidden /> {t("Mapa")}
+        </Button>
+      </div>
+    </section>
+  );
+}
