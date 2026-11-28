@@ -70,6 +70,14 @@ async function main(): Promise<void> {
     .eq("organization_id", orgId)
     .eq("observacoes", MARCADOR);
   if (erroPedidos) throw new Error(`limpar pedidos: ${erroPedidos.message}`);
+  // Contatos também são deste seed: sem esta limpeza, cada execução deixaria
+  // mais 205 "Cliente E2E Expedição…" na base (o QA pegou no #1004).
+  const { error: erroContatosAntigos } = await db
+    .from("contacts")
+    .delete()
+    .eq("organization_id", orgId)
+    .eq("source", MARCADOR);
+  if (erroContatosAntigos) throw new Error(`limpar contatos: ${erroContatosAntigos.message}`);
 
   // ── Contatos (endereço preenchido: a parada tem para onde ir) ─────────────
   const contatos = Array.from({ length: TOTAL_DE_PEDIDOS }, (_, i) => ({
@@ -82,6 +90,7 @@ async function main(): Promise<void> {
     cidade: "Canoinhas",
     uf: "SC",
     cep: "89462-180",
+    source: MARCADOR,
   }));
   const { data: contatosCriados, error: erroContatos } = await db
     .from("contacts")
