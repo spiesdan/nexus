@@ -8,6 +8,26 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.4.0] — 2026-11-28
+
+### Adicionado
+
+- **Pedido marcado no painel da carga ganha o botão Adicionar na própria linha** No painel de pedidos disponíveis da carga, o pedido que você marca agora
+  mostra **Adicionar** ao lado do próprio item. Antes, a única ação ficava no
+  rodapé: em carga longa era preciso rolar a lista inteira para incluir um
+  pedido do topo.
+
+  O botão de lote no rodapé continua igual, e cada clique adiciona um único
+  pedido. O pedido sai da lista de disponíveis no mesmo instante em que entra
+  na carga.
+
+- **Separar a carga inteira em um clique** A expedição passa a ter uma chamada única para marcar como separados todos os
+  pedidos ainda pendentes de uma carga em montagem, em vez de um PATCH por pedido.
+  A resposta diz quantos foram marcados, o total da carga e quantos já estavam
+  separados; repetir a chamada devolve zero marcado sem reescrever o carimbo. Carga
+  que já saiu da doca recusa a operação com 409, e a ação fica registrada em um
+  único evento de auditoria.
+
 ## [2.3.1] — 2026-11-28
 
 ### Corrigido
@@ -9447,7 +9467,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v2.3.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/spiesdan/nexus/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/spiesdan/nexus/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/spiesdan/nexus/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/spiesdan/nexus/compare/v2.1.1...v2.2.0
