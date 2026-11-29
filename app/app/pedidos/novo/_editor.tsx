@@ -43,7 +43,7 @@ import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { NewContactDialog } from "@/components/contacts/NewContactDialog";
 import { precoParaCentavos, type Produto } from "@/lib/schemas/produtos";
 import { precoEfetivo } from "@/lib/schemas/precos";
-import { calcularParcelas, subtotalDoItem } from "@/lib/schemas/pedidos";
+import { calcularParcelas, ROTULO_DO_STATUS, subtotalDoItem } from "@/lib/schemas/pedidos";
 import { CustomerSelector, type ContatoOpcao, type ResumoDoCliente } from "./_cliente";
 import { ProductSearch, type PrecoDeTabela, type UltimoPreco } from "./_produtos";
 import { AdicionarComIa } from "./_ia";
@@ -981,7 +981,7 @@ export function OrderEditor({
               <span className="text-muted-foreground">#</span> {t("novo")}
             </p>
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-              {t("Rascunho")}
+              {ROTULO_DO_STATUS.rascunho}
             </span>
           </Card>
 
