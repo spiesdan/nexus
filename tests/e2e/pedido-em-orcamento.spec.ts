@@ -142,3 +142,56 @@ test.describe("cabeçalho do dia em 390", () => {
     expect(Math.abs((dataGrande?.y ?? 0) - (resumoGrande?.y ?? 0))).toBeLessThan(8);
   });
 });
+
+test.describe("cabeçalho de Pedidos em 1024", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test("subtítulo em 1 linha e ações na fileira própria; 1440 e 390 preservados", async ({
+    page,
+  }) => {
+    const carimbo = Date.now();
+    await loginComoAdmin(page, lerCreds());
+    const produtoId = await semearProduto(page, `Produto Header 1024 ${carimbo}`);
+    await semearPedido(page, `Cliente Header 1024 ${carimbo}`, {
+      produtoId,
+      status: "rascunho",
+      precoCents: 4990,
+    });
+
+    await page.goto("/app/pedidos");
+    const subtitulo = page.getByText("Os pedidos da loja, do orçamento à entrega.");
+    await expect(subtitulo).toBeVisible({ timeout: 30_000 });
+    const criar = page.getByText("Criar pedido").first();
+    const importar = page.getByRole("button", { name: /Importar pedidos Mercos/ });
+
+    for (const [largura, altura] of [
+      [1024, 768],
+      [1100, 800],
+    ] as const) {
+      await page.setViewportSize({ width: largura, height: altura });
+      await page.waitForTimeout(300);
+      const s = await subtitulo.boundingBox();
+      expect(s?.height ?? 0, `subtítulo com ${s?.height}px em ${largura}`).toBeLessThanOrEqual(24);
+      const a = await criar.boundingBox();
+      const i = await importar.boundingBox();
+      expect(a?.y ?? 0).toBeGreaterThanOrEqual((s?.y ?? 0) + (s?.height ?? 0) - 1);
+      expect(Math.abs((a?.y ?? 0) - (i?.y ?? 0))).toBeLessThan(8);
+    }
+
+    // 1440: título e ações como hoje, na mesma linha.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    const s1440 = await subtitulo.boundingBox();
+    expect(s1440?.height ?? 0).toBeLessThanOrEqual(24);
+    const a1440 = await criar.boundingBox();
+    expect(a1440?.y ?? 0).toBeLessThan(s1440?.y ?? 0);
+
+    // 390: não regride o #1023.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const largura = await page.evaluate(() =>
+      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+    );
+    expect(largura).toBeLessThanOrEqual(390);
+  });
+});

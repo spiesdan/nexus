@@ -847,6 +847,7 @@ export function PedidosClient({
       <NexusPageHeader
         title={textos.titulo}
         subtitle={textos.subtitulo}
+        actionsBelowTitle
         actions={
           <>
             {podeImportar && (
