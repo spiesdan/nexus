@@ -123,7 +123,7 @@ async function criarCargaComDuasParadas(page: Page, prefixo: string): Promise<Ca
 async function abrirRota(page: Page, carga: CargaDuasParadas): Promise<void> {
   const url = `/app/expedicao/${carga.id}/rota`;
   const erro = page.getByText("Não foi possível carregar esta carga.");
-  const etapa = page.locator("#etapa-ordem");
+  const etapa = page.locator("#bancada-lista");
 
   // O GET do detalhe pode falhar transitoriamente num Supabase local
   // compartilhado; a própria tela oferece "Tentar novamente". Usar o retry do
@@ -137,7 +137,7 @@ async function abrirRota(page: Page, carga: CargaDuasParadas): Promise<void> {
   }
 
   await expect(etapa).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator("[data-linha-parada]")).toHaveCount(2, { timeout: 120_000 });
+  await expect(page.locator("#bancada-lista [data-chave]")).toHaveCount(2, { timeout: 120_000 });
 }
 
 async function abrirOutrasFormas(page: Page): Promise<void> {
@@ -183,11 +183,14 @@ test("ordem manual sobrevive ao recálculo — inclusive depois de salva", async
   const carga = await criarCargaComDuasParadas(page, "ORDEM");
   await abrirRota(page, carga);
 
-  const linhas = page.locator("[data-linha-parada]");
+  const linhas = page.locator("#bancada-lista [data-chave]");
   await expect(linhas.first()).toContainText(carga.nomes[0]);
 
-  // Manual A → B, ainda sem salvar.
-  await linhas.filter({ hasText: carga.nomes[0] }).getByRole("button", { name: "Descer" }).click();
+  // Manual A → B, ainda sem salvar. Na bancada o gesto é selecionar a parada
+  // e usar o Descer do slot de ações — a lista não carrega mais um botão por
+  // linha (os dois estados de seleção divergiriam).
+  await linhas.filter({ hasText: carga.nomes[0] }).click();
+  await page.getByRole("button", { name: "Descer", exact: true }).click();
   await expect(linhas.first()).toContainText(carga.nomes[1]);
 
   // Recálculo sem mudança de paradas: a ordem da tela não pode ser descartada
@@ -207,12 +210,12 @@ test("ordem manual sobrevive ao recálculo — inclusive depois de salva", async
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Rota salva" }).first()).toBeVisible({ timeout: 60_000 });
 
   await page.reload();
-  await expect(page.locator("#etapa-ordem")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator("[data-linha-parada]").first()).toContainText(carga.nomes[1]);
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("#bancada-lista [data-chave]").first()).toContainText(carga.nomes[1]);
 
   // E um novo recálculo depois do reload não reverte a ordem persistida.
   await recalcularPorGeocodificacao(page, carga);
-  await expect(page.locator("[data-linha-parada]").first()).toContainText(carga.nomes[1]);
+  await expect(page.locator("#bancada-lista [data-chave]").first()).toContainText(carga.nomes[1]);
 });
 
 test("descartar proposta volta à ordem persistida, sem PATCH", async ({ page }) => {
@@ -247,7 +250,7 @@ test("descartar proposta volta à ordem persistida, sem PATCH", async ({ page })
   await abrirOutrasFormas(page);
   await page.getByRole("button", { name: "Ordenar por distância em linha reta" }).click();
 
-  const linhas = page.locator("[data-linha-parada]");
+  const linhas = page.locator("#bancada-lista [data-chave]");
   await expect(linhas.first()).toContainText(carga.nomes[1]);
   await expect(page.getByRole("button", { name: "Descartar proposta" })).toBeVisible();
 
@@ -302,7 +305,7 @@ test("estados: erro real da ficha, carregando a rota e vazio legítimo", async (
   await expect(page.getByText("Carregando rota…")).toBeVisible({ timeout: 120_000 });
   liberarRota();
   await expect(page.getByText("Carregando rota…")).toHaveCount(0, { timeout: 120_000 });
-  await expect(page.locator("#etapa-ordem")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 120_000 });
 
   // 3. Vazio legítimo: a lista tem a carga, a busca não acha nada e a tela
   // diz isso com ação de limpar — não é falha silenciosa.
