@@ -201,3 +201,36 @@ describe("todo mapa cria o próprio stacking context", () => {
     expect(temClasse(classe, "isolate") || temClasse(classe, "z-0")).toBe(true);
   });
 });
+
+/**
+ * O ENVOLTÓRIO DO MAPA TAMBÉM PRECISA DE CONTEXTO PRÓPRIO.
+ *
+ * O vazio ("0 de 3 no mapa") e a faixa de distância/tempo são `absolute z-10`
+ * do nível do envoltório. Com o pai apenas `relative`, esse `z-10` sobe até o
+ * contexto da página e pinta por cima do cabeçalho `sticky z-10` — medido na
+ * captura de 390 do #1019: o cartão cobria o título da carga e a faixa roxa
+ * cobria a barra de abas.
+ */
+describe("envoltório do mapa da expedição", () => {
+  const fonte = readFileSync(join(RAIZ, "app/app/expedicao/[id]/_mapa-rota.tsx"), "utf8");
+  const semComentario = fonte
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+
+  it("fecha o contexto de pilha do vazio e da sobreposição", () => {
+    // O nível que contém `textoVazioDoMapa` e `sobreposicao`.
+    expect(semComentario).toMatch(
+      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0"\}>/,
+    );
+  });
+
+  it("MUTAÇÃO: sem `isolate`/`z-0` o gate reprova", () => {
+    const antes = semComentario.replace(
+      '<div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0"}>',
+      '<div className={imersivo ? "absolute inset-0" : "relative"}>',
+    );
+    expect(antes).not.toMatch(
+      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0"\}>/,
+    );
+  });
+});
