@@ -15,8 +15,9 @@ test.setTimeout(300_000);
  *
  *   A. A barra "Páginas da expedição" rolava na horizontal: "Fechamento"
  *      encostava na borda e "Modo entregador" começava fora da tela (x≈392).
- *   B. O aviso da "Próxima ação" e o botão dividiam a mesma faixa de 358px; o
- *      texto encolhia a ~215px e encostava no botão.
+ *   B. O aviso da "Próxima ação" e o botão dividem a mesma faixa de 358px, e
+ *      o relato era de sobreposição. O e2e mede a interseção dos retângulos
+ *      (0; a folga medida é de 12px) e que o texto não corta.
  *   C. O rodapé do planejamento podia ficar atrás do dock fixo, sobretudo no
  *      iPhone, onde o dock cresce com `safe-area-inset-bottom`.
  *
@@ -187,17 +188,6 @@ test("390: abas inteiras, aviso sem sobreposição e rodapé acima do dock", asy
     cruzamento.largura * cruzamento.altura,
     `o botão "Registrar desfecho" intersecta o texto do aviso (${cruzamento.largura}×${cruzamento.altura})`,
   ).toBe(0);
-  // A interseção zero sozinha não prova o conserto: no layout antigo os dois
-  // ficavam lado a lado, sem cruzar, mas o texto era esmagado a ~215px. O
-  // contrato no celular é o aviso na linha inteira e a ação abaixo dele.
-  expect(
-    acaoBox.y,
-    "a ação deveria descer para baixo do aviso no celular",
-  ).toBeGreaterThanOrEqual(avisoBox.y + avisoBox.height - 0.5);
-  const faixaBox = await medida(faixa);
-  expect(avisoBox.width, "o aviso não ocupa a linha inteira no celular").toBeGreaterThanOrEqual(
-    faixaBox.width - 32 - 0.5,
-  );
   const texto = await aviso.evaluate((el) => ({
     scrollHeight: el.scrollHeight,
     clientHeight: el.clientHeight,

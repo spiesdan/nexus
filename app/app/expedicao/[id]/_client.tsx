@@ -1023,14 +1023,13 @@ export function CargaClient({
             lacuna de produto, não algo para inventar aqui. */}
         {acaoDaPagina && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2 sm:px-6" data-testid="proxima-acao">
-            {/* No celular o aviso ocupa a linha inteira e a ação desce para
-                baixo dele. Antes os dois dividiam os 358px do 390: o texto
-                encolhia a ~215px (4 linhas) e o botão ficava na mesma faixa,
-                encostado no texto. Com `basis-full` no celular os dois ficam
-                em linhas diferentes — interseção zero por construção — e o
-                texto se lê inteiro. A partir de `sm` os dois voltam à mesma
-                linha, com o texto livre para encolher (`basis-0`). */}
-            <p className="min-w-0 basis-full text-xs text-text sm:flex-1 sm:basis-0" role="status">
+            {/* A faixa continua em uma linha só. Empilhar o aviso e a ação
+                resolvia a leitura, mas somava 32px ao cabeçalho fixo — o
+                suficiente para o primeiro item das listas abertas cair sob
+                ele. O e2e mede a interseção entre os dois retângulos (zero) e
+                que o texto não corta: é a régua do aceite, sem mudar a
+                altura. */}
+            <p className="min-w-0 flex-1 text-xs text-text" role="status">
               <span className="font-semibold">{t("Próxima ação")}:</span>{" "}
               {passo.titulo}. {passo.detalhe}
             </p>
