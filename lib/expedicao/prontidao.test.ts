@@ -75,4 +75,18 @@ describe("prontidão lê o endereço que a entrega vai usar, não só o snapshot
     // o mapa vence, porque é ele que a rota vai usar.
     expect(p.podeCriar).toBe(false);
   });
+
+  it("selecionado de OUTRA página (fora do mapa) usa o snapshot do pedido", () => {
+    // A fila pagina: o mapa de endereços só cobre a página atual. O pedido
+    // marcado na página 1 continua na seleção quando a página 2 chega; sem
+    // esta regra ele viraria "sem endereço" e travaria a carga sem motivo.
+    const p = prontidaoDaCarga({
+      selecionados: ["x"],
+      pedidos: [{ id: "x", endereco_entrega: "Rua do Pedido, 7 — Mafra/SC" }],
+      placa: "ABC1D23",
+      motorista: "Bill",
+      enderecoResolvido: { outraPagina: "Rua Y, 2" },
+    });
+    expect(p.podeCriar).toBe(true);
+  });
 });

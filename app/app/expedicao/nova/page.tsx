@@ -28,7 +28,12 @@ export const dynamic = "force-dynamic";
  * Só `agent` para cima entra. Quem não pode criar volta para a fila em vez de
  * ver um formulário que o servidor vai recusar.
  */
-export default async function NovaCargaPage() {
+export default async function NovaCargaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; pagina?: string }>;
+}) {
+  const { q: qBruto, pagina: paginaBruto } = await searchParams;
   const user = await requireAuth();
   const t = (texto: string) => traduzir(texto, user.idioma);
   const activeOrg = await resolveActiveOrg(user);
@@ -42,17 +47,56 @@ export default async function NovaCargaPage() {
     (user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent);
   if (!podeCriar) redirect("/app/expedicao");
 
+  /**
+   * A FILA NÃO PODE SER UM RECORTE DE 200.
+   *
+   * Antes a página carregava `.limit(200)` sem `count`: o 201º elegível existia
+   * no banco e não existia na tela, e a faixa dizia "200 na fila" como se fosse
+   * o total. `count: "exact"` + `.range()` traz o total verdadeiro e a página
+   * certa; a busca é aplicada no servidor ANTES da contagem, para o pedido 250
+   * aparecer quando procurado.
+   */
+  const LIMITE = 50;
+  const pagina = Math.max(1, Number.parseInt(paginaBruto ?? "1", 10) || 1);
+  const inicio = (pagina - 1) * LIMITE;
+  const termo = (qBruto ?? "").trim().slice(0, 80);
+  // `,`, `(` e `)` quebram o `or=` do PostgREST; `%` é curinga e ampliaria a
+  // busca sem a pessoa pedir.
+  const seguro = termo.replace(/[(),%]/g, " ").trim();
+  const numeroBuscado = /^\d+$/.test(seguro) ? Number(seguro) : null;
+
   const supabase = await createClient();
-  const { data: embarcaveis } = await supabase
+  let consulta = supabase
     .from("commercial_orders")
-    .select(COLUNAS_DO_PEDIDO)
+    .select(COLUNAS_DO_PEDIDO, { count: "exact" })
     .eq("organization_id", activeOrg.orgId)
     // Só o que ainda não embarcou: quem entrou numa carga virou `expedido` e
     // saiu da fila sozinho (a rota avança no POST da carga). A lista vem do
     // contrato da Expedição para não divergir do que a rota aceita.
-    .in("status", [...STATUS_EMBARCAVEIS])
+    .in("status", [...STATUS_EMBARCAVEIS]);
+
+  if (seguro !== "") {
+    const campos = [`cliente_nome.ilike.%${seguro}%`, `cliente_documento.ilike.%${seguro}%`];
+    if (numeroBuscado !== null) campos.push(`numero.eq.${numeroBuscado}`);
+    consulta = consulta.or(campos.join(","));
+  }
+
+  const { data: embarcaveis, count: totalNaFila } = await consulta
     .order("created_at", { ascending: false })
-    .limit(200);
+    .order("id", { ascending: false })
+    .range(inicio, inicio + LIMITE - 1);
+
+  // Página além do total devolve lista vazia pelo contrato; a tela não pode
+  // dizer "Página 9 de 5". Volta para a última página com o mesmo filtro.
+  const totalSeguro = totalNaFila ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(totalSeguro / LIMITE));
+  if (pagina > totalPaginas) {
+    const params = new URLSearchParams();
+    if (seguro !== "") params.set("q", seguro);
+    if (totalPaginas > 1) params.set("pagina", String(totalPaginas));
+    const query = params.toString();
+    redirect(`/app/expedicao/nova${query ? `?${query}` : ""}`);
+  }
 
   // A CIDADE DE CADA PEDIDO, para o filtro de cidade.
   //
@@ -152,6 +196,10 @@ export default async function NovaCargaPage() {
   return (
     <NovaCargaClient
       embarcaveis={pedidosComContato}
+      totalNaFila={totalNaFila ?? 0}
+      pagina={pagina}
+      limite={LIMITE}
+      q={seguro}
       enderecoResolvido={enderecoResolvido}
       cidadePorContato={cidadePorContato}
       textos={{

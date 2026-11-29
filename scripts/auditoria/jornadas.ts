@@ -44,6 +44,7 @@ export const TRANSVERSAIS: Record<string, string> = {
   "expedicao-lacunas-qa": "contrato transversal da expedição (J4): ordem manual × recálculo, descarte de proposta e estados de erro/carregando/vazio — não é a jornada ponta a ponta",
   "expedicao-acao-do-cabecalho": "contrato transversal da ficha da carga (J4): cada aba declara a própria ação de cabeçalho — vale para todas as abas, não para um fluxo",
   "expedicao-nova-barra-mobile": "contrato transversal de viewport da nova carga (J4): barra de avançar compõe com dock e teclado em 390 px",
+  "expedicao-fila-205-elegiveis": "contrato transversal da fila da nova carga (J4): total real, paginação sem repetir e seleção que sobrevive a pagina/busca — mede a fila, não a jornada até a rota",
   "expedicao-adicionar-por-item": "contrato transversal do painel de pedidos (J4): adicionar na própria linha em 390, 1 POST por item — não é jornada ponta a ponta",
   "abas-canonicas-nas-telas": "contrato de abas (6 telas) — vale para todas",
   "error-pages": "404/403/500/503 + documentos legais",
