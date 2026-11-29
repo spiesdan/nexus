@@ -111,9 +111,22 @@ export function BancadaRota({
   /** No desktop a lista pode sair de cena e devolver a largura ao mapa. */
   const [recolhida, setRecolhida] = React.useState(false);
   const listaRef = React.useRef<HTMLUListElement>(null);
+  /**
+   * O PRIMEIRO DISPARO NÃO ROLA. A página abre com a primeira parada já
+   * selecionada (as ações moram na seleção); rolar a linha para "nearest"
+   * nesse primeiro paint empurrava a tela ~144 px no celular e escondia
+   * "Voltar"/título/selo. Só uma seleção posterior (do usuário) rola.
+   */
+  const primeiraSelecao = React.useRef(true);
 
   // A seleção pode vir do mapa (clique no pino). A lista acompanha.
   React.useEffect(() => {
+    if (primeiraSelecao.current) {
+      // Consome o primeiro valor não nulo — ele veio do carregamento, não de
+      // um clique. Se o primeiro render ainda for nulo, espera o dado.
+      if (selecionada != null) primeiraSelecao.current = false;
+      return;
+    }
     if (!selecionada || !listaRef.current) return;
     const linha = listaRef.current.querySelector<HTMLElement>(
       `[data-chave="${CSS.escape(selecionada)}"]`,

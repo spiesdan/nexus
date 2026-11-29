@@ -163,6 +163,42 @@ describe("BancadaRota", () => {
     expect(screen.getByTestId("mapa-slot")).toBeInTheDocument();
   });
 
+  it("não rola no primeiro render; uma seleção posterior rola a linha", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll as unknown as typeof Element.prototype.scrollIntoView;
+    const resumo = {
+      total: 4,
+      semCoordenada: 1,
+      aproximadas: 1,
+      fonte: "aproximada" as const,
+    };
+    try {
+      const { rerender } = render(
+        <BancadaRota
+          paradas={PARADAS}
+          selecionada="p2"
+          aoSelecionar={() => {}}
+          resumo={resumo}
+          mapa={<div data-testid="mapa-slot" />}
+        />,
+      );
+      expect(scroll, "a seleção inicial não pode mover a tela").not.toHaveBeenCalled();
+      rerender(
+        <BancadaRota
+          paradas={PARADAS}
+          selecionada="p1"
+          aoSelecionar={() => {}}
+          resumo={resumo}
+          mapa={<div data-testid="mapa-slot" />}
+        />,
+      );
+      expect(scroll, "seleção do usuário leva a linha à vista").toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("não decide publicação: nenhum botão de publicar nasce na bancada", () => {
     montar();
     expect(screen.queryByText(/Publicar/)).toBeNull();
