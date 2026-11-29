@@ -97,6 +97,9 @@ const args = new Map();
 for (let i = 0; i < argumentos.length; i += 2) args.set(argumentos[i], argumentos[i + 1]);
 const grupo = args.get("--grupo") ?? "inicio";
 const largurasPedidas = (args.get("--larguras") ?? "desktop,celular").split(",");
+// `--pagina-inteira sim`: fotografa a página toda, não só a viewport. É o que
+// prova o que está ABAIXO da dobra (ex.: lista abaixo do mapa em /rota).
+const PAGINA_INTEIRA = args.get("--pagina-inteira") === "sim";
 // Área do inventário. `/admin/**` só existe para o `dono`; medir com `manager`
 // devolve `/403` e alguém lê "a tela de admin está quebrada".
 const AREA = args.get("--area");
@@ -381,9 +384,29 @@ for (const largura of larguras) {
     const ms = Date.now() - inicio;
     const medida = erro ? null : await medir().catch(() => null);
     const nomeArquivo = `${largura.nome}${rota.replace(/[^a-z0-9]+/gi, "_")}.png`;
+    if (!erro && PAGINA_INTEIRA) {
+      // A CASCA ROLA NO MAIN, NÃO NO DOCUMENTO.
+      // `AppShell` usa `h-screen overflow-hidden` e um `<main class="overflow-auto">`;
+      // o documento fica com a altura da viewport, então `fullPage: true` sozinho
+      // devolve o mesmo 1440×900. Medido no #1009: doc 900, main 1400.
+      // Destravar main→body/html ANTES do screenshot faz o documento crescer
+      // (1440×1480 com a lista da bancada). Só dentro da opção: o padrão não muda.
+      await pagina.evaluate(() => {
+        const destravar = (el) => {
+          if (!el) return;
+          el.style.height = "auto";
+          el.style.maxHeight = "none";
+          el.style.overflow = "visible";
+        };
+        destravar(document.documentElement);
+        destravar(document.body);
+        for (let el = document.querySelector("main"); el; el = el.parentElement) destravar(el);
+      });
+      await pagina.waitForTimeout(150);
+    }
     if (!erro)
       await pagina
-        .screenshot({ path: join(SAIDA, nomeArquivo), fullPage: false })
+        .screenshot({ path: join(SAIDA, nomeArquivo), fullPage: PAGINA_INTEIRA })
         .catch(() => undefined);
     resultados.push({
       rota,
