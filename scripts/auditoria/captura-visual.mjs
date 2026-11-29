@@ -97,6 +97,9 @@ const args = new Map();
 for (let i = 0; i < argumentos.length; i += 2) args.set(argumentos[i], argumentos[i + 1]);
 const grupo = args.get("--grupo") ?? "inicio";
 const largurasPedidas = (args.get("--larguras") ?? "desktop,celular").split(",");
+// `--pagina-inteira sim`: fotografa a página toda, não só a viewport. É o que
+// prova o que está ABAIXO da dobra (ex.: lista abaixo do mapa em /rota).
+const PAGINA_INTEIRA = args.get("--pagina-inteira") === "sim";
 // Área do inventário. `/admin/**` só existe para o `dono`; medir com `manager`
 // devolve `/403` e alguém lê "a tela de admin está quebrada".
 const AREA = args.get("--area");
@@ -383,7 +386,7 @@ for (const largura of larguras) {
     const nomeArquivo = `${largura.nome}${rota.replace(/[^a-z0-9]+/gi, "_")}.png`;
     if (!erro)
       await pagina
-        .screenshot({ path: join(SAIDA, nomeArquivo), fullPage: false })
+        .screenshot({ path: join(SAIDA, nomeArquivo), fullPage: PAGINA_INTEIRA })
         .catch(() => undefined);
     resultados.push({
       rota,
