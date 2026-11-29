@@ -80,3 +80,52 @@ export async function semearPedido(page: Page, clienteNome: string, opcoes: Opco
 export function rotuloDoPedido(numero: number): string {
   return `PED-${String(numero).padStart(4, "0")}`;
 }
+
+interface OpcoesDeFila {
+  produtoId?: string;
+  /** Preço base; cada pedido soma o índice para os totais não ficarem idênticos. */
+  precoBaseCents?: number;
+  /** POSTs simultâneos. A ordem da fila não depende disto — a lista é lida por página. */
+  concorrencia?: number;
+}
+
+/**
+ * N pedidos elegíveis para a fila da nova carga, com um prefixo ÚNICO no nome
+ * do cliente.
+ *
+ * O prefixo é o que isola a medição: a organização do e2e acumula pedidos de
+ * outras specs, então a fila sem filtro não tem um total previsível. A busca
+ * remota por esse prefixo devolve exatamente estes N — é o conjunto que o
+ * cabeçalho, a paginação e a seleção passam a medir.
+ *
+ * Semeia pela API autenticada, como as outras specs. Em lotes simultâneos
+ * porque 205 pedidos em série custam minutos de relógio de CI — o número do
+ * pedido vem de `fn_proximo_numero_pedido`, que é serial no banco, e a lista é
+ * medida por página, não pela ordem em que os POSTs terminaram.
+ */
+export async function semearPedidosEmFila(
+  page: Page,
+  prefixo: string,
+  quantidade: number,
+  opcoes: OpcoesDeFila = {},
+): Promise<{ produtoId: string; numeros: number[] }> {
+  const produtoId = opcoes.produtoId ?? (await semearProduto(page, `Produto ${prefixo}`));
+  const numeros: number[] = new Array<number>(quantidade);
+  const concorrencia = Math.max(1, Math.min(opcoes.concorrencia ?? 8, quantidade));
+  let proximo = 0;
+
+  async function trabalhador(): Promise<void> {
+    while (proximo < quantidade) {
+      const i = proximo;
+      proximo += 1;
+      const { numero } = await semearPedido(page, `${prefixo} ${String(i + 1).padStart(3, "0")}`, {
+        produtoId,
+        precoCents: (opcoes.precoBaseCents ?? 1000) + i + 1,
+      });
+      numeros[i] = numero;
+    }
+  }
+
+  await Promise.all(Array.from({ length: concorrencia }, () => trabalhador()));
+  return { produtoId, numeros };
+}
