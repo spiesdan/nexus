@@ -35,7 +35,7 @@ describe("integração da bancada na página de rota", () => {
     expect(ROTEIRIZADOR).toMatch(/import \{[^}]*BancadaRota[^}]*\} from "\.\/_bancada-rota"/);
     const uso = ROTEIRIZADOR.slice(ROTEIRIZADOR.indexOf("<BancadaRota"), ROTEIRIZADOR.indexOf("<BancadaRota") + 8000);
     expect(uso).toMatch(/paradas=\{pontosMapa\}/);
-    expect(uso).toMatch(/selecionada=\{paradaSelecionada\}/);
+    expect(uso).toMatch(/selecionada=\{paradaEfetiva\}/);
     expect(uso).toMatch(/aoSelecionar=\{setParadaSelecionada\}/);
     expect(uso).toMatch(/acoes=\{/);
   });
@@ -65,6 +65,11 @@ describe("integração da bancada na página de rota", () => {
     // A vista é estado de CSS (`hidden lg:block`), não renderização condicional
     // do slot: o mapa continua montado ao voltar para a lista.
     expect(BANCADA).toMatch(/vista === "lista" && "hidden lg:block"/);
+  });
+
+  it("a primeira parada nasce selecionada: as ações não dependem de clique", () => {
+    expect(ROTEIRIZADOR).toMatch(/paradaSelecionada \?\? paradasOrdenadas\[0\]\?\.chave/);
+    expect(ROTEIRIZADOR).toMatch(/selecionada=\{paradaEfetiva\}/);
   });
 
   it("reordenar continua na página (o slot de ações carrega o gesto)", () => {
