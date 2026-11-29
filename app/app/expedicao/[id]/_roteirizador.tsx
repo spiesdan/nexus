@@ -37,8 +37,8 @@ import { ArrowRight, CaretDown, CaretUp, MapPin, PaperPlaneTilt } from "@/lib/ui
 import { cn } from "@/lib/utils";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
 
-import { BancadaRota } from "./_bancada-rota";
-import { MapaRota, type PontoParadaMapa } from "./_mapa-rota";
+import { BancadaRota, type ParadaDaBancada } from "./_bancada-rota";
+import { MapaRota } from "./_mapa-rota";
 import { estadoDoGps } from "@/lib/rotas/gps-estado";
 import { paradasSemCoordenada } from "@/lib/rotas/paradas-sem-coordenada";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
@@ -668,7 +668,7 @@ export function Roteirizador({
     return null;
   })();
 
-  const pontosMapa: PontoParadaMapa[] = paradasOrdenadas.map((p, i) => {
+  const pontosMapa: ParadaDaBancada[] = paradasOrdenadas.map((p, i) => {
     const sts = p.pedidos.map((x) => x.status);
     const estado = sts.every((s) => s === "entregue")
       ? "entregue"
@@ -689,6 +689,9 @@ export function Roteirizador({
       lng: p.longitude,
       ordem: i + 1,
       estado,
+      // A hora de chegada que a lista antiga mostrava; sem cálculo, o traço
+      // honesto — nunca "0 min".
+      etaTexto: horaDeChegada(p.chave) ?? "—",
       pedidos: p.pedidos,
       veiculoRotulo: rotuloDoVeiculo(atribuicao[p.chave]),
       precisao:
