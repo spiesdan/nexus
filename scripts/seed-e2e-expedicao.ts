@@ -113,6 +113,22 @@ async function main(): Promise<void> {
     endereco_entrega: `Rua Antônio Liller, ${100 + i} — Alto das Palmeiras, Canoinhas/SC`,
     observacoes: MARCADOR,
   }));
+  // Pedido EM ORÇAMENTO para a captura da lista (pill "Em orçamento"): status
+  // `rascunho`, fora da fila elegível, então o 205 continua 205.
+  const PEDIDO_ORCAMENTO = PRIMEIRO_PEDIDO + TOTAL_DE_PEDIDOS + 2;
+  pedidos.push({
+    organization_id: orgId,
+    numero: PEDIDO_ORCAMENTO,
+    contact_id: idsContatos[1] ?? null,
+    cliente_nome: "Cliente E2E Em Orçamento",
+    status: "rascunho",
+    origem: "semente",
+    moeda: "BRL",
+    subtotal_cents: 8_800,
+    total_cents: 8_800,
+    endereco_entrega: "Rua Antônio Liller, 101 — Alto das Palmeiras, Canoinhas/SC",
+    observacoes: MARCADOR,
+  });
   // Pedido da carga SEM EQUIPE: `em_analise` NÃO entra na fila elegível, então
   // o 205 da captura continua 205. Ele existe para o estado bloqueado do
   // publicar (Falta motorista/Falta placa) aparecer na imagem.

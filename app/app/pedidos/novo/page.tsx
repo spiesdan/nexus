@@ -192,7 +192,7 @@ export default async function NovoPedidoPage({
         relacionados: t("Você também pode vender"),
         adicionar: t("Adicionar"),
         historico: t("Histórico do cliente"),
-        rascunhoRestaurado: t("Rascunho anterior restaurado"),
+        rascunhoRestaurado: t("Alterações anteriores restauradas"),
         rascunhoDeOutroCliente: t("Há um rascunho de outro cliente"),
         rascunhoDeOutroClienteDesc: t(
           "Você chegou aqui a partir de um cliente, mas existe um rascunho salvo de outro. Escolha qual manter — nada é apagado sem esta decisão.",
@@ -211,7 +211,7 @@ export default async function NovoPedidoPage({
         margem: t("Margem"),
         comissao: t("Comissão estimada"),
         aguardandoAprovacao: t("Desconto acima do teto: vai para aprovação comercial."),
-        salvarRascunho: t("Salvar rascunho"),
+        salvarRascunho: t("Salvar orçamento"),
         finalizar: t("Gerar pedido"),
         revisar: t("Revisar pedido"),
         pedidoCriado: t("Pedido criado"),
