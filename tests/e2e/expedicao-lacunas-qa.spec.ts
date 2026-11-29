@@ -339,3 +339,76 @@ test.describe("bancada no celular — primeiro paint", () => {
     await expect(linhas.nth(1)).toBeInViewport();
   });
 });
+
+test("publicar exige motorista e placa, com motivo por campo", async ({ page }) => {
+  const carimbo = Date.now();
+  const sufixo = String(carimbo).slice(-6);
+  const nome = `Cliente Equipe ${sufixo}`;
+  const produtoId = await semearProduto(page, `Produto Equipe ${sufixo}`);
+  const contato = await semearContato(page, nome);
+  const endereco = await page.request.patch(`/api/v1/contacts/${contato}`, {
+    data: {
+      logradouro: "Rua da Equipe",
+      numero_end: "77",
+      complemento: `EQ ${sufixo}`,
+      bairro: "Centro",
+      cidade: "Mafra",
+      uf: "SC",
+    },
+  });
+  expect(endereco.status()).toBe(200);
+  const pedido = await semearPedido(page, nome, { produtoId, contactId: contato });
+
+  // Carga SEM equipe: é o estado que o botão precisa recusar com motivo.
+  const criou = await page.request.post("/api/v1/shipments", {
+    data: { order_ids: [pedido.id] },
+  });
+  expect(criou.status(), "carga sem equipe deve nascer montando").toBe(201);
+  const cargaId = ((await criou.json()) as { data: { id: string } }).data.id;
+
+  // Separa a parada: o que se mede aqui é a equipe, não a separação.
+  const separou = await page.request.patch(
+    `/api/v1/shipments/${cargaId}/orders/${pedido.id}`,
+    { data: { separado: true } },
+  );
+  expect(separou.status()).toBe(200);
+
+  await page.goto(`/app/expedicao/${cargaId}/rota`);
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
+
+  const botao = page.getByTestId("publicar-rota");
+  await expect(botao).toBeDisabled();
+  const motivo = page.getByTestId("publicar-falta-equipe");
+  await expect(motivo).toContainText("Falta motorista");
+  await expect(motivo).toContainText("Falta placa");
+  // Nem um clique forçado abre a confirmação que promete avisar o cliente.
+  await botao.dispatchEvent("click");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  // Só placa: o motivo nomeia só o motorista.
+  await page.request.patch(`/api/v1/shipments/${cargaId}`, { data: { placa: "ABC1D23" } });
+  await page.reload();
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("publicar-falta-equipe")).toHaveText("Falta motorista");
+  await expect(page.getByTestId("publicar-rota")).toBeDisabled();
+
+  // Texto legado não vazio: habilita e publica.
+  await page.request.patch(`/api/v1/shipments/${cargaId}`, {
+    data: { motorista_nome: "João" },
+  });
+  await page.reload();
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("publicar-falta-equipe")).toHaveCount(0);
+  const publicar = page.getByTestId("publicar-rota");
+  await expect(publicar).toBeEnabled();
+  await publicar.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publicar rota" }).click();
+  await expect(page.getByText(/Em rota ·/)).toBeVisible({ timeout: 30_000 });
+
+  const rota = await page.request.get(`/api/v1/shipments/${cargaId}/rota`);
+  const corpo = (await rota.json()) as {
+    data: { carga: { status: string; started_at: string | null } };
+  };
+  expect(corpo.data.carga.status).toBe("em_rota");
+  expect(corpo.data.carga.started_at).toBeTruthy();
+});
