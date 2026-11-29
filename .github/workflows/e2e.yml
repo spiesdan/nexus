@@ -525,6 +525,11 @@ jobs:
         mobile-offline.spec.ts
         visual-snapshots.spec.ts
         criador-de-pedidos-matriz.spec.ts
+        # captura-mapa-vazio: ferramenta de captura do PR #1019/F1. Cria a
+        # própria carga (duas paradas sem endereço) e grava as imagens em
+        # evidence/repaginacao-rota/; não é gate de PR — o DevOps roda quando
+        # precisa da evidência visual.
+        captura-mapa-vazio.spec.ts
         # motivo: matriz E do criador — 520 contatos + 2.100 produtos, axe em 4
         # viewports e 6 cenários de escrita. É evidência de fatia, não gate de
         # PR: soma ~12 min ao job. Roda local (`playwright test …`) e no
