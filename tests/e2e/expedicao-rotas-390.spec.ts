@@ -148,17 +148,24 @@ test("390: abas inteiras, aviso sem sobreposição e rodapé acima do dock", asy
       box.x + box.width,
       `aba ${rotulo} passa da borda da barra`,
     ).toBeLessThanOrEqual(navBox.x + navBox.width + 0.5);
+    // `-mb-px` da aba sobrepõe a borda inferior do nav de propósito.
     expect(box.y + box.height, `aba ${rotulo} escapa por baixo`).toBeLessThanOrEqual(
-      navBox.y + navBox.height + 0.5,
+      navBox.y + navBox.height + 1.5,
     );
   }
-  const entregador = nav.getByRole("link", { name: "Motorista" });
-  await expect(entregador, "o atalho do motorista sumiu da barra").toBeVisible();
+  // O atalho do motorista não cabe na barra em 390 sem esconder um rótulo:
+  // ele mora na fileira de ações do cabeçalho, na mesma linha de 44px do
+  // menu "…". Continua visível, alcançável e sem se sobrepor a nenhuma aba.
+  const atalhoNaBarra = nav.getByRole("link", { name: "Motorista" });
+  await expect(atalhoNaBarra, "o atalho voltou para a barra e empurra as abas").toBeHidden();
+  const entregador = page.getByTestId("modo-motorista-390");
+  await expect(entregador, "o atalho do motorista sumiu no celular").toBeVisible();
   const entregadorBox = await medida(entregador);
+  expect(entregadorBox.x, "o atalho do motorista sai da tela").toBeGreaterThanOrEqual(0);
   expect(
     entregadorBox.x + entregadorBox.width,
-    "o atalho do motorista passa da borda da barra",
-  ).toBeLessThanOrEqual(navBox.x + navBox.width + 0.5);
+    "o atalho do motorista passa da borda",
+  ).toBeLessThanOrEqual(390 + 0.5);
   for (const rotulo of ["Resumo", "Pedidos e paradas", "Mapa e ordem", "Fechamento"]) {
     const abaBox = await medida(nav.getByRole("link", { name: rotulo, exact: true }));
     const cruzamento = intersecao(abaBox, entregadorBox);
@@ -283,6 +290,8 @@ test("768 e 1440: sem overflow e sem regressão das correções do #1025", async
     await expect(page.getByTestId("proxima-acao")).toBeVisible();
 
     const nav = page.locator('nav[aria-label="Páginas da expedição"]');
+    // De `sm` para cima o atalho volta para a barra, com o rótulo.
+    await expect(nav.getByRole("link", { name: "Motorista" })).toBeVisible();
     const rolagemNav = await nav.evaluate((el) => ({
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,

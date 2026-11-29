@@ -952,6 +952,25 @@ export function CargaClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* O ATALHO DO MOTORISTA, NA FILEIRA DE AÇÕES NO CELULAR.
+                  Dentro da barra de páginas ele media 52px (ícone) e não
+                  cabia ao lado dos quatro rótulos em 390 — a barra passava
+                  de 366px e escondia justamente este link. Aqui ele divide a
+                  linha dos 44px com o menu "…": continua visível e alcançável,
+                  sem empurrar a barra para uma segunda linha (o que aumentava
+                  o cabeçalho fixo e cobria o primeiro item das listas). A
+                  partir de `sm` o atalho volta para a barra, com o rótulo. */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 px-3 sm:hidden"
+                asChild
+                data-testid="modo-motorista-390"
+              >
+                <Link href={`/app/expedicao/${cargaId}/motorista`} aria-label={textos.modoMotorista}>
+                  <Truck size={16} aria-hidden />
+                </Link>
+              </Button>
               {/* UMA ação em destaque: a do próximo passo, promovida do
                   cartão para o cabeçalho. Veículo e demais ações ficam no
                   menu — nada compete com a próxima ação. */}
@@ -1024,14 +1043,13 @@ export function CargaClient({
         {/* TRÊS PÁGINAS DE VERDADE: link do Next, não âncora nem aba. O
             cabeçalho é o mesmo; a página atual é marcada para leitor de tela
             e para quem olha (aria-current + borda). */}
-        {/* QUEBRA, NÃO ROLA. Com `overflow-x-auto` os quatro rótulos e o
-            "Modo entregador" ocupavam 444px: "Fechamento" encostava na borda
-            (right ≈ 390) e a aba do entregador começava fora da tela, em
-            x ≈ 392 — visível só para quem descobrisse que a barra rolava.
-            Com `flex-wrap`, o que não cabe desce: nenhum rótulo é cortado e
-            nenhuma aba fica atrás da outra. Rolar continua sendo o comportamento
-            do menu inferior, não desta barra. */}
         <nav aria-label={t("Páginas da expedição")} className="flex flex-wrap items-center gap-0.5 border-t border-border px-3 sm:px-5">
+          {/* QUATRO RÓTULOS, UMA LINHA EM 390. O atalho do motorista sai da
+              barra no celular (vai para as ações do cabeçalho) e o padding
+              lateral aperta 4px por aba: 358px de conteúdo para 366px de
+              caixa. Sem `overflow-x-auto`: nada é cortado nem escondido, e a
+              barra não ganha uma segunda linha que aumentaria o cabeçalho
+              fixo sobre as listas. */}
           {[
             { href: `/app/expedicao/${cargaId}/resumo`, chave: "resumo", rotulo: t("Resumo") },
             { href: `/app/expedicao/${cargaId}`, chave: "paradas", rotulo: t("Pedidos e paradas") },
@@ -1045,7 +1063,7 @@ export function CargaClient({
                 href={pagina.href}
                 aria-current={atual ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-flex min-h-11 shrink-0 items-center border-b-2 px-2.5 text-xs font-medium whitespace-nowrap sm:text-sm",
+                  "-mb-px inline-flex min-h-11 shrink-0 items-center border-b-2 px-2 text-xs font-medium whitespace-nowrap sm:px-2.5 sm:text-sm",
                   atual
                     ? "border-accent text-text"
                     : "border-transparent text-muted-foreground hover:border-accent/40 hover:text-text",
@@ -1058,12 +1076,12 @@ export function CargaClient({
           <Link
             href={`/app/expedicao/${cargaId}/motorista`}
             aria-label={textos.modoMotorista}
-            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-soft"
+            className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-soft sm:inline-flex"
           >
             <Truck size={14} aria-hidden />
-            {/* No celular o rótulo sai: com ele a barra passava da largura e
-                "Motorista" aparecia cortado em "M". O nome acessível continua
-                inteiro pelo aria-label. */}
+            {/* No celular este atalho mora nas ações do cabeçalho: na barra
+                ele não cabia ao lado dos quatro rótulos. Aqui, de `sm` para
+                cima, ele volta com o rótulo inteiro. */}
             <span className="hidden sm:inline">{textos.modoMotorista}</span>
             <ArrowRight size={12} aria-hidden />
           </Link>
