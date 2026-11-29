@@ -8,6 +8,15 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.1.1] — 2026-11-29
+
+### Alterado
+
+- **A captura visual pode fotografar a página inteira** O instrumento só salvava a viewport (1440×900), então o que ficava abaixo da
+  dobra — como a lista da bancada de rota, que vem depois do mapa — não aparecia
+  em nenhuma prova. Agora `--pagina-inteira sim` (input do workflow) usa
+  `fullPage: true`. Sem a opção, o comportamento é o de antes.
+
 ## [3.1.0] — 2026-11-29
 
 ### Adicionado
@@ -9567,7 +9576,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.1.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/spiesdan/nexus/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/spiesdan/nexus/compare/v3.0.2...v3.1.0
 [3.0.2]: https://github.com/spiesdan/nexus/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/spiesdan/nexus/compare/v3.0.0...v3.0.1
