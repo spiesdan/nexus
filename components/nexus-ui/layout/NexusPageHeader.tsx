@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
 /**
  * Cabeçalho de página Nexus: título + descrição + ações contextuais + slot
  * opcional de navegação (breadcrumb / tabs). Identidade única, sem reaprender.
@@ -18,12 +20,21 @@ export function NexusPageHeader({
   actions,
   navigation,
   headingLevel = 1,
+  actionsBelowTitle = false,
 }: {
   title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
   navigation?: ReactNode;
   headingLevel?: 1 | 2;
+  /**
+   * As ações ganham a própria fileira até `xl` (1280) e voltam para a linha do
+   * título a partir de `xl`. Opt-in: o default continua `lg` (1024), para as
+   * outras telas não mudarem de aparência. Existe para telas com três ações
+   * largas (Pedidos): em 1024 a linha de ações esmagava o subtítulo em quatro
+   * linhas. Desligado por default — a regra geral, tela por tela, é a F4.
+   */
+  actionsBelowTitle?: boolean;
 }) {
   const Titulo = headingLevel === 2 ? "h2" : "h1";
   return (
@@ -34,7 +45,14 @@ export function NexusPageHeader({
           título encolhia até o subtítulo virar uma coluna de uma palavra por
           linha — medido em 17/11/2026 com o `<h1>` de `/app/pedidos` a 0 px de
           largura. Empilhado no tablet, título e ações não disputam. */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div
+        className={cn(
+          "flex flex-col gap-3",
+          actionsBelowTitle
+            ? "xl:flex-row xl:items-center xl:justify-between"
+            : "lg:flex-row lg:items-center lg:justify-between",
+        )}
+      >
         {/* `min-w-0 flex-1`: sem isso o bloco de título e o de ações encolhiam
             JUNTOS (flex-shrink proporcional ao conteúdo). Em Pedidos o subtítulo
             virava três linhas e "Mais opções" caía para a segunda fileira, com
