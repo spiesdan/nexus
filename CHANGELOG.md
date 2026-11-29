@@ -8,6 +8,30 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.0] — 2026-11-29
+
+### Alterado
+
+- **Mapa e ordem de entrega na mesma dobra, em duas colunas** A página de rota deixou de ser uma coluna com o mapa grande e a lista lá
+  embaixo. No computador, a **ordem de entrega** fica ao lado do mapa, na
+  mesma dobra: lista de 320–416 px, recolhível para devolver a largura ao mapa.
+  Clicar numa parada destaca o pino; clicar no pino destaca a linha.
+
+  No celular, a tela continua empilhada, com os botões **Lista/Mapa**; o mapa
+  não é desmontado ao alternar, então o enquadramento e a seleção continuam.
+  Subir/descer a parada selecionada, marcar a entrada no mapa e trocar o
+  veículo seguem no mesmo lugar, acima da lista.
+
+### Corrigido
+
+- **Parada sem número volta a dizer "sem número no cadastro" e já abre com as ações** A bancada de rota tinha trocado o selo do cadastro por um "· sem número", e a
+  frase que o operador lê ("sem número no cadastro") sumiu da linha da parada.
+  O selo voltou com o texto do cadastro.
+
+  A primeira parada da carga também passa a abrir **selecionada**: as ações da
+  parada (Marcar no mapa, Subir/Descer, veículo) moram no slot da seleção, e uma
+  carga de uma parada abria sem "Marcar no mapa" visível.
+
 ## [3.1.1] — 2026-11-29
 
 ### Alterado
@@ -9576,7 +9600,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.1.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/spiesdan/nexus/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/spiesdan/nexus/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/spiesdan/nexus/compare/v3.0.2...v3.1.0
 [3.0.2]: https://github.com/spiesdan/nexus/compare/v3.0.1...v3.0.2
