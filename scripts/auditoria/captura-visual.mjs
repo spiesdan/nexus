@@ -41,6 +41,11 @@ const SAIDA = join(RAIZ, "docs", "auditoria", "capturas");
 const LARGURAS = [
   { nome: "desktop", width: 1440, height: 900 },
   { nome: "tablet", width: 834, height: 1112 },
+  // Faixa que o `sm:` do Tailwind alcança mas ninguém mede: 768 e 1024. É onde
+  // cabeçalho com rótulo longo + totais pode estourar sem aparecer em 390 nem
+  // em 1440.
+  { nome: "w768", width: 768, height: 1024 },
+  { nome: "w1024", width: 1024, height: 768 },
   { nome: "celular", width: 390, height: 844 },
   // Extremos do item 2.13: o iPhone SE de primeira geração (320), o Android
   // compacto (360) e o telefone grande (430). 390 é o meio, não o pior caso —

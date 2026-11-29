@@ -36,7 +36,7 @@ on:
         required: true
         default: "/app/expedicao"
       larguras:
-        description: "desktop,celular,tablet,estreito,compacto,grande,zoom200"
+        description: "desktop,tablet,w768,w1024,celular,estreito,compacto,grande,zoom200"
         required: true
         default: "desktop,celular"
       perfil:
@@ -226,7 +226,7 @@ jobs:
           # Allowlist: rota começa com `/` e só tem letra, número, `/`, `.`, `_`,
           # `-`; largura está no conjunto que o instrumento conhece.
           alvo_ok='^/[A-Za-z0-9/_.-]+$'
-          largura_ok='^(desktop|tablet|celular|estreito|compacto|grande|zoom200)$'
+          largura_ok='^(desktop|tablet|w768|w1024|celular|estreito|compacto|grande|zoom200)$'
           IFS=',' read -r -a lista_rotas <<< "$ROTAS"
           for rota in "${lista_rotas[@]}"; do
             [[ "$rota" =~ $alvo_ok ]] || { echo "::error::rota inválida: '$rota'"; exit 2; }
