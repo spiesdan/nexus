@@ -57,6 +57,10 @@ on:
         description: "Seletor CSS a clicar antes do screenshot (ex.: [data-testid=\"alternar-mapa\"]); vazio = nenhum clique"
         required: false
         default: ""
+      focar:
+        description: "Texto a trazer para o centro da viewport antes do screenshot; vazio = não rolar"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -221,6 +225,7 @@ jobs:
           # pelo shell, então aspas e `[]` do CSS não viram sintaxe. A validação
           # abaixo recusa o que ainda poderia ser expansão.
           CAPTURA_CLIQUE: ${{ inputs.clique }}
+          CAPTURA_FOCAR: ${{ inputs.focar }}
         run: |
           set -euo pipefail
           # Allowlist: rota começa com `/` e só tem letra, número, `/`, `.`, `_`,

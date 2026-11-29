@@ -111,6 +111,10 @@ const PAGINA_INTEIRA = args.get("--pagina-inteira") === "sim";
 // Seletor que não casa é registrado no log e a captura segue: a imagem mostra se
 // deu certo, e derrubar o instrumento inteiro por isso esconderia as outras rotas.
 const CLIQUE = args.get("--clique") ?? process.env.CAPTURA_CLIQUE ?? "";
+// `--focar <texto>`: rola até o elemento cujo texto contém a string antes do
+// screenshot. Serve para provar o que fica abaixo da dobra sem `fullPage`, que
+// mente sobre "o que aparece junto na tela".
+const FOCAR = args.get("--focar") ?? process.env.CAPTURA_FOCAR ?? "";
 // Área do inventário. `/admin/**` só existe para o `dono`; medir com `manager`
 // devolve `/403` e alguém lê "a tela de admin está quebrada".
 const AREA = args.get("--area");
@@ -432,6 +436,22 @@ for (const largura of larguras) {
         .catch(() => undefined);
       await pagina.waitForTimeout(400);
       if (!clicou) process.stderr.write(`clique não aplicado em ${rota}/${largura.nome}: ${CLIQUE}\n`);
+    }
+    if (!erro && FOCAR) {
+      const focou = await pagina
+        .evaluate((texto) => {
+          const alvo = [...document.querySelectorAll("body *")].find(
+            (el) =>
+              el.children.length === 0 &&
+              (el.textContent ?? "").trim().includes(texto),
+          );
+          if (!alvo) return false;
+          alvo.scrollIntoView({ block: "center" });
+          return true;
+        }, FOCAR)
+        .catch(() => false);
+      await pagina.waitForTimeout(400);
+      if (!focou) process.stderr.write(`foco não encontrado em ${rota}/${largura.nome}: ${FOCAR}\n`);
     }
     if (!erro)
       await pagina
