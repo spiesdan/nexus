@@ -51,6 +51,7 @@ const PARADAS: ParadaDaBancada[] = [
     lat: null,
     lng: null,
     endereco: null,
+    semNumero: true,
     estado: "problema",
     // A origem não garante precisão; a tela não pode supor.
     precisao: undefined,
@@ -107,7 +108,9 @@ describe("BancadaRota", () => {
     expect(screen.getByText("Pino aproximado")).toBeInTheDocument();
     expect(screen.getByText("Sem coordenada")).toBeInTheDocument();
     expect(screen.getByText("Pino confirmado")).toBeInTheDocument();
-    expect(screen.getByText("Endereço não informado")).toBeInTheDocument();
+    expect(screen.getByText(/Endereço não informado/)).toBeInTheDocument();
+    // A frase que a spec `entrada-do-endereco` cobra: o selo é do CADASTRO.
+    expect(screen.getByText(/sem número no cadastro/)).toBeInTheDocument();
   });
 
   it("precisão ausente não vira \"Pino confirmado\"", () => {

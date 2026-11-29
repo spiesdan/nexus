@@ -555,7 +555,11 @@ export function Roteirizador({
    * resolver — depois do caminhão na rua, só o telefone resolve.
    */
   const semEntrada = paradasOrdenadas.filter((p) => precisaDeEntrada(p));
-  const paradaDaVez = paradasOrdenadas.find((p) => p.chave === paradaSelecionada) ?? null;
+  // A PRIMEIRA PARADA JÁ NASCE SELECIONADA. A bancada carrega as ações da
+  // parada selecionada (Marcar no mapa, Subir/Descer, veículo); sem seleção
+  // inicial, a carga de uma parada abria sem a ação que a operação precisa.
+  const paradaEfetiva = paradaSelecionada ?? paradasOrdenadas[0]?.chave ?? null;
+  const paradaDaVez = paradasOrdenadas.find((p) => p.chave === paradaEfetiva) ?? null;
   const totalClientes = new Set(rota.paradas.map((p) => p.contact_id ?? p.chave)).size;
   // Planejador vale montando E em rota (reotimizar no meio do caminho é
   // operação normal — o motorista confirma a nova sequência no app).
@@ -699,7 +703,9 @@ export function Roteirizador({
       entrada: entradaMarcada(p)
         ? { referencia: p.entrada?.referencia ?? null, confirmacoes: p.entrada?.confirmacoes ?? 0 }
         : null,
-      semNumero: situacaoDoNumero(p.numero) === "sem_numero",
+      // O selo é do CADASTRO e some quando a entrada já foi marcada: o
+      // número continua não existindo, mas a pergunta já foi respondida.
+      semNumero: !entradaMarcada(p) && situacaoDoNumero(p.numero) === "sem_numero",
     };
   });
 
@@ -1630,7 +1636,7 @@ export function Roteirizador({
           não de encolher o mapa abaixo do que a tela precisa. */}
       <BancadaRota
         paradas={pontosMapa}
-        selecionada={paradaSelecionada}
+        selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
         resumo={{
           total: paradasOrdenadas.length,
@@ -1666,7 +1672,7 @@ export function Roteirizador({
           }}
           aoAcaoParada={(chave, acao) => void acaoParada(chave, acao)}
           aoSelecionar={setParadaSelecionada}
-          selecionada={paradaSelecionada}
+          selecionada={paradaEfetiva}
         />
 
         {marcarPara && (
@@ -1831,9 +1837,15 @@ export function Roteirizador({
                     {t("Corrigir endereço")}
                   </Link>
                 ) : null}
-                {paradaDaVez.entrada?.referencia ? (
-                  <span className="text-[11px] text-text-subtle">
-                    {t("Referência")}: {paradaDaVez.entrada.referencia}
+                {entradaMarcada(paradaDaVez) ? (
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-success-fg">
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                    <span className="font-medium">{t("Entrada marcada")}</span>
+                    {paradaDaVez.entrada?.referencia ? (
+                      <span className="truncate text-text-subtle">
+                        · {paradaDaVez.entrada.referencia}
+                      </span>
+                    ) : null}
                   </span>
                 ) : null}
               </>

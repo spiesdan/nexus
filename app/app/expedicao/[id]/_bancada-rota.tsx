@@ -257,7 +257,17 @@ export function BancadaRota({
                             <MapPin size={13} aria-hidden className="mt-0.5 shrink-0" />
                             <span className="min-w-0 break-words">
                               {parada.endereco?.trim() || t("Endereço não informado")}
-                              {parada.semNumero ? ` · ${t("sem número")}` : ""}
+                              {parada.semNumero ? (
+                                <>
+                                  {" · "}
+                                  {/* O selo é a frase do CADASTRO (spec
+                                      `entrada-do-endereco`); "sem número"
+                                      sozinho não diz onde corrigir. */}
+                                  <span className="font-medium text-warning-fg">
+                                    {t("sem número no cadastro")}
+                                  </span>
+                                </>
+                              ) : null}
                             </span>
                           </span>
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-subtle">

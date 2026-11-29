@@ -124,7 +124,7 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     expect(bancada, "a bancada some sem aviso").toBeGreaterThan(-1);
     expect(paineis).toBeGreaterThan(bancada);
     expect(FONTE.slice(bancada, bancada + 500)).toMatch(/paradas=\{pontosMapa\}/);
-    expect(FONTE.slice(bancada, bancada + 500)).toMatch(/selecionada=\{paradaSelecionada\}/);
+    expect(FONTE.slice(bancada, bancada + 500)).toMatch(/selecionada=\{paradaEfetiva\}/);
     // O cartão antigo da ordem não pode voltar em paralelo: duas listas com a
     // mesma seleção divergem no primeiro clique.
     expect(FONTE).not.toMatch(/id="etapa-ordem"/);
