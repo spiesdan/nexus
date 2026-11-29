@@ -8,6 +8,45 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.0.2] — 2026-11-29
+
+### Adicionado
+
+- **A bancada de rota fica pronta para a próxima etapa** A tela de rota ainda não usa a bancada nova: esta entrega é a peça de interface,
+  sem integração. Quem opera continua vendo a rota exatamente como hoje.
+
+  A peça junta lista e mapa na mesma seleção, mostra a precisão do pino em texto
+  (confirmado, aproximado, sem coordenada) e diz de onde veio o cálculo — ruas,
+  aproximada ou sem cálculo. A ligação na tela de rota vem na etapa seguinte.
+
+### Alterado
+
+- **A captura visual da Expedição semeia cargas e fila antes de fotografar** O workflow de captura passa a rodar `scripts/seed-e2e-expedicao.ts` antes de
+  abrir o app: duas cargas (uma `montando` com 3 pedidos, uma `em_rota` com
+  `started_at`) e 205 pedidos elegíveis. É o que faz a captura mostrar o selo
+  "Publicada", o "Proposta/Publicar" e a fila com volume, em vez de tela vazia.
+  Só no Supabase local do e2e; nunca em produção.
+
+- **A captura da Expedição fotografa as subtelas de rota e o seed grava rota_versao** O seed da captura passou a devolver também `/app/expedicao/<id>/rota`, onde
+  ficam o selo Proposta/Publicada e o botão Publicar — a raiz só mostra a carga.
+  E as duas cargas declaram `rota_versao` explicitamente: o insert em lote usa a
+  união das chaves, e a omissão mandava NULL, violando o NOT NULL.
+
+- **O CI constrói só a imagem cujo contexto o PR tocou** O `publish-image` reconstruía as oito imagens em todo PR, e `maps-scraper`
+  sozinho levava 9,7–16,6 min — ele definia o relógio de PRs que nem tocavam no
+  contexto dele. A matriz passou a ser um catálogo dinâmico: contexto `.` (app,
+  worker, scheduler, mercos) constrói sempre; contexto próprio (sidecar fiscal,
+  ocr, rota, maps-scraper) só quando um caminho dele mudou. Tag e dispatch
+  continuam construindo todas. Medido: 4,5–17,4 min de economia por PR.
+
+### Corrigido
+
+- **Os parâmetros da captura visual entram por ambiente, com allowlist** O workflow de captura interpolava os inputs do `workflow_dispatch` direto no
+  `run:`, e o Actions substitui isso no texto do shell antes de executar — um
+  valor com aspas e `;` rodaria comando no runner. Agora os três entram por
+  `env`, e rota, largura e perfil passam por allowlist antes de chamar o
+  instrumento.
+
 ## [3.0.1] — 2026-11-28
 
 ### Corrigido
@@ -9513,7 +9552,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.2...HEAD
+[3.0.2]: https://github.com/spiesdan/nexus/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/spiesdan/nexus/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/spiesdan/nexus/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/spiesdan/nexus/compare/v2.3.0...v2.3.1
