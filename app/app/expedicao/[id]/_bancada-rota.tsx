@@ -330,6 +330,7 @@ export function BancadaRota({
           size="sm"
           variant={vista === "lista" ? "default" : "outline"}
           aria-pressed={vista === "lista"}
+          data-testid="alternar-lista"
           className="min-h-11 flex-1"
           onClick={() => setVista("lista")}
         >
@@ -340,6 +341,7 @@ export function BancadaRota({
           size="sm"
           variant={vista === "mapa" ? "default" : "outline"}
           aria-pressed={vista === "mapa"}
+          data-testid="alternar-mapa"
           className="min-h-11 flex-1"
           onClick={() => setVista("mapa")}
         >

@@ -48,7 +48,7 @@ test("captura 0 de N no mapa em 1440 e 390", async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     if (viewport.nome === "390") {
       // No celular o mapa é a segunda vista do alternador.
-      await page.getByRole("button", { name: "Mapa" }).click();
+      await page.getByTestId("alternar-mapa").click();
     }
     await expect(mensagem).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(/A lista e a ordem continuam valendo/)).toBeVisible();
@@ -59,6 +59,6 @@ test("captura 0 de N no mapa em 1440 e 390", async ({ page }) => {
   }
 
   // A lista continua com as duas paradas: o mapa vazio não apaga trabalho.
-  await page.getByRole("button", { name: "Lista" }).click();
+  await page.getByTestId("alternar-lista").click();
   await expect(page.locator("#bancada-lista [data-chave]")).toHaveCount(2);
 });
