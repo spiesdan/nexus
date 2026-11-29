@@ -8,6 +8,21 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.1.0] — 2026-11-29
+
+### Adicionado
+
+- **Fila da nova carga com total real, paginação e busca em toda a fila** A tela de nova carga mostrava só os primeiros 200 pedidos elegíveis e dizia
+  que esse recorte era a fila. Agora o cabeçalho traz a **contagem real**, a
+  lista carrega em páginas de 50 com **Anterior/Próxima**, e a busca (Enter ou
+  "Buscar na fila inteira") consulta o servidor em toda a fila — o pedido 250
+  aparece quando procurado, inclusive fora da primeira página.
+
+  A seleção é explícita e **sobrevive à troca de página**: os pedidos marcados
+  continuam na revisão com cliente e valor, e "Selecionar os N filtrados" diz se
+  o alcance é a página ou a fila inteira. "Desfazer seleção" volta ao estado
+  anterior.
+
 ## [3.0.2] — 2026-11-29
 
 ### Adicionado
@@ -9552,7 +9567,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.0.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/spiesdan/nexus/compare/v3.0.2...v3.1.0
 [3.0.2]: https://github.com/spiesdan/nexus/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/spiesdan/nexus/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/spiesdan/nexus/compare/v2.3.1...v3.0.0
