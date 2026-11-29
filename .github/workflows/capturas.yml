@@ -53,6 +53,10 @@ on:
           - nao
           - sim
         default: nao
+      clique:
+        description: "Seletor CSS a clicar antes do screenshot (ex.: [data-testid=\"alternar-mapa\"]); vazio = nenhum clique"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -213,6 +217,10 @@ jobs:
           LARGURAS: ${{ inputs.larguras }}
           PERFIL: ${{ inputs.perfil }}
           PAGINA_INTEIRA: ${{ inputs.pagina_inteira }}
+          # O seletor do clique entra por env, não por argumento: env não passa
+          # pelo shell, então aspas e `[]` do CSS não viram sintaxe. A validação
+          # abaixo recusa o que ainda poderia ser expansão.
+          CAPTURA_CLIQUE: ${{ inputs.clique }}
         run: |
           set -euo pipefail
           # Allowlist: rota começa com `/` e só tem letra, número, `/`, `.`, `_`,
@@ -228,6 +236,10 @@ jobs:
             [[ "$largura" =~ $largura_ok ]] || { echo "::error::largura inválida: '$largura'"; exit 2; }
           done
           case "$PERFIL" in manager|dono) ;; *) echo "::error::perfil inválido: '$PERFIL'"; exit 2 ;; esac
+          # `$` e crase são expansão de shell e não pertencem a seletor CSS.
+          case "$CAPTURA_CLIQUE" in
+            *'$'*|*'`'*) echo "::error::clique inválido (expansão de shell no seletor)"; exit 2 ;;
+          esac
 
           EXTRA=()
           # `|| true`: com `set -e`, um teste falso no fim de um `&&` derruba o passo.

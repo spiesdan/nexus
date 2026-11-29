@@ -100,6 +100,12 @@ const largurasPedidas = (args.get("--larguras") ?? "desktop,celular").split(",")
 // `--pagina-inteira sim`: fotografa a página toda, não só a viewport. É o que
 // prova o que está ABAIXO da dobra (ex.: lista abaixo do mapa em /rota).
 const PAGINA_INTEIRA = args.get("--pagina-inteira") === "sim";
+// `--clique <seletor>`: UMA interação antes do screenshot. Existe para a
+// segunda vista de um alternador — a aba Mapa no celular só aparece depois de
+// um clique, e sem isto a captura do 390 sai sempre na lista e não prova o mapa.
+// Seletor que não casa é registrado no log e a captura segue: a imagem mostra se
+// deu certo, e derrubar o instrumento inteiro por isso esconderia as outras rotas.
+const CLIQUE = args.get("--clique") ?? process.env.CAPTURA_CLIQUE ?? "";
 // Área do inventário. `/admin/**` só existe para o `dono`; medir com `manager`
 // devolve `/403` e alguém lê "a tela de admin está quebrada".
 const AREA = args.get("--area");
@@ -403,6 +409,17 @@ for (const largura of larguras) {
         for (let el = document.querySelector("main"); el; el = el.parentElement) destravar(el);
       });
       await pagina.waitForTimeout(150);
+    }
+    if (!erro && CLIQUE) {
+      const clicou = await pagina
+        .locator(CLIQUE)
+        .first()
+        .click({ timeout: 8000 })
+        .then(() => true)
+        .catch(() => false);
+      await pagina.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
+      await pagina.waitForTimeout(400);
+      if (!clicou) process.stderr.write(`clique não aplicado em ${rota}/${largura.nome}: ${CLIQUE}\n`);
     }
     if (!erro)
       await pagina
