@@ -37,7 +37,8 @@ import { ArrowRight, CaretDown, CaretUp, MapPin, PaperPlaneTilt } from "@/lib/ui
 import { cn } from "@/lib/utils";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
 
-import { MapaRota, type PontoParadaMapa } from "./_mapa-rota";
+import { BancadaRota, type ParadaDaBancada } from "./_bancada-rota";
+import { MapaRota } from "./_mapa-rota";
 import { estadoDoGps } from "@/lib/rotas/gps-estado";
 import { paradasSemCoordenada } from "@/lib/rotas/paradas-sem-coordenada";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
@@ -336,21 +337,11 @@ export function Roteirizador({
    */
   const geoAutomaticoFeito = React.useRef(false);
   /**
-   * WORKBENCH SEM ABAS. No celular o MAPA é um bloco recolhível: a lista vem
-   * primeiro e o mapa abre só quando a pessoa pede. Em `lg` ele está sempre
-   * aberto e grande — o estado do celular não esconde o mapa no desktop.
+   * A BANCADA É A DONA DA SELEÇÃO. Lista e mapa compartilham
+   * `paradaSelecionada`; o recolher/Lista-Mapa do celular mora nela, não aqui
+   * — dois estados para a mesma vista divergiriam no primeiro resize.
    */
-  const [mapaAberto, setMapaAberto] = React.useState(false);
-
-  /** Parada compartilhada entre a lista e o mapa (P1-3): um clique destaca os dois. */
   const [paradaSelecionada, setParadaSelecionada] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    if (!paradaSelecionada) return;
-    const linha = document.querySelector<HTMLElement>(
-      `[data-linha-parada="${CSS.escape(paradaSelecionada)}"]`,
-    );
-    linha?.scrollIntoView({ block: "nearest" });
-  }, [paradaSelecionada]);
   const [retornar, setRetornar] = React.useState(false);
   const [tempoParada, setTempoParada] = React.useState(8);
   const [trabalhando, setTrabalhando] = React.useState<string | null>(null);
@@ -564,6 +555,7 @@ export function Roteirizador({
    * resolver — depois do caminhão na rua, só o telefone resolve.
    */
   const semEntrada = paradasOrdenadas.filter((p) => precisaDeEntrada(p));
+  const paradaDaVez = paradasOrdenadas.find((p) => p.chave === paradaSelecionada) ?? null;
   const totalClientes = new Set(rota.paradas.map((p) => p.contact_id ?? p.chave)).size;
   // Planejador vale montando E em rota (reotimizar no meio do caminho é
   // operação normal — o motorista confirma a nova sequência no app).
@@ -676,7 +668,7 @@ export function Roteirizador({
     return null;
   })();
 
-  const pontosMapa: PontoParadaMapa[] = paradasOrdenadas.map((p, i) => {
+  const pontosMapa: ParadaDaBancada[] = paradasOrdenadas.map((p, i) => {
     const sts = p.pedidos.map((x) => x.status);
     const estado = sts.every((s) => s === "entregue")
       ? "entregue"
@@ -697,6 +689,9 @@ export function Roteirizador({
       lng: p.longitude,
       ordem: i + 1,
       estado,
+      // A hora de chegada que a lista antiga mostrava; sem cálculo, o traço
+      // honesto — nunca "0 min".
+      etaTexto: horaDeChegada(p.chave) ?? "—",
       pedidos: p.pedidos,
       veiculoRotulo: rotuloDoVeiculo(atribuicao[p.chave]),
       precisao:
@@ -1633,20 +1628,20 @@ export function Roteirizador({
           o piso: 50vh, com o teto em 520px (antes 640px). Trazer a lista para a
           primeira dobra é trabalho da fatia 2 (ação primária e ordem sincronizada),
           não de encolher o mapa abaixo do que a tela precisa. */}
-      {/* BLOCO COLAPSÁVEL DO MAPA (celular). A lista vem primeiro; o mapa
-          abre só com este botão — 44 px de alvo, `aria-expanded` e foco. */}
-      <button
-        type="button"
-        onClick={() => setMapaAberto((v) => !v)}
-        aria-expanded={mapaAberto}
-        aria-controls="etapa-mapa"
-        className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text lg:hidden"
-      >
-        <MapPin className="h-4 w-4" aria-hidden />
-        {mapaAberto ? t("Fechar mapa") : t("Abrir mapa")}
-      </button>
-
-      <div id="etapa-mapa" className={`min-w-0 scroll-mt-44 ${mapaAberto ? "block" : "hidden lg:block"}`}>
+      <BancadaRota
+        paradas={pontosMapa}
+        selecionada={paradaSelecionada}
+        aoSelecionar={setParadaSelecionada}
+        resumo={{
+          total: paradasOrdenadas.length,
+          semCoordenada: semCoord.length,
+          aproximadas: pontosMapa.filter((p) => p.precisao === "aproximada").length,
+          fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
+          distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
+          duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
+        }}
+        mapa={
+          <div id="etapa-mapa" className="min-w-0 scroll-mt-44">
         <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
           {estadoDoGps(
             ultimaPosicaoEm,
@@ -1746,7 +1741,114 @@ export function Roteirizador({
             )}
           </div>
         )}
-      </div>
+          </div>
+        }
+        acoes={
+          <div className="flex flex-wrap items-center gap-2" data-testid="acoes-da-parada">
+            {paradaDaVez ? (
+              <p className="w-full text-[11px] text-text-subtle">
+                {paradaDaVez.pedidos.map((x) => numeroDoPedido(x.numero)).join(" · ")}
+                {paradaDaVez.geo_status
+                  ? ` · ${ROTULO_GEO[paradaDaVez.geo_status] ?? paradaDaVez.geo_status}`
+                  : ""}
+                {paradaDaVez.geo_status === "ok" &&
+                APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""]
+                  ? ` ${t(APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""] as string)}`
+                  : ""}
+              </p>
+            ) : null}
+            {editavel && paradaDaVez ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => mover(paradaDaVez.chave, -1)}
+                  disabled={paradasOrdenadas[0]?.chave === paradaDaVez.chave}
+                >
+                  <CaretUp className="h-3.5 w-3.5" aria-hidden /> {t("Subir")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => mover(paradaDaVez.chave, 1)}
+                  disabled={paradasOrdenadas[paradasOrdenadas.length - 1]?.chave === paradaDaVez.chave}
+                >
+                  <CaretDown className="h-3.5 w-3.5" aria-hidden /> {t("Descer")}
+                </Button>
+              </>
+            ) : null}
+            {editavel && paradaDaVez && selecionados.length > 0 ? (
+              <select
+                aria-label={t("Veículo da parada")}
+                className="h-9 max-w-[11rem] rounded-lg border border-border bg-surface px-2 text-xs text-text"
+                value={atribuicao[paradaDaVez.chave] ?? ""}
+                onChange={(e) => moverParadaPara(paradaDaVez.chave, e.target.value)}
+              >
+                <option value="">{t("Sem veículo")}</option>
+                {selecionados.map((id) => (
+                  <option key={id} value={id}>
+                    {rotuloDoVeiculo(id) ?? id}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {podeOperar && paradaDaVez ? (
+              <>
+                {precisaDeEntrada(paradaDaVez) || entradaMarcada(paradaDaVez) ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => alternarMarcar((paradaDaVez.destination_id ?? paradaDaVez.contact_id) as string)}
+                  >
+                    {marcarPara === (paradaDaVez.destination_id ?? paradaDaVez.contact_id)
+                      ? t("Cancelar marcação")
+                      : entradaMarcada(paradaDaVez)
+                        ? t("Corrigir entrada")
+                        : t("Marcar no mapa")}
+                  </Button>
+                ) : null}
+                {paradaDaVez.contact_id &&
+                (paradaDaVez.geo_status !== "ok" || pinoAproximado(paradaDaVez.geo_fonte)) &&
+                situacaoDoNumero(paradaDaVez.numero) !== "sem_numero" ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      void geocodificarTudo("geo", [
+                        (paradaDaVez.destination_id ?? paradaDaVez.contact_id) as string,
+                      ])
+                    }
+                  >
+                    {t("Tentar de novo")}
+                  </Button>
+                ) : null}
+                {paradaDaVez.contact_id &&
+                (paradaDaVez.geo_status !== "ok" || pinoAproximado(paradaDaVez.geo_fonte)) ? (
+                  <Link
+                    href={`/app/contacts/${paradaDaVez.contact_id}`}
+                    className="text-xs text-muted-foreground underline underline-offset-2 hover:text-text"
+                  >
+                    {t("Corrigir endereço")}
+                  </Link>
+                ) : null}
+                {paradaDaVez.entrada?.referencia ? (
+                  <span className="text-[11px] text-text-subtle">
+                    {t("Referência")}: {paradaDaVez.entrada.referencia}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        }
+      />
+
+      {semEntrada.length > 0 ? (
+        <p className="text-xs text-text-subtle" data-testid="sem-entrada">
+          {semEntrada.length === 1
+            ? t("1 parada sem entrada marcada — o pino é aproximado.")
+            : `${semEntrada.length} ${t("paradas sem entrada marcada — o pino é aproximado.")}`}
+        </p>
+      ) : null}
 
       {rota.carga.status === "em_rota" && diferenca.mudou ? (
         <div
@@ -2352,245 +2454,6 @@ export function Roteirizador({
           </div>
         )}
 
-        {/* ── A ordem de entrega ────────────────────────────────────────── */}
-        <Card id="etapa-ordem" className="order-first min-w-0 scroll-mt-44 overflow-hidden p-0">
-          <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b border-border px-3.5 py-2.5">
-            <p className="text-sm font-medium text-text">
-              {t("Ordem de entrega")}{" "}
-              <span className="font-normal text-muted-foreground tabular-nums">
-                ({paradasOrdenadas.length})
-              </span>
-            </p>
-            <p className="text-[11px] text-text-subtle">
-              {t("A ordem da lista é a ordem da rua.")}
-            </p>
-          </header>
-
-          <ol className="divide-y divide-border">
-            {paradasOrdenadas.map((p, i) => (
-              <li
-                key={p.chave}
-                data-linha-parada={p.chave}
-                onClick={() => setParadaSelecionada(p.chave)}
-                className={`flex cursor-pointer items-start gap-2.5 px-3.5 py-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink ${
-                  paradaSelecionada === p.chave ? "bg-accent-soft" : "hover:bg-stage-2/60"
-                }`}
-              >
-                <span
-                  className={cn(
-                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
-                    i === 0 ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground",
-                  )}
-                  aria-label={`${t("Parada")} ${i + 1}`}
-                >
-                  {i + 1}
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-text">
-                      {p.cliente}
-                    </p>
-                    <p className="shrink-0 text-xs font-medium text-text tabular-nums">
-                      {comoMoeda(p.total_cents, "BRL")}
-                    </p>
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground tabular-nums">
-                    {p.pedidos.map((x) => numeroDoPedido(x.numero)).join(" · ")}
-                  </p>
-
-                  {/* O ENDEREÇO DA PARADA, na lista.
-                      Ele existia só no balão do mapa: quem lia a ordem para
-                      separar/entregar via o cliente e o número do pedido, e
-                      nada de rua. O `endereco` do backend é o do PEDIDO quando
-                      ele tem um, senão o do cadastro — nunca um ponto
-                      inventado; quando não há nenhum, a linha diz o que fazer
-                      em vez de ficar vazia. */}
-                  <p
-                    className={cn(
-                      "truncate text-[11px]",
-                      p.endereco ? "text-text-subtle" : "text-warning-fg",
-                    )}
-                    title={p.endereco ?? undefined}
-                  >
-                    {p.endereco ?? t("Sem endereço — corrija o cadastro ou marque no mapa.")}
-                  </p>
-
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                    {rotuloDoVeiculo(atribuicao[p.chave]) && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-medium text-text">
-                        <span
-                          aria-hidden
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: corDoVeiculo(atribuicao[p.chave] ?? null) }}
-                        />
-                        {rotuloDoVeiculo(atribuicao[p.chave])}
-                      </span>
-                    )}
-                    {horaDeChegada(p.chave) && (
-                      <span className="inline-flex items-center gap-1 text-text-subtle tabular-nums">
-                        {t("chegada")} {horaDeChegada(p.chave)}
-                      </span>
-                    )}
-                    {editavel && selecionados.length > 0 && (
-                      <select
-                        aria-label={t("Veículo da parada")}
-                        className="h-6 max-w-[9rem] rounded-md border border-border bg-surface px-1 text-[11px] text-text"
-                        value={atribuicao[p.chave] ?? ""}
-                        onChange={(e) => moverParadaPara(p.chave, e.target.value)}
-                      >
-                        <option value="">{t("Sem veículo")}</option>
-                        {selecionados.map((id) => (
-                          <option key={id} value={id}>
-                            {rotuloDoVeiculo(id) ?? id}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {/* DE ONDE VEM O PINO (0311). Três estados diferentes que
-                        antes saíam iguais:
-                        · entrada marcada — o pino é a porta, e a referência vai
-                          junto porque o ponto sozinho para na esquina;
-                        · geocode — o que o mapa conseguiu (rua/bairro/cidade);
-                        · sem número — o cadastro não tem número, e é por isso
-                          que o pino não pode ser a porta. */}
-                    {entradaMarcada(p) ? (
-                      <span
-                        className="inline-flex min-w-0 items-center gap-1 text-success-fg"
-                        title={p.entrada?.referencia ?? undefined}
-                      >
-                        <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-                        <span className="font-medium">{t("Entrada marcada")}</span>
-                        {p.entrada?.referencia && (
-                          <span className="truncate text-text-subtle">
-                            · {p.entrada.referencia}
-                          </span>
-                        )}
-                      </span>
-                    ) : (
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1",
-                          p.geo_status === "ok"
-                            ? "text-success-fg"
-                            : p.geo_status === "pendente"
-                              ? "text-text-subtle"
-                              : "text-warning-fg",
-                        )}
-                      >
-                        <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-                        {ROTULO_GEO[p.geo_status] ?? p.geo_status}
-                        {p.geo_status === "ok" && APROXIMADO_POR_FONTE[p.geo_fonte ?? ""]
-                          ? ` ${t(APROXIMADO_POR_FONTE[p.geo_fonte ?? ""] as string)}`
-                          : ""}
-                      </span>
-                    )}
-                    {!entradaMarcada(p) && situacaoDoNumero(p.numero) === "sem_numero" && (
-                      <span className="inline-flex items-center rounded-md bg-warning-bg px-1.5 py-0.5 font-medium text-warning-fg">
-                        {t("sem número no cadastro")}
-                      </span>
-                    )}
-                    {podeOperar && (p.destination_id ?? p.contact_id) && (
-                      <>
-                        {/* "Tentar de novo" só existe quando há número. Sem
-                            número, o Nominatim não tem o que achar — o botão
-                            era uma promessa que o código não podia cumprir, e
-                            o operador lia a falha dele como falha do mapa. */}
-                        {p.geo_status !== "ok" || pinoAproximado(p.geo_fonte) ? (
-                          situacaoDoNumero(p.numero) !== "sem_numero" ? (
-                            <button
-                              type="button"
-                              className="text-muted-foreground underline underline-offset-2 hover:text-text"
-                              onClick={() =>
-                                void geocodificarTudo("geo", [
-                                  (p.destination_id ?? p.contact_id) as string,
-                                ])
-                              }
-                            >
-                              {t("Tentar de novo")}
-                            </button>
-                          ) : null
-                        ) : null}
-                        {/* Ponto aproximado também se corrige à mão: no endereço
-                            rural o pino de cidade é só o começo, e o motorista
-                            marca a porteira. Antes o "Marcar no mapa" sumia
-                            justamente quando o pino estava no lugar errado. */}
-                        {precisaDeEntrada(p) || entradaMarcada(p) ? (
-                          <button
-                            type="button"
-                            className="text-muted-foreground underline underline-offset-2 hover:text-text"
-                            onClick={() =>
-                              alternarMarcar((p.destination_id ?? p.contact_id) as string)
-                            }
-                          >
-                            {marcarPara === (p.destination_id ?? p.contact_id)
-                              ? t("Cancelar marcação")
-                              : entradaMarcada(p)
-                                ? t("Corrigir entrada")
-                                : t("Marcar no mapa")}
-                          </button>
-                        ) : null}
-                        {p.contact_id && (p.geo_status !== "ok" || pinoAproximado(p.geo_fonte)) && (
-                          <Link
-                            href={`/app/contacts/${p.contact_id}`}
-                            className="text-muted-foreground underline underline-offset-2 hover:text-text"
-                          >
-                            {t("Corrigir endereço")}
-                          </Link>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {editavel && (
-                  <div className="flex shrink-0 flex-col items-center gap-0.5">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7"
-                      onClick={() => mover(p.chave, -1)}
-                      disabled={i === 0}
-                      aria-label={t("Subir")}
-                    >
-                      <CaretUp className="h-3.5 w-3.5" aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7"
-                      onClick={() => mover(p.chave, 1)}
-                      disabled={i === paradasOrdenadas.length - 1}
-                      aria-label={t("Descer")}
-                    >
-                      <CaretDown className="h-3.5 w-3.5" aria-hidden />
-                    </Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-
-          {semCoord.length > 0 && (
-            <p className="border-t border-border bg-warning-bg px-3.5 py-2 text-xs text-warning-fg">
-              {semCoord.length}{" "}
-              {semCoord.length === 1
-                ? t("parada fora do cálculo — sem localização.")
-                : t("paradas fora do cálculo — sem localização.")}
-            </p>
-          )}
-
-          {/* O resumo antes de despachar. Fica junto da ordem, não num canto:
-              é a última chance de marcar a entrada com o caminhão ainda na
-              base. */}
-          {semEntrada.length > 0 && (
-            <p className="border-t border-border px-3.5 py-2 text-xs text-text-subtle">
-              {semEntrada.length === 1
-                ? t("1 parada sem entrada marcada — o pino é aproximado.")
-                : `${semEntrada.length} ${t("paradas sem entrada marcada — o pino é aproximado.")}`}
-            </p>
-          )}
-        </Card>
       </div>
     </div>
   );
