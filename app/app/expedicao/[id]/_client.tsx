@@ -1004,7 +1004,14 @@ export function CargaClient({
             lacuna de produto, não algo para inventar aqui. */}
         {acaoDaPagina && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2 sm:px-6" data-testid="proxima-acao">
-            <p className="min-w-0 flex-1 text-xs text-text" role="status">
+            {/* No celular o aviso ocupa a linha inteira e a ação desce para
+                baixo dele. Antes os dois dividiam os 358px do 390: o texto
+                encolhia a ~215px (4 linhas) e o botão ficava na mesma faixa,
+                encostado no texto. Com `basis-full` no celular os dois ficam
+                em linhas diferentes — interseção zero por construção — e o
+                texto se lê inteiro. A partir de `sm` os dois voltam à mesma
+                linha, com o texto livre para encolher (`basis-0`). */}
+            <p className="min-w-0 basis-full text-xs text-text sm:flex-1 sm:basis-0" role="status">
               <span className="font-semibold">{t("Próxima ação")}:</span>{" "}
               {passo.titulo}. {passo.detalhe}
             </p>
@@ -1017,7 +1024,14 @@ export function CargaClient({
         {/* TRÊS PÁGINAS DE VERDADE: link do Next, não âncora nem aba. O
             cabeçalho é o mesmo; a página atual é marcada para leitor de tela
             e para quem olha (aria-current + borda). */}
-        <nav aria-label={t("Páginas da expedição")} className="flex items-center gap-0.5 overflow-x-auto border-t border-border px-3 sm:px-5">
+        {/* QUEBRA, NÃO ROLA. Com `overflow-x-auto` os quatro rótulos e o
+            "Modo entregador" ocupavam 444px: "Fechamento" encostava na borda
+            (right ≈ 390) e a aba do entregador começava fora da tela, em
+            x ≈ 392 — visível só para quem descobrisse que a barra rolava.
+            Com `flex-wrap`, o que não cabe desce: nenhum rótulo é cortado e
+            nenhuma aba fica atrás da outra. Rolar continua sendo o comportamento
+            do menu inferior, não desta barra. */}
+        <nav aria-label={t("Páginas da expedição")} className="flex flex-wrap items-center gap-0.5 border-t border-border px-3 sm:px-5">
           {[
             { href: `/app/expedicao/${cargaId}/resumo`, chave: "resumo", rotulo: t("Resumo") },
             { href: `/app/expedicao/${cargaId}`, chave: "paradas", rotulo: t("Pedidos e paradas") },
@@ -1594,6 +1608,12 @@ export function CargaClient({
           aoMudar={() => void recarregar()}
           aoTrocarVeiculo={abrirVeiculo}
         />
+        {/* FOLGA DO DOCK — o `pb-24` do `main` vale 96px; o dock mede 57px e
+            cresce com `env(safe-area-inset-bottom)` (até ~91px no iPhone com
+            home indicator), sobrando menos de 8px entre o último bloco e o
+            dock. Este respiro é da seção, que é quem tem conteúdo longo: com
+            ele o rodapé do planejamento nunca fica atrás do dock em 390. */}
+        <div aria-hidden data-testid="folga-dock-rota" className="h-6 md:hidden" />
       </div>
       )}
 
