@@ -271,7 +271,7 @@ export default async function PedidosPage({
       vendedores={vendedores}
       textos={{
         titulo: t("Pedidos"),
-        subtitulo: t("Os pedidos da loja, do rascunho à entrega."),
+        subtitulo: t("Os pedidos da loja, do orçamento à entrega."),
         vazio: t("Nenhum pedido ainda"),
         vazioDica: t(
           "Crie o primeiro pedido no botão acima — ele pode nascer daqui, do WhatsApp, da IA ou do portal B2B.",

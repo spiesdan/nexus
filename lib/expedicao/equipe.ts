@@ -11,8 +11,13 @@ export interface CargaComEquipe {
   placa?: string | null;
 }
 
-export function camposDeEquipeFaltando(carga: CargaComEquipe): string[] {
-  const faltando: string[] = [];
+export function camposDeEquipeFaltando(
+  carga: CargaComEquipe,
+): Array<"motorista_nome" | "placa"> {
+  // O retorno é a LISTA FECHADA de campos: um campo novo sem entrar no tipo
+  // reprova aqui, em vez de cair no `else` de quem traduz o rótulo e aparecer
+  // na tela como "Falta motorista".
+  const faltando: Array<"motorista_nome" | "placa"> = [];
   if (!(carga.motorista_nome ?? "").trim()) faltando.push("motorista_nome");
   if (!(carga.placa ?? "").trim()) faltando.push("placa");
   return faltando;

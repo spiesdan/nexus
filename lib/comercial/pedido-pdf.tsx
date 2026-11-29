@@ -61,7 +61,7 @@ import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { formatarDocumento } from "@/lib/contacts/documento-do-cadastro";
 import { nomeDoEstado } from "@/lib/format/estados";
 import { formatarCep } from "@/lib/rotas/geocodificacao";
-import type { StatusDoPedido } from "@/lib/schemas/pedidos";
+import { ROTULO_DO_STATUS, type StatusDoPedido } from "@/lib/schemas/pedidos";
 
 import { larguraDoTexto, quebrarEmLinhas } from "./helvetica";
 
@@ -988,6 +988,7 @@ function Pagina({
       </Linha>
       <Linha y={Y.numeroDoPedido} x={GEO.caixaEsquerda} largura={GEO.caixaDireita - GEO.caixaEsquerda} tamanho={TAMANHO.titulo} alinhamento="center">
         Pedido Nº {pedido.numero}
+        {pedido.status === "rascunho" ? ` · ${ROTULO_DO_STATUS.rascunho}` : ""}
         {continuacao ? " (continuação)" : ""}
       </Linha>
 
