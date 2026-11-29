@@ -99,20 +99,46 @@ test.describe("cabeçalho do dia em 390", () => {
     const grupo = page.locator("section[aria-label='Hoje']").first();
     await expect(grupo).toBeVisible({ timeout: 30_000 });
 
-    // Sem rolagem horizontal: o defeito media 429 px num viewport de 390.
-    const medidas = await page.evaluate(() => ({
-      doc: document.documentElement.scrollWidth,
-      body: document.body.scrollWidth,
-      viewport: window.innerWidth,
-    }));
-    expect(medidas.doc, `scrollWidth ${medidas.doc} > ${medidas.viewport}`).toBeLessThanOrEqual(
-      medidas.viewport,
-    );
-    expect(medidas.body).toBeLessThanOrEqual(medidas.viewport);
+    // 390: o defeito media 429 px num viewport de 390.
+    const medir = () =>
+      page.evaluate(() => ({
+        doc: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        viewport: window.innerWidth,
+      }));
+    const m390 = await medir();
+    expect(m390.doc, `scrollWidth ${m390.doc} > ${m390.viewport}`).toBeLessThanOrEqual(390);
+    expect(m390.body).toBeLessThanOrEqual(390);
 
-    // O rótulo do grupo não pode colapsar em "2..": "Hoje" inteiro, e o
-    // resumo com a parcela de orçamento visível.
-    await expect(grupo.locator("span.sm\\:hidden").first()).toHaveText(/hoje/i);
-    await expect(grupo.getByText(/orçamento/i).first()).toBeVisible();
+    // A data não colapsa: "Hoje" inteiro, largura > 0, sem reticências.
+    const data = grupo.locator("span.sm\\:hidden").first();
+    await expect(data).toHaveText(/hoje/i);
+    await expect(data).not.toContainText("…");
+    const dataBox = await data.boundingBox();
+    expect(dataBox?.width ?? 0).toBeGreaterThan(0);
+
+    // O resumo fica inteiro e dentro da borda.
+    const resumo = grupo.locator("p").filter({ hasText: /orçamento/i }).first();
+    await expect(resumo).toBeVisible();
+    const resumoBox = await resumo.boundingBox();
+    expect((resumoBox?.x ?? 0) + (resumoBox?.width ?? 0)).toBeLessThanOrEqual(391);
+
+    // A janela teórica do QA (640–700) e o tablet: a linha pode quebrar,
+    // nunca estourar. 1440 segue em linha única.
+    for (const [largura, altura] of [
+      [640, 900],
+      [768, 1024],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width: largura, height: altura });
+      await page.waitForTimeout(300);
+      const m = await medir();
+      expect(m.doc, `scrollWidth ${m.doc} > ${largura}`).toBeLessThanOrEqual(largura);
+      expect(m.body).toBeLessThanOrEqual(largura);
+    }
+
+    const dataGrande = await grupo.locator("div").first().locator("p").first().boundingBox();
+    const resumoGrande = await resumo.boundingBox();
+    expect(Math.abs((dataGrande?.y ?? 0) - (resumoGrande?.y ?? 0))).toBeLessThan(8);
   });
 });

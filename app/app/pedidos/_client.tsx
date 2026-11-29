@@ -1251,7 +1251,7 @@ export function PedidosClient({
             const moeda = g.itens[0]?.moeda ?? "BRL";
             return (
               <section key={g.chave} aria-label={g.rotulo}>
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1 sm:flex-nowrap">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
                   <p className="shrink-0 whitespace-nowrap text-[11px] font-semibold tracking-[0.08em] text-text-subtle uppercase">
                     {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
                         DE 2026") quebrava em duas linhas e empurrava a lista.
