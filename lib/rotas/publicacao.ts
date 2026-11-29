@@ -1,3 +1,5 @@
+import { camposDeEquipeFaltando } from "@/lib/expedicao/equipe";
+
 /**
  * O QUE O BOTÃO DE PUBLICAR PODE FAZER — e o que ele NÃO pode.
  *
@@ -69,6 +71,7 @@ export function seloDaRota(entrada: { statusDaCarga: string }): SeloDaRota {
  * descobrir a pendência num toast depois de confirmar o aviso ao cliente.
  * Texto legado não vazio vale: a regra é presença, não formato nem UUID.
  */
+
 export type PendenciaDaEquipe = "motorista" | "placa";
 
 export const ROTULO_DA_PENDENCIA: Record<PendenciaDaEquipe, string> = {
@@ -80,8 +83,11 @@ export function pendenciasDaEquipe(entrada: {
   motorista?: string | null;
   placa?: string | null;
 }): PendenciaDaEquipe[] {
-  const faltas: PendenciaDaEquipe[] = [];
-  if (!entrada.motorista?.trim()) faltas.push("motorista");
-  if (!entrada.placa?.trim()) faltas.push("placa");
-  return faltas;
+  // FONTE ÚNICA: a MESMA função que o servidor usa no publicar/iniciar. Se a
+  // regra endurecer lá, o botão endurece aqui no mesmo commit — sem janela em
+  // que a tela habilita, o WhatsApp avisa o cliente e o 422 chega depois.
+  return camposDeEquipeFaltando({
+    motorista_nome: entrada.motorista,
+    placa: entrada.placa,
+  }).map((campo) => (campo === "placa" ? "placa" : "motorista"));
 }
