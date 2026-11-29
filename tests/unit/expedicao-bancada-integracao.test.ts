@@ -130,9 +130,16 @@ describe("hora de chegada na bancada (a lista antiga mostrava, não pode sumir)"
     expect(screen.getByText(/ETA 14:20/)).toBeInTheDocument();
   });
 
-  it("sem cálculo, mostra o traço honesto — nunca 0 min", () => {
+  it("sem cálculo, diz \"Sem ETA\" — o traço da origem não vira hora, e nunca 0 min", () => {
     renderizarComEta("—");
-    expect(screen.getByText(/ETA —/)).toBeInTheDocument();
+    expect(screen.getByText(/Sem ETA/)).toBeInTheDocument();
+    expect(screen.queryByText(/ETA —/)).toBeNull();
     expect(screen.queryByText(/0 min/)).toBeNull();
+  });
+
+  it("ausência (null) também diz \"Sem ETA\", sem traço", () => {
+    renderizarComEta(null);
+    expect(screen.getByText(/Sem ETA/)).toBeInTheDocument();
+    expect(screen.queryByText(/ETA —/)).toBeNull();
   });
 });
