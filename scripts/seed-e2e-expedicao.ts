@@ -29,7 +29,7 @@ import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste"
 
 const ORG_SLUG = "e2e-test-org";
 const MARCADOR = "seed-e2e-expedicao";
-const NUMEROS_DAS_CARGAS = [9001, 9002] as const;
+const NUMEROS_DAS_CARGAS = [9001, 9002, 9003] as const;
 const PRIMEIRO_PEDIDO = 9001;
 const TOTAL_DE_PEDIDOS = 205;
 
@@ -113,6 +113,23 @@ async function main(): Promise<void> {
     endereco_entrega: `Rua Antônio Liller, ${100 + i} — Alto das Palmeiras, Canoinhas/SC`,
     observacoes: MARCADOR,
   }));
+  // Pedido da carga SEM EQUIPE: `em_analise` NÃO entra na fila elegível, então
+  // o 205 da captura continua 205. Ele existe para o estado bloqueado do
+  // publicar (Falta motorista/Falta placa) aparecer na imagem.
+  const PEDIDO_SEM_EQUIPE = PRIMEIRO_PEDIDO + TOTAL_DE_PEDIDOS;
+  pedidos.push({
+    organization_id: orgId,
+    numero: PEDIDO_SEM_EQUIPE,
+    contact_id: idsContatos[0] ?? null,
+    cliente_nome: "Cliente E2E Sem Equipe",
+    status: "em_analise",
+    origem: "semente",
+    moeda: "BRL",
+    subtotal_cents: 9_900,
+    total_cents: 9_900,
+    endereco_entrega: "Rua Antônio Liller, 100 — Alto das Palmeiras, Canoinhas/SC",
+    observacoes: MARCADOR,
+  });
   const { data: pedidosCriados, error: erroPedidosCriados } = await db
     .from("commercial_orders")
     .insert(pedidos)
@@ -153,12 +170,21 @@ async function main(): Promise<void> {
         rota_em: new Date(Date.now() - 3_600_000).toISOString(),
         rota_versao: 1,
       },
+      {
+        // SEM EQUIPE de propósito: é a captura do botão bloqueado com motivo.
+        organization_id: orgId,
+        numero: NUMEROS_DAS_CARGAS[2],
+        status: "montando",
+        rota_versao: 0,
+      },
     ])
     .select("id, numero");
   if (erroCargasCriadas) throw new Error(`cargas: ${erroCargasCriadas.message}`);
   const idDaMontando = cargasCriadas?.find((c) => c.numero === NUMEROS_DAS_CARGAS[0])?.id as string;
   const idDaPublicada = cargasCriadas?.find((c) => c.numero === NUMEROS_DAS_CARGAS[1])?.id as string;
-  if (!idDaMontando || !idDaPublicada) throw new Error("as cargas não voltaram no insert");
+  const idDaSemEquipe = cargasCriadas?.find((c) => c.numero === NUMEROS_DAS_CARGAS[2])?.id as string;
+  if (!idDaMontando || !idDaPublicada || !idDaSemEquipe)
+    throw new Error("as cargas não voltaram no insert");
 
   const paradas = [
     // Montando: 3 pedidos, ordem ainda NÃO publicada.
@@ -168,6 +194,8 @@ async function main(): Promise<void> {
     // Publicada: 2 pedidos já na rua.
     { shipment_id: idDaPublicada, order_id: pedido(PRIMEIRO_PEDIDO + 3), sequencia: 1, status: "em_rota" },
     { shipment_id: idDaPublicada, order_id: pedido(PRIMEIRO_PEDIDO + 4), sequencia: 2, status: "em_rota" },
+    // Sem equipe: uma parada, ainda sem separação — o motivo da equipe é o alvo.
+    { shipment_id: idDaSemEquipe, order_id: pedido(PEDIDO_SEM_EQUIPE), sequencia: 1, status: "na_carga" },
   ].map((p) => ({ ...p, organization_id: orgId }));
   const { error: erroParadas } = await db.from("shipment_orders").insert(paradas);
   if (erroParadas) throw new Error(`paradas: ${erroParadas.message}`);
@@ -180,10 +208,11 @@ async function main(): Promise<void> {
     `/app/expedicao/${idDaPublicada}`,
     `/app/expedicao/${idDaMontando}/rota`,
     `/app/expedicao/${idDaPublicada}/rota`,
+    `/app/expedicao/${idDaSemEquipe}/rota`,
   ];
   writeFileSync(
     path.join(process.cwd(), "docs", "auditoria", "capturas", "ids-cargas.json"),
-    `${JSON.stringify({ montando: idDaMontando, publicada: idDaPublicada, pedidos: TOTAL_DE_PEDIDOS }, null, 2)}\n`,
+    `${JSON.stringify({ montando: idDaMontando, publicada: idDaPublicada, semEquipe: idDaSemEquipe, pedidos: TOTAL_DE_PEDIDOS }, null, 2)}\n`,
   );
   console.log(`[seed-expedicao] org=${orgId} pedidos=${TOTAL_DE_PEDIDOS}`);
   console.log(`[seed-expedicao] montando=${idDaMontando} publicada=${idDaPublicada}`);

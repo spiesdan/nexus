@@ -60,3 +60,28 @@ export function seloDaRota(entrada: { statusDaCarga: string }): SeloDaRota {
   if (entrada.statusDaCarga === "em_rota") return { chave: "publicada", variante: "success" };
   return { chave: "proposta", variante: "warning" };
 }
+
+/**
+ * A EQUIPE QUE O ATO DE PUBLICAR EXIGE — e o motivo por campo.
+ *
+ * O servidor já recusa (422, `details.campos`) sem motorista e placa; a tela
+ * precisa dizer o mesmo ANTES do clique, por campo, para o operador não
+ * descobrir a pendência num toast depois de confirmar o aviso ao cliente.
+ * Texto legado não vazio vale: a regra é presença, não formato nem UUID.
+ */
+export type PendenciaDaEquipe = "motorista" | "placa";
+
+export const ROTULO_DA_PENDENCIA: Record<PendenciaDaEquipe, string> = {
+  motorista: "Falta motorista",
+  placa: "Falta placa",
+};
+
+export function pendenciasDaEquipe(entrada: {
+  motorista?: string | null;
+  placa?: string | null;
+}): PendenciaDaEquipe[] {
+  const faltas: PendenciaDaEquipe[] = [];
+  if (!entrada.motorista?.trim()) faltas.push("motorista");
+  if (!entrada.placa?.trim()) faltas.push("placa");
+  return faltas;
+}

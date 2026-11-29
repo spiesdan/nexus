@@ -25,7 +25,12 @@ import {
   situacaoDoNumero,
 } from "@/lib/rotas/entradas";
 import { horaDoMinuto, minutosDoDia } from "@/lib/rotas/janelas";
-import { estadoDaPublicacao, seloDaRota } from "@/lib/rotas/publicacao";
+import {
+  estadoDaPublicacao,
+  pendenciasDaEquipe,
+  ROTULO_DA_PENDENCIA,
+  seloDaRota,
+} from "@/lib/rotas/publicacao";
 import {
   formatarDistancia,
   formatarDuracao,
@@ -991,10 +996,18 @@ export function Roteirizador({
   // habilita uma publicação que o servidor recusaria por falta de separação.
   const naoSeparados = rota ? qtdNaoSeparados(rota.itens ?? []) : 0;
   const separacaoPendente = publicacao.tipo === "publicar" && naoSeparados > 0;
+  // Mesma régua do servidor (`/rota/iniciar`): publicar exige equipe. O motivo
+  // é por campo, visível antes do clique — não um 422 depois da confirmação
+  // que já prometeu avisar o cliente.
+  const pendenciasEquipe = pendenciasDaEquipe({
+    motorista: rota.carga.motorista_nome,
+    placa: rota.carga.placa,
+  });
 
   async function publicarRota() {
     if (publicacao.tipo !== "publicar") return;
     if (separacaoPendente) return;
+    if (pendenciasEquipe.length > 0) return;
     const seguir = await confirmar({
       title: publicacao.precisaSalvar
         ? t("Publicar a rota com a ordem que está na tela?")
@@ -1493,12 +1506,17 @@ export function Roteirizador({
             size="sm"
             className="gap-1.5"
             onClick={() => void publicarRota()}
-            disabled={trabalhando !== null || separacaoPendente}
+            disabled={trabalhando !== null || separacaoPendente || pendenciasEquipe.length > 0}
             data-testid="publicar-rota"
           >
             <PaperPlaneTilt className="h-3.5 w-3.5" aria-hidden />
             {trabalhando === "publicar" ? t("Publicando…") : t("Publicar rota")}
           </Button>
+          {pendenciasEquipe.length > 0 ? (
+            <p data-testid="publicar-falta-equipe" className="text-xs text-warning-fg">
+              {pendenciasEquipe.map((p) => t(ROTULO_DA_PENDENCIA[p])).join(" · ")}
+            </p>
+          ) : null}
           {separacaoPendente ? (
             <p data-testid="publicar-bloqueado" className="text-xs text-warning-fg">
               {naoSeparados} {t("pedido(s) ainda sem separação/conferência — publique após separar.")}
