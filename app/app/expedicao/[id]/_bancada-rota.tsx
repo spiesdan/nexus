@@ -48,6 +48,8 @@ import type { PontoParadaMapa } from "./_mapa-rota";
 export interface ParadaDaBancada extends PontoParadaMapa {
   /** ETA até esta parada, já formatado pelo chamador ("14:20", "~35 min"). */
   etaTexto?: string | null;
+  /** Por que não há ETA — só faz sentido quando `etaTexto` é nulo. */
+  etaMotivo?: "sem_saida" | "nao_calculada" | null;
   /** Distância até esta parada, já formatada ("12,4 km"). */
   distanciaTexto?: string | null;
 }
@@ -78,6 +80,16 @@ const TOM_DO_ESTADO: Record<
   entregue: { rotulo: "Entregue", variante: "success" },
   problema: { rotulo: "Problema", variante: "error" },
 };
+
+const ROTULO_DO_ETA: Record<NonNullable<ParadaDaBancada["etaMotivo"]>, string> = {
+  sem_saida: "sem horário de saída",
+  nao_calculada: "rota não calculada",
+};
+
+/** O traço é o "sem valor" da origem: aqui ele não pode virar hora. */
+function comEta(parada: ParadaDaBancada): boolean {
+  return Boolean(parada.etaTexto && parada.etaTexto.trim() !== "" && parada.etaTexto !== "—");
+}
 
 const ROTULO_DA_FONTE: Record<FonteDoCalculo, string> = {
   ruas: "Rota pelas ruas",
@@ -295,9 +307,16 @@ export function BancadaRota({
                               </span>
                             </span>
                             {parada.veiculoRotulo ? <span>· {parada.veiculoRotulo}</span> : null}
-                            {parada.etaTexto ? (
+                            {comEta(parada) ? (
                               <span className="tabular-nums">· {t("ETA")} {parada.etaTexto}</span>
-                            ) : null}
+                            ) : parada.estado === "entregue" || parada.estado === "problema" ? null : (
+                              // Ausência de ETA não é ETA: o traço ("—") que a
+                              // origem mandava era exibido como se fosse hora.
+                              <span>
+                                · {t("Sem ETA")}
+                                {parada.etaMotivo ? ` · ${t(ROTULO_DO_ETA[parada.etaMotivo])}` : ""}
+                              </span>
+                            )}
                             {parada.distanciaTexto ? (
                               <span className="tabular-nums">· {parada.distanciaTexto}</span>
                             ) : null}

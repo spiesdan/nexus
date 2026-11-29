@@ -97,7 +97,8 @@ describe("BancadaRota", () => {
     );
     expect(screen.getByText("Padaria do Bairro")).toBeInTheDocument();
     expect(screen.getByText("Rua das Flores, 120")).toBeInTheDocument();
-    expect(screen.getByText(/ETA/)).toHaveTextContent("14:20");
+    const linha2 = screen.getByText("Padaria do Bairro").closest("button")!;
+    expect(within(linha2).getByText(/ETA/)).toHaveTextContent("14:20");
     expect(screen.getByText(/12,4 km/)).toBeInTheDocument();
     const linha1 = screen.getByText("Mercado Central").closest("button")!;
     expect(within(linha1).getByText("R$ 125,00")).toBeInTheDocument();
@@ -118,6 +119,14 @@ describe("BancadaRota", () => {
     // p3 não tem coordenada; some uma parada sem precisão informada.
     expect(screen.getAllByText("Pino confirmado")).toHaveLength(1);
     expect(screen.getByText("Precisão não informada")).toBeInTheDocument();
+  });
+
+  it("sem ETA na origem não vira traço exibido como hora", () => {
+    montar();
+    // p1 e p4 não têm ETA; p3 está em problema (terminal) e não pede ETA.
+    expect(screen.queryByText(/ETA —/)).toBeNull();
+    const linha1 = screen.getByText("Mercado Central").closest("button")!;
+    expect(within(linha1).getByText(/Sem ETA/)).toBeInTheDocument();
   });
 
   it("diz de onde veio o cálculo, sem fingir precisão", () => {
