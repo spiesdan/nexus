@@ -111,3 +111,4 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-nova-barra-mobile.spec.ts
 expedicao-fila-205-elegiveis.spec.ts
 multi-campanha-retomada.spec.ts
+campanhas-pesquisas.spec.ts
