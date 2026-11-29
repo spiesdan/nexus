@@ -115,11 +115,19 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     expect(FONTE).not.toMatch(/grid-cols-\[minmax\(0,360px\)_minmax\(0,1fr\)_minmax\(0,360px\)\]/);
   });
 
-  it("a ordem de entrega abre os painéis (é por onde se trabalha)", () => {
+  it("a bancada (lista + mapa) é o corpo do trabalho; os painéis vêm depois", () => {
+    // 3.1.1: a lista deixou de ser um cartão abaixo do mapa e passou a viver
+    // AO LADO dele, na bancada. O que este gate prende é a ordem: bancada
+    // (com a lista) antes dos painéis de planejamento/recuperação.
+    const bancada = onde(/<BancadaRota/);
     const paineis = onde(/OS PAINÉIS, ABAIXO DO MAPA/);
-    const ordem = onde(/A ordem de entrega/, paineis);
-    expect(ordem).toBeGreaterThan(paineis);
-    expect(FONTE.slice(ordem, ordem + 200)).toMatch(/order-first/);
+    expect(bancada, "a bancada some sem aviso").toBeGreaterThan(-1);
+    expect(paineis).toBeGreaterThan(bancada);
+    expect(FONTE.slice(bancada, bancada + 500)).toMatch(/paradas=\{pontosMapa\}/);
+    expect(FONTE.slice(bancada, bancada + 500)).toMatch(/selecionada=\{paradaSelecionada\}/);
+    // O cartão antigo da ordem não pode voltar em paralelo: duas listas com a
+    // mesma seleção divergem no primeiro clique.
+    expect(FONTE).not.toMatch(/id="etapa-ordem"/);
   });
 
   it("os cartões de trabalho não pedem coluna ao grid da página", () => {
