@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 
-import { semearContato, semearProduto } from "./helpers/pedidos";
+import { semearContato, semearPedido, semearProduto } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
@@ -80,4 +80,39 @@ test("pedido salvo como orçamento aparece com o rótulo em lista, filtro e fich
   expect(pdf.status(), "a impressão precisa existir").toBe(200);
   const texto = await extractPdfText(Buffer.from(await pdf.body()));
   expect(texto, "o PDF carrega o rótulo Em orçamento").toMatch(/Em\s+orçamento/);
+});
+
+test.describe("cabeçalho do dia em 390", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("não estoura a largura e o HOJE e o resumo ficam inteiros", async ({ page }) => {
+    const carimbo = Date.now();
+    await loginComoAdmin(page, lerCreds());
+    const produtoId = await semearProduto(page, `Produto Header ${carimbo}`);
+    await semearPedido(page, `Cliente Header ${carimbo}`, {
+      produtoId,
+      status: "rascunho",
+      precoCents: 4990,
+    });
+
+    await page.goto("/app/pedidos");
+    const grupo = page.locator("section[aria-label='Hoje']").first();
+    await expect(grupo).toBeVisible({ timeout: 30_000 });
+
+    // Sem rolagem horizontal: o defeito media 429 px num viewport de 390.
+    const medidas = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      viewport: window.innerWidth,
+    }));
+    expect(medidas.doc, `scrollWidth ${medidas.doc} > ${medidas.viewport}`).toBeLessThanOrEqual(
+      medidas.viewport,
+    );
+    expect(medidas.body).toBeLessThanOrEqual(medidas.viewport);
+
+    // O rótulo do grupo não pode colapsar em "2..": "Hoje" inteiro, e o
+    // resumo com a parcela de orçamento visível.
+    await expect(grupo.locator("span.sm\\:hidden").first()).toHaveText(/hoje/i);
+    await expect(grupo.getByText(/orçamento/i).first()).toBeVisible();
+  });
 });

@@ -797,7 +797,10 @@ export function PedidosClient({
 
   /** Cartões agrupados por dia, como no Mercos (ONTEM, SEXTA-FEIRA, 04/09…). */
   const porDia = React.useMemo(() => {
-    const grupos = new Map<string, { chave: string; rotulo: string; itens: PedidoComercial[] }>();
+    const grupos = new Map<
+      string,
+      { chave: string; rotulo: string; itens: PedidoComercial[]; curto: boolean }
+    >();
     // A chave do dia sai de `chaveDoDia`, que lê o fuso da ORGANIZAÇÃO — e não
     // de `getFullYear()/getMonth()/getDate()`, que leem o fuso do runtime e
     // faziam o servidor (UTC) e o navegador (UTC−3) discordarem na hidratação.
@@ -825,7 +828,14 @@ export function PedidosClient({
             year: "numeric",
           })
           .toUpperCase();
-      const g = grupos.get(chave) ?? { chave, rotulo, itens: [] };
+      const g = grupos.get(chave) ?? {
+        chave,
+        rotulo,
+        itens: [],
+        // "Hoje"/"Ontem" são curtos e cabem no celular; datas longas viram
+        // dd/mm, que é o que cabe sem empurrar a lista.
+        curto: chave === hojeChave || chave === ontemChave,
+      };
       g.itens.push(p);
       grupos.set(chave, g);
     }
@@ -1241,13 +1251,18 @@ export function PedidosClient({
             const moeda = g.itens[0]?.moeda ?? "BRL";
             return (
               <section key={g.chave} aria-label={g.rotulo}>
-                <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-                  <p className="truncate text-[11px] font-semibold tracking-[0.08em] text-text-subtle uppercase">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1 sm:flex-nowrap">
+                  <p className="shrink-0 whitespace-nowrap text-[11px] font-semibold tracking-[0.08em] text-text-subtle uppercase">
                     {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
                         DE 2026") quebrava em duas linhas e empurrava a lista.
-                        dd/mm diz o mesmo e cabe. */}
+                        "Hoje"/"Ontem" são curtos e ficam inteiros; as datas
+                        viram dd/mm, que diz o mesmo e cabe. */}
                     <span className="sm:hidden">
-                      {g.chave ? `${g.chave.slice(8, 10)}/${g.chave.slice(5, 7)}` : g.rotulo}
+                      {g.curto
+                        ? g.rotulo
+                        : g.chave
+                          ? `${g.chave.slice(8, 10)}/${g.chave.slice(5, 7)}`
+                          : g.rotulo}
                     </span>
                     <span className="hidden sm:inline">{g.rotulo}</span>
                   </p>
@@ -1259,7 +1274,7 @@ export function PedidosClient({
                     ainda legíveis, para não competir com o número principal.
                     `flex-wrap` porque em 390px três parcelas não cabem numa linha.
                   */}
-                  <p className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right text-xs text-text-subtle tabular-nums sm:whitespace-nowrap">
+                  <p className="flex w-full min-w-0 flex-wrap items-baseline justify-start gap-x-2 gap-y-0.5 text-left text-xs text-text-subtle tabular-nums sm:w-auto sm:flex-none sm:shrink-0 sm:justify-end sm:text-right sm:whitespace-nowrap">
                     <span className="text-[15px] font-semibold text-text sm:text-base">
                       {partes.vendas.n}{" "}
                       {partes.vendas.n === 1 ? t("pedido") : t("pedidos")} ·{" "}
