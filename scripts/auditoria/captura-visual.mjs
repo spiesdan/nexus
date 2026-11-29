@@ -422,7 +422,14 @@ for (const largura of larguras) {
         .click({ timeout: 8000 })
         .then(() => true)
         .catch(() => false);
-      await pagina.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
+      await pagina
+        .evaluate(() => {
+          window.scrollTo(0, 0);
+          // O AppShell rola em `<main>`, não no documento: sem zerar os dois, a
+          // captura de viewport sai no meio da página e o cabeçalho desaparece.
+          for (const el of document.querySelectorAll("main")) el.scrollTo(0, 0);
+        })
+        .catch(() => undefined);
       await pagina.waitForTimeout(400);
       if (!clicou) process.stderr.write(`clique não aplicado em ${rota}/${largura.nome}: ${CLIQUE}\n`);
     }
