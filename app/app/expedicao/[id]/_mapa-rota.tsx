@@ -790,7 +790,21 @@ export function MapaRota({
           `pointer-events-none`: o clique para soltar o alfinete continua indo
           para o mapa. */}
 
-      <div className={imersivo ? "absolute inset-0" : "relative"}>
+      {/*
+        O ENVOLTÓRIO PRECISA DO PRÓPRIO CONTEXTO DE PILHA.
+
+        O vazio do mapa e a faixa de distância/tempo são `absolute z-10` deste
+        nível. Com o pai apenas `relative`, `z-10` não fica contido: ele sobe
+        até o contexto da PÁGINA e pinta por cima do cabeçalho `sticky z-10`,
+        que vem antes no DOM. Medido na captura de 390 do #1019
+        (`evidencias/mapa-vazio-390-mapa.png`): o cartão "0 de 2 no mapa"
+        cobria o título da carga e a faixa roxa cobria a barra de abas.
+
+        `isolate` fecha o contexto; `z-0` é a segunda rota para a mesma
+        garantia (posicionado com z-index diferente de auto), como no
+        contêiner do mapa logo abaixo.
+      */}
+      <div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0"}>
         <div
           ref={refCaixa}
           className={`relative isolate z-0 overflow-hidden bg-muted ${
