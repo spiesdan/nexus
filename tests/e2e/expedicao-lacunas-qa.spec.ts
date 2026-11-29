@@ -315,3 +315,27 @@ test("estados: erro real da ficha, carregando a rota e vazio legítimo", async (
     timeout: 20_000,
   });
 });
+
+test.describe("bancada no celular — primeiro paint", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("não rola no primeiro paint; seleção do usuário leva a linha à vista", async ({ page }) => {
+    const carga = await criarCargaComDuasParadas(page, "SCROLL");
+    await abrirRota(page, carga);
+
+    const scroller = page.locator("main").first();
+    // A primeira parada já nasce selecionada (as ações moram nela), mas o
+    // primeiro paint NÃO pode rolar: no celular isso escondia Voltar/título.
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+
+    const linhas = page.locator("#bancada-lista [data-chave]");
+    const caixa = await linhas.first().boundingBox();
+    expect(caixa?.y ?? 0, "a primeira linha começa abaixo da dobra em 390").toBeGreaterThan(844);
+
+    // Clique sem o auto-scroll do Playwright: quem leva a linha à vista é o
+    // scrollIntoView do componente, numa seleção feita pelo usuário.
+    await linhas.nth(1).evaluate((el) => (el as HTMLElement).click());
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(linhas.nth(1)).toBeInViewport();
+  });
+});
