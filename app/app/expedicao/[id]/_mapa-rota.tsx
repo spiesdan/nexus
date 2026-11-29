@@ -9,6 +9,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { comoMoeda } from "@/lib/format/moeda";
 import { limitesDe, linhaDeRota, poligonoDePrecisao } from "@/lib/mapas/geometria";
 import { CENTRO_PADRAO, estiloOsm } from "@/lib/mapas/estilo";
+import { estadoDoMapaVazio } from "@/lib/expedicao/estado-do-mapa";
 
 export interface PontoParadaMapa {
   chave: string;
@@ -703,6 +704,20 @@ export function MapaRota({
     if (m) refRedesenhar.current(m);
   }, [paradas, geometria, rotas, origem, motorista, rastro, navegacao, pinoPendente]);
 
+  /**
+   * O VAZIO DO MAPA NÃO É O VAZIO DA CARGA.
+   *
+   * A frase e a contagem vêm de `lib/expedicao/estado-do-mapa.ts` (função pura,
+   * testada): "0 de 3 no mapa" separa falta de coordenada de falta de parada.
+   * Origem, motorista ou alfinete pendente já dão o que desenhar — aí o vazio
+   * não aparece.
+   */
+  const semCoordenadaNoMapa = paradas.filter((p) => p.lat == null || p.lng == null).length;
+  const textoVazioDoMapa =
+    !origem && !motorista && !pinoPendente
+      ? estadoDoMapaVazio({ total: paradas.length, semCoordenada: semCoordenadaNoMapa })
+      : null;
+
   return (
     // ─── A ALTURA DA CABINE: A CAUSA DO MAPA INVISÍVEL ─────────────────────
     //
@@ -787,25 +802,16 @@ export function MapaRota({
               : { height: altura ?? "50vh", cursor: modoMarcar ? "crosshair" : undefined }
           }
         />
-        {paradas.every((p) => p.lat == null || p.lng == null) &&
-          !origem &&
-          !motorista &&
-          !pinoPendente && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-              <div className="max-w-xs rounded-xl border border-border bg-background px-4 py-3 text-center shadow-xs">
-                <p className="text-sm font-medium text-text">{t("Nenhuma parada no mapa")}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  {t("Geocodifique os endereços ou marque a posição no mapa para desenhar a rota.")}
-                </p>
-                {/* O mapa vazio não é a rota vazia. A lista abaixo continua na
-                    ordem certa e o motorista consegue sair — dizer isso evita
-                    que o operador conclua que perdeu o trabalho. */}
-                <p className="mt-1.5 text-[11px] text-text-subtle">
-                  {t("A ordem da lista continua valendo sem o mapa.")}
-                </p>
-              </div>
+        {textoVazioDoMapa && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+            <div className="max-w-xs rounded-xl border border-border bg-background px-4 py-3 text-center shadow-xs">
+              <p className="text-sm font-medium text-text">{t(textoVazioDoMapa.titulo)}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                {t(textoVazioDoMapa.corpo)}
+              </p>
             </div>
-          )}
+          </div>
+        )}
         {sobreposicao ? (
           // No celular a faixa fica no alto à direita: embaixo ela cobria a
           // atribuição do OpenStreetMap, que o mapa ancora no canto inferior
