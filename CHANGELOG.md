@@ -8,6 +8,74 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.3] — 2026-11-30
+
+### Alterado
+
+- **Prontidão de equipe passa a ter uma fonte única** A checagem de motorista e placa do botão de publicar agora chama a mesma
+  função que o servidor usa. Não muda o que o operador vê nem o fluxo: se a
+  regra do servidor mudar, o botão acompanha no mesmo commit, sem habilitar uma
+  publicação que o servidor recusaria.
+
+- **Pedido em rascunho aparece como "Em orçamento" em toda a tela** O estado que o banco chama de `rascunho` agora é dito **Em orçamento** na
+  lista, no filtro, na ficha, no histórico do contato, no orçamento público e no
+  impresso do pedido — sempre pelo mesmo mapa de status.
+
+  "Salvar rascunho" virou **Salvar orçamento** (continua gravando `rascunho`), o
+  subtítulo da lista diz "do orçamento à entrega" e o aviso de autosave diz
+  **Alterações anteriores restauradas**, porque ele restaura a cópia do
+  navegador, não um pedido salvo. A palavra "rascunho" fica só para essa cópia
+  local. Compras não muda: o status de compra é outro domínio.
+
+### Corrigido
+
+- **O cartão do mapa não cobre mais o cabeçalho da carga no celular** No celular, com paradas sem coordenada, o cartão "0 de 3 no mapa" aparecia por
+  cima do título da carga, e a faixa de distância/tempo cobria a barra de abas.
+
+  A causa era de camada, não de conteúdo: os avisos do mapa são posicionados por
+  cima do desenho, mas o nível que os contém não fechava o próprio contexto de
+  pilha — então eles subiam acima do cabeçalho fixo da página. Agora o mapa fecha
+  o contexto, como o próprio contêiner do mapa já fazia.
+
+- **O mapa vazio diz quantas paradas ficaram sem coordenada** Com paradas na carga e nenhuma delas localizada, o mapa dizia "Nenhuma parada no
+  mapa" — parecia que a carga estava vazia ou que os dados tinham sumido.
+
+  Agora o mapa diz "0 de 3 no mapa" e explica que as três paradas estão na lista,
+  com a ordem valendo; geocodificar o endereço ou marcar a posição resolve. Carga
+  sem nenhuma parada é outra frase, para os dois casos não se confundirem.
+
+- **Aba de rotas da expedição cabe no celular sem cortar abas nem esconder o rodapé** No celular, a barra "Páginas da expedição" rolava na horizontal: "Fechamento"
+  encostava na borda e o atalho do motorista começava fora da tela. Agora as
+  quatro páginas cabem na linha e o atalho do motorista fica nas ações do
+  cabeçalho, visível e alcançável. O aviso de "Próxima ação" e a ação
+  não se sobrepõem, com o texto inteiro; e o rodapé do planejamento ganha folga
+  do menu inferior, inclusive no iPhone. No computador, nada muda.
+
+- **Parada sem hora de chegada diz "sem ETA", não um traço** Quando a rota ainda não tinha cálculo ou não havia horário de saída, a lista de
+  paradas mostrava "ETA —". O traço é ausência de valor, mas na linha parecia uma
+  hora que não foi preenchida.
+
+  Agora a parada diz "Sem ETA" e, quando o motivo é conhecido, completa com "sem
+  horário de saída" ou "rota não calculada". Parada já entregue ou com problema não
+  repete o aviso.
+
+- **Cabeçalho do dia em Pedidos não estoura mais a largura no celular** No celular, o cabeçalho do grupo de Pedidos ("HOJE", data e resumo do dia)
+  estourava a largura: a data colapsava e o resumo era cortado na borda. Agora o
+  resumo cai para a própria linha quando não cabe, a data fica inteira e a tela
+  não rola de lado. No computador continua numa linha só.
+
+- **Cabeçalho do dia em Pedidos quebra linha em 640/768 antes de estourar** Entre 640 e 700 px, a data longa do grupo somada ao resumo podia voltar a
+  estourar a largura. O pai agora quebra a linha em qualquer largura; a data
+  continua inteira e o resumo cai para a linha seguinte quando não cabe. Em
+  1440 continua numa linha só.
+
+- **Subtítulo de Pedidos não quebra mais em quatro linhas no 1024** Na faixa de 1024–1100, os três botões de Pedidos ficavam ao lado do título e
+  sobrava pouco espaço para o subtítulo, que virava quatro linhas. Em Pedidos, as
+  ações agora ocupam a própria fileira até 1280; o subtítulo fica em uma linha e
+  os botões descem inteiros. Em 1440 continua como antes, com título e ações na
+  mesma linha. As outras telas não mudam: a prop é opt-in e o default é o layout
+  atual.
+
 ## [3.2.2] — 2026-11-29
 
 ### Corrigido
@@ -9622,7 +9690,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.3...HEAD
+[3.2.3]: https://github.com/spiesdan/nexus/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/spiesdan/nexus/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/spiesdan/nexus/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/spiesdan/nexus/compare/v3.1.1...v3.2.0
