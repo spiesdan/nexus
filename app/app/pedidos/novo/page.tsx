@@ -35,7 +35,9 @@ export default async function NovoPedidoPage({
   const verMargem = user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
   const supabase = await createClient();
-  const camposDoContato = "id, fantasia, display_name, name, phone_number, email";
+  // A cidade/UF alimenta a segunda linha da busca de cliente — a inicial
+  // do nome e o telefone não distinguem duas lojas homônimas.
+  const camposDoContato = "id, fantasia, display_name, name, phone_number, email, cidade, uf";
   const [
     { data: produtos },
     { data: contatos },
@@ -120,6 +122,8 @@ export default async function NovoPedidoPage({
     name: string | null;
     phone_number: string | null;
     email: string | null;
+    cidade?: string | null;
+    uf?: string | null;
   };
   const listaDeContatos = (contatos ?? []) as unknown as ContatoDoEditor[];
   const contatoInicial = (contatoDoPedido ?? null) as unknown as ContatoDoEditor | null;
@@ -174,9 +178,10 @@ export default async function NovoPedidoPage({
         formaPagamento: t("Forma de pagamento"),
         prazoLivre: t("Prazo livre / não informado"),
         prazoPrecisaNf: t(
-          "O prazo começa a contar quando a nota for emitida. Marque “é com NF” para o sistema acompanhar a emissão.",
+          "O prazo começa a contar quando a nota for emitida. Marque “Com NF” na barra de ação para o sistema acompanhar a emissão.",
         ),
-        exigeNf: t("Nota fiscal"),
+        exigeNf: t("Com NF"),
+        exigeNfCurto: t("NF"),
         exigeNfOpcao: t("Este pedido é com NF"),
         observacoes: t("Informações adicionais"),
         informacoesFiscais: t("Informações fiscais (NF-e)"),

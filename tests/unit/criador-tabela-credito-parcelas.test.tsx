@@ -61,6 +61,7 @@ const TEXTO = {
   prazoLivre: "Prazo livre",
   prazoPrecisaNf: "Prazo com NF",
   exigeNf: "Nota fiscal",
+  exigeNfCurto: "NF",
   exigeNfOpcao: "Com NF",
   observacoes: "Observações",
   informacoesFiscais: "Informações fiscais (NF-e)",

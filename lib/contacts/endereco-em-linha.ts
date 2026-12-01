@@ -46,6 +46,22 @@ export function limparTextoDoEndereco(v: string | null | undefined): string {
 }
 
 /**
+ * "Cidade/UF" — o suficiente para distinguir homônimos na lista.
+ *
+ * A busca de cliente do pedido mostra nome e telefone; dois "Mercado São José"
+ * com telefones parecidos continuam indistinguíveis. A cidade resolve, e é a
+ * MESMA formatação do município dentro do endereço completo — quem tem `uf` vê
+ * "Canoinhas/SC", quem não tem vê só "Canoinhas". Vazio de verdade devolve "",
+ * e a tela decide o que fazer com a ausência.
+ */
+export function municipioEmLinha(e: EnderecoEstruturado | null | undefined): string {
+  if (!e) return "";
+  return [limparTextoDoEndereco(e.cidade), limparTextoDoEndereco(e.uf).toUpperCase()]
+    .filter(Boolean)
+    .join("/");
+}
+
+/**
  * "Rua Antônio Liller, 585 — Centro, Canoinhas/SC, 89460-000".
  * CEP sai como está no banco (só dígitos ou com hífen, sem inventar formato).
  */
@@ -61,12 +77,10 @@ export function enderecoEmLinha(e: EnderecoEstruturado | null | undefined): stri
   }
   const compl = limparTextoDoEndereco(e.complemento);
   const bairro = limparTextoDoEndereco(e.bairro);
-  const cidade = limparTextoDoEndereco(e.cidade);
-  const uf = limparTextoDoEndereco(e.uf).toUpperCase();
   const cep = limparTextoDoEndereco(e.cep);
 
   const primeira = [rua + (numero ? `, ${numero}` : ""), compl].filter(Boolean).join(" — ");
-  const municipio = [cidade, uf].filter(Boolean).join("/");
+  const municipio = municipioEmLinha(e);
   const segunda = [bairro, municipio, cep].filter(Boolean).join(", ");
   return [primeira, segunda].filter(Boolean).join(" — ");
 }

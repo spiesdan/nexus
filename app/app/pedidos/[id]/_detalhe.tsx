@@ -255,8 +255,19 @@ function FinanceiroDoPedido({ pedidoId, status }: { pedidoId: string; status: st
  * Seção FISCAL da ficha do pedido — notas vinculadas, com emitir, XML e
  * DANFE. Pedido sem NF não é erro: a seção mostra o vazio com a ação.
  */
-function FiscalDoPedido({ pedidoId }: { pedidoId: string }) {
+function FiscalDoPedido({
+  pedidoId,
+  exigeNf,
+  podeEditar,
+  aoAlternarNf,
+}: {
+  pedidoId: string;
+  exigeNf: boolean;
+  podeEditar: boolean;
+  aoAlternarNf: (marcar: boolean) => Promise<void>;
+}) {
   const t = useT();
+  const [salvandoNf, setSalvandoNf] = React.useState(false);
   const [notas, setNotas] = React.useState<
     | {
         id: string;
@@ -324,6 +335,29 @@ function FiscalDoPedido({ pedidoId }: { pedidoId: string }) {
   return (
     <Card className="hover-raise space-y-2 p-4">
       <p className="text-xs font-semibold tracking-wide text-muted-foreground">{t("FISCAL")}</p>
+      {/* Marcar depois que o pedido existe. O servidor sempre aceitou
+          (`exige_nf` no PATCH); faltava a porta na ficha — quem esquecia no
+          editor refazia o pedido para o Meu Dia cobrar a nota. Desmarcar não
+          cancela nota emitida: quem barra é a emissão. */}
+      <label
+        htmlFor="pedido-com-nf"
+        className="flex cursor-pointer items-center gap-2 text-sm"
+        title={t("Este pedido é com NF")}
+      >
+        <input
+          id="pedido-com-nf"
+          type="checkbox"
+          checked={exigeNf}
+          disabled={!podeEditar || salvandoNf}
+          onChange={(e) => {
+            const marcar = e.target.checked;
+            setSalvandoNf(true);
+            void aoAlternarNf(marcar).finally(() => setSalvandoNf(false));
+          }}
+          className="h-4 w-4 rounded-sm border-border accent-primary"
+        />
+        <span>{t("Pedido com nota fiscal")}</span>
+      </label>
       {notas === null ? (
         <p className="text-xs text-muted-foreground">…</p>
       ) : erroLeitura ? (
@@ -644,6 +678,21 @@ export function DetalheDoPedido({
       await apiClient.patch(`/api/v1/commercial-orders/${pedido.id}`, { status: "concluido" });
       toast.success(t("Pedido concluído."));
       await recarregar();
+    } catch (e) {
+      showApiError(e);
+    }
+  }
+
+  /**
+   * Marcar/desmarcar NF na ficha. O PATCH grava só o booleano — estoque,
+   * recebível e status não mudam; o Meu Dia passa a cobrar (ou parar de
+   * cobrar) a nota deste pedido.
+   */
+  async function alternarNf(marcar: boolean) {
+    try {
+      await apiClient.patch(`/api/v1/commercial-orders/${pedido.id}`, { exige_nf: marcar });
+      setPedido((p) => ({ ...p, exige_nf: marcar }));
+      toast.success(marcar ? t("Pedido marcado como com NF") : t("Pedido marcado como sem NF"));
     } catch (e) {
       showApiError(e);
     }
@@ -1407,7 +1456,12 @@ export function DetalheDoPedido({
       <FinanceiroDoPedido pedidoId={pedido.id} status={pedido.status} />
 
       {/* FISCAL */}
-      <FiscalDoPedido pedidoId={pedido.id} />
+      <FiscalDoPedido
+        pedidoId={pedido.id}
+        exigeNf={Boolean(pedido.exige_nf)}
+        podeEditar={podeEditar}
+        aoAlternarNf={alternarNf}
+      />
 
       {/* HISTÓRICO */}
       <Card className="hover-raise p-4">

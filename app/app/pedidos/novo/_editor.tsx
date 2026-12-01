@@ -100,6 +100,8 @@ interface TextosBase {
   prazoLivre: string;
   prazoPrecisaNf: string;
   exigeNf: string;
+  /** Rótulo curto da barra no celular, onde "Com NF" não cabe ao lado do total. */
+  exigeNfCurto: string;
   exigeNfOpcao: string;
   observacoes: string;
   informacoesFiscais: string;
@@ -1046,6 +1048,8 @@ export function OrderEditor({
                 display_name: c.display_name,
                 phone_number: c.phone_number,
                 email: c.email,
+                cidade: c.cidade ?? null,
+                uf: c.uf ?? null,
               };
               setListaDeContatos((prev) =>
                 prev.some((p) => p.id === novo.id) ? prev : [...prev, novo],
@@ -1270,25 +1274,13 @@ export function OrderEditor({
                   ))}
                 </select>
               </div>
-              <div className="space-y-1.5">
-                <span className="text-sm font-medium text-foreground">{textos.exigeNf}</span>
-                <label
-                  htmlFor="exige-nf"
-                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-md border border-border bg-background px-3 text-sm"
-                >
-                  <input
-                    id="exige-nf"
-                    type="checkbox"
-                    checked={exigeNf}
-                    onChange={(e) => setExigeNf(e.target.checked)}
-                    className="h-4 w-4 rounded-sm border-border accent-primary"
-                  />
-                  <span>{textos.exigeNfOpcao}</span>
-                </label>
-                {formaPagamento !== "" && formaPagamento !== "a_vista" && !exigeNf && (
-                  <p className="text-xs text-muted-foreground">{textos.prazoPrecisaNf}</p>
-                )}
-              </div>
+              {/* A marcação "com NF" NÃO mora mais aqui: ela vive na barra de
+                  ação, ao lado de "Gerar pedido". Dois controles do mesmo
+                  booleano na mesma dobra foi o defeito barrado no desenho da
+                  barra — um controle, um lugar. */}
+              {formaPagamento !== "" && formaPagamento !== "a_vista" && !exigeNf && (
+                <p className="text-xs text-muted-foreground">{textos.prazoPrecisaNf}</p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="transportadora">{textos.transportadora}</Label>
                 <Input
@@ -1434,6 +1426,24 @@ export function OrderEditor({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {/* A escolha de NF fica onde a pessoa conclui. Alvo de 44 px como os
+              vizinhos; no celular cabe só "NF" ao lado do total. */}
+          <label
+            htmlFor="exige-nf"
+            title={textos.exigeNfOpcao}
+            className="flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
+          >
+            <input
+              id="exige-nf"
+              type="checkbox"
+              checked={exigeNf}
+              onChange={(e) => setExigeNf(e.target.checked)}
+              aria-label={textos.exigeNfOpcao}
+              className="h-4 w-4 shrink-0 rounded-sm border-border accent-primary"
+            />
+            <span className="whitespace-nowrap sm:hidden">{textos.exigeNfCurto}</span>
+            <span className="hidden whitespace-nowrap sm:inline">{textos.exigeNf}</span>
+          </label>
           <Button
             variant="outline"
             className="h-11 w-11 justify-center px-0 sm:w-auto sm:px-4 lg:h-11"
