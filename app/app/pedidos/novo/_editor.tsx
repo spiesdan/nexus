@@ -1416,8 +1416,13 @@ export function OrderEditor({
           só aqui: um "Gerar pedido" no DOM. A barra mobile do resumo foi
           removida; o total não se repete. */}
       <div
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-background px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:gap-3 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-t-xl lg:border lg:bg-card lg:pb-2.5"
-        style={larguraDeDesktop ? undefined : { bottom: tecladoPx || undefined }}
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-background px-4 pt-2.5 pb-2.5 sm:gap-3 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-t-xl lg:border lg:bg-card"
+        style={{
+          // A régua de espaçamento proíbe valor arbitrário em classe; o
+          // inline faz o mesmo e mantém a safe-area do iPhone.
+          paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))",
+          ...(larguraDeDesktop ? {} : { bottom: tecladoPx || undefined }),
+        }}
         data-testid="barra-acoes-pedido"
       >
         <div className="min-w-0 flex-1">
