@@ -63,6 +63,19 @@ curl -s -o /dev/null -w "%{http_code}\n" https://<DOMAIN>/
 commit → push → PR → merge na main → CI publica imagem → VPS puxa
 ```
 
+**Regras do fluxo, aprendidas em 01/12/2026:**
+
+- **Mergeie o PR pequeno assim que ele fica verde.** Acumular para "mergear
+  tudo junto" obriga o seguinte a rebasar e rodar CI de novo: uma hora perdida
+  por rodada, e o deploy do dia escorrega.
+- **PR empilhado é exceção, não padrão.** Se dois PRs tocam o mesmo arquivo, o
+  segundo espera o primeiro e rebaseia uma vez — não tres vezes.
+- **O gate do e2e pós-deploy não deve exigir service role de produção no
+  GitHub.** Quem roda a suíte é a VPS, que já tem o `.env`; o repositório
+  público não pode guardar a chave que ignora RLS. Enquanto o executor na VPS
+  não existe, os secrets `E2E_*` são dívida declarada — e saem quando ele
+  entrar.
+
 1. **Commit + push** numa branch de feature. Trabalho que fica só no disco da
    VPS não existe: o CI não o vê, some se a VPS for reconstruída, e é invisível
    pra qualquer outra pessoa.
