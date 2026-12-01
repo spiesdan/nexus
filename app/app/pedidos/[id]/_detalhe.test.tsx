@@ -12,7 +12,7 @@
  * para a SEFAZ. A nota fiscal sai de `commercial_order_items`; a ficha tem
  * que mostrar exatamente isso.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -337,5 +337,110 @@ describe("ficha do pedido — nota cancelada não deixa o pedido sem saída", ()
     renderizar([]);
     expect(await screen.findByRole("button", { name: "Emitir nova NF-e" })).toBeTruthy();
     expect(screen.getByText(/A nota anterior foi cancelada/)).toBeTruthy();
+  });
+});
+
+/**
+ * O "ENVIAR POR WHATSAPP" É DO OPERADOR, NÃO DA NOSSA SESSÃO.
+ *
+ * A tela baixa o PDF e abre `wa.me` no navegador de quem clicou; o anexo é
+ * manual. Sem telefone, nenhuma aba abre. Popup bloqueado vira aviso com botão
+ * de nova tentativa — nunca uma segunda abertura automática.
+ */
+describe("ficha do pedido — orçamento em PDF e wa.me do operador", () => {
+  const abrir = vi.fn();
+
+  function montar() {
+    return render(
+      <DetalheDoPedido
+        pedido={pedidoDeTeste("rascunho")}
+        itens={ITENS_ANTIGOS}
+        contato={null}
+        nomeVendedor={null}
+        nomeOrganizacao="Bill Higiene"
+        podeEditar
+        podeExcluir={false}
+        podeSincronizarMercos
+      />,
+    );
+  }
+
+  async function gerar(usuario: ReturnType<typeof userEvent.setup>) {
+    // O botão visível "Enviar por WhatsApp" é o que o dono clica.
+    await usuario.click(screen.getByRole("button", { name: "Enviar por WhatsApp" }));
+  }
+
+  function resposta(telefone: string | null, motivo: string | null) {
+    return {
+      data: {
+        url: "https://app.test/o/token",
+        numero: 19538,
+        telefone,
+        pdf_base64: Buffer.from("%PDF-orcamento").toString("base64"),
+        pdf_nome: "orcamento-19538.pdf",
+        motivo,
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.includes("/timeline")) return { data: [] } as never;
+      if (url.includes("/financeiro/recebiveis")) return { data: [] } as never;
+      if (url.includes("/invoices")) return { data: [] } as never;
+      return { data: { ...pedidoDeTeste("rascunho"), itens: ITENS_ANTIGOS } } as never;
+    });
+    vi.mocked(apiClient.post).mockReset();
+    vi.mocked(apiClient.post).mockResolvedValue(resposta("5547999998888", null) as never);
+    abrir.mockReset();
+    abrir.mockReturnValue({ opener: null });
+    vi.spyOn(window, "open").mockImplementation(abrir);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("baixa o PDF e abre o wa.me do operador, sem pedir envio pela sessão", async () => {
+    const usuario = userEvent.setup();
+    montar();
+    await gerar(usuario);
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      `/api/v1/commercial-orders/${PEDIDO_ID}/orcamento`,
+      {},
+    );
+    expect(abrir).toHaveBeenCalledTimes(1);
+    const url = String(abrir.mock.calls[0]?.[0]);
+    expect(url).toMatch(/^https:\/\/wa\.me\/5547999998888\?text=/);
+    expect(decodeURIComponent(url)).toContain("https://app.test/o/token");
+
+    expect(await screen.findByTestId("orcamento-pdf-aviso")).toBeTruthy();
+    expect(screen.getByText(/PDF baixado — arraste o arquivo/)).toBeTruthy();
+  });
+
+  it("sem telefone não abre aba e mantém o link para copiar", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue(resposta(null, "sem_telefone") as never);
+    const usuario = userEvent.setup();
+    montar();
+    await gerar(usuario);
+
+    expect(abrir).not.toHaveBeenCalled();
+    expect(await screen.findByText("Link de aprovação do orçamento")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeTruthy();
+  });
+
+  it("popup bloqueado avisa e oferece o botão de nova tentativa", async () => {
+    abrir.mockReturnValue(null);
+    const usuario = userEvent.setup();
+    montar();
+    await gerar(usuario);
+
+    expect(await screen.findByTestId("orcamento-popup-bloqueado")).toBeTruthy();
+    const tentar = screen.getByRole("link", { name: "Abrir WhatsApp" });
+    expect(tentar.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/5547999998888\?text=/);
+    expect(tentar.getAttribute("rel")).toContain("noopener");
+    // Bloqueou uma vez; a tela não tenta abrir sozinha de novo.
+    expect(abrir).toHaveBeenCalledTimes(1);
   });
 });

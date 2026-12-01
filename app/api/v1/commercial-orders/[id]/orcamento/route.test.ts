@@ -1,10 +1,10 @@
 /**
- * O ORÇAMENTO NO WHATSAPP — PDF COMO DOCUMENTO, TEXTO COMO PLANO B.
+ * O ORÇAMENTO NÃO SAI PELA NOSSA SESSÃO (decisão do dono, 01/12/2026).
  *
- * O defeito: o botão mandava só o texto com o link, e o PDF nunca chegava.
- * Aqui se mede o caminho novo pelo que ele entrega ao `sendMessageHandler`
- * (documento com `media_storage_path` no escopo da conversa) e o plano B pelo
- * que ele NÃO faz (não chama o documento de novo quando o texto assume).
+ * A rota gera o PDF e devolve telefone/número para a tela abrir o WhatsApp DO
+ * OPERADOR em `wa.me`. O requisito tem uma parte negativa que vale testar:
+ * nada de WAHA — nem `sendMessageHandler`, nem `enviarParaProspect`, nem
+ * consulta de `channel_sessions`.
  */
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,56 +34,34 @@ vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://app.test" } }
 const ORG = "22222222-2222-4222-8222-222222222222";
 const PEDIDO = "33333333-3333-4333-8333-333333333333";
 const CONTATO = "44444444-4444-4444-8444-444444444444";
-const SESSAO = "55555555-5555-4555-8555-555555555555";
-const CONVERSA = "66666666-6666-4666-8666-666666666666";
 
 let pedido: Record<string, unknown>;
 let contato: Record<string, unknown> | null;
-let sessao: Record<string, unknown> | null;
-let uploadResultado: { error: { message: string } | null };
-let uploads: { caminho: string; bytes: Buffer; opcoes: unknown }[];
+let tabelasLidas: string[];
 
 function adminFalso() {
   return {
     from(tabela: string) {
+      tabelasLidas.push(tabela);
       const q: Record<string, unknown> = {};
       q.select = () => q;
       q.eq = () => q;
-      q.is = () => q;
-      q.limit = () => q;
       q.maybeSingle = () =>
         Promise.resolve({
-          data:
-            tabela === "commercial_orders"
-              ? pedido
-              : tabela === "contacts"
-                ? contato
-                : tabela === "channel_sessions"
-                  ? sessao
-                  : tabela === "organizations"
-                    ? { display_name: "Bill Comercio" }
-                    : null,
+          data: tabela === "commercial_orders" ? pedido : tabela === "contacts" ? contato : null,
           error: null,
         });
       return q;
     },
-    storage: {
-      from: () => ({
-        upload: (caminho: string, bytes: Buffer, opcoes: unknown) => {
-          uploads.push({ caminho, bytes, opcoes });
-          return Promise.resolve(uploadResultado);
-        },
-      }),
-    },
   };
 }
 
-function chamar(enviar = true) {
+function chamar() {
   return import("@/app/api/v1/commercial-orders/[id]/orcamento/route").then(({ POST }) =>
     POST(
       new NextRequest(`http://x/api/v1/commercial-orders/${PEDIDO}/orcamento`, {
         method: "POST",
-        body: JSON.stringify({ enviar }),
+        body: "{}",
         headers: { "content-type": "application/json" },
       }),
       { params: Promise.resolve({ id: PEDIDO }) },
@@ -101,15 +79,8 @@ beforeEach(() => {
     cliente_nome: "Cliente Teste",
     total_cents: 12345,
   };
-  contato = {
-    id: CONTATO,
-    name: "Cliente Teste",
-    display_name: "Cliente Teste",
-    phone_number: "47999998888",
-  };
-  sessao = { id: SESSAO };
-  uploadResultado = { error: null };
-  uploads = [];
+  contato = { id: CONTATO, phone_number: "47999998888" };
+  tabelasLidas = [];
 
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -127,94 +98,54 @@ beforeEach(() => {
   });
   vi.mocked(montarPedidosPdf).mockResolvedValue([{ numero: 10 } as never]);
   vi.mocked(renderPedidoPdf).mockResolvedValue(Buffer.from("%PDF-orcamento"));
-  vi.mocked(ensureConversation).mockResolvedValue(CONVERSA);
-  vi.mocked(sendMessageHandler).mockResolvedValue({ id: "m1", status: "queued" } as never);
-  vi.mocked(enviarParaProspect).mockResolvedValue({ ok: true } as never);
 });
 
-describe("POST /orcamento — PDF como documento", () => {
-  it("sobe o PDF no escopo da conversa e envia como documento, sem chamar o texto", async () => {
-    const res = await chamar(true);
+describe("POST /orcamento — PDF + dados para o wa.me do operador", () => {
+  it("devolve o PDF, o telefone normalizado e o número; nada de WAHA", async () => {
+    const res = await chamar();
     const corpo = (await res.json()) as { data: Record<string, unknown> };
 
     expect(res.status).toBe(200);
-    expect(ensureConversation).toHaveBeenCalledWith(
-      expect.anything(),
-      ORG,
-      CONTATO,
-      SESSAO,
-    );
-    expect(uploads).toHaveLength(1);
-    expect(uploads[0]?.caminho).toMatch(
-      new RegExp(`^${ORG}/${CONVERSA}/orcamento-10-[a-z0-9]{8}\\.pdf$`),
-    );
-    expect(uploads[0]?.opcoes).toMatchObject({ contentType: "application/pdf", upsert: false });
-
-    expect(sendMessageHandler).toHaveBeenCalledTimes(1);
-    const [cliente, ctx, entrada] = vi.mocked(sendMessageHandler).mock.calls[0]!;
-    expect(cliente).toBeDefined();
-    expect(ctx).toMatchObject({ organization_id: ORG, actor: { type: "user", id: "u1" } });
-    expect(entrada).toMatchObject({
-      conversation_id: CONVERSA,
-      type: "document",
-      media_storage_path: uploads[0]?.caminho,
-      media_mime: "application/pdf",
-      body: expect.stringContaining("Orçamento #10"),
-    });
-    expect(entrada.body).toContain("https://app.test/o/token");
-
-    expect(enviarParaProspect).not.toHaveBeenCalled();
-    expect(corpo.data).toMatchObject({ enviado: true, documento: true, motivo: null });
-  });
-
-  it("falha do upload cai no texto, com motivo, e não envia documento", async () => {
-    uploadResultado = { error: { message: "storage fora" } };
-
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
-
-    expect(sendMessageHandler).not.toHaveBeenCalled();
-    expect(enviarParaProspect).toHaveBeenCalledTimes(1);
     expect(corpo.data).toMatchObject({
-      enviado: true,
-      documento: false,
-      motivo_documento: "falha_upload",
+      url: "https://app.test/o/token",
+      numero: 10,
+      telefone: "+5547999998888",
+      pdf_nome: "orcamento-10.pdf",
+      motivo: null,
     });
-  });
+    expect(Buffer.from(String(corpo.data.pdf_base64), "base64").toString("utf8")).toBe(
+      "%PDF-orcamento",
+    );
 
-  it("falha do upload E do texto devolve motivo de envio, sem duplicar", async () => {
-    uploadResultado = { error: { message: "storage fora" } };
-    vi.mocked(enviarParaProspect).mockResolvedValue({ ok: false } as never);
-
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
-
-    expect(sendMessageHandler).not.toHaveBeenCalled();
-    expect(corpo.data).toMatchObject({
-      enviado: false,
-      motivo: "falha_envio",
-      motivo_documento: "falha_upload",
-    });
-  });
-
-  it("sem sessão devolve o motivo e não tenta PDF nem texto", async () => {
-    sessao = null;
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
-
-    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_sessao" });
-    expect(ensureConversation).not.toHaveBeenCalled();
+    // O PONTO DO REQUISITO: nenhum caminho de envio do nosso WhatsApp.
     expect(sendMessageHandler).not.toHaveBeenCalled();
     expect(enviarParaProspect).not.toHaveBeenCalled();
+    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(tabelasLidas).not.toContain("channel_sessions");
   });
 
-  it("sem telefone devolve o motivo e não tenta PDF nem texto", async () => {
-    contato = { id: CONTATO, name: "Cliente", display_name: "Cliente", phone_number: null };
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
+  it("sem telefone devolve o motivo e ainda entrega o PDF", async () => {
+    contato = { id: CONTATO, phone_number: null };
+    const corpo = (await (await chamar()).json()) as { data: Record<string, unknown> };
 
-    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_telefone" });
-    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(corpo.data).toMatchObject({ telefone: null, motivo: "sem_telefone" });
+    expect(corpo.data.pdf_base64).toEqual(expect.any(String));
+  });
+
+  it("sem cliente vinculado devolve sem_cliente e o PDF", async () => {
+    pedido = { ...pedido, contact_id: null };
+    contato = null;
+    const corpo = (await (await chamar()).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ telefone: null, motivo: "sem_cliente" });
+    expect(corpo.data.pdf_base64).toEqual(expect.any(String));
+  });
+
+  it("falha ao renderizar o PDF é 500, sem enviar nada", async () => {
+    vi.mocked(renderPedidoPdf).mockRejectedValue(new Error("render fora"));
+    const res = await chamar();
+
+    expect(res.status).toBe(500);
     expect(sendMessageHandler).not.toHaveBeenCalled();
     expect(enviarParaProspect).not.toHaveBeenCalled();
   });

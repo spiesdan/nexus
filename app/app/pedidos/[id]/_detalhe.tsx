@@ -7,7 +7,6 @@ import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast"
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { linkWhatsAppDoCliente } from "@/lib/comercial/whatsapp-do-cliente";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -506,6 +505,10 @@ export function DetalheDoPedido({
   // conversa com o cliente certo (sem DDI, o link disca para outro país).
   const [telefoneDoCliente, setTelefoneDoCliente] = React.useState<string | null>(null);
   const [gerandoLink, setGerandoLink] = React.useState(false);
+  // A aba do WhatsApp do OPERADOR (wa.me). Quando o navegador bloqueia, o link
+  // fica guardado para o botão de nova tentativa — só um clique abre de novo.
+  const [whatsappPendente, setWhatsappPendente] = React.useState<string | null>(null);
+  const [pdfBaixado, setPdfBaixado] = React.useState(false);
   // 0297: uma revisão do Mercos em andamento (o scrape leva minutos).
   const [sincronizandoMercos, setSincronizandoMercos] = React.useState(false);
 
@@ -779,33 +782,92 @@ export function DetalheDoPedido({
     }
   }
 
+  /** Baixa o PDF do orçamento com o nome que o operador vê na pasta. */
+  function baixarPdfDoOrcamento(base64: string, nome: string) {
+    const binario = atob(base64);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = nome;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // O blob pode ser revogado depois do download começar; 30 s dá folga.
+    setTimeout(() => URL.revokeObjectURL(href), 30_000);
+  }
+
   /**
-   * Gera o link de aprovação e tenta mandar no WhatsApp do cliente.
+   * Abre a conversa no WhatsApp DO OPERADOR e diz se o navegador bloqueou.
    *
-   * O toast diz o que ACONTECEU, não o que era para ter acontecido: com a
-   * conexão fora do ar (ou cliente sem telefone) o link continua válido na tela
-   * para o operador colar à mão — e a mensagem do aviso diz qual dos dois foi.
+   * `noopener` nas features faria `window.open` devolver `null` até quando a
+   * aba abre — e o requisito é justamente detectar o bloqueio. Abre normal e
+   * corta o vínculo com a nossa janela na mão.
+   */
+  function abrirWhatsAppDoOrcamento(url: string): boolean {
+    const janela = window.open(url, "_blank");
+    if (!janela) return false;
+    janela.opener = null;
+    return true;
+  }
+
+  /**
+   * Gera o link de aprovação, BAIXA o PDF e abre o WhatsApp do próprio
+   * operador em `wa.me` — nada sai pela sessão conectada da organização.
+   *
+   * O anexo é manual de propósito: WhatsApp Web não aceita anexo por URL, e
+   * fingir automação aqui só criaria um envio que não aconteceu. Sem telefone,
+   * a aba não abre: o link e o PDF continuam na tela para o operador.
    */
   async function gerarLinkDoOrcamento() {
     setGerandoLink(true);
+    setWhatsappPendente(null);
     try {
       const corpo = await apiClient.post<{
-        data: { url: string; enviado: boolean; motivo: string | null; telefone: string | null };
-      }>(`/api/v1/commercial-orders/${pedido.id}/orcamento`, { enviar: true });
+        data: {
+          url: string;
+          numero: number;
+          telefone: string | null;
+          pdf_base64: string;
+          pdf_nome: string;
+          motivo: string | null;
+        };
+      }>(`/api/v1/commercial-orders/${pedido.id}/orcamento`, {});
       setLinkDoOrcamento(corpo.data.url);
       setTelefoneDoCliente(corpo.data.telefone);
+      baixarPdfDoOrcamento(corpo.data.pdf_base64, corpo.data.pdf_nome);
+      setPdfBaixado(true);
 
-      if (corpo.data.enviado) {
-        toast.success(t("Orçamento enviado no WhatsApp do cliente"));
-      } else if (corpo.data.motivo === "sem_sessao") {
-        toast.info(t("Link gerado. Sem WhatsApp conectado — copie e envie pelo seu aparelho."));
-      } else if (corpo.data.motivo === "sem_telefone") {
-        toast.info(t("Link gerado. O cliente não tem telefone no cadastro — copie e envie."));
-      } else if (corpo.data.motivo === "sem_cliente") {
-        toast.info(t("Link gerado. O pedido não tem cliente vinculado — copie e envie."));
-      } else {
-        toast.error(t("Não foi possível enviar agora. O link continua válido abaixo."));
+      if (!corpo.data.telefone) {
+        if (corpo.data.motivo === "sem_cliente") {
+          toast.info(
+            t("PDF baixado. O pedido não tem cliente vinculado — o link continua abaixo."),
+          );
+        } else {
+          toast.info(
+            t("PDF baixado. O cliente não tem telefone no cadastro — o link continua abaixo."),
+          );
+        }
+        return;
       }
+
+      const mensagem =
+        `${numeroDoPedido(pedido.numero)} — ${pedido.cliente_nome}\n` +
+        `Total: ${comoMoeda(pedido.total_cents, pedido.moeda)}\n` +
+        `Aprove por aqui: ${corpo.data.url}`;
+      const wa = `https://wa.me/${corpo.data.telefone.replace(/\D/g, "")}?text=${encodeURIComponent(mensagem)}`;
+
+      if (!abrirWhatsAppDoOrcamento(wa)) {
+        setWhatsappPendente(wa);
+        toast.warning(
+          t("O navegador bloqueou a nova aba. Clique em Abrir WhatsApp para tentar de novo."),
+        );
+        return;
+      }
+      toast.success(t("PDF baixado — arraste o arquivo para a conversa do WhatsApp."));
     } catch (e) {
       showApiError(e);
     } finally {
@@ -834,9 +896,6 @@ export function DetalheDoPedido({
    * Com telefone, o destino já vai na URL; sem telefone, cai no comportamento
    * antigo e a tela diz POR QUE não deu para abrir direto.
    */
-  const whatsapp = linkWhatsAppDoCliente(contato?.fone, resumoWhats);
-  const whatsDoCliente = whatsapp.href;
-  const digitosDoCliente = whatsapp.digitos;
   // O texto que acompanha o link quando o operador manda pelo próprio aparelho.
   const mensagemDoOrcamento = linkDoOrcamento
     ? `${numeroDoPedido(pedido.numero)} — ${pedido.cliente_nome}\nTotal: ${comoMoeda(pedido.total_cents, pedido.moeda)}\nAprove por aqui: ${linkDoOrcamento}`
@@ -877,19 +936,18 @@ export function DetalheDoPedido({
                 CLIENTE, com o telefone do cadastro. Sem telefone, o botão
                 continua abrindo o WhatsApp e o `title` diz o que falta — em vez
                 de esconder a ação e deixar o operador procurando. */}
-            <Button size="sm" variant="outline" asChild>
-              <a
-                href={whatsDoCliente}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={
-                  digitosDoCliente
-                    ? t(`Enviar no WhatsApp ${contato?.fone ?? ""}`)
-                    : t("Cliente sem telefone no cadastro — o WhatsApp vai pedir o contato")
-                }
-              >
-                {t("Enviar por WhatsApp")}
-              </a>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={gerandoLink}
+              onClick={() => void gerarLinkDoOrcamento()}
+              title={
+                contato?.fone
+                  ? t(`Gerar o PDF e abrir o WhatsApp ${contato.fone}`)
+                  : t("Cliente sem telefone no cadastro — o PDF e o link continuam na tela")
+              }
+            >
+              {gerandoLink ? t("Gerando PDF…") : t("Enviar por WhatsApp")}
             </Button>
             <Button size="sm" variant="outline" asChild>
               <Link
@@ -1019,10 +1077,27 @@ export function DetalheDoPedido({
         <div className="rounded-xl border bg-muted/30 p-3 text-sm">
           <p className="font-medium">{t("Link de aprovação do orçamento")}</p>
           <p className="mt-1 text-xs break-all text-muted-foreground">{linkDoOrcamento}</p>
+          {pdfBaixado && (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="orcamento-pdf-aviso">
+              {t("PDF baixado — arraste o arquivo para a conversa do WhatsApp.")}
+            </p>
+          )}
+          {whatsappPendente && (
+            <p className="mt-2 text-xs text-warning-fg" role="alert" data-testid="orcamento-popup-bloqueado">
+              {t("O navegador bloqueou a nova aba. Use o botão abaixo para abrir.")}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => void copiarLinkDoOrcamento()}>
               {t("Copiar link")}
             </Button>
+            {whatsappPendente && (
+              <Button size="sm" variant="outline" asChild>
+                <a href={whatsappPendente} target="_blank" rel="noopener noreferrer">
+                  {t("Abrir WhatsApp")}
+                </a>
+              </Button>
+            )}
             {telefoneDoCliente && (
               <Button size="sm" variant="outline" asChild>
                 <a
