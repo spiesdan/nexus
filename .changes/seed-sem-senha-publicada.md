@@ -1,6 +1,6 @@
 ---
 impacto: nada_mudou
-secao: seguranca
+secao: corrigido
 titulo: Credencial de teste deixa de existir no repositório e seed recusa instalação publicada
 ---
 

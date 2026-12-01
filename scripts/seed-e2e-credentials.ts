@@ -64,9 +64,9 @@ anunciarDestino("seed-e2e-credentials", credenciais);
 // usuários e UM DONO DE PLATAFORMA: rodar contra uma instalação publicada ali
 // publica credencial de produção, com senha conhecida, num usuário que manda em
 // tudo. Aqui o remoto é recusa, não aviso — só passa com liberação explícita.
-if (!destinoEhLocal(SUPABASE_URL) && !permiteBancoRemoto()) {
+if (!destinoEhLocal(credenciais.url) && !permiteBancoRemoto()) {
   throw new Error(
-    `seed-e2e-credentials recusou ${SUPABASE_URL}: este seed cria contas de teste e um ` +
+    `seed-e2e-credentials recusou ${credenciais.url}: este seed cria contas de teste e um ` +
       `platform_admin. Não rode contra instalação publicada. ` +
       `Se for deliberado, exporte TESTE_PERMITE_BANCO_REMOTO=1 e assuma a escrita.`,
   );
