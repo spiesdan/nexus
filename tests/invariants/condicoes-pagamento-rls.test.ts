@@ -192,3 +192,81 @@ describe("pedido legado (sem condicao_id)", () => {
     expect(out.split("\n").filter(Boolean).pop()).toBe("0");
   });
 });
+
+describe("RPC de criação de pedido: a guarda é tenant + ativo (0370)", () => {
+  /** Chama o RPC como postgres (a função é security definer e só service_role executa). */
+  function criarPeloRpc(numero: number, condicaoId: string): string {
+    return sql(`
+      select public.fn_criar_pedido_com_estoque(
+        '${ORG_A}'::uuid,
+        ${numero},
+        jsonb_build_object(
+          'cliente_nome', 'Probe RPC',
+          'status', 'aprovado',
+          'condicao_id', '${condicaoId}'
+        ),
+        jsonb_build_array(jsonb_build_object(
+          'quantidade', 1,
+          'preco_unit_cents', 100,
+          'subtotal_cents', 100,
+          'produto_codigo', 'PROBE',
+          'produto_nome', 'Item probe'
+        )),
+        null, false, false, false
+      );
+    `);
+  }
+
+  it("recusa condição inativa com condicao_pagamento_invalida", () => {
+    // psql -tA imprime o comando (`INSERT 0 1`) junto do RETURNING; fica só o uuid.
+    const inativa =
+      sql(`
+        insert into public.payment_conditions (organization_id, nome, prazo_dias, ativo)
+        values ('${ORG_A}'::uuid, 'Inativa Probe', 5, false)
+        returning id;
+      `)
+        .split("\n")
+        .map((l) => l.trim())
+        .find((l) => /^[0-9a-f-]{36}$/i.test(l)) ?? "";
+    expect(inativa).not.toBe("");
+
+    let erro = "";
+    try {
+      criarPeloRpc(900010, inativa);
+    } catch (e) {
+      erro = String(e);
+    }
+    expect(erro).toContain("condicao_pagamento_invalida");
+    // E nada foi gravado: a exceção desfaz o insert do pedido.
+    const gravados = sql(
+      `select count(*) from public.commercial_orders where organization_id = '${ORG_A}'::uuid and numero = 900010;`,
+    );
+    expect(gravados).toBe("0");
+  });
+
+  it("aceita condição ativa da organização e grava o vínculo", () => {
+    const ativa = sql(
+      `select id from public.payment_conditions where organization_id = '${ORG_A}'::uuid and nome = 'À vista' limit 1;`,
+    ).trim();
+    const vinculo = sql(`
+      select (public.fn_criar_pedido_com_estoque(
+        '${ORG_A}'::uuid,
+        900011,
+        jsonb_build_object(
+          'cliente_nome', 'Probe RPC Ativa',
+          'status', 'aprovado',
+          'condicao_id', '${ativa}'
+        ),
+        jsonb_build_array(jsonb_build_object(
+          'quantidade', 1,
+          'preco_unit_cents', 100,
+          'subtotal_cents', 100,
+          'produto_codigo', 'PROBE',
+          'produto_nome', 'Item probe'
+        )),
+        null, false, false, false
+      ))->'pedido'->>'condicao_id';
+    `).trim();
+    expect(vinculo).toBe(ativa);
+  });
+});

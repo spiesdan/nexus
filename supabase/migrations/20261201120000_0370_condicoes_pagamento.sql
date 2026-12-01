@@ -193,12 +193,14 @@ begin
     end if;
   end if;
 
-  -- A condição é da MESMA organização: o FK prova existência, não tenant.
-  -- Sem esta guarda, um uuid de outra org entraria pelo caminho do RPC.
+  -- A condição é da MESMA organização E está ativa: o FK prova existência,
+  -- não tenant nem situação. Sem esta guarda, um uuid de outra org ou uma
+  -- condição desativada entraria pelo caminho do RPC.
   if nullif(p_pedido->>'condicao_id', '') is not null and not exists (
     select 1 from public.payment_conditions c
      where c.id = (p_pedido->>'condicao_id')::uuid
        and c.organization_id = p_org
+       and c.ativo
   ) then
     raise exception 'condicao_pagamento_invalida' using errcode = '22023';
   end if;
@@ -325,7 +327,7 @@ end;
 $$;
 
 comment on function public.fn_criar_pedido_com_estoque(uuid, integer, jsonb, jsonb, text, boolean, boolean, boolean) is
-  'Cria pedido + itens + baixa de estoque na MESMA transação (0333; condicao_id na 0370). Chamada só pelo servidor (service_role), atrás de ORDER_STOCK_ATOMIC. Falha de estoque levanta P0001 estoque_insuficiente:<nome>; condição de pagamento de outra organização levanta 22023 condicao_pagamento_invalida; o rollback não deixa pedido nem movimento. p_ignorar_estoque é o escape de gerente (baixa só o saldo coberto).';
+  'Cria pedido + itens + baixa de estoque na MESMA transação (0333; condicao_id na 0370). Chamada só pelo servidor (service_role), atrás de ORDER_STOCK_ATOMIC. Falha de estoque levanta P0001 estoque_insuficiente:<nome>; condição de pagamento de outra organização ou inativa levanta 22023 condicao_pagamento_invalida; o rollback não deixa pedido nem movimento. p_ignorar_estoque é o escape de gerente (baixa só o saldo coberto).';
 
 revoke execute on function public.fn_criar_pedido_com_estoque(uuid, integer, jsonb, jsonb, text, boolean, boolean, boolean)
   from public, anon, authenticated;
