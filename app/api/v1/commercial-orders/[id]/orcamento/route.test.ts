@@ -3,7 +3,7 @@
  *
  * A rota gera o PDF e devolve telefone/número para a tela abrir o WhatsApp DO
  * OPERADOR em `wa.me`. O requisito tem uma parte negativa que vale testar:
- * nada de WAHA — nem `sendMessageHandler`, nem `enviarParaProspect`, nem
+ * nada do canal — nem `sendMessageHandler`, nem `enviarParaProspect`, nem
  * consulta de `channel_sessions`.
  */
 import { NextRequest } from "next/server";
@@ -101,7 +101,7 @@ beforeEach(() => {
 });
 
 describe("POST /orcamento — PDF + dados para o wa.me do operador", () => {
-  it("devolve o PDF, o telefone normalizado e o número; nada de WAHA", async () => {
+  it("devolve o PDF, o telefone normalizado e o número; nada do canal", async () => {
     const res = await chamar();
     const corpo = (await res.json()) as { data: Record<string, unknown> };
 

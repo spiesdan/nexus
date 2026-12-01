@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
  * usa a sessão conectada da organização. O operador gera o PDF, baixa o
  * arquivo e abre a conversa no WhatsApp DELE (wa.me); ele mesmo anexa. Isto
  * substitui o envio por `sendMessageHandler`/`enviarParaProspect`, que saía da
- * sessão do tenant — e não pode voltar: nada aqui toca WAHA, conversa ou fila
+ * sessão do tenant — e não pode voltar: nada aqui toca o canal, conversa ou fila
  * de envio.
  *
  * A rota devolve o PDF em base64 e o telefone normalizado. Quem monta a

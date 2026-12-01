@@ -12,7 +12,7 @@ type ClienteServidor = Parameters<typeof montarPedidosPdf>[0];
  * `/commercial-orders/[id]/pdf` (emitente, montagem e render), então o arquivo
  * que o operador baixa é idêntico ao que ele vê na tela.
  *
- * NÃO toca em WAHA: nada de `sendMessageHandler`, `enviarParaProspect` ou
+ * NÃO toca no canal: nada de `sendMessageHandler`, `enviarParaProspect` ou
  * conversa. Quando o canal for escolhido (envio pelo nosso número, link
  * assinado na mensagem ou API oficial), o adaptador chama esta função e envia
  * o Buffer — num ponto único e testado.
