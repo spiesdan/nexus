@@ -29,6 +29,38 @@ Antes de `push`/`pr create`, confira com `git remote -v` (só `nexus`) e
 `git status -sb` (upstream precisa ser `nexus/...`). Errou o remoto? Não
 conserte com push duplo — apague a ref errada e refaça no `nexus`.
 
+## Onde trabalhar — worktree a partir de `nexus/main` (REGRA PERMANENTE)
+
+**Nunca edite um checkout cujo `main` não compartilha histórico com
+`nexus/main`.** Em 01/12/2026 três entregas foram dadas como prontas numa cópia
+local assim: o código existia no disco e **não existia no repositório** — sem
+`merge-base`, sem branch, sem PR. O dono só descobriu quando o PDF continuou
+saindo errado em produção.
+
+Antes de editar qualquer arquivo, prove onde você está:
+
+```bash
+git merge-base --is-ancestor nexus/main HEAD && echo "ok: mesma linhagem" \
+  || echo "PARE: este checkout não é da nexus/main"
+```
+
+Se der "PARE", não conserte o checkout: crie um worktree da base certa e
+trabalhe nele.
+
+```bash
+git fetch nexus
+git worktree add ../nexus-<demanda> -b <tipo>/<slug> nexus/main
+```
+
+- **`node_modules` real, não symlink** — Turbopack recusa symlink "out of
+  filesystem root" (`CLAUDE.md`, receita de ambiente fresco).
+- **Fora de `/tmp`** — é limpo no meio da sessão; commite cada marco.
+- Nome da branch e do worktree dizem a demanda; um worktree por demanda, um
+  PR por comportamento.
+- Working tree sujo de outra sessão **não é seu**: cheque `git status` e
+  `git worktree list` antes de qualquer rebase.
+- Terminou? Remova o worktree (`git worktree remove <path>`) e a branch.
+
 ## Objetivo do projeto
 
 Sistema operacional de vendas com agentes de IA nativos, multi-nicho,
