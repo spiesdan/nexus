@@ -27,8 +27,8 @@ test.setTimeout(300_000);
  *   passo é exercitado de propósito criando um pedido já em `em_analise` e
  *   aprovando-o pela tela ("Aprovar pedido" → pill "Aprovado" → "Faturar
  *   pedido" vira o próximo passo);
- * - **pedido criado**: `Gerar pedido` no cabeçalho (o mesmo botão fecha a
- *   barra do rodapé) → toast `Pedido criado: PED-…` + redirect para
+ * - **pedido criado**: `Gerar pedido` na barra do rodapé (o primário saiu do
+ *   cabeçalho e é único no DOM) → toast `Pedido criado: PED-…` + redirect para
  *   `/app/pedidos`, ficha aberta pelo card da lista.
  *
  * Guardas de ambiente: o autosave (`localStorage["pedido-rascunho:<org>:<user>"]`)
@@ -91,9 +91,12 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   await page.locator("#condicao").fill("30/60 dias");
   await page.locator("#desconto-pct").fill("3");
 
-  // 4. Os totais ficam na seção Produtos, como a faixa do Mercos.
+  // 4. Os totais ficam na seção Produtos; o primário vive na barra do rodapé.
+  //    Por papel + nome (não por testid): o botão é o mesmo em qualquer layout
+  //    e o teste deve provar o que o vendedor vê e clica.
   await expect(page.locator("#resumo")).toBeVisible();
-  await page.getByTestId("gerar-pedido").click();
+  await expect(page.getByRole("button", { name: /^Gerar pedido$/ })).toHaveCount(1);
+  await page.getByRole("button", { name: /^Gerar pedido$/ }).click();
 
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Pedido criado" }).first();
   await expect(toast).toBeVisible({ timeout: 30_000 });
@@ -143,4 +146,156 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
     timeout: 20_000,
   });
   await expect(page.getByRole("button", { name: "Faturar pedido" })).toBeVisible();
+});
+
+/**
+ * BARRA DE AÇÃO DO EDITOR (#1033) — visível no fim do formulário, nas quatro
+ * larguras do aceite, com um único "Gerar pedido" no DOM.
+ *
+ * O pedido do dono era preencher tudo e ter de voltar ao topo para concluir.
+ * A régua: rolar até o último campo, a barra continuar na tela com contagem e
+ * total corretos, o primário ter alvo de 44 px e ser clicável sem rolagem.
+ * Abaixo de lg a barra é `fixed` (rota sem dock por desenho — `SEM_DOCK` em
+ * MobileDock); de lg para cima é `sticky` na coluna, sem cobrir a sidebar.
+ */
+test("editor de pedido — barra de ação visível e clicável em 390/768/1024/1440, um primário só", async ({
+  page,
+}) => {
+  const carimbo = Date.now();
+  const codigo = `BV${carimbo}`;
+  const cliente = `Cliente Barra Venda ${carimbo}`;
+
+  await page.addInitScript(() => window.localStorage.removeItem("pedido-rascunho"));
+  await loginComoAdmin(page, lerCreds());
+
+  const produto = await page.request.post("/api/v1/products", {
+    data: {
+      codigo,
+      nome: `Produto Barra Venda ${carimbo}`,
+      preco_cents: 4990,
+      controla_estoque: false,
+    },
+  });
+  expect(produto.status(), "não deu para criar o produto de teste").toBe(201);
+
+  const contato = await page.request.post("/api/v1/contacts", {
+    data: { display_name: cliente, source: "manual" },
+  });
+  expect(contato.status(), "não deu para criar o contato de teste").toBe(201);
+
+  await page.goto("/app/pedidos/novo");
+  await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.locator("#busca-cliente").fill(cliente);
+  await page.getByRole("button", { name: new RegExp(cliente) }).click();
+  await page.locator("#busca-produto").fill(codigo);
+  await page.getByRole("option", { name: new RegExp(codigo) }).click();
+  await expect(page.getByRole("spinbutton", { name: "Quantidade" })).toBeVisible();
+
+  const barra = page.getByTestId("barra-acoes-pedido");
+  const gerar = page.getByRole("button", { name: /^Gerar pedido$/ });
+
+  // O total e a contagem saem de graça da mesma linha de 1 item.
+  await expect(barra).toContainText("1 itens · 1 un");
+  await expect(barra).toContainText("R$ 49,90");
+  // O resumo sticky fica com a quebra; o total não se repete nele.
+  await expect(page.locator("#resumo").getByText("Total", { exact: true })).toHaveCount(0);
+  // No cabeçalho ficam só as duas ações que NÃO concluem.
+  await expect(page.getByRole("button", { name: "Enviar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mais opções" })).toBeVisible();
+
+  const main = page.locator("main");
+  const larguras = [
+    { nome: "390", width: 390, height: 844 },
+    { nome: "768", width: 768, height: 1024 },
+    { nome: "1024", width: 1024, height: 768 },
+    { nome: "1440", width: 1440, height: 900 },
+  ] as const;
+
+  for (const vp of larguras) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+
+    // Um só no DOM: o primário não foi duplicado nem escondido.
+    await expect(gerar, `${vp.nome}: "Gerar pedido" não é único`).toHaveCount(1);
+    await expect(barra, `${vp.nome}: a barra sumiu`).toBeVisible();
+    await expect(gerar, `${vp.nome}: o primário sumiu`).toBeVisible();
+    await expect(gerar, `${vp.nome}: o primário está desabilitado`).toBeEnabled();
+
+    // Rola até o último campo do formulário — é onde o vendedor termina.
+    await page.locator("#obs-interna").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+
+    const [barraBox, gerarBox] = [await barra.boundingBox(), await gerar.boundingBox()];
+    expect(barraBox, `${vp.nome}: barra sem caixa`).not.toBeNull();
+    expect(gerarBox, `${vp.nome}: botão sem caixa`).not.toBeNull();
+    expect(gerarBox!.height, `${vp.nome}: alvo de toque < 44 px`).toBeGreaterThanOrEqual(44);
+    expect(barraBox!.y, `${vp.nome}: barra acima do viewport`).toBeGreaterThanOrEqual(0);
+    expect(
+      barraBox!.y + barraBox!.height,
+      `${vp.nome}: barra passa do viewport`,
+    ).toBeLessThanOrEqual(vp.height + 1);
+    expect(
+      gerarBox!.y + gerarBox!.height,
+      `${vp.nome}: botão fora do viewport`,
+    ).toBeLessThanOrEqual(vp.height + 1);
+
+    // "Clicável" medido por hit-test, sem concluir o pedido ainda: se houver
+    // overlay (dock, sidebar, diálogo) o trial falha.
+    await gerar.click({ trial: true });
+
+    if (vp.nome === "390") {
+      // A rota esconde o dock por desenho (SEM_DOCK): a barra senta no rodapé
+      // com a safe-area. Se o dock existir no futuro, a barra tem de ficar
+      // acima dele.
+      const dock = page.locator('nav[aria-label="Navegação rápida"]');
+      if (await dock.isVisible()) {
+        const dockBox = await dock.boundingBox();
+        expect(barraBox!.y + barraBox!.height).toBeLessThanOrEqual(dockBox!.y - 8);
+      }
+      // O "Visualizar" vira ícone 44×44 no celular para o primário caber.
+      const visualizar = barra.getByRole("button", { name: "Visualizar" });
+      const visualizarBox = await visualizar.boundingBox();
+      expect(visualizarBox!.width, "Visualizar < 44 px").toBeGreaterThanOrEqual(44);
+      expect(visualizarBox!.height, "Visualizar < 44 px").toBeGreaterThanOrEqual(44);
+    } else if (vp.width >= 1024) {
+      // De lg para cima a barra é sticky na coluna: não cobre a sidebar.
+      const posicao = await barra.evaluate((el) => getComputedStyle(el).position);
+      expect(posicao, `${vp.nome}: a barra devia ser sticky`).toBe("sticky");
+      const [alvoBox, mainBox] = [barraBox!, await main.boundingBox()];
+      expect(alvoBox.x, `${vp.nome}: a barra cobre a sidebar`).toBeGreaterThanOrEqual(
+        mainBox!.x - 1,
+      );
+      expect(
+        alvoBox.x + alvoBox.width,
+        `${vp.nome}: a barra passa do conteúdo`,
+      ).toBeLessThanOrEqual(mainBox!.x + mainBox!.width + 1);
+    }
+
+    await page.screenshot({
+      path: test.info().outputPath(`barra-acoes-${vp.nome}.png`),
+      fullPage: false,
+    });
+  }
+
+  // A prévia continua acima da barra e não grava nada.
+  await page.getByRole("button", { name: "Visualizar" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prévia do pedido" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Clicar no fim do formulário conclui como hoje: mesmo envio e redirect.
+  // De volta ao 390, que é onde a barra é fixed e o dedo é o ponteiro.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#obs-interna").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  const rolagemAntes = await main.evaluate((el) => el.scrollTop);
+  expect(rolagemAntes, "o teste precisa estar no fim do formulário").toBeGreaterThan(0);
+  await expect(gerar).toBeVisible();
+  await gerar.click();
+
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Pedido criado" }).first();
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  await page.waitForURL((url) => url.pathname === "/app/pedidos", { timeout: 20_000 });
 });

@@ -1,12 +1,10 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { comoMoeda } from "@/lib/format/moeda";
 import type { Parcela } from "@/lib/schemas/pedidos";
 
-import { rolarPara } from "@/lib/ui/movimento";
 export interface TotaisDoResumo {
   subtotal: number;
   descontoCents: number;
@@ -21,7 +19,9 @@ export interface TotaisDoResumo {
 }
 
 /**
- * O RESUMO (§27–29): sempre visível no desktop, sticky bar no mobile.
+ * O RESUMO (§27–29): a quebra (subtotal, desconto, frete). O TOTAL e a ação
+ * vivem na barra do editor — repetir o número nos dois lugares foi o conflito
+ * que a #1033 fechou.
  *
  * Margem e comissão só aparecem quando há dado (custo no produto +
  * papel com permissão): número ausente não vira zero — some com explicação
@@ -36,10 +36,6 @@ export function OrderSummary({
   aoDescontoPct,
   freteTexto,
   aoFrete,
-  enviando,
-  aoSalvar,
-  aoFinalizar,
-  mostrarAcoes = true,
   textos,
 }: {
   totais: TotaisDoResumo;
@@ -49,35 +45,20 @@ export function OrderSummary({
   aoDescontoPct: (v: string) => void;
   freteTexto: string;
   aoFrete: (v: string) => void;
-  enviando: boolean;
-  aoSalvar: () => void;
-  aoFinalizar: () => void;
-  /**
-   * `false` quando a tela já tem a barra de ação própria (o editor em página
-   * única, como o Mercos). Dois "Gerar pedido" na mesma dobra confundem mais
-   * que ajudam — e o segundo, fora do campo de visão do rodapé, era o que
-   * ficava escondido no celular.
-   */
-  mostrarAcoes?: boolean;
   /** Teto de desconto do vendedor (política da org). */
   descontoMaxPct: number;
   textos: {
     subtotal: string;
     desconto: string;
     frete: string;
-    total: string;
-    salvarRascunho: string;
-    finalizar: string;
     margem: string;
     comissao: string;
     aguardandoAprovacao: string;
     descontoTotal: string;
     descontosSomam: string;
     tetoDesconto: string;
-    revisar: string;
     /** Nome acessível da região do resumo (o leitor de tela pula por ela). */
     resumoDoPedido: string;
-    itensUnidades: (itens: number, un: number) => string;
   };
 }) {
   return (
@@ -172,10 +153,6 @@ export function OrderSummary({
               <dd className="tabular-nums">{comoMoeda(totais.comissaoCents, "BRL")}</dd>
             </div>
           )}
-          <div className="flex justify-between border-t pt-2 text-base font-semibold">
-            <dt>{textos.total}</dt>
-            <dd className="tabular-nums">{comoMoeda(totais.total, "BRL")}</dd>
-          </div>
         </dl>
         {totais.parcelas.length > 0 && (
           <ul className="space-y-1 text-xs text-muted-foreground">
@@ -189,34 +166,7 @@ export function OrderSummary({
             ))}
           </ul>
         )}
-        {mostrarAcoes ? (
-          <div className="flex flex-col gap-2">
-            <Button variant="outline" disabled={enviando} onClick={aoSalvar}>
-              {textos.salvarRascunho}
-            </Button>
-            <Button disabled={enviando} onClick={aoFinalizar}>
-              {textos.finalizar}
-            </Button>
-          </div>
-        ) : null}
       </Card>
-
-      {/* Barra mobile (§41): o resumo viaja com o vendedor. */}
-      {mostrarAcoes ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background p-3 lg:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className="text-sm text-muted-foreground">
-              {textos.itensUnidades(totais.qtdItens, totais.qtdUnidades)}
-            </p>
-            <p className="whitespace-nowrap text-lg font-semibold tabular-nums">
-              {comoMoeda(totais.total, "BRL")}
-            </p>
-            <Button size="sm" onClick={() => rolarPara(document.getElementById("resumo"))}>
-              {textos.revisar}
-            </Button>
-          </div>
-        </div>
-      ) : null}
     </>
   );
 }
