@@ -123,13 +123,17 @@ jobs:
       # de que a instalação responde, também avisa — e só quando passou.
       # Sem o secret, o passo é pulado com aviso, nunca falha.
       - name: Avisar no Discord
-        if: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BASE: ${{ inputs.url }}
           VERSAO: ${{ inputs.versao }}
         run: |
           set -euo pipefail
+          # `secrets` não existe em `if` do GitHub Actions — a checagem mora aqui.
+          if [ -z "${WEBHOOK:-}" ]; then
+            echo "::notice::DISCORD_WEBHOOK_URL ausente — aviso do deploy pulado."
+            exit 0
+          fi
           texto="✅ Deploy verificado: **$VERSAO** no ar em $BASE (health, raiz e login OK)."
           jq -n --arg c "$texto" '{content: $c}' > /tmp/discord.json
           code=$(curl -sS -o /tmp/discord.out -w '%{http_code}' \
