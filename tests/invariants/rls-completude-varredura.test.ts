@@ -113,6 +113,14 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "de agent negada e anon/sem-org sem linha.",
   },
   {
+    tabela: "payment_conditions",
+    razao:
+      "tests/invariants/condicoes-pagamento-rls.test.ts (0370) prova, com `set role " +
+      "authenticated` + JWT simulado, leitura da própria org, zero da vizinha, escrita " +
+      "de agent negada e manager permitida, anon sem linha, seed idempotente e pedido " +
+      "legado sem vínculo legível.",
+  },
+  {
     tabela: "prospecting_followups",
     razao:
       "tests/invariants/prospect-membresia-campanhas.test.ts (0339) prova, com " +

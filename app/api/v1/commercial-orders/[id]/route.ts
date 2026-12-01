@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
+import { validarCondicaoDePagamento } from "@/lib/comercial/condicao-de-pagamento";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
@@ -130,6 +131,30 @@ export async function PATCH(
           { requestId },
         );
       }
+    }
+  }
+
+  // Condição de pagamento (0370): o vínculo novo precisa ser DESTA organização
+  // e estar ativo. Reenviar a condição que o pedido já tem é permitido mesmo
+  // inativa — desativar não quebra pedido existente, e um PATCH que só muda
+  // outro campo não pode ser recusado por causa dela.
+  if (parsed.data.condicao_id !== undefined && parsed.data.condicao_id !== null) {
+    const { data: atual } = await supabase
+      .from("commercial_orders")
+      .select("condicao_id")
+      .eq("id", id)
+      .eq("organization_id", authz.org.orgId)
+      .maybeSingle();
+    if (!atual) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
+    const atualId = (atual as unknown as { condicao_id: string | null }).condicao_id;
+    const condicao = await validarCondicaoDePagamento(
+      supabase,
+      authz.org.orgId,
+      parsed.data.condicao_id,
+      { idAtual: atualId },
+    );
+    if (!condicao.ok) {
+      return fail("validation_failed", condicao.message, 422, { requestId });
     }
   }
 

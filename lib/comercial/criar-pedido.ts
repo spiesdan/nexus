@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { validarCondicaoDePagamento } from "@/lib/comercial/condicao-de-pagamento";
 import { cabeNoCredito, situacaoDeCredito } from "@/lib/comercial/credito";
 import { vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
@@ -134,6 +135,16 @@ export async function criarPedidoComercial(
       (polDb as unknown as { permite_estoque_negativo: boolean } | null)
         ?.permite_estoque_negativo ?? false,
   };
+
+  // Condição de pagamento (0370): o FK prova que existe, não que é da org nem
+  // que está ativa. Pedido novo só aceita condição viva desta organização;
+  // pedido antigo sem vínculo segue no texto legado.
+  if (entrada.condicao_id) {
+    const condicao = await validarCondicaoDePagamento(supabase, ctx.orgId, entrada.condicao_id);
+    if (!condicao.ok) {
+      return { ok: false, code: "validation_failed", message: condicao.message };
+    }
+  }
 
   // Tabela de preço (se pedida): desconto + overrides por produto.
   let descontoTabelaPct = 0;
@@ -373,6 +384,7 @@ export async function criarPedidoComercial(
         frete_cents: entrada.frete_cents,
         total_cents: total,
         condicao_pagamento: entrada.condicao_pagamento ?? null,
+        condicao_id: entrada.condicao_id ?? null,
         exige_nf: entrada.exige_nf ?? false,
         forma_pagamento: entrada.forma_pagamento ?? null,
         price_table_id: entrada.price_table_id ?? null,
@@ -395,6 +407,13 @@ export async function criarPedidoComercial(
 
     if (error) {
       const detalhe = error.message ?? "";
+      if (/condicao_pagamento_invalida/.test(detalhe)) {
+        return {
+          ok: false,
+          code: "validation_failed",
+          message: "Condição de pagamento inválida ou inativa.",
+        };
+      }
       const falta = /estoque_insuficiente:(.+)/.exec(detalhe);
       if (falta) {
         return {
@@ -437,6 +456,7 @@ export async function criarPedidoComercial(
       frete_cents: entrada.frete_cents,
       total_cents: total,
       condicao_pagamento: entrada.condicao_pagamento ?? null,
+      condicao_id: entrada.condicao_id ?? null,
       // 0261: a marcação de NF e o prazo estruturado. `exige_nf` recebe
       // `false` quando ausente, e não `null` — a coluna é `not null` e o
       // default é `false` de propósito (ver a migration): "não pediu" é um

@@ -3420,6 +3420,7 @@ export type Database = {
           chave_sincronizacao: string | null;
           cliente_documento: string | null;
           cliente_nome: string;
+          condicao_id: string | null;
           condicao_pagamento: string | null;
           contact_id: string | null;
           contato_no_cliente: string | null;
@@ -3459,6 +3460,7 @@ export type Database = {
           chave_sincronizacao?: string | null;
           cliente_documento?: string | null;
           cliente_nome: string;
+          condicao_id?: string | null;
           condicao_pagamento?: string | null;
           contact_id?: string | null;
           contato_no_cliente?: string | null;
@@ -3497,6 +3499,7 @@ export type Database = {
           chave_sincronizacao?: string | null;
           cliente_documento?: string | null;
           cliente_nome?: string;
+          condicao_id?: string | null;
           condicao_pagamento?: string | null;
           contact_id?: string | null;
           contato_no_cliente?: string | null;
@@ -3533,6 +3536,13 @@ export type Database = {
           vendedor_user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "commercial_orders_condicao_id_fkey";
+            columns: ["condicao_id"];
+            isOneToOne: false;
+            referencedRelation: "payment_conditions";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "commercial_orders_contact_id_fkey";
             columns: ["contact_id"];
@@ -8678,6 +8688,53 @@ export type Database = {
           },
           {
             foreignKeyName: "pacing_ledger_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payment_conditions: {
+        Row: {
+          ativo: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          instrumento: string | null;
+          nome: string;
+          ordem: number | null;
+          organization_id: string;
+          prazo_dias: number;
+          updated_at: string;
+        };
+        Insert: {
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          instrumento?: string | null;
+          nome: string;
+          ordem?: number | null;
+          organization_id: string;
+          prazo_dias?: number;
+          updated_at?: string;
+        };
+        Update: {
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          instrumento?: string | null;
+          nome?: string;
+          ordem?: number | null;
+          organization_id?: string;
+          prazo_dias?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payment_conditions_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";

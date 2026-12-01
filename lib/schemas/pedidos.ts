@@ -101,6 +101,11 @@ export const pedidoCreateSchema = z.object({
   frete_cents: z.number().int().min(0).default(0),
   condicao_pagamento: z.string().trim().max(200).optional(),
   /**
+   * 0370: o vínculo com uma condição cadastrada pela organização. Opcional —
+   * pedido antigo (sem vínculo) continua lendo o texto livre acima.
+   */
+  condicao_id: z.string().uuid().nullable().optional(),
+  /**
    * Este pedido é COM NOTA FISCAL (0261).
    *
    * Campo próprio, e não mais só `observacoes`: o texto livre era a única
@@ -187,6 +192,8 @@ export const pedidoPatchSchema = z.object({
   /** Troca o cliente: a rota regrava o snapshot (nome/documento) junto. */
   contact_id: z.string().uuid().nullable().optional(),
   condicao_pagamento: z.string().trim().max(200).nullable().optional(),
+  /** 0370: troca/remove o vínculo; condição inativa só permanece se já era a do pedido. */
+  condicao_id: z.string().uuid().nullable().optional(),
   /** Marcar/desmarcar NF depois de criado (0261). */
   exige_nf: z.boolean().optional(),
   /** Trocar o prazo estruturado (0261). */
@@ -254,6 +261,8 @@ export interface PedidoComercial {
   frete_cents: number;
   total_cents: number;
   condicao_pagamento: string | null;
+  /** 0370: condição cadastrada pela organização; `null` = só o texto legado. */
+  condicao_id?: string | null;
   /** 0261: o pedido declara que é COM NF. */
   exige_nf: boolean;
   /** 0261: o prazo estruturado. `null` = prazo livre. */
@@ -318,7 +327,7 @@ export const COLUNAS_DO_PEDIDO =
   "id, numero, numero_mercos, contact_id, cliente_nome, cliente_documento, created_by, vendedor_user_id, " +
   "vendedor_nome, " +
   "status, origem, moeda, subtotal_cents, desconto_cents, desconto_pct, frete_cents, total_cents, " +
-  "condicao_pagamento, exige_nf, forma_pagamento, price_table_id, informacoes_fiscais, observacoes, obs_interna, endereco_entrega, transportadora_nome, " +
+  "condicao_pagamento, condicao_id, exige_nf, forma_pagamento, price_table_id, informacoes_fiscais, observacoes, obs_interna, endereco_entrega, transportadora_nome, " +
   "rastreamento, contato_no_cliente, " +
   "modalidade_frete, previsao_entrega, parcelas, created_at, updated_at, " +
   "mercos_sincronizado_em, mercos_ultima_mudanca, mercos_observacoes";

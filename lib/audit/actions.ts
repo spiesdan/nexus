@@ -446,6 +446,9 @@ export const AUDIT_ACTIONS = [
   "catalog_category.deleted",
   "price_table.created",
   "price_table.updated",
+  "payment_condition.created",
+  "payment_condition.updated",
+  "payment_condition.deleted",
   // Expedição (migration 0212). Carga e entrega mexem com mercadoria em
   // movimento — quem embarcou e quem confirmou precisa de rastro.
   "shipment.created",
