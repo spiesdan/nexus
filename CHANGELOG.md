@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.4] — 2026-12-01
+
+### Alterado
+
+- **Concluir o pedido sem voltar ao topo — barra de ações sempre visível** No editor de pedido, "Gerar pedido" e "Visualizar" saíram do cabeçalho e agora
+  vivem numa barra no rodapé, com a contagem de itens e o total. No celular e no
+  tablet ela fica fixa, sobe com o teclado e respeita a área segura; no computador
+  acompanha a rolagem dentro da coluna de conteúdo, sem cobrir o menu lateral. O
+  total deixou de aparecer duas vezes: o resumo mostra a quebra (subtotal,
+  desconto, frete) e a barra mostra o total. "Enviar" e "Mais opções" continuam no
+  cabeçalho.
+
 ## [3.2.3] — 2026-11-30
 
 ### Alterado
@@ -9690,7 +9702,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.3...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.4...HEAD
+[3.2.4]: https://github.com/spiesdan/nexus/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/spiesdan/nexus/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/spiesdan/nexus/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/spiesdan/nexus/compare/v3.2.0...v3.2.1
