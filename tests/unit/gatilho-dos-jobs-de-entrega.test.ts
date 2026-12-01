@@ -192,6 +192,14 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "quem o colocasse na branch protection — o desfecho tem que sair de um " +
       "passo que executa, não da ausência do job.",
   },
+  "smoke-pos-deploy.yml::smoke": {
+    condicao: null,
+    efeito:
+      "Smoke pós-deploy SOMENTE LEITURA (dispatch com a versão): health com a " +
+      "versão publicada, / 307, /login 200 e /saude do sidecar fiscal. SEM `if:` " +
+      "de propósito — ele não é check obrigatório e um job pulado passaria por " +
+      "'nada a provar'; desligado, o deploy perde o gate sem nenhum PR reprovar.",
+  },
   "perf.yml::build-and-size": {
     condicao: null,
     efeito: "Este é o check obrigatório `build-and-size` (`pnpm build` em Node 22).",

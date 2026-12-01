@@ -87,6 +87,22 @@ commit → push → PR → merge na main → CI publica imagem → VPS puxa
    não um `up -d` na mão: ele puxa a tag publicada, re-aplica o `baseline.sql`,
    faz backup antes e grava as três imagens no `.env`.
 
+### Gate pós-deploy: `smoke-pos-deploy`, não `e2e-pos-deploy`
+
+A prova de que a versão publicada está no ar é o workflow
+[`smoke-pos-deploy.yml`](../../.github/workflows/smoke-pos-deploy.yml) —
+**somente leitura e sem secret**: `/api/v1/health` com `version` igual à tag,
+`/` em 307, `/login` em 200 e, quando informado, `/saude` do sidecar fiscal.
+
+O `e2e-pos-deploy` exigia os cinco secrets `E2E_*` — incluindo a service role,
+que ignora RLS — num repositório **público**, e semeava fixtures no banco de
+**produção**. O custo de segurança era maior que o risco coberto. Ele continua
+no repositório como dispatch manual, mas não é gate.
+
+A suíte `critical` roda no `e2e.yml`, contra um Supabase efêmero que o próprio
+CI sobe. O que não existe hoje é a jornada completa contra a instalação
+publicada; isso volta com staging.
+
 > **`latest` não é a última release.** Ele é publicado a partir da branch default, então
 > segue o **topo da `main`** — código ainda não lançado. Quem quer a última release usa
 > `stable`; quem opera um cliente usa o número da versão. Ver
