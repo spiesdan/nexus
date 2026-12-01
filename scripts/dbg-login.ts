@@ -1,5 +1,27 @@
 import { chromium } from "@playwright/test";
-const PASSWORD = "E2E!Test1234";
+import * as fs from "node:fs";
+
+// A senha das contas de teste é sorteada por execução do seed (01/12/2026) e
+// mora em `.e2e-creds.json`, que é gitignored. Literal aqui publicava credencial
+// de produção num repositório público.
+function senhaDeTeste(): string {
+  const doArquivo = (() => {
+    try {
+      return (JSON.parse(fs.readFileSync(".e2e-creds.json", "utf8")) as { password?: string })
+        .password;
+    } catch {
+      return null;
+    }
+  })();
+  const senha = process.env.E2E_PASSWORD ?? doArquivo;
+  if (!senha) {
+    console.error("Rode scripts/seed-e2e-credentials.ts antes: .e2e-creds.json não tem senha.");
+    process.exit(1);
+  }
+  return senha;
+}
+
+const PASSWORD = senhaDeTeste();
 const EMAIL = process.argv[2] || "e2e-agent@nexus.test";
 (async () => {
   const browser = await chromium.launch({ headless: true });
