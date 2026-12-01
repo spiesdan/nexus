@@ -1,0 +1,119 @@
+name: smoke-pos-deploy
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PROVA DO DEPLOY — SOMENTE LEITURA, SEM SECRET NENHUM.
+#
+# Substitui o `e2e-pos-deploy` como gate de publicação. O motivo é medido: o
+# workflow antigo exigia os 5 secrets `E2E_*` (incluindo a service role, que
+# ignora RLS) num repositório PÚBLICO, e semeava fixtures no banco de
+# PRODUÇÃO para testar. O custo de segurança era maior que o risco coberto.
+#
+# Aqui não há escrita, nem chave: só as quatro perguntas que respondem "a
+# versão que eu publiquei está no ar e funcionando?".
+#
+#   1. /api/v1/health   → 200, status != unhealthy, version == versão pedida
+#   2. /                → 307 (redireciona para o login)
+#   3. /login           → 200
+#   4. /saude do sidecar fiscal → 200 (quando a URL é informada)
+#
+# A suíte `critical` continua rodando no `e2e.yml`, contra um Supabase efêmero
+# que o próprio CI sobe. O que se perde aqui é a jornada completa contra a
+# instalação; isso volta quando houver staging.
+#
+# Falha em qualquer passo → NÃO promova: o deploy volta para a tag anterior.
+# ═══════════════════════════════════════════════════════════════════════════
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL base da instalação publicada (ex.: https://exemplo.com)"
+        required: true
+        type: string
+      versao:
+        description: "Versão esperada no /api/v1/health (ex.: 3.2.4)"
+        required: true
+        type: string
+      sidecar_url:
+        description: "URL do /saude do sidecar fiscal (opcional)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Health — versão publicada e dependências
+        env:
+          BASE: ${{ inputs.url }}
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          base="${BASE%/}"
+          code=$(curl -sS -o /tmp/health.json -w '%{http_code}' "$base/api/v1/health" || true)
+          echo "HTTP $code"
+          cat /tmp/health.json || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "::error::/api/v1/health respondeu $code (esperado 200)"
+            exit 1
+          fi
+          # ok() embrulha em { data: … }; aceita as duas formas para o smoke não
+          # quebrar por causa de envelope.
+          versao_no_ar=$(jq -r '.data.version // .version // empty' /tmp/health.json)
+          status_no_ar=$(jq -r '.data.status // .status // empty' /tmp/health.json)
+          echo "versão no ar: $versao_no_ar · status: $status_no_ar"
+          if [ "$versao_no_ar" != "$VERSAO" ]; then
+            echo "::error::versão no ar ($versao_no_ar) diferente da publicada ($VERSAO)"
+            exit 1
+          fi
+          if [ "$status_no_ar" = "unhealthy" ]; then
+            echo "::error::health reportou unhealthy"
+            exit 1
+          fi
+
+      - name: Raiz redireciona para o login
+        env:
+          BASE: ${{ inputs.url }}
+        run: |
+          set -euo pipefail
+          base="${BASE%/}"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$base/")
+          echo "/ → $code"
+          if [ "$code" != "307" ] && [ "$code" != "308" ]; then
+            echo "::error::/ respondeu $code (esperado 307/308). 404 aqui é roteamento perdido, não erro do app."
+            exit 1
+          fi
+
+      - name: Login responde
+        env:
+          BASE: ${{ inputs.url }}
+        run: |
+          set -euo pipefail
+          base="${BASE%/}"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$base/login")
+          echo "/login → $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::/login respondeu $code (esperado 200)"
+            exit 1
+          fi
+
+      - name: Sidecar fiscal (quando informado)
+        if: inputs.sidecar_url != ''
+        env:
+          SIDECAR: ${{ inputs.sidecar_url }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$SIDECAR")
+          echo "sidecar → $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::/saude do sidecar respondeu $code (esperado 200)"
+            exit 1
+          fi
+
+      - name: Resumo
+        run: echo "instalação servindo a versão ${{ inputs.versao }}"
