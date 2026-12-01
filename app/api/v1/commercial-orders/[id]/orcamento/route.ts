@@ -2,36 +2,37 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
-import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { ensureConversation } from "@/lib/automation/start-conversation";
 import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
 import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
 import { assinarOrcamento } from "@/lib/comercial/orcamento-link";
 import { renderPedidoPdf } from "@/lib/comercial/pedido-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
-import { logger } from "@/lib/logger";
-import { formatCentsBRL } from "@/lib/money";
-import { enviarParaProspect } from "@/lib/prospeccao/envio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * GERA O LINK DO ORÇAMENTO — e, se pedido, manda no WhatsApp do cliente.
+ * GERA O ORÇAMENTO EM PDF E O LINK — sem enviar nada pelo nosso WhatsApp.
  *
- * O link é a parte que funciona SEMPRE: ele não depende de WhatsApp conectado,
- * então o operador pode copiar e colar na conversa que já tem aberta. O envio
- * automático é conveniência, e quando não dá (sem sessão, cliente sem telefone)
- * a resposta diz o MOTIVO em vez de fingir que enviou.
+ * A decisão do dono (01/12/2026) mudou o requisito: "Enviar por WhatsApp" NÃO
+ * usa a sessão conectada da organização. O operador gera o PDF, baixa o
+ * arquivo e abre a conversa no WhatsApp DELE (wa.me); ele mesmo anexa. Isto
+ * substitui o envio por `sendMessageHandler`/`enviarParaProspect`, que saía da
+ * sessão do tenant — e não pode voltar: nada aqui toca WAHA, conversa ou fila
+ * de envio.
+ *
+ * A rota devolve o PDF em base64 e o telefone normalizado. Quem monta a
+ * mensagem e abre a aba é a tela, com o clique do operador — o navegador
+ * bloqueia `window.open` fora de gesto, e a tela sabe avisar quando isso
+ * acontece.
  *
  * Só pedido no estágio de orçamento (`rascunho`/`em_analise`) ganha link: um
- * pedido já faturado não é proposta, é documento fiscal — e o link público não
- * pode mexer nele.
+ * pedido já faturado não é proposta, é documento fiscal.
  */
 export async function POST(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
@@ -39,8 +40,6 @@ export async function POST(
   if (!authz.ok) return authz.response;
 
   const { id } = await params;
-  const corpo = (await req.json().catch(() => null)) as { enviar?: unknown } | null;
-  const enviar = corpo?.enviar === true;
 
   const admin = createAdminClient();
   const { data: pedidoDb } = await admin
@@ -72,172 +71,53 @@ export async function POST(
   const token = assinarOrcamento({ orderId: pedido.id, orgId: authz.org.orgId });
   const url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${token}`;
 
-  // O contato é lido SEMPRE (e não só no caminho de envio): a tela precisa do
-  // telefone dele para abrir a conversa com o link pronto quando o envio
-  // automático não é possível. Normalizar aqui, com a regra da casa, evita o
-  // `wa.me/49…` sem DDI — que disca para outro país.
-  let contato: {
-    id: string;
-    name: string | null;
-    display_name: string | null;
-  } | null = null;
+  // O contato é lido para a tela saber se pode abrir o wa.me. Normalizar aqui,
+  // com a regra da casa, evita o `wa.me/49…` sem DDI — que disca para outro país.
   let telefone: string | null = null;
+  let temContato = false;
   if (pedido.contact_id) {
     const { data: contatoDb } = await admin
       .from("contacts")
-      .select("id, name, display_name, phone_number")
+      .select("id, phone_number")
       .eq("id", pedido.contact_id)
       .eq("organization_id", authz.org.orgId)
       .maybeSingle();
-    const c = contatoDb as unknown as {
-      id: string;
-      name: string | null;
-      display_name: string | null;
-      phone_number: string | null;
-    } | null;
+    const c = contatoDb as unknown as { id: string; phone_number: string | null } | null;
     if (c) {
-      contato = { id: c.id, name: c.name, display_name: c.display_name };
+      temContato = true;
       telefone = c.phone_number ? normalizaTelefone(c.phone_number) : null;
     }
   }
 
-  if (!enviar) {
-    return ok({ url, enviado: false, motivo: null, telefone }, { requestId });
-  }
+  // O PDF é o MESMO da rota /commercial-orders/[id]/pdf: mesmos módulos, para
+  // o arquivo que o operador anexa não sair diferente do que ele vê na tela.
+  // Leitura pelo client de sessão (RLS da organização), não pelo service role.
+  const supabase = await createClient();
+  const [emitente, pedidos] = await Promise.all([
+    emitenteDoPdf(supabase, authz.org.orgId),
+    montarPedidosPdf(supabase, authz.org.orgId, [pedido.id]),
+  ]);
+  const pedidoPdf = pedidos[0];
+  if (!pedidoPdf) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
 
-  // ── Envio pelo WhatsApp ──────────────────────────────────────────────────
-  const { data: sessao } = await admin
-    .from("channel_sessions")
-    .select("id")
-    .eq("organization_id", authz.org.orgId)
-    .eq("status", "WORKING")
-    .is("archived_at", null)
-    .limit(1)
-    .maybeSingle();
-  const sessaoId = (sessao as unknown as { id?: string } | null)?.id ?? null;
-  if (!sessaoId) {
-    return ok({ url, enviado: false, motivo: "sem_sessao", telefone }, { requestId });
-  }
-
-  if (!contato) {
-    return ok({ url, enviado: false, motivo: "sem_cliente", telefone }, { requestId });
-  }
-
-  if (!telefone) {
-    return ok({ url, enviado: false, motivo: "sem_telefone", telefone }, { requestId });
-  }
-
-  const { data: org } = await admin
-    .from("organizations")
-    .select("display_name")
-    .eq("id", authz.org.orgId)
-    .maybeSingle();
-  const nomeDaEmpresa =
-    (org as unknown as { display_name?: string } | null)?.display_name ?? "Orçamento";
-
-  const mensagem =
-    `Orçamento #${pedido.numero} — ${nomeDaEmpresa}\n` +
-    `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-    `Veja os itens e aprove por aqui: ${url}`;
-
-  /**
-   * O PDF VAI COMO DOCUMENTO; O TEXTO É O PLANO B.
-   *
-   * O botão "Enviar por WhatsApp" mandava só o texto com o link, e o orçamento
-   * impresso nunca chegava no cliente. Aqui o mesmo PDF da rota
-   * `/commercial-orders/[id]/pdf` (mesmos `emitenteDoPdf` + `montarPedidosPdf`)
-   * sobe para `whatsapp-media` no caminho `{org}/{conversa}/…`, que é o que o
-   * `sendMessageHandler` aceita (`isMediaPathOwnedBy`), e sai como `document`
-   * com a mensagem atual de legenda.
-   *
-   * Qualquer falha (PDF, conversa, upload, envio) NÃO derruba o orçamento: cai
-   * no texto de sempre e devolve `motivo_documento`. Quando o documento sai,
-   * o texto não é chamado — nada de duplicar.
-   */
-  let motivoDocumento: string | null = null;
+  let pdf: Buffer;
   try {
-    const supabase = await createClient();
-    const [emitente, pedidosPdf] = await Promise.all([
-      emitenteDoPdf(supabase, authz.org.orgId),
-      montarPedidosPdf(supabase, authz.org.orgId, [pedido.id]),
-    ]);
-    const pedidoPdf = pedidosPdf[0];
-    if (!pedidoPdf) throw new Error("sem_dados_pdf");
-    const pdf = await renderPedidoPdf(emitente, pedidoPdf);
-    if (!pdf || pdf.length === 0) throw new Error("pdf_vazio");
-
-    const conversaId = await ensureConversation(admin, authz.org.orgId, contato.id, sessaoId);
-    // Nome legível, único por envio: o cliente vê "orcamento-1234-ab12cd34.pdf".
-    const curto = randomUUID().slice(0, 8);
-    const caminho = `${authz.org.orgId}/${conversaId}/orcamento-${pedido.numero}-${curto}.pdf`;
-    const { error: erroUpload } = await admin.storage
-      .from("whatsapp-media")
-      .upload(caminho, pdf, { contentType: "application/pdf", upsert: false });
-    if (erroUpload) throw new Error("falha_upload");
-
-    await sendMessageHandler(
-      admin,
-      { organization_id: authz.org.orgId, actor: { type: "user", id: authz.user.id }, requestId },
-      {
-        conversation_id: conversaId,
-        type: "document",
-        body: mensagem,
-        media_storage_path: caminho,
-        media_mime: "application/pdf",
-        media_size_bytes: pdf.length,
-        metadata: { origem: "orcamento_pdf", order_id: pedido.id },
-      },
-    );
-
-    return ok(
-      { url, enviado: true, motivo: null, telefone, documento: true, motivo_documento: null },
-      { requestId },
-    );
-  } catch (erro) {
-    const codigo = erro instanceof Error ? erro.message : "";
-    motivoDocumento = codigo === "falha_upload" ? "falha_upload" : "falha_documento";
-    // Sem telefone no log (LGPD): só org, pedido e o passo que falhou.
-    logger.warn("[commercial-orders.orcamento] PDF não enviado; caindo no texto", {
-      organization_id: authz.org.orgId,
-      order_id: pedido.id,
-      motivo: motivoDocumento,
+    pdf = await renderPedidoPdf(emitente, pedidoPdf);
+  } catch {
+    return fail("internal_error", "Não foi possível gerar o PDF do orçamento.", 500, {
+      requestId,
     });
   }
 
-  const resultado = await enviarParaProspect(admin, {
-    orgId: authz.org.orgId,
-    usuarioId: authz.user.id,
-    requestId,
-    sessaoId,
-    prospect: {
-      id: contato.id,
-      nome: contato.display_name ?? contato.name ?? pedido.cliente_nome,
-      telefone_normalizado: telefone,
-    },
-    mensagem,
-  });
-
-  if (!resultado.ok) {
-    return ok(
-      {
-        url,
-        enviado: false,
-        motivo: "falha_envio",
-        telefone,
-        documento: false,
-        motivo_documento: motivoDocumento,
-      },
-      { requestId },
-    );
-  }
   return ok(
     {
       url,
-      enviado: true,
-      motivo: null,
+      numero: pedido.numero,
       telefone,
-      documento: false,
-      motivo_documento: motivoDocumento,
+      pdf_base64: pdf.toString("base64"),
+      pdf_nome: `orcamento-${pedido.numero}.pdf`,
+      // A tela decide o que dizer: sem cliente/telefone ela não abre aba.
+      motivo: temContato ? (telefone ? null : "sem_telefone") : "sem_cliente",
     },
     { requestId },
   );

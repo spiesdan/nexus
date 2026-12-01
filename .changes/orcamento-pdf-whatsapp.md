@@ -1,13 +1,18 @@
 ---
 impacto: nada_mudou
 secao: corrigido
-titulo: Orçamento no WhatsApp vai em PDF, com o nome comercial da empresa
+titulo: Orçamento vai em PDF pelo WhatsApp do próprio operador
 ---
 
-O botão "Enviar por WhatsApp" do orçamento mandava só o texto com o link — o
-PDF nunca chegava ao cliente. Agora o mesmo PDF da tela de pedido sobe para o
-WhatsApp como documento, com a mensagem atual de legenda. Se o PDF ou o envio
-falharem, o texto de sempre continua saindo e a resposta diz o motivo.
+O botão "Enviar por WhatsApp" mandava só o texto com o link — o PDF nunca
+chegava ao cliente. Agora ele gera o PDF do orçamento, baixa o arquivo
+(`orcamento-{numero}.pdf`) e abre a conversa no WhatsApp de quem clicou, com a
+mensagem e o link já preenchidos; o operador anexa o PDF. Nada sai pela sessão
+de WhatsApp da organização.
+
+Sem telefone no cadastro, a aba não abre: o PDF e o link continuam na tela para
+copiar. Se o navegador bloquear a nova aba, a tela avisa e oferece o botão de
+tentar de novo.
 
 O cabeçalho impresso passa a dizer "Empresa" (o dono não representa ninguém) e
 usa o nome comercial configurado em `settings.pdf_nome`, caindo na razão social
