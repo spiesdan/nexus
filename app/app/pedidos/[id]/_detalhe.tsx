@@ -11,6 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -543,6 +552,16 @@ export function DetalheDoPedido({
   // fica guardado para o botão de nova tentativa — só um clique abre de novo.
   const [whatsappPendente, setWhatsappPendente] = React.useState<string | null>(null);
   const [pdfBaixado, setPdfBaixado] = React.useState(false);
+  // O modal do Mercos: mensagem editável + telefone do cliente. O anexo vai
+  // pelo share sheet no celular e, no desktop, fica baixado para arrastar.
+  const [modalOrcamento, setModalOrcamento] = React.useState(false);
+  const [mensagemOrcamento, setMensagemOrcamento] = React.useState("");
+  const [pdfDoOrcamento, setPdfDoOrcamento] = React.useState<{
+    base64: string;
+    nome: string;
+  } | null>(null);
+  const [motivoOrcamento, setMotivoOrcamento] = React.useState<string | null>(null);
+  const [compartilhando, setCompartilhando] = React.useState(false);
   // 0297: uma revisão do Mercos em andamento (o scrape leva minutos).
   const [sincronizandoMercos, setSincronizandoMercos] = React.useState(false);
 
@@ -871,14 +890,47 @@ export function DetalheDoPedido({
    * fingir automação aqui só criaria um envio que não aconteceu. Sem telefone,
    * a aba não abre: o link e o PDF continuam na tela para o operador.
    */
+  /** O File que o share sheet do celular recebe — tipo e nome do PDF. */
+  function arquivoDoOrcamento(): File | null {
+    if (!pdfDoOrcamento) return null;
+    const binario = atob(pdfDoOrcamento.base64);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
+    return new File([bytes], pdfDoOrcamento.nome, { type: "application/pdf" });
+  }
+
+  function urlWhatsappDoOrcamento(mensagem: string, telefone: string | null): string {
+    const texto = encodeURIComponent(mensagem);
+    const digitos = (telefone ?? "").replace(/\D/g, "");
+    // Sem telefone, a plataforma deixa escolher o contato; não é `wa.me/`.
+    return digitos
+      ? `https://wa.me/${digitos}?text=${texto}`
+      : `https://api.whatsapp.com/send/?text=${texto}`;
+  }
+
+  async function copiarMensagemDoOrcamento() {
+    const ok = await copyToClipboard(mensagemOrcamento);
+    if (ok) toast.success(t("Mensagem copiada"));
+    else toast.error(t("Não foi possível copiar"));
+  }
+
+  /**
+   * Gera o link e abre o MODAL — não envia nada por conta própria.
+   *
+   * O texto sai do textarea e o telefone é o do cliente; quem decide enviar é
+   * o operador, num clique. O PDF é baixado aqui para o "Baixar PDF" e para o
+   * share do celular.
+   */
   async function gerarLinkDoOrcamento() {
     setGerandoLink(true);
     setWhatsappPendente(null);
+    setMotivoOrcamento(null);
     try {
       const corpo = await apiClient.post<{
         data: {
           url: string;
           numero: number;
+          nome_empresa: string;
           telefone: string | null;
           pdf_base64: string;
           pdf_nome: string;
@@ -887,41 +939,92 @@ export function DetalheDoPedido({
       }>(`/api/v1/commercial-orders/${pedido.id}/orcamento`, {});
       setLinkDoOrcamento(corpo.data.url);
       setTelefoneDoCliente(corpo.data.telefone);
-      baixarPdfDoOrcamento(corpo.data.pdf_base64, corpo.data.pdf_nome);
-      setPdfBaixado(true);
-
-      if (!corpo.data.telefone) {
-        if (corpo.data.motivo === "sem_cliente") {
-          toast.info(
-            t("PDF baixado. O pedido não tem cliente vinculado — o link continua abaixo."),
-          );
-        } else {
-          toast.info(
-            t("PDF baixado. O cliente não tem telefone no cadastro — o link continua abaixo."),
-          );
-        }
-        return;
-      }
-
-      const mensagem =
-        `${numeroDoPedido(pedido.numero)} — ${pedido.cliente_nome}\n` +
-        `Total: ${comoMoeda(pedido.total_cents, pedido.moeda)}\n` +
-        `Aprove por aqui: ${corpo.data.url}`;
-      const wa = `https://wa.me/${corpo.data.telefone.replace(/\D/g, "")}?text=${encodeURIComponent(mensagem)}`;
-
-      if (!abrirWhatsAppDoOrcamento(wa)) {
-        setWhatsappPendente(wa);
-        toast.warning(
-          t("O navegador bloqueou a nova aba. Clique em Abrir WhatsApp para tentar de novo."),
-        );
-        return;
-      }
-      toast.success(t("PDF baixado — arraste o arquivo para a conversa do WhatsApp."));
+      setPdfDoOrcamento({ base64: corpo.data.pdf_base64, nome: corpo.data.pdf_nome });
+      setMensagemOrcamento(
+        `Olá! Segue o link para o orçamento ${pedido.numero} da ${corpo.data.nome_empresa}: ${corpo.data.url}`,
+      );
+      setMotivoOrcamento(corpo.data.telefone ? null : "sem_telefone");
+      setModalOrcamento(true);
     } catch (e) {
       showApiError(e);
     } finally {
       setGerandoLink(false);
     }
+  }
+
+  /**
+   * O envio do PDF: no CELULAR pelo share sheet (o arquivo vai de verdade,
+   * com o WhatsApp como destino); no DESKTOP baixa o arquivo e abre a conversa
+   * no navegador — WhatsApp Web não aceita anexo por URL, então arrastar é o
+   * caminho e a tela diz isso.
+   */
+  async function enviarPdfDoOrcamento() {
+    if (!pdfDoOrcamento) return;
+    setCompartilhando(true);
+    setMotivoOrcamento(null);
+    setWhatsappPendente(null);
+    try {
+      if (!telefoneDoCliente) {
+        baixarPdfDoOrcamento(pdfDoOrcamento.base64, pdfDoOrcamento.nome);
+        setPdfBaixado(true);
+        setMotivoOrcamento("sem_telefone");
+        return;
+      }
+
+      const arquivo = arquivoDoOrcamento();
+      let podeCompartilhar = false;
+      try {
+        podeCompartilhar =
+          !!arquivo &&
+          typeof navigator !== "undefined" &&
+          typeof navigator.canShare === "function" &&
+          typeof navigator.share === "function" &&
+          navigator.canShare({ files: [arquivo] });
+      } catch {
+        podeCompartilhar = false;
+      }
+
+      if (podeCompartilhar && arquivo) {
+        try {
+          await navigator.share({ files: [arquivo], text: mensagemOrcamento });
+          toast.success(t("PDF compartilhado. Escolha o WhatsApp e o contato."));
+          setModalOrcamento(false);
+          return;
+        } catch (erro) {
+          // Cancelar o share sheet não é falha: a pessoa desistiu de propósito.
+          if ((erro as Error)?.name === "AbortError") return;
+        }
+      }
+
+      baixarPdfDoOrcamento(pdfDoOrcamento.base64, pdfDoOrcamento.nome);
+      setPdfBaixado(true);
+      const url = urlWhatsappDoOrcamento(mensagemOrcamento, telefoneDoCliente);
+      if (!abrirWhatsAppDoOrcamento(url)) {
+        setWhatsappPendente(url);
+        setMotivoOrcamento("popup_bloqueado");
+        return;
+      }
+      toast.success(t("PDF baixado — arraste o arquivo para a conversa do WhatsApp."));
+      setModalOrcamento(false);
+    } finally {
+      setCompartilhando(false);
+    }
+  }
+
+  function textoDoMotivoOrcamento(motivo: string | null): string | null {
+    if (motivo === "sem_telefone") {
+      return t("Cliente sem telefone no cadastro — o PDF foi baixado e a mensagem pode ser copiada.");
+    }
+    if (motivo === "sem_cliente") {
+      return t("Pedido sem cliente vinculado — o PDF foi baixado e a mensagem pode ser copiada.");
+    }
+    if (motivo === "popup_bloqueado") {
+      return t("O navegador bloqueou a nova aba. Use Abrir WhatsApp para tentar de novo.");
+    }
+    if (motivo === "falha_pdf") {
+      return t("Não foi possível gerar o PDF. Tente de novo.");
+    }
+    return null;
   }
 
   async function copiarLinkDoOrcamento() {
@@ -1119,6 +1222,92 @@ export function DetalheDoPedido({
         </div>
       )}
 
+      <Dialog open={modalOrcamento} onOpenChange={setModalOrcamento}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("Enviar orçamento por WhatsApp")}</DialogTitle>
+            <DialogDescription>
+              {t(
+                "No celular, o PDF vai pelo compartilhamento com o WhatsApp como destino. No computador, ele é baixado e a conversa abre no navegador — arraste o arquivo para anexar.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="orcamento-mensagem">
+              {t("Mensagem")}
+            </label>
+            <Textarea
+              id="orcamento-mensagem"
+              data-testid="orcamento-mensagem"
+              value={mensagemOrcamento}
+              onChange={(e) => setMensagemOrcamento(e.target.value)}
+              rows={5}
+            />
+            <p className="text-xs text-muted-foreground" data-testid="orcamento-telefone">
+              {telefoneDoCliente
+                ? t(`Telefone do cliente: ${telefoneDoCliente}`)
+                : t("Cliente sem telefone no cadastro.")}
+            </p>
+            {textoDoMotivoOrcamento(motivoOrcamento) && (
+              <p className="text-xs text-warning-fg" role="alert" data-testid="orcamento-motivo">
+                {textoDoMotivoOrcamento(motivoOrcamento)}
+              </p>
+            )}
+            {whatsappPendente && (
+              <p className="text-xs text-warning-fg" role="alert" data-testid="orcamento-popup-bloqueado">
+                {t("O navegador bloqueou a nova aba. Use o botão Abrir WhatsApp.")}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => void enviarPdfDoOrcamento()}
+                disabled={compartilhando || !pdfDoOrcamento}
+                data-testid="orcamento-enviar"
+              >
+                {compartilhando ? t("Enviando…") : t("Enviar PDF")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!pdfDoOrcamento}
+                onClick={() =>
+                  pdfDoOrcamento && baixarPdfDoOrcamento(pdfDoOrcamento.base64, pdfDoOrcamento.nome)
+                }
+              >
+                {t("Baixar PDF")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void copiarMensagemDoOrcamento()}>
+                {t("Copiar mensagem")}
+              </Button>
+              {whatsappPendente && (
+                <Button size="sm" variant="outline" asChild>
+                  <a href={whatsappPendente} target="_blank" rel="noopener noreferrer">
+                    {t("Abrir WhatsApp")}
+                  </a>
+                </Button>
+              )}
+              {!telefoneDoCliente && (
+                <Button size="sm" variant="outline" asChild>
+                  <a
+                    href={urlWhatsappDoOrcamento(mensagemOrcamento, null)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("Escolher contato no WhatsApp")}
+                  </a>
+                </Button>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button size="sm" variant="ghost" onClick={() => setModalOrcamento(false)}>
+              {t("Cancelar")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* O LINK DE APROVAÇÃO fica na tela depois de gerado: com o WhatsApp da
           conexão fora do ar, copiar e colar na conversa é o caminho que
           funciona — e é o que o operador faz de verdade. */}
@@ -1131,22 +1320,10 @@ export function DetalheDoPedido({
               {t("PDF baixado — arraste o arquivo para a conversa do WhatsApp.")}
             </p>
           )}
-          {whatsappPendente && (
-            <p className="mt-2 text-xs text-warning-fg" role="alert" data-testid="orcamento-popup-bloqueado">
-              {t("O navegador bloqueou a nova aba. Use o botão abaixo para abrir.")}
-            </p>
-          )}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => void copiarLinkDoOrcamento()}>
               {t("Copiar link")}
             </Button>
-            {whatsappPendente && (
-              <Button size="sm" variant="outline" asChild>
-                <a href={whatsappPendente} target="_blank" rel="noopener noreferrer">
-                  {t("Abrir WhatsApp")}
-                </a>
-              </Button>
-            )}
             {telefoneDoCliente && (
               <Button size="sm" variant="outline" asChild>
                 <a

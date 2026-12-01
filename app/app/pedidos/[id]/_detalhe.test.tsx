@@ -347,8 +347,20 @@ describe("ficha do pedido — nota cancelada não deixa o pedido sem saída", ()
  * manual. Sem telefone, nenhuma aba abre. Popup bloqueado vira aviso com botão
  * de nova tentativa — nunca uma segunda abertura automática.
  */
-describe("ficha do pedido — orçamento em PDF e wa.me do operador", () => {
+describe("ficha do pedido — modal de orçamento com PDF", () => {
   const abrir = vi.fn();
+  const compartilhar = vi.fn();
+
+  function definirShare(canShare: boolean) {
+    Object.defineProperty(window.navigator, "canShare", {
+      configurable: true,
+      value: () => canShare,
+    });
+    Object.defineProperty(window.navigator, "share", {
+      configurable: true,
+      value: compartilhar,
+    });
+  }
 
   function montar() {
     return render(
@@ -365,20 +377,21 @@ describe("ficha do pedido — orçamento em PDF e wa.me do operador", () => {
     );
   }
 
-  async function gerar(usuario: ReturnType<typeof userEvent.setup>) {
-    // O botão visível "Enviar por WhatsApp" é o que o dono clica.
+  async function abrirModal(usuario: ReturnType<typeof userEvent.setup>) {
     await usuario.click(screen.getByRole("button", { name: "Enviar por WhatsApp" }));
+    return (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
   }
 
-  function resposta(telefone: string | null, motivo: string | null) {
+  function resposta(telefone: string | null = "+5547999998888") {
     return {
       data: {
         url: "https://app.test/o/token",
         numero: 19538,
+        nome_empresa: "BILL COMERCIO DE ESTOPAS",
         telefone,
         pdf_base64: Buffer.from("%PDF-orcamento").toString("base64"),
         pdf_nome: "orcamento-19538.pdf",
-        motivo,
+        motivo: telefone ? null : "sem_telefone",
       },
     };
   }
@@ -391,56 +404,100 @@ describe("ficha do pedido — orçamento em PDF e wa.me do operador", () => {
       return { data: { ...pedidoDeTeste("rascunho"), itens: ITENS_ANTIGOS } } as never;
     });
     vi.mocked(apiClient.post).mockReset();
-    vi.mocked(apiClient.post).mockResolvedValue(resposta("5547999998888", null) as never);
+    vi.mocked(apiClient.post).mockResolvedValue(resposta() as never);
+    compartilhar.mockReset();
+    compartilhar.mockResolvedValue(undefined);
     abrir.mockReset();
     abrir.mockReturnValue({ opener: null });
     vi.spyOn(window, "open").mockImplementation(abrir);
+    vi.spyOn(URL, "createObjectURL");
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete (window.navigator as unknown as Record<string, unknown>).canShare;
+    delete (window.navigator as unknown as Record<string, unknown>).share;
   });
 
-  it("baixa o PDF e abre o wa.me do operador, sem pedir envio pela sessão", async () => {
+  it("abre o modal com a mensagem do Mercos e o link do orçamento", async () => {
     const usuario = userEvent.setup();
     montar();
-    await gerar(usuario);
+    const texto = await abrirModal(usuario);
 
-    expect(apiClient.post).toHaveBeenCalledWith(
-      `/api/v1/commercial-orders/${PEDIDO_ID}/orcamento`,
-      {},
-    );
-    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(texto.value).toContain("Olá! Segue o link para o orçamento 19538");
+    expect(texto.value).toContain("BILL COMERCIO DE ESTOPAS");
+    expect(texto.value).toContain("https://app.test/o/token");
+    expect(screen.getByTestId("orcamento-telefone").textContent).toContain("+5547999998888");
+  });
+
+  it("no celular compartilha o PDF (File) com a legenda editada", async () => {
+    definirShare(true);
+    const usuario = userEvent.setup();
+    montar();
+    const texto = await abrirModal(usuario);
+
+    await usuario.clear(texto);
+    await usuario.type(texto, "Minha legenda");
+    await usuario.click(screen.getByTestId("orcamento-enviar"));
+
+    await waitFor(() => expect(compartilhar).toHaveBeenCalledTimes(1));
+    const dados = compartilhar.mock.calls[0]?.[0] as { files: File[]; text: string };
+    expect(dados.text).toBe("Minha legenda");
+    expect(dados.files).toHaveLength(1);
+    expect(dados.files[0]?.type).toBe("application/pdf");
+    expect(dados.files[0]?.name).toBe("orcamento-19538.pdf");
+    // O share sheet abre o WhatsApp como destino; não é aba do navegador.
+    expect(abrir).not.toHaveBeenCalled();
+  });
+
+  it("no desktop baixa o PDF e abre o wa.me com a legenda editada", async () => {
+    definirShare(false);
+    const usuario = userEvent.setup();
+    montar();
+    const texto = await abrirModal(usuario);
+
+    await usuario.clear(texto);
+    await usuario.type(texto, "Legenda desktop");
+    await usuario.click(screen.getByTestId("orcamento-enviar"));
+
+    await waitFor(() => expect(abrir).toHaveBeenCalledTimes(1));
     const url = String(abrir.mock.calls[0]?.[0]);
     expect(url).toMatch(/^https:\/\/wa\.me\/5547999998888\?text=/);
-    expect(decodeURIComponent(url)).toContain("https://app.test/o/token");
-
-    expect(await screen.findByTestId("orcamento-pdf-aviso")).toBeTruthy();
-    expect(screen.getByText(/PDF baixado — arraste o arquivo/)).toBeTruthy();
+    expect(decodeURIComponent(url)).toContain("Legenda desktop");
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(compartilhar).not.toHaveBeenCalled();
   });
 
-  it("sem telefone não abre aba e mantém o link para copiar", async () => {
-    vi.mocked(apiClient.post).mockResolvedValue(resposta(null, "sem_telefone") as never);
+  it("sem telefone não compartilha nem abre aba, e a mensagem é copiável", async () => {
+    definirShare(true);
+    vi.mocked(apiClient.post).mockResolvedValue(resposta(null) as never);
     const usuario = userEvent.setup();
     montar();
-    await gerar(usuario);
+    await abrirModal(usuario);
 
+    await usuario.click(screen.getByTestId("orcamento-enviar"));
+
+    expect(await screen.findByTestId("orcamento-motivo")).toBeTruthy();
+    expect(compartilhar).not.toHaveBeenCalled();
     expect(abrir).not.toHaveBeenCalled();
-    expect(await screen.findByText("Link de aprovação do orçamento")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar link" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Escolher contato no WhatsApp" }).getAttribute("href")).toContain(
+      "https://api.whatsapp.com/send/?text=",
+    );
   });
 
-  it("popup bloqueado avisa e oferece o botão de nova tentativa", async () => {
+  it("popup bloqueado avisa e oferece o link de nova tentativa", async () => {
+    definirShare(false);
     abrir.mockReturnValue(null);
     const usuario = userEvent.setup();
     montar();
-    await gerar(usuario);
+    await abrirModal(usuario);
+
+    await usuario.click(screen.getByTestId("orcamento-enviar"));
 
     expect(await screen.findByTestId("orcamento-popup-bloqueado")).toBeTruthy();
     const tentar = screen.getByRole("link", { name: "Abrir WhatsApp" });
     expect(tentar.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/5547999998888\?text=/);
-    expect(tentar.getAttribute("rel")).toContain("noopener");
-    // Bloqueou uma vez; a tela não tenta abrir sozinha de novo.
     expect(abrir).toHaveBeenCalledTimes(1);
   });
 });

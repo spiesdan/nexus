@@ -82,6 +82,25 @@ export default async function OrcamentoPublicoPage({
         </p>
       </header>
 
+      {/* O cliente recebe o LINK; o PDF é o mesmo documento do botão de
+          download do operador. Abre inline ou baixa, sem sessão. */}
+      <div className="mb-4 flex flex-wrap gap-2">
+        <a
+          href={`/o/${token}/pdf`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg border px-3 py-2 text-sm font-medium underline-offset-4 hover:underline"
+        >
+          Ver PDF
+        </a>
+        <a
+          href={`/o/${token}/pdf?baixar=1`}
+          className="rounded-lg border px-3 py-2 text-sm font-medium underline-offset-4 hover:underline"
+        >
+          Baixar PDF
+        </a>
+      </div>
+
       <section className="rounded-xl border bg-card p-4">
         <ul className="divide-y">
           {orcamento.itens.map((item, i) => (

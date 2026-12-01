@@ -109,6 +109,7 @@ describe("POST /orcamento — PDF + dados para o wa.me do operador", () => {
     expect(corpo.data).toMatchObject({
       url: "https://app.test/o/token",
       numero: 10,
+      nome_empresa: "Bill Comercio",
       telefone: "+5547999998888",
       pdf_nome: "orcamento-10.pdf",
       motivo: null,

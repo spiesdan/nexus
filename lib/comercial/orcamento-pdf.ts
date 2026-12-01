@@ -20,16 +20,27 @@ type ClienteServidor = Parameters<typeof montarPedidosPdf>[0];
  * `null` = pedido não encontrado para esta organização (o chamador decide o
  * 404). Erro de render sobe: é falha de geração, não "pedido vazio".
  */
+export interface OrcamentoPdfGerado {
+  pdf: Buffer;
+  numero: number;
+  /** Nome do cabeçalho (settings.pdf_nome ou o fallback fiscal). */
+  nomeEmpresa: string;
+}
+
 export async function gerarOrcamentoPdf(
   supabase: ClienteServidor,
   organizationId: string,
   orderId: string,
-): Promise<Buffer | null> {
+): Promise<OrcamentoPdfGerado | null> {
   const [emitente, pedidos] = await Promise.all([
     emitenteDoPdf(supabase, organizationId),
     montarPedidosPdf(supabase, organizationId, [orderId]),
   ]);
   const pedido = pedidos[0];
   if (!pedido) return null;
-  return renderPedidoPdf(emitente, pedido);
+  return {
+    pdf: await renderPedidoPdf(emitente, pedido),
+    numero: pedido.numero,
+    nomeEmpresa: emitente.nome,
+  };
 }

@@ -92,11 +92,11 @@ export async function POST(
   // o canal for decidido, é que vai chamar a mesma função.
   // Leitura pelo client de sessão (RLS da organização), não pelo service role.
   const supabase = await createClient();
-  let pdf: Buffer;
+  let gerado: { pdf: Buffer; numero: number; nomeEmpresa: string };
   try {
-    const gerado = await gerarOrcamentoPdf(supabase, authz.org.orgId, pedido.id);
-    if (!gerado) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
-    pdf = gerado;
+    const resultado = await gerarOrcamentoPdf(supabase, authz.org.orgId, pedido.id);
+    if (!resultado) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
+    gerado = resultado;
   } catch {
     return fail("internal_error", "Não foi possível gerar o PDF do orçamento.", 500, {
       requestId,
@@ -106,10 +106,11 @@ export async function POST(
   return ok(
     {
       url,
-      numero: pedido.numero,
+      numero: gerado.numero,
+      nome_empresa: gerado.nomeEmpresa,
       telefone,
-      pdf_base64: pdf.toString("base64"),
-      pdf_nome: `orcamento-${pedido.numero}.pdf`,
+      pdf_base64: gerado.pdf.toString("base64"),
+      pdf_nome: `orcamento-${gerado.numero}.pdf`,
       // A tela decide o que dizer: sem cliente/telefone ela não abre aba.
       motivo: temContato ? (telefone ? null : "sem_telefone") : "sem_cliente",
     },
