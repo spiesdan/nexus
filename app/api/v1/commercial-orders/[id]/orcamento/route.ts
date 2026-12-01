@@ -4,10 +4,8 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
-import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
 import { assinarOrcamento } from "@/lib/comercial/orcamento-link";
-import { renderPedidoPdf } from "@/lib/comercial/pedido-pdf";
+import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -89,20 +87,16 @@ export async function POST(
     }
   }
 
-  // O PDF é o MESMO da rota /commercial-orders/[id]/pdf: mesmos módulos, para
-  // o arquivo que o operador anexa não sair diferente do que ele vê na tela.
+  // A geração do PDF mora em `gerarOrcamentoPdf` (lib/comercial/orcamento-pdf):
+  // os mesmos módulos da rota /pdf e nenhum toque em WhatsApp. O envio, quando
+  // o canal for decidido, é que vai chamar a mesma função.
   // Leitura pelo client de sessão (RLS da organização), não pelo service role.
   const supabase = await createClient();
-  const [emitente, pedidos] = await Promise.all([
-    emitenteDoPdf(supabase, authz.org.orgId),
-    montarPedidosPdf(supabase, authz.org.orgId, [pedido.id]),
-  ]);
-  const pedidoPdf = pedidos[0];
-  if (!pedidoPdf) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
-
   let pdf: Buffer;
   try {
-    pdf = await renderPedidoPdf(emitente, pedidoPdf);
+    const gerado = await gerarOrcamentoPdf(supabase, authz.org.orgId, pedido.id);
+    if (!gerado) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
+    pdf = gerado;
   } catch {
     return fail("internal_error", "Não foi possível gerar o PDF do orçamento.", 500, {
       requestId,
