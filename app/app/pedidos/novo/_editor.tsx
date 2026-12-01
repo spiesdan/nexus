@@ -280,6 +280,14 @@ export function OrderEditor({
   // cliques (ou Cmd+Enter repetido) no mesmo frame entrariam duas vezes.
   const envioEmVoo = React.useRef(false);
   const [aprovacao, setAprovacao] = React.useState(false);
+  // Quanto o teclado do celular cobre da tela. A barra de ação sobe por cima
+  // dele em vez de sumir atrás: "Gerar pedido" é a última coisa que a pessoa
+  // faz, e ela faz isso com o teclado ainda aberto. `visualViewport` é a única
+  // medida que enxerga o teclado no navegador mobile.
+  const [tecladoPx, setTecladoPx] = React.useState(0);
+  // Em lg a barra é `sticky` (não `fixed`) e não deve receber o deslocamento
+  // do teclado: o `bottom` inline só vale na coluna de conteúdo abaixo de lg.
+  const [larguraDeDesktop, setLarguraDeDesktop] = React.useState(false);
   // Uma página só, como o Mercos: as quatro seções (cliente, representada,
   // produtos, detalhes) ficam todas visíveis e o estado é único. Nada de passo
   // escondendo campo — o vendedor confere o pedido inteiro antes de gerar.
@@ -298,6 +306,37 @@ export function OrderEditor({
   >([]);
 
   const porId = React.useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
+
+  // Teclado do celular: a barra de ação acompanha o `visualViewport` em vez de
+  // ficar embaixo dele. Abaixo de 120 px de diferença não é teclado, é a barra
+  // de endereço do navegador mudando de altura — e nesse caso a barra fica no
+  // lugar. No desktop não há teclado virtual: o valor fica em zero.
+  React.useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const medir = () => {
+      const oculto = window.innerHeight - vv.height - vv.offsetTop;
+      setTecladoPx(oculto > 120 ? Math.round(oculto) : 0);
+    };
+    medir();
+    vv.addEventListener("resize", medir);
+    vv.addEventListener("scroll", medir);
+    return () => {
+      vv.removeEventListener("resize", medir);
+      vv.removeEventListener("scroll", medir);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    // jsdom (testes unitários) não implementa matchMedia; sem o guarda o
+    // editor quebra no mount e nenhum teste de unidade roda.
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const aplicar = () => setLarguraDeDesktop(mq.matches);
+    aplicar();
+    mq.addEventListener("change", aplicar);
+    return () => mq.removeEventListener("change", aplicar);
+  }, []);
 
   /** Texto de preço no mesmo formato que a linha usa. */
   function textoDoPreco(cents: number): string {
@@ -882,7 +921,7 @@ export function OrderEditor({
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 lg:pb-6">
+    <div className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 sm:pb-28 lg:pb-6">
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="min-w-0 space-y-5 lg:col-span-8">
           <NexusPageHeader
@@ -893,28 +932,11 @@ export function OrderEditor({
                 : textos.subtitulo
             }
             actions={
-              // QUATRO ações, não cinco. "Enviar por e-mail" e "Enviar por
-              // WhatsApp" viraram um menu: são a mesma decisão (gravar e abrir o
-              // canal) e, lado a lado com "Gerar pedido", davam cinco botões do
-              // mesmo peso — o primário deixava de ser o único roxo da dobra.
+              // O PRIMÁRIO NÃO MORA MAIS AQUI. "Gerar pedido" e "Visualizar"
+              // foram para a barra do rodapé, que acompanha a rolagem em todas
+              // as larguras: o fluxo desce, e concluir não pode exigir voltar
+              // ao topo. No cabeçalho ficam só as duas ações que NÃO concluem.
               <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                {/* No celular quem carrega a ação é a barra fixa: dois "Gerar pedido"
-                visíveis ao mesmo tempo é duplicidade, não atalho. */}
-                <Button
-                  className="hidden w-full sm:w-auto lg:inline-flex"
-                  onClick={() => void comEnvio("aprovado")}
-                  disabled={enviando}
-                  data-testid="gerar-pedido"
-                >
-                  {enviando ? t("Gerando…") : textos.finalizar}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setPreviaAberta(true)}
-                  className="flex-1 sm:flex-none"
-                >
-                  <Eye size={16} className="mr-1.5" /> {t("Visualizar")}
-                </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" disabled={enviando} className="flex-1 sm:flex-none">
@@ -1369,49 +1391,64 @@ export function OrderEditor({
               aoDescontoPct={setDescontoPctTexto}
               freteTexto={freteTexto}
               aoFrete={setFreteTexto}
-              enviando={enviando}
-              aoSalvar={() => void comEnvio("rascunho")}
-              aoFinalizar={() => void comEnvio("aprovado")}
-              mostrarAcoes={false}
               textos={{
                 subtotal: textos.subtotal,
                 desconto: textos.desconto,
                 frete: textos.frete,
-                total: textos.total,
-                salvarRascunho: textos.salvarRascunho,
-                finalizar: textos.finalizar,
                 margem: textos.margem,
                 comissao: textos.comissao,
                 aguardandoAprovacao: textos.aguardandoAprovacao,
                 descontoTotal: t("Desconto total"),
                 descontosSomam: t("R$ e % somam"),
                 tetoDesconto: t("Teto de desconto do vendedor"),
-                revisar: textos.revisar,
                 resumoDoPedido: t("Resumo do pedido"),
-                itensUnidades: (itens, un) => `${itens} itens · ${un} un`,
               }}
             />
           </div>
         </aside>
       </div>
 
-      {/* A barra de ação do Mercos, no rodapé: no celular ela fica fixa, porque
-          "Gerar pedido" não pode exigir rolar quatro seções de volta. */}
+      {/* A BARRA DE AÇÃO — a única, e sempre visível enquanto se preenche.
+          Abaixo de lg ela é `fixed`: senta no rodapé (com safe-area) e sobe por
+          cima do teclado do celular (`visualViewport`). De lg para cima ela é
+          `sticky` na coluna de conteúdo — `fixed` de ponta a ponta cobriria a
+          sidebar e criaria uma quarta forma de concluir tela. O primário vive
+          só aqui: um "Gerar pedido" no DOM. A barra mobile do resumo foi
+          removida; o total não se repete. */}
       <div
-        className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t bg-background px-4 pt-2.5 pb-2.5 lg:hidden"
-        style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-background px-4 pt-2.5 pb-2.5 sm:gap-3 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-t-xl lg:border lg:bg-card"
+        style={{
+          // A régua de espaçamento proíbe valor arbitrário em classe; o
+          // inline faz o mesmo e mantém a safe-area do iPhone.
+          paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))",
+          ...(larguraDeDesktop ? {} : { bottom: tecladoPx || undefined }),
+        }}
+        data-testid="barra-acoes-pedido"
       >
-        <p className="text-sm text-muted-foreground">
-          {linhas.length} {t("itens")} · {qtdUnidades} un
-        </p>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <p className="whitespace-nowrap text-lg font-semibold tabular-nums">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] text-muted-foreground sm:text-sm">
+            {linhas.length} {t("itens")} · {qtdUnidades} un
+          </p>
+          <p className="text-base font-semibold tabular-nums sm:text-lg">
             {comoMoeda(total, "BRL")}
           </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
           <Button
+            variant="outline"
+            className="h-11 w-11 justify-center px-0 sm:w-auto sm:px-4 lg:h-11"
+            onClick={() => setPreviaAberta(true)}
+            disabled={enviando}
+            aria-label={t("Visualizar")}
+          >
+            <Eye size={16} aria-hidden />
+            <span className="ml-1.5 hidden sm:inline">{t("Visualizar")}</span>
+          </Button>
+          <Button
+            className="h-11 lg:h-11"
             onClick={() => void comEnvio("aprovado")}
             disabled={enviando}
-            data-testid="gerar-pedido-barra"
+            data-testid="gerar-pedido"
           >
             {enviando ? t("Gerando…") : textos.finalizar}
           </Button>
