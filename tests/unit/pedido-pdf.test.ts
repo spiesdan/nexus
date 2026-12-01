@@ -231,7 +231,7 @@ describe("renderPedidoPdf", () => {
     // cliente, e a cauda depois da grade. Um campo que entre ou saia daqui é
     // uma divergência do impresso que o cliente recebe.
     const sequencia = [
-      "Representada:",
+      "Empresa:",
       "CNPJ:",
       "Cliente:",
       "Endereço:",
@@ -303,11 +303,11 @@ describe("renderPedidoPdf", () => {
     expect(t).not.toContain("+5542999258697");
   });
 
-  it("a Representada não carrega o vendedor", async () => {
+  it("a Empresa não carrega o vendedor", async () => {
     const t = await texto(await renderPedidoPdf(EMITENTE, pedido(7)));
-    expect(t).toContain("Representada: Bill Higiene e Limpeza");
-    // O vendedor tem o campo dele na cauda; no Mercos a segunda metade da
-    // Representada é a razão social, não a pessoa que vendeu.
+    expect(t).toContain("Empresa: Bill Higiene e Limpeza");
+    // O vendedor tem o campo dele na cauda; no Mercos a segunda metade do
+    // campo é a razão social, não a pessoa que vendeu.
     expect(t).not.toContain("Bill Higiene e Limpeza / ");
   });
 

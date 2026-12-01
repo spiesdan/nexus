@@ -24,7 +24,7 @@
  */
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
-import { createClient } from "@/lib/supabase/server";
+import type { createClient } from "@/lib/supabase/server";
 
 import type { PedidoPdfEmitente, PedidoPdfLogo } from "./pedido-pdf";
 
@@ -41,13 +41,16 @@ export async function emitenteDoPdf(
 ): Promise<PedidoPdfEmitente> {
   const { data } = await supabase
     .from("organizations")
-    .select("display_name, legal_name, cnpj, phone, logradouro, numero_end, complemento, bairro, cidade, uf, cep")
+    .select(
+      "display_name, legal_name, settings, cnpj, phone, logradouro, numero_end, complemento, bairro, cidade, uf, cep",
+    )
     .eq("id", organizationId)
     .maybeSingle();
 
   const org = (data ?? null) as {
     display_name: string | null;
     legal_name: string | null;
+    settings: unknown;
     cnpj: string | null;
     phone: string | null;
     logradouro: string | null;
@@ -71,13 +74,27 @@ export async function emitenteDoPdf(
       })
     : "";
 
+  // O NOME DO PDF NÃO É O NOME FISCAL. `legal_name` é o que a NF-e exige (razão
+  // social completa, com sócio), e é longo demais para o cabeçalho impresso.
+  // `settings.pdf_nome` é a escolha do dono para o documento comercial; quando
+  // não existe, cai no legal_name/display_name de sempre. A NF-e não lê isto.
+  const pdfNome = lerPdfNome(org?.settings);
   return {
-    nome: org?.legal_name ?? org?.display_name ?? "Empresa",
+    nome: pdfNome ?? org?.legal_name ?? org?.display_name ?? "Empresa",
     documento: org?.cnpj ?? null,
     telefone: org?.phone ?? null,
     endereco: endereco || null,
     logo: await baixarLogo(organizationId),
   };
+}
+
+/** `settings.pdf_nome` só vale como string não vazia; o resto é "não configurado". */
+function lerPdfNome(settings: unknown): string | null {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return null;
+  const valor = (settings as Record<string, unknown>).pdf_nome;
+  if (typeof valor !== "string") return null;
+  const limpo = valor.trim();
+  return limpo === "" ? null : limpo;
 }
 
 /**

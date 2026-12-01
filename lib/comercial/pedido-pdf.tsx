@@ -654,11 +654,11 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
   const c = pedido.cliente;
   const estado = c.uf ? (nomeDoEstado(c.uf) ?? c.uf) : null;
 
-  // O Mercos imprime "Representada: <fantasia> / <razão social>". O nome da
-  // emitente aqui é a razão social — a fantasia da loja (o nome comercial que
-  // eles usam no ERP) não está gravada em lugar nenhum. O vendedor NÃO entra
-  // nesta linha: no Mercos ele tem o campo dele na cauda.
-  const representada = emitente.nome;
+  // O Mercos imprime "Representada: <fantasia> / <razão social>". O dono desta
+  // instalação não representa ninguém, então o rótulo do produto é "Empresa" —
+  // o layout é o mesmo, o nome sai de `settings.pdf_nome` quando configurado.
+  // O vendedor NÃO entra nesta linha: no Mercos ele tem o campo dele na cauda.
+  const empresa = emitente.nome;
 
   const observacoes = pedido.observacoes?.trim();
 
@@ -666,7 +666,7 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
     {
       y: Y.representada,
       celulas: [
-        { x: GEO.esquerda, largura: COLUNA.cheia, rotulo: "Representada", valor: representada },
+        { x: GEO.esquerda, largura: COLUNA.cheia, rotulo: "Empresa", valor: empresa },
       ],
     },
     {
