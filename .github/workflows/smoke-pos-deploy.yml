@@ -117,3 +117,27 @@ jobs:
 
       - name: Resumo
         run: echo "instalação servindo a versão ${{ inputs.versao }}"
+
+      # O aviso no canal só existia para TAG (discord-release.yml): deploy que
+      # subia sem release nova não era anunciado. Agora o smoke, que é a prova
+      # de que a instalação responde, também avisa — e só quando passou.
+      # Sem o secret, o passo é pulado com aviso, nunca falha.
+      - name: Avisar no Discord
+        if: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BASE: ${{ inputs.url }}
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          texto="✅ Deploy verificado: **$VERSAO** no ar em $BASE (health, raiz e login OK)."
+          jq -n --arg c "$texto" '{content: $c}' > /tmp/discord.json
+          code=$(curl -sS -o /tmp/discord.out -w '%{http_code}' \
+            -H "Content-Type: application/json" \
+            -H "User-Agent: nexus-ci/1.0" \
+            --data @/tmp/discord.json "$WEBHOOK")
+          echo "discord → $code"
+          if [ "$code" -ge 300 ]; then
+            echo "::error::webhook recusou o aviso ($code): $(head -c 300 /tmp/discord.out)"
+            exit 1
+          fi
