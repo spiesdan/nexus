@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
 import { STATUS_EM_ABERTO } from "@/lib/comercial/credito";
+import { municipioEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { comoMoeda } from "@/lib/format/moeda";
 
@@ -21,6 +22,14 @@ export interface ContatoOpcao {
   name: string | null;
   phone_number: string | null;
   email: string | null;
+  /**
+   * Cidade/UF do cadastro. Duas lojas de nome parecido, com telefones vizinhos,
+   * eram indistinguíveis; a cidade é o que o vendedor usa para saber qual é
+   * qual. Opcional porque o diálogo de cliente novo pode chegar sem endereço —
+   * a segunda linha só aparece com o que existe.
+   */
+  cidade?: string | null;
+  uf?: string | null;
 }
 
 export interface ResumoDoCliente {
@@ -221,25 +230,31 @@ export function CustomerSelector({
         />
         {filtrados.length > 0 && (
           <ul className="rounded-lg border bg-background shadow-sm">
-            {filtrados.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className="w-full px-3 py-2 text-left text-sm hover:bg-muted"
-                  onClick={() => {
-                    const nome = nomeDeExibicao(c, t);
-                    setBusca(nome);
-                    aoEscolher(c.id, nome);
-                  }}
-                  aria-label={[nomeDeExibicao(c, t), c.phone_number].filter(Boolean).join(" — ")}
-                >
-                  {nomeDeExibicao(c, t)}
-                  {c.phone_number && (
-                    <span className="ml-2 text-xs text-muted-foreground">{c.phone_number}</span>
-                  )}
-                </button>
-              </li>
-            ))}
+            {filtrados.map((c) => {
+              // Nome na primeira linha; telefone e cidade na segunda. A cidade
+              // só entra quando o cadastro tem — nunca "null" nem barra solta.
+              const nome = nomeDeExibicao(c, t);
+              const municipio = municipioEmLinha(c);
+              const secundaria = [c.phone_number, municipio].filter(Boolean).join(" · ");
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted"
+                    onClick={() => {
+                      setBusca(nome);
+                      aoEscolher(c.id, nome);
+                    }}
+                    aria-label={[nome, c.phone_number, municipio].filter(Boolean).join(" — ")}
+                  >
+                    <span>{nome}</span>
+                    {secundaria && (
+                      <span className="text-xs text-muted-foreground">{secundaria}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
         {/* Nenhum contato com esse nome não é erro: o campo aceita nome

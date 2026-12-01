@@ -48,6 +48,9 @@ interface Props {
     display_name: string | null;
     phone_number: string | null;
     email: string | null;
+    /** O endereço que o diálogo já coleta; alimenta a cidade na busca do pedido. */
+    cidade?: string | null;
+    uf?: string | null;
   }) => void;
 }
 
@@ -114,6 +117,8 @@ export function NewContactDialog({ open, onOpenChange, onCreated }: Props) {
         display_name: criado.data.display_name,
         phone_number: criado.data.phone_number,
         email: criado.data.email,
+        cidade: criado.data.cidade,
+        uf: criado.data.uf,
       });
       onOpenChange(false);
     } catch {

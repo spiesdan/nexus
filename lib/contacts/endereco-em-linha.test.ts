@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cidadeSemEstado, enderecoDaRua, enderecoEmLinha } from "./endereco-em-linha";
+import { cidadeSemEstado, enderecoDaRua, enderecoEmLinha, municipioEmLinha } from "./endereco-em-linha";
 
 describe("enderecoEmLinha", () => {
   it("monta o endereço completo", () => {
@@ -125,5 +125,25 @@ describe("cidadeSemEstado", () => {
 
   it("sufixo de OUTRO estado fica (não inventa que é o mesmo)", () => {
     expect(cidadeSemEstado("Porto União, Paraná", "SC")).toBe("Porto União, Paraná");
+  });
+});
+
+describe("municipioEmLinha (cidade na busca de cliente)", () => {
+  it("cidade e UF com barra", () => {
+    expect(municipioEmLinha({ cidade: "Canoinhas", uf: "sc" })).toBe("Canoinhas/SC");
+  });
+
+  it("só cidade sai sozinha", () => {
+    expect(municipioEmLinha({ cidade: "Irati" })).toBe("Irati");
+  });
+
+  it("só UF não vira barra solta", () => {
+    expect(municipioEmLinha({ uf: "PR" })).toBe("PR");
+  });
+
+  it("sem cidade devolve vazio, e o NULL do export não vira texto", () => {
+    expect(municipioEmLinha(null)).toBe("");
+    expect(municipioEmLinha({})).toBe("");
+    expect(municipioEmLinha({ cidade: "NULL", uf: "  " })).toBe("");
   });
 });
