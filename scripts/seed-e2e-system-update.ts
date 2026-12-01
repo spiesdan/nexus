@@ -39,7 +39,12 @@
 import { createClient } from "@supabase/supabase-js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste";
+import {
+  anunciarDestino,
+  credenciaisSupabaseDeTeste,
+  destinoEhLocal,
+  permiteBancoRemoto,
+} from "./lib/env-de-teste";
 
 // `process.env` VENCE o `.env.local` (ver scripts/lib/env-de-teste.ts).
 //
@@ -48,6 +53,18 @@ import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste"
 // injetado no webServer do Playwright: este script nunca olhava para lá.
 const credenciais = credenciaisSupabaseDeTeste();
 anunciarDestino("seed-e2e-system-update", credenciais);
+
+// Este seed PROMOVE um `platform_admin`. Contra instalação publicada ele criou
+// `e2e-dono@nexus.test` na produção, com senha publicada no repositório
+// (medido em 01/12/2026). Remoto é recusa, não aviso: só passa com liberação
+// explícita.
+if (!destinoEhLocal(credenciais.url) && !permiteBancoRemoto()) {
+  throw new Error(
+    `seed-e2e-system-update recusou ${credenciais.url}: este seed promove platform_admin. ` +
+      `Não rode contra instalação publicada. Se for deliberado, exporte ` +
+      `TESTE_PERMITE_BANCO_REMOTO=1 e assuma a escrita.`,
+  );
+}
 const env = {
   NEXT_PUBLIC_SUPABASE_URL: credenciais.url,
   SUPABASE_SERVICE_ROLE_KEY: credenciais.serviceRole,

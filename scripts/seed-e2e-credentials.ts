@@ -34,11 +34,17 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { generateTotp } from "../tests/e2e/utils/totp";
-import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste";
+import {
+  anunciarDestino,
+  credenciaisSupabaseDeTeste,
+  destinoEhLocal,
+  permiteBancoRemoto,
+} from "./lib/env-de-teste";
 
 // `process.env` VENCE o `.env.local` (ver scripts/lib/env-de-teste.ts).
 //
@@ -49,6 +55,22 @@ import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste"
 // existia no banco local porque tinha sido criado na nuvem.
 const credenciais = credenciaisSupabaseDeTeste();
 anunciarDestino("seed-e2e-credentials", credenciais);
+
+// ─── RECUSA ALVO REMOTO (defeito medido em 01/12/2026) ─────────────────────
+//
+// A guarda de `env-de-teste` só recusava o destino remoto que vinha do ARQUIVO.
+// Quando o workflow exporta as credenciais para o ambiente (foi assim que
+// `e2e-pos-deploy` semeou produção), ela não se aplicava. Este seed cria
+// usuários e UM DONO DE PLATAFORMA: rodar contra uma instalação publicada ali
+// publica credencial de produção, com senha conhecida, num usuário que manda em
+// tudo. Aqui o remoto é recusa, não aviso — só passa com liberação explícita.
+if (!destinoEhLocal(credenciais.url) && !permiteBancoRemoto()) {
+  throw new Error(
+    `seed-e2e-credentials recusou ${credenciais.url}: este seed cria contas de teste e um ` +
+      `platform_admin. Não rode contra instalação publicada. ` +
+      `Se for deliberado, exporte TESTE_PERMITE_BANCO_REMOTO=1 e assuma a escrita.`,
+  );
+}
 const SUPABASE_URL = credenciais.url;
 const SERVICE_ROLE = credenciais.serviceRole;
 const ANON_KEY = credenciais.anonKey;
@@ -60,7 +82,16 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
 
 const ORG_NAME = "E2E Test Org";
 const ORG_SLUG = "e2e-test-org";
-const PASSWORD = "E2E!Test1234";
+/**
+ * A senha NÃO é fixa (defeito medido em 01/12/2026).
+ *
+ * A senha antiga esteve publicada neste repositório público, e o usuário
+ * `e2e-dono@nexus.test` era `platform_admin` na produção: a senha no repo e o
+ * MFA não seguravam, porque o próprio seed matricula um TOTP novo. Agora a senha
+ * é sorteada por execução e só existe em `.e2e-creds.json` (gitignored), que é
+ * de onde as specs leem.
+ */
+const PASSWORD = `E2e!${randomBytes(15).toString("base64url")}`;
 
 /**
  * `chave` é o nome sob o qual o usuário aparece em `creds.users.*`, e existe

@@ -3,12 +3,15 @@
  * Run: npx tsx scripts/create-test-user.ts <email> [password]
  */
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import { carregarEnvLocal } from "../scripts/lib/env-de-teste";
 
 const env = carregarEnvLocal();
 
 const EMAIL = process.argv[2] ?? "teste@gmail.com";
-const PASSWORD = process.argv[3] ?? "E2E!Test1234";
+// Senha aleatória quando não vem no argumento: um literal aqui publicava
+// credencial de conta de teste no repositório público (medido em 01/12/2026).
+const PASSWORD = process.argv[3] ?? `E2e!${randomBytes(15).toString("base64url")}`;
 const ORG_SLUG = "e2e-test-org";
 
 const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, {

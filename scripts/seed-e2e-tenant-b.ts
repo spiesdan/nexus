@@ -43,7 +43,24 @@ const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 const ORG_SLUG = "e2e-tenant-b";
 const ORG_NAME = "E2E Tenant B";
 const EMAIL = "e2e-b-manager@nexus.test";
-const PASSWORD = "E2E!Test1234";
+/**
+ * A senha é a do seed principal (`E2E_PASSWORD` ou `.e2e-creds.json`), e não um
+ * literal: credencial de conta de teste em repositório público é senha de
+ * produção quando o seed roda na instalação publicada (medido em 01/12/2026).
+ * Sem nenhuma das duas fontes, sorteia — as specs leem daqui.
+ */
+function senhaDeTeste(): string {
+  const doArquivo = (() => {
+    try {
+      return (JSON.parse(fs.readFileSync(CREDS_PATH, "utf8")) as { password?: string }).password;
+    } catch {
+      return null;
+    }
+  })();
+  return process.env.E2E_PASSWORD ?? doArquivo ?? `E2e!${crypto.randomBytes(15).toString("base64url")}`;
+}
+
+const PASSWORD = senhaDeTeste();
 const LEAD_TITLE = "Lead do Tenant B — nao pode vazar";
 
 /** TOTP RFC-6238 — o produto EXIGE 2FA de admin, e a tela de LGPD é admin-only. */
