@@ -34,10 +34,17 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
+/** A resposta tem telefone e o PDF do pedido; cache privado é obrigatório. */
+const NO_STORE = { "cache-control": "no-store, max-age=0" } as const;
+
 const corpoSchema = z.object({
   enviar: z.boolean().optional().default(false),
   mensagem: z.string().trim().max(2000).optional(),
 });
+
+function okPrivado<T>(data: T, opts: { requestId: string }): Response {
+  return ok(data, { ...opts, headers: NO_STORE });
+}
 
 export async function POST(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
@@ -165,11 +172,11 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   const motivoDeContato = contato ? (telefone ? null : "sem_telefone") : "sem_cliente";
 
   if (!enviar) {
-    return ok({ ...payload, motivo: motivoDeContato }, { requestId });
+    return okPrivado({ ...payload, motivo: motivoDeContato }, { requestId });
   }
 
   if (motivoDeContato || !contato || !telefone) {
-    return ok(
+    return okPrivado(
       { ...payload, enviado: false, motivo: motivoDeContato ?? "sem_telefone" },
       { requestId },
     );
@@ -189,7 +196,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   const sessaoConfigurada =
     config && typeof config.channel_session_id === "string" ? config.channel_session_id : null;
   if (!sessaoConfigurada) {
-    return ok({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
   }
 
   // Revalidação imediata antes de enviar, e SEM cair para outra sessão: a
@@ -197,10 +204,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   // seguras mora em `lib/channels`.
   const sessao = await sessaoDeEnvioValida(admin, authz.org.orgId, sessaoConfigurada);
   if (!sessao) {
-    return ok({ ...payload, enviado: false, motivo: "sem_sessao" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sem_sessao" }, { requestId });
   }
   if (sessao.status !== "WORKING") {
-    return ok({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
   }
 
   const legenda =
@@ -223,7 +230,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
       order_id: pedido.id,
       motivo: "falha_documento",
     });
-    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
   }
 
   const nomeDoArquivo = `${ehOrcamento ? "orcamento" : "pedido"}-${gerado.numero}-${curto}.pdf`;
@@ -232,7 +239,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     .from("whatsapp-media")
     .upload(caminhoFinal, gerado.pdf, { contentType: "application/pdf", upsert: false });
   if (erroUpload) {
-    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
   }
 
   try {
@@ -259,10 +266,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
       order_id: pedido.id,
       motivo: "falha_envio",
     });
-    return ok({ ...payload, enviado: false, motivo: "falha_envio" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_envio" }, { requestId });
   }
 
-  return ok(
+  return okPrivado(
     { ...payload, enviado: true, motivo: null, legenda_usada: legenda },
     { requestId },
   );

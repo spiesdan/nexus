@@ -39,6 +39,7 @@ const PEDIDO = "33333333-3333-4333-8333-333333333333";
 const CONTATO = "44444444-4444-4444-8444-444444444444";
 const SESSAO = "55555555-5555-4555-8555-555555555555";
 const CONVERSA = "66666666-6666-4666-8666-666666666666";
+const OUTRA_ORG = "77777777-7777-4777-8777-777777777777";
 
 let pedido: Record<string, unknown>;
 let contato: Record<string, unknown> | null;
@@ -54,11 +55,20 @@ function adminFalso() {
       tabelas.push(tabela);
       const q: Record<string, unknown> = {};
       q.select = () => q;
-      q.eq = () => q;
-      q.maybeSingle = () =>
-        Promise.resolve({
-          data:
-            tabela === "commercial_orders"
+      const filtros: Record<string, unknown> = {};
+      q.eq = (coluna: string, valor: unknown) => {
+        filtros[coluna] = valor;
+        return q;
+      };
+      q.maybeSingle = () => {
+        const foraDaOrg =
+          tabela === "commercial_orders" &&
+          filtros.organization_id !== undefined &&
+          filtros.organization_id !== pedido.organization_id;
+        return Promise.resolve({
+          data: foraDaOrg
+            ? null
+            : tabela === "commercial_orders"
               ? pedido
               : tabela === "contacts"
                 ? contato
@@ -67,6 +77,7 @@ function adminFalso() {
                   : null,
           error: null,
         });
+      };
       return q;
     },
     storage: {
@@ -97,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   pedido = {
     id: PEDIDO,
+    organization_id: ORG,
     numero: 10,
     status: "rascunho",
     contact_id: CONTATO,
@@ -274,6 +286,20 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     expect(corpo.data.url).toBe("https://app.test/o/ABCDEFGHJKMN");
     expect(garantirCodigoDoOrcamento).toHaveBeenCalledTimes(1);
     expect(sendMessageHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it("pedido de OUTRA organização é 404 e não gera nada", async () => {
+    pedido = { ...pedido, organization_id: OUTRA_ORG };
+    const res = await chamar({ enviar: true });
+
+    expect(res.status).toBe(404);
+    expect(renderPedidoPdf).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("a resposta é privada: cache-control no-store", async () => {
+    const res = await chamar();
+    expect(res.headers.get("cache-control")).toContain("no-store");
   });
 
   it("cancelado é 409 sem assinar e sem gerar PDF", async () => {
