@@ -1,10 +1,10 @@
 /**
- * O ORÇAMENTO NO WHATSAPP — PDF COMO DOCUMENTO, TEXTO COMO PLANO B.
+ * O ORÇAMENTO SAI COMO DOCUMENTO PELA SESSÃO CONFIGURADA.
  *
- * O defeito: o botão mandava só o texto com o link, e o PDF nunca chegava.
- * Aqui se mede o caminho novo pelo que ele entrega ao `sendMessageHandler`
- * (documento com `media_storage_path` no escopo da conversa) e o plano B pelo
- * que ele NÃO faz (não chama o documento de novo quando o texto assume).
+ * Decisão do dono (01/12/2026): o PDF é enviado pela sessão escolhida em
+ * `organizations.settings.orcamento_pdf.channel_session_id`, com conversa e
+ * mensagem no inbox. Sem configuração/sessão/telefone, a resposta diz o MOTIVO
+ * e NADA é enviado — não existe fallback automático de texto.
  */
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
+import { sessaoDeEnvioValida } from "@/lib/channels";
 import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
 import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
 import { renderPedidoPdf } from "@/lib/comercial/pedido-pdf";
@@ -24,6 +25,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/prospeccao/envio", () => ({ enviarParaProspect: vi.fn() }));
 vi.mock("@/lib/automation/start-conversation", () => ({ ensureConversation: vi.fn() }));
+vi.mock("@/lib/channels", () => ({ sessaoDeEnvioValida: vi.fn() }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: vi.fn() }));
 vi.mock("@/lib/comercial/orcamento-link", () => ({ assinarOrcamento: vi.fn(() => "token") }));
 vi.mock("@/lib/comercial/emitente-pdf", () => ({ emitenteDoPdf: vi.fn() }));
@@ -39,18 +41,19 @@ const CONVERSA = "66666666-6666-4666-8666-666666666666";
 
 let pedido: Record<string, unknown>;
 let contato: Record<string, unknown> | null;
-let sessao: Record<string, unknown> | null;
+let settings: Record<string, unknown>;
+let sessaoValida: { id: string; status: string } | null;
 let uploadResultado: { error: { message: string } | null };
 let uploads: { caminho: string; bytes: Buffer; opcoes: unknown }[];
+let tabelas: string[];
 
 function adminFalso() {
   return {
     from(tabela: string) {
+      tabelas.push(tabela);
       const q: Record<string, unknown> = {};
       q.select = () => q;
       q.eq = () => q;
-      q.is = () => q;
-      q.limit = () => q;
       q.maybeSingle = () =>
         Promise.resolve({
           data:
@@ -58,11 +61,9 @@ function adminFalso() {
               ? pedido
               : tabela === "contacts"
                 ? contato
-                : tabela === "channel_sessions"
-                  ? sessao
-                  : tabela === "organizations"
-                    ? { display_name: "Bill Comercio" }
-                    : null,
+                : tabela === "organizations"
+                  ? { settings }
+                  : null,
           error: null,
         });
       return q;
@@ -78,12 +79,12 @@ function adminFalso() {
   };
 }
 
-function chamar(enviar = true) {
+function chamar(corpo: Record<string, unknown> = {}) {
   return import("@/app/api/v1/commercial-orders/[id]/orcamento/route").then(({ POST }) =>
     POST(
       new NextRequest(`http://x/api/v1/commercial-orders/${PEDIDO}/orcamento`, {
         method: "POST",
-        body: JSON.stringify({ enviar }),
+        body: JSON.stringify(corpo),
         headers: { "content-type": "application/json" },
       }),
       { params: Promise.resolve({ id: PEDIDO }) },
@@ -101,15 +102,12 @@ beforeEach(() => {
     cliente_nome: "Cliente Teste",
     total_cents: 12345,
   };
-  contato = {
-    id: CONTATO,
-    name: "Cliente Teste",
-    display_name: "Cliente Teste",
-    phone_number: "47999998888",
-  };
-  sessao = { id: SESSAO };
+  contato = { id: CONTATO, phone_number: "47999998888" };
+  settings = { pdf_nome: "Billy", orcamento_pdf: { channel_session_id: SESSAO } };
+  sessaoValida = { id: SESSAO, status: "WORKING" };
   uploadResultado = { error: null };
   uploads = [];
+  tabelas = [];
 
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -128,22 +126,18 @@ beforeEach(() => {
   vi.mocked(montarPedidosPdf).mockResolvedValue([{ numero: 10 } as never]);
   vi.mocked(renderPedidoPdf).mockResolvedValue(Buffer.from("%PDF-orcamento"));
   vi.mocked(ensureConversation).mockResolvedValue(CONVERSA);
+  vi.mocked(sessaoDeEnvioValida).mockImplementation(async () => sessaoValida);
   vi.mocked(sendMessageHandler).mockResolvedValue({ id: "m1", status: "queued" } as never);
-  vi.mocked(enviarParaProspect).mockResolvedValue({ ok: true } as never);
 });
 
-describe("POST /orcamento — PDF como documento", () => {
-  it("sobe o PDF no escopo da conversa e envia como documento, sem chamar o texto", async () => {
-    const res = await chamar(true);
+describe("POST /orcamento — envio como documento pela sessão configurada", () => {
+  it("envia o PDF: conversa, upload no escopo e sendMessageHandler document", async () => {
+    const res = await chamar({ enviar: true, mensagem: "Legenda do modal" });
     const corpo = (await res.json()) as { data: Record<string, unknown> };
 
     expect(res.status).toBe(200);
-    expect(ensureConversation).toHaveBeenCalledWith(
-      expect.anything(),
-      ORG,
-      CONTATO,
-      SESSAO,
-    );
+    expect(corpo.data).toMatchObject({ enviado: true, motivo: null, legenda_usada: "Legenda do modal" });
+    expect(ensureConversation).toHaveBeenCalledWith(expect.anything(), ORG, CONTATO, SESSAO);
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.caminho).toMatch(
       new RegExp(`^${ORG}/${CONVERSA}/orcamento-10-[a-z0-9]{8}\\.pdf$`),
@@ -151,71 +145,116 @@ describe("POST /orcamento — PDF como documento", () => {
     expect(uploads[0]?.opcoes).toMatchObject({ contentType: "application/pdf", upsert: false });
 
     expect(sendMessageHandler).toHaveBeenCalledTimes(1);
-    const [cliente, ctx, entrada] = vi.mocked(sendMessageHandler).mock.calls[0]!;
-    expect(cliente).toBeDefined();
+    const [, ctx, entrada] = vi.mocked(sendMessageHandler).mock.calls[0]!;
     expect(ctx).toMatchObject({ organization_id: ORG, actor: { type: "user", id: "u1" } });
     expect(entrada).toMatchObject({
       conversation_id: CONVERSA,
       type: "document",
+      body: "Legenda do modal",
       media_storage_path: uploads[0]?.caminho,
       media_mime: "application/pdf",
-      body: expect.stringContaining("Orçamento #10"),
+      metadata: { origem: "orcamento_pdf", order_id: PEDIDO },
     });
-    expect(entrada.body).toContain("https://app.test/o/token");
-
     expect(enviarParaProspect).not.toHaveBeenCalled();
-    expect(corpo.data).toMatchObject({ enviado: true, documento: true, motivo: null });
   });
 
-  it("falha do upload cai no texto, com motivo, e não envia documento", async () => {
-    uploadResultado = { error: { message: "storage fora" } };
+  it("legenda vazia usa a canônica com número, empresa e link", async () => {
+    await chamar({ enviar: true });
+    const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
+    expect(entrada.body).toContain("Orçamento #10 — Bill Comercio");
+    expect(entrada.body).toContain("https://app.test/o/token");
+  });
 
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
+  it("sem número configurado não envia e diz o motivo", async () => {
+    settings = { orcamento_pdf: {} };
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
 
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_numero_configurado" });
+    expect(ensureConversation).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();
-    expect(enviarParaProspect).toHaveBeenCalledTimes(1);
-    expect(corpo.data).toMatchObject({
-      enviado: true,
-      documento: false,
-      motivo_documento: "falha_upload",
-    });
   });
 
-  it("falha do upload E do texto devolve motivo de envio, sem duplicar", async () => {
-    uploadResultado = { error: { message: "storage fora" } };
-    vi.mocked(enviarParaProspect).mockResolvedValue({ ok: false } as never);
-
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
-
-    expect(sendMessageHandler).not.toHaveBeenCalled();
-    expect(corpo.data).toMatchObject({
-      enviado: false,
-      motivo: "falha_envio",
-      motivo_documento: "falha_upload",
-    });
-  });
-
-  it("sem sessão devolve o motivo e não tenta PDF nem texto", async () => {
-    sessao = null;
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
+  it("sessão inválida não cai para outra: devolve sem_sessao", async () => {
+    sessaoValida = null;
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_sessao" });
     expect(ensureConversation).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("sessão configurada que sumiu é sem_sessao", async () => {
+    sessaoValida = null;
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_sessao" });
+    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("sessão configurada mas não WORKING é sessao_caida", async () => {
+    sessaoValida = { id: SESSAO, status: "STOPPED" };
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sessao_caida" });
+    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("falha de upload não cai em texto automático", async () => {
+    uploadResultado = { error: { message: "storage fora" } };
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "falha_documento" });
+    expect(sendMessageHandler).not.toHaveBeenCalled();
     expect(enviarParaProspect).not.toHaveBeenCalled();
   });
 
-  it("sem telefone devolve o motivo e não tenta PDF nem texto", async () => {
-    contato = { id: CONTATO, name: "Cliente", display_name: "Cliente", phone_number: null };
-    const res = await chamar(true);
-    const corpo = (await res.json()) as { data: Record<string, unknown> };
+  it("falha do sendMessageHandler é falha_envio, sem texto automático", async () => {
+    vi.mocked(sendMessageHandler).mockRejectedValue(new Error("adapter fora"));
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "falha_envio" });
+    expect(enviarParaProspect).not.toHaveBeenCalled();
+  });
+
+  it("sem telefone devolve o motivo e não toca na conversa", async () => {
+    contato = { id: CONTATO, phone_number: null };
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_telefone" });
+    expect(corpo.data.pdf_base64).toEqual(expect.any(String));
     expect(ensureConversation).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();
-    expect(enviarParaProspect).not.toHaveBeenCalled();
+  });
+
+  it("sem cliente devolve sem_cliente e ainda entrega o PDF", async () => {
+    pedido = { ...pedido, contact_id: null };
+    contato = null;
+    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+
+    expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_cliente" });
+    expect(corpo.data.pdf_base64).toEqual(expect.any(String));
+  });
+
+  it("fora de rascunho/em_analise é 409 sem gerar PDF", async () => {
+    pedido = { ...pedido, status: "faturado" };
+    const res = await chamar({ enviar: true });
+
+    expect(res.status).toBe(409);
+    expect(renderPedidoPdf).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("sem enviar só gera o PDF e não toca no canal", async () => {
+    const res = await chamar();
+    const corpo = (await res.json()) as { data: Record<string, unknown> };
+
+    expect(res.status).toBe(200);
+    expect(corpo.data).toMatchObject({ motivo: null, pdf_nome: "orcamento-10.pdf" });
+    expect(corpo.data).not.toHaveProperty("enviado");
+    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+    expect(tabelas).not.toContain("channel_sessions");
   });
 });

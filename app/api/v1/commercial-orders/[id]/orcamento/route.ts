@@ -1,47 +1,60 @@
 import { randomUUID } from "node:crypto";
 
-import type { NextRequest } from "next/server";
+import { type NextRequest } from "next/server";
+import { z } from "zod";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
-import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
-import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
+import { sessaoDeEnvioValida } from "@/lib/channels";
 import { assinarOrcamento } from "@/lib/comercial/orcamento-link";
-import { renderPedidoPdf } from "@/lib/comercial/pedido-pdf";
+import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { formatCentsBRL } from "@/lib/money";
-import { enviarParaProspect } from "@/lib/prospeccao/envio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * GERA O LINK DO ORÇAMENTO — e, se pedido, manda no WhatsApp do cliente.
+ * GERA O ORÇAMENTO — e, quando pedido, ENVIA O PDF COMO DOCUMENTO.
  *
- * O link é a parte que funciona SEMPRE: ele não depende de WhatsApp conectado,
- * então o operador pode copiar e colar na conversa que já tem aberta. O envio
- * automático é conveniência, e quando não dá (sem sessão, cliente sem telefone)
- * a resposta diz o MOTIVO em vez de fingir que enviou.
+ * Decisão do dono (01/12/2026): o PDF sai como documento pela sessão de
+ * WhatsApp CONFIGURADA em `organizations.settings.orcamento_pdf
+ * .channel_session_id`, com conversa e mensagem no inbox. O link/Web Share é
+ * reserva manual da tela, nunca fallback automático: um texto que o operador
+ * acha que era o PDF é pior que a falha visível.
  *
- * Só pedido no estágio de orçamento (`rascunho`/`em_analise`) ganha link: um
- * pedido já faturado não é proposta, é documento fiscal — e o link público não
- * pode mexer nele.
+ * Sem a configuração, a sessão caída ou o telefone ausente, a resposta diz o
+ * MOTIVO e não envia nada. A geração do arquivo fica em `gerarOrcamentoPdf` e
+ * não toca em canal; o envio é o único ponto que fala com o adapter.
  */
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-): Promise<Response> {
+export const dynamic = "force-dynamic";
+
+type Params = { params: Promise<{ id: string }> };
+
+const corpoSchema = z.object({
+  enviar: z.boolean().optional().default(false),
+  mensagem: z.string().trim().max(2000).optional(),
+});
+
+export async function POST(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("agent", { requestId, resource: "commercial_orders" });
   if (!authz.ok) return authz.response;
 
-  const { id } = await params;
-  const corpo = (await req.json().catch(() => null)) as { enviar?: unknown } | null;
-  const enviar = corpo?.enviar === true;
+  const bruto = await req.json().catch(() => null);
+  const parsed = corpoSchema.safeParse(bruto ?? {});
+  if (!parsed.success) {
+    return fail("validation_failed", "Dados inválidos.", 422, {
+      requestId,
+      details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
+    });
+  }
+  const enviar = parsed.data.enviar === true;
 
+  const { id } = await params;
   const admin = createAdminClient();
   const { data: pedidoDb } = await admin
     .from("commercial_orders")
@@ -59,7 +72,6 @@ export async function POST(
     cliente_nome: string;
     total_cents: number;
   };
-
   if (pedido.status !== "rascunho" && pedido.status !== "em_analise") {
     return fail(
       "conflict",
@@ -72,173 +84,136 @@ export async function POST(
   const token = assinarOrcamento({ orderId: pedido.id, orgId: authz.org.orgId });
   const url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${token}`;
 
-  // O contato é lido SEMPRE (e não só no caminho de envio): a tela precisa do
-  // telefone dele para abrir a conversa com o link pronto quando o envio
-  // automático não é possível. Normalizar aqui, com a regra da casa, evita o
-  // `wa.me/49…` sem DDI — que disca para outro país.
-  let contato: {
-    id: string;
-    name: string | null;
-    display_name: string | null;
-  } | null = null;
+  let contato: { id: string } | null = null;
   let telefone: string | null = null;
   if (pedido.contact_id) {
     const { data: contatoDb } = await admin
       .from("contacts")
-      .select("id, name, display_name, phone_number")
+      .select("id, phone_number")
       .eq("id", pedido.contact_id)
       .eq("organization_id", authz.org.orgId)
       .maybeSingle();
-    const c = contatoDb as unknown as {
-      id: string;
-      name: string | null;
-      display_name: string | null;
-      phone_number: string | null;
-    } | null;
+    const c = contatoDb as unknown as { id: string; phone_number: string | null } | null;
     if (c) {
-      contato = { id: c.id, name: c.name, display_name: c.display_name };
+      contato = { id: c.id };
       telefone = c.phone_number ? normalizaTelefone(c.phone_number) : null;
     }
   }
 
+  const supabase = await createClient();
+  let gerado: { pdf: Buffer; numero: number; nomeEmpresa: string };
+  try {
+    const resultado = await gerarOrcamentoPdf(supabase, authz.org.orgId, pedido.id);
+    if (!resultado) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
+    gerado = resultado;
+  } catch {
+    return fail("internal_error", "Não foi possível gerar o PDF do orçamento.", 500, {
+      requestId,
+    });
+  }
+
+  const payload = {
+    url,
+    numero: gerado.numero,
+    nome_empresa: gerado.nomeEmpresa,
+    telefone,
+    pdf_base64: gerado.pdf.toString("base64"),
+    pdf_nome: `orcamento-${gerado.numero}.pdf`,
+  };
+  const motivoDeContato = contato ? (telefone ? null : "sem_telefone") : "sem_cliente";
+
   if (!enviar) {
-    return ok({ url, enviado: false, motivo: null, telefone }, { requestId });
+    return ok({ ...payload, motivo: motivoDeContato }, { requestId });
   }
 
-  // ── Envio pelo WhatsApp ──────────────────────────────────────────────────
-  const { data: sessao } = await admin
-    .from("channel_sessions")
-    .select("id")
-    .eq("organization_id", authz.org.orgId)
-    .eq("status", "WORKING")
-    .is("archived_at", null)
-    .limit(1)
-    .maybeSingle();
-  const sessaoId = (sessao as unknown as { id?: string } | null)?.id ?? null;
-  if (!sessaoId) {
-    return ok({ url, enviado: false, motivo: "sem_sessao", telefone }, { requestId });
+  if (motivoDeContato || !contato || !telefone) {
+    return ok(
+      { ...payload, enviado: false, motivo: motivoDeContato ?? "sem_telefone" },
+      { requestId },
+    );
   }
 
-  if (!contato) {
-    return ok({ url, enviado: false, motivo: "sem_cliente", telefone }, { requestId });
-  }
-
-  if (!telefone) {
-    return ok({ url, enviado: false, motivo: "sem_telefone", telefone }, { requestId });
-  }
-
-  const { data: org } = await admin
+  // A sessão vem da CONFIGURAÇÃO, nunca do corpo. O id é validado contra a
+  // organização a cada envio: a sessão pode ter sido removida/desligada depois
+  // de salva.
+  const { data: orgDb } = await admin
     .from("organizations")
-    .select("display_name")
+    .select("settings")
     .eq("id", authz.org.orgId)
     .maybeSingle();
-  const nomeDaEmpresa =
-    (org as unknown as { display_name?: string } | null)?.display_name ?? "Orçamento";
+  const settings = ((orgDb as unknown as { settings: Record<string, unknown> | null } | null)
+    ?.settings ?? {}) as Record<string, unknown>;
+  const config = settings.orcamento_pdf as { channel_session_id?: unknown } | undefined;
+  const sessaoConfigurada =
+    config && typeof config.channel_session_id === "string" ? config.channel_session_id : null;
+  if (!sessaoConfigurada) {
+    return ok({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
+  }
 
-  const mensagem =
-    `Orçamento #${pedido.numero} — ${nomeDaEmpresa}\n` +
-    `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-    `Veja os itens e aprove por aqui: ${url}`;
+  // Revalidação imediata antes de enviar, e SEM cair para outra sessão: a
+  // sessão configurada é a única candidata. A checagem de provider/colunas
+  // seguras mora em `lib/channels`.
+  const sessao = await sessaoDeEnvioValida(admin, authz.org.orgId, sessaoConfigurada);
+  if (!sessao) {
+    return ok({ ...payload, enviado: false, motivo: "sem_sessao" }, { requestId });
+  }
+  if (sessao.status !== "WORKING") {
+    return ok({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
+  }
 
-  /**
-   * O PDF VAI COMO DOCUMENTO; O TEXTO É O PLANO B.
-   *
-   * O botão "Enviar por WhatsApp" mandava só o texto com o link, e o orçamento
-   * impresso nunca chegava no cliente. Aqui o mesmo PDF da rota
-   * `/commercial-orders/[id]/pdf` (mesmos `emitenteDoPdf` + `montarPedidosPdf`)
-   * sobe para `whatsapp-media` no caminho `{org}/{conversa}/…`, que é o que o
-   * `sendMessageHandler` aceita (`isMediaPathOwnedBy`), e sai como `document`
-   * com a mensagem atual de legenda.
-   *
-   * Qualquer falha (PDF, conversa, upload, envio) NÃO derruba o orçamento: cai
-   * no texto de sempre e devolve `motivo_documento`. Quando o documento sai,
-   * o texto não é chamado — nada de duplicar.
-   */
-  let motivoDocumento: string | null = null;
+  const legenda =
+    (parsed.data.mensagem ?? "").trim() ||
+    `Orçamento #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
+      `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
+      `Veja os itens e aprove por aqui: ${url}`;
+
+  let conversaId: string;
+  const curto = randomUUID().slice(0, 8);
   try {
-    const supabase = await createClient();
-    const [emitente, pedidosPdf] = await Promise.all([
-      emitenteDoPdf(supabase, authz.org.orgId),
-      montarPedidosPdf(supabase, authz.org.orgId, [pedido.id]),
-    ]);
-    const pedidoPdf = pedidosPdf[0];
-    if (!pedidoPdf) throw new Error("sem_dados_pdf");
-    const pdf = await renderPedidoPdf(emitente, pedidoPdf);
-    if (!pdf || pdf.length === 0) throw new Error("pdf_vazio");
+    conversaId = await ensureConversation(admin, authz.org.orgId, contato.id, sessao.id);
+  } catch {
+    logger.warn("[commercial-orders.orcamento] conversa falhou", {
+      organization_id: authz.org.orgId,
+      order_id: pedido.id,
+      motivo: "falha_documento",
+    });
+    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+  }
 
-    const conversaId = await ensureConversation(admin, authz.org.orgId, contato.id, sessaoId);
-    // Nome legível, único por envio: o cliente vê "orcamento-1234-ab12cd34.pdf".
-    const curto = randomUUID().slice(0, 8);
-    const caminho = `${authz.org.orgId}/${conversaId}/orcamento-${pedido.numero}-${curto}.pdf`;
-    const { error: erroUpload } = await admin.storage
-      .from("whatsapp-media")
-      .upload(caminho, pdf, { contentType: "application/pdf", upsert: false });
-    if (erroUpload) throw new Error("falha_upload");
+  const caminhoFinal = `${authz.org.orgId}/${conversaId}/orcamento-${gerado.numero}-${curto}.pdf`;
+  const { error: erroUpload } = await admin.storage
+    .from("whatsapp-media")
+    .upload(caminhoFinal, gerado.pdf, { contentType: "application/pdf", upsert: false });
+  if (erroUpload) {
+    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+  }
 
+  try {
     await sendMessageHandler(
       admin,
       { organization_id: authz.org.orgId, actor: { type: "user", id: authz.user.id }, requestId },
       {
         conversation_id: conversaId,
         type: "document",
-        body: mensagem,
-        media_storage_path: caminho,
+        body: legenda,
+        media_storage_path: caminhoFinal,
         media_mime: "application/pdf",
-        media_size_bytes: pdf.length,
+        media_size_bytes: gerado.pdf.length,
         metadata: { origem: "orcamento_pdf", order_id: pedido.id },
       },
     );
-
-    return ok(
-      { url, enviado: true, motivo: null, telefone, documento: true, motivo_documento: null },
-      { requestId },
-    );
-  } catch (erro) {
-    const codigo = erro instanceof Error ? erro.message : "";
-    motivoDocumento = codigo === "falha_upload" ? "falha_upload" : "falha_documento";
-    // Sem telefone no log (LGPD): só org, pedido e o passo que falhou.
-    logger.warn("[commercial-orders.orcamento] PDF não enviado; caindo no texto", {
+  } catch {
+    // Sem telefone no log (LGPD): org, pedido e o motivo do envio.
+    logger.warn("[commercial-orders.orcamento] envio do PDF falhou", {
       organization_id: authz.org.orgId,
       order_id: pedido.id,
-      motivo: motivoDocumento,
+      motivo: "falha_envio",
     });
+    return ok({ ...payload, enviado: false, motivo: "falha_envio" }, { requestId });
   }
 
-  const resultado = await enviarParaProspect(admin, {
-    orgId: authz.org.orgId,
-    usuarioId: authz.user.id,
-    requestId,
-    sessaoId,
-    prospect: {
-      id: contato.id,
-      nome: contato.display_name ?? contato.name ?? pedido.cliente_nome,
-      telefone_normalizado: telefone,
-    },
-    mensagem,
-  });
-
-  if (!resultado.ok) {
-    return ok(
-      {
-        url,
-        enviado: false,
-        motivo: "falha_envio",
-        telefone,
-        documento: false,
-        motivo_documento: motivoDocumento,
-      },
-      { requestId },
-    );
-  }
   return ok(
-    {
-      url,
-      enviado: true,
-      motivo: null,
-      telefone,
-      documento: false,
-      motivo_documento: motivoDocumento,
-    },
+    { ...payload, enviado: true, motivo: null, legenda_usada: legenda },
     { requestId },
   );
 }

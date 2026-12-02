@@ -7,10 +7,11 @@
  * o que ACONTECE com o cliente e com o atendente, e cada modo tem a sua
  * consequência escrita — inclusive a ruim.
  */
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast";
 
 import { RodapeDeSalvamento } from "@/components/nexus-ui/forms/rodape-de-salvamento";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/nexus-ui/forms/form-field";
@@ -25,6 +26,22 @@ export interface AtendimentoConfig {
   backoff_seconds: number;
   visibility_mode: VisibilityMode;
 }
+
+/** Uma sessão de WhatsApp da organização, como `GET /channel-sessions` devolve. */
+interface SessaoDeCanal {
+  id: string;
+  display_name: string;
+  phone_number: string | null;
+  status: string;
+}
+
+const STATUS_DO_CANAL: Record<string, string> = {
+  WORKING: "conectado",
+  SCAN_QR_CODE: "aguardando leitura do QR",
+  STARTING: "iniciando",
+  STOPPED: "desconectado",
+  FAILED: "falhou",
+};
 
 const MODO_COPY: Record<RoutingMode, { titulo: string; corpo: string }> = {
   manual: {
@@ -105,11 +122,63 @@ function Escolha({
   );
 }
 
-export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
+export function AtendimentoForm({
+  initial,
+  orcamentoPdf,
+}: {
+  initial: AtendimentoConfig;
+  orcamentoPdf: { channel_session_id: string | null };
+}) {
   const t = useT();
   const [form, setForm] = useState<AtendimentoConfig>(initial);
   const [salvo, setSalvo] = useState<AtendimentoConfig>(initial);
   const [isPending, startTransition] = useTransition();
+
+  // O número que envia o PDF do pedido. A lista vem da Central de Conexões;
+  // a escolha é salva em `settings.orcamento_pdf` pela rota dedicada.
+  const sessaoConfigurada = orcamentoPdf.channel_session_id ?? "";
+  const [sessao, setSessao] = useState(sessaoConfigurada);
+  const [sessaoSalva, setSessaoSalva] = useState(sessaoConfigurada);
+  const [sessoes, setSessoes] = useState<SessaoDeCanal[] | null>(null);
+  const [salvandoSessao, setSalvandoSessao] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    apiClient
+      .get<{ data: SessaoDeCanal[] }>("/api/v1/channel-sessions")
+      .then((corpo) => {
+        if (!vivo) return;
+        const lista = corpo.data ?? [];
+        setSessoes(lista);
+        // O GET da config já ignora sessão inválida; aqui a lista é a fonte e
+        // o select não pode ficar preso a um id que não existe mais.
+        if (sessaoConfigurada && !lista.some((s) => s.id === sessaoConfigurada)) {
+          setSessao("");
+          setSessaoSalva("");
+        }
+      })
+      .catch(() => {
+        if (vivo) setSessoes([]);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [sessaoConfigurada]);
+
+  async function salvarSessao() {
+    setSalvandoSessao(true);
+    try {
+      await apiClient.patch("/api/v1/settings/orcamento-pdf", {
+        channel_session_id: sessao || null,
+      });
+      setSessaoSalva(sessao);
+      toast.success(t("Número do PDF salvo."));
+    } catch (err) {
+      toast.error(err instanceof Error ? t(err.message) : t("Não consegui salvar."));
+    } finally {
+      setSalvandoSessao(false);
+    }
+  }
 
   const sujo = JSON.stringify(form) !== JSON.stringify(salvo);
 
@@ -227,6 +296,51 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             )}
           </p>
         ) : null}
+      </Card>
+
+      <Card className="hover-raise space-y-4 p-4" data-testid="orcamento-pdf-config">
+        <div>
+          <h2 className="text-sm font-semibold">{t("PDF do pedido pelo WhatsApp")}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Um clique envia o PDF do pedido como documento pelo número escolhido, e a conversa aparece no inbox. Sem número configurado, o envio cai no compartilhamento manual.",
+            )}
+          </p>
+        </div>
+        <FormField
+          label={t("Número que envia o PDF")}
+          id="orcamento-pdf-sessao"
+          hint={t("Aparecem o número e o estado da conexão. Só números conectados enviam.")}
+        >
+          <select
+            id="orcamento-pdf-sessao"
+            className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text disabled:opacity-60"
+            value={sessao}
+            onChange={(e) => setSessao(e.target.value)}
+            disabled={salvandoSessao || sessoes === null}
+          >
+            <option value="">{t("Compartilhamento manual (sem número)")}</option>
+            {(sessoes ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {`${s.phone_number ?? s.display_name} · ${t(STATUS_DO_CANAL[s.status] ?? s.status)}`}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        {sessoes !== null && sessoes.length === 0 && (
+          <p className="text-xs text-warning-fg" data-testid="orcamento-pdf-sem-canal">
+            {t("Nenhum número conectado. Conecte um em Conexões para enviar o PDF em um clique.")}
+          </p>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => void salvarSessao()}
+          disabled={salvandoSessao || sessao === sessaoSalva}
+          data-testid="salvar-orcamento-pdf"
+        >
+          {salvandoSessao ? t("Salvando…") : t("Salvar número")}
+        </Button>
       </Card>
 
       <RodapeDeSalvamento sujo={sujo} salvando={isPending} />

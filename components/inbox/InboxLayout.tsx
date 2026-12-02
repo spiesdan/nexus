@@ -148,28 +148,16 @@ export function InboxLayout({ initialSelectedId = null }: InboxLayoutProps = {})
   // devolver. Os demais filtros seguem como sempre, estado local de sessão.
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<InboxTab>(() => parseFilterParam(searchParams.get("filter")));
-  const [aux, setAux] = useState<Omit<InboxFiltersValue, "tab">>({
+  const [aux, setAux] = useState<Omit<InboxFiltersValue, "tab">>(() => ({
     search: "",
     onlyUnread: false,
-  });
+    // O número sobrevive ao refresh e ao link: o estado inicial vem da URL,
+    // como a aba. Sem isso, o seletor voltava a "todos" a cada F5 enquanto a
+    // lista continuava num número — dois filtros discordando na mesma tela.
+    channel_session_id: searchParams.get("channel_session_id") ?? undefined,
+  }));
   const filterValue: InboxFiltersValue = { tab, ...aux };
-  const setFilterValue = useCallback(
-    (next: InboxFiltersValue) => {
-      if (next.tab !== tab) {
-        setTab(next.tab);
-        atualizarQueryDaUrl((q) => q.set("filter", next.tab));
-      }
-      const { tab: _t, ...rest } = next;
-      setAux(rest);
-    },
-    [tab],
-  );
-
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
-  const [visibleIds, setVisibleIds] = useState<string[]>([]);
-  const [helpOpen, setHelpOpen] = useState(false);
-  /** A ficha do contato como painel deslizante — só existe abaixo do `xl`. */
-  const [fichaAberta, setFichaAberta] = useState(false);
   /**
    * A mensagem escolhida para responder "em cima".
    *
@@ -177,6 +165,35 @@ export function InboxLayout({ initialSelectedId = null }: InboxLayoutProps = {})
    * quem MOSTRA é o composer — são irmãos, e o estado comum é do pai.
    */
   const [respondendo, setRespondendo] = useState<ConversationMensagem | null>(null);
+  const setFilterValue = useCallback(
+    (next: InboxFiltersValue) => {
+      if (next.tab !== tab) {
+        setTab(next.tab);
+        atualizarQueryDaUrl((q) => q.set("filter", next.tab));
+      }
+      // TROCAR DE NÚMERO É TROCAR DE HISTÓRICO. O mesmo contato pode ter uma
+      // conversa por sessão; manter `selectedId` mostraria as mensagens do
+      // número A no B. Limpa a seleção (e o `?id=`), e a lista vazia espera a
+      // próxima escolha.
+      if (next.channel_session_id !== aux.channel_session_id) {
+        atualizarQueryDaUrl((q) => {
+          if (next.channel_session_id) q.set("channel_session_id", next.channel_session_id);
+          else q.delete("channel_session_id");
+          q.delete("id");
+        });
+        setSelectedId(null);
+        setRespondendo(null);
+      }
+      const { tab: _t, ...rest } = next;
+      setAux(rest);
+    },
+    [tab, aux.channel_session_id],
+  );
+
+  const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
+  /** A ficha do contato como painel deslizante — só existe abaixo do `xl`. */
+  const [fichaAberta, setFichaAberta] = useState(false);
 
   /**
    * A ORG tem automático de pé? Sobe para cá porque agora é a ABA que precisa —

@@ -46,6 +46,7 @@ export default async function AtendimentoSettingsPage() {
   const settings = ((data?.settings as Record<string, unknown> | null) ?? {}) as {
     routing?: unknown;
     visibility_mode?: VisibilityMode;
+    orcamento_pdf?: { channel_session_id?: string | null };
   };
   // `.catch(...)`: config antiga ou corrompida no jsonb não pode derrubar a
   // tela que serve justamente para consertá-la.
@@ -63,6 +64,7 @@ export default async function AtendimentoSettingsPage() {
 
       <AtendimentoForm
         initial={{ ...routing, visibility_mode: settings.visibility_mode ?? DEFAULT_VISIBILITY_MODE }}
+        orcamentoPdf={{ channel_session_id: settings.orcamento_pdf?.channel_session_id ?? null }}
       />
     </PaginaDeConfiguracao>
   );
