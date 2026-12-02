@@ -735,3 +735,41 @@ describe("NF fica em Detalhes, não na barra de ação", () => {
     expect(previa.textContent).toContain("Sim");
   });
 });
+
+/**
+ * 422 DO RESOLVEDOR NA EMISSÃO — A TELA MOSTRA O QUE A API DISSE.
+ *
+ * O documento/IE do destinatário é resolvido no servidor ao gerar o pedido.
+ * Quando o resolvedor recusa (422), o editor NÃO inventa um "emitir assim
+ * mesmo": passa o erro — com a mensagem da API — para o mesmo `showApiError`
+ * de todos os erros de ação. Este caso prende a mensagem e a ausência do atalho.
+ */
+describe("emissão bloqueada pelo resolvedor (422)", () => {
+  it("mostra a mensagem da API e não oferece emitir assim mesmo", async () => {
+    const { ApiError } = await import("@/lib/api/types");
+    const { showApiError } = await import("@/components/feedback/ApiErrorToast");
+    vi.mocked(showApiError).mockClear();
+
+    const erro = new ApiError(
+      422,
+      "destinatario_divergente",
+      undefined,
+      "req-422",
+      "O CNPJ do destinatário não confere com a ficha fiscal do cliente.",
+    );
+    vi.mocked(apiClient.post).mockRejectedValue(erro as never);
+
+    rascunho({ contatoId: BILL.id, clienteNome: "Bill Higiene" });
+    montar(BILL.id);
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar pedido" }));
+
+    await waitFor(() => expect(showApiError).toHaveBeenCalledWith(erro));
+    // A mensagem exata segue para o toast; o editor não a substitui por um
+    // genérico nem inventa um caminho de "emitir assim mesmo".
+    expect((showApiError as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0]).toBe(
+      erro,
+    );
+    expect(screen.queryByText(/emitir assim mesmo/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /emitir assim mesmo/i })).toBeNull();
+  });
+});

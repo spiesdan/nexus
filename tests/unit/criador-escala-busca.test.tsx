@@ -255,3 +255,71 @@ describe("o browser não recebe o catálogo inteiro", () => {
     expect(busca).toContain("limite=12");
   });
 });
+
+describe("seletor de cliente — fecha ao escolher e não mostra remoto antigo", () => {
+  it("digita daniel, escolhe, a lista fecha e os remotos da busca anterior somem", async () => {
+    const locais = [
+      {
+        id: "c-daniel",
+        fantasia: "Daniel Local",
+        display_name: "Daniel Local",
+        name: "Daniel Local",
+        phone_number: null,
+        email: null,
+      },
+      {
+        id: "c-outro",
+        fantasia: "Outro Cliente",
+        display_name: "Outro Cliente",
+        name: "Outro Cliente",
+        phone_number: null,
+        email: null,
+      },
+    ];
+    const anaRemota = {
+      id: "r-ana",
+      fantasia: "Ana Remota",
+      display_name: "Ana Remota",
+      name: "Ana Remota",
+      phone_number: null,
+      email: null,
+    };
+    vi.mocked(apiClient.get).mockImplementation((url: string) =>
+      Promise.resolve(
+        String(url).includes("search=ana") ? { data: [anaRemota] } : { data: [] },
+      ) as never,
+    );
+
+    const escolhido = vi.fn();
+    render(
+      <CustomerSelector
+        contatos={locais}
+        contatoId={null}
+        clienteNome=""
+        aoEscolher={escolhido}
+        textos={{ cliente: "Cliente", buscarCliente: "Buscar", clienteAvulso: "avulso" }}
+      />,
+    );
+    const campo = screen.getByLabelText("Cliente");
+
+    fireEvent.focus(campo);
+    fireEvent.change(campo, { target: { value: "ana" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Ana Remota/ })).toBeTruthy(), {
+      timeout: 1500,
+    });
+
+    fireEvent.change(campo, { target: { value: "daniel" } });
+    // O resultado da consulta anterior não pode sobreviver ao termo novo.
+    expect(screen.queryByRole("button", { name: /Ana Remota/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Daniel Local/ }));
+    expect(escolhido).toHaveBeenCalledWith("c-daniel", "Daniel Local");
+    // Fechou: a opção não está mais na tela.
+    expect(screen.queryByRole("button", { name: /Daniel Local/ })).toBeNull();
+
+    // Reabre ao focar, sem ressuscitar o remoto antigo.
+    fireEvent.focus(campo);
+    expect(screen.getByRole("button", { name: /Daniel Local/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ana Remota/ })).toBeNull();
+  });
+});

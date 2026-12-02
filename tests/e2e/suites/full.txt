@@ -114,3 +114,4 @@ expedicao-fila-205-elegiveis.spec.ts
 expedicao-rotas-390.spec.ts
 multi-campanha-retomada.spec.ts
 capturas-1053-barra.spec.ts
+capturas-1054-seletor.spec.ts
