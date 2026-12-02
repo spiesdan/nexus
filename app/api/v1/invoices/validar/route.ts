@@ -55,6 +55,9 @@ export async function POST(req: NextRequest): Promise<Response> {
       cliente_documento: avulsa.cliente_documento ?? null,
       contact_id: avulsa.contato_id ?? null,
     });
+    if (destinatario.divergencia) {
+      return fail("validation_failed", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", 422, { requestId });
+    }
     for (const falta of destinatario.faltando) {
       pendencias.push({
         campo: "cliente",
@@ -123,7 +126,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { data: pedido } = await supabase
     .from("commercial_orders")
     .select(
-      "id, numero, cliente_nome, cliente_documento, total_cents, frete_cents, status, contact_id, endereco_entrega",
+      "id, numero, cliente_nome, cliente_documento, origem, total_cents, frete_cents, status, contact_id, endereco_entrega",
     )
     .eq("id", parsed.data.order_id)
     .eq("organization_id", authz.org.orgId)
@@ -160,6 +163,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   // pedido emissível (CEP é opcional no TLocal) e deixava passar cidade que não
   // resolve no IBGE. Agora o que a tela mostra é o que o drain vai usar.
   const destinatario = await carregarDestinatario(supabase, authz.org.orgId, ped);
+  if (destinatario.divergencia) {
+    return fail("validation_failed", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", 422, { requestId });
+  }
   for (const falta of destinatario.faltando) {
     pendencias.push({
       campo: "cliente",

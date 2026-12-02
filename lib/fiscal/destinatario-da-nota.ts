@@ -24,7 +24,10 @@ import { enderecoDoPedido } from "./endereco-do-pedido";
 
 import type { AjusteDoDestinatario, ExtrasFiscais } from "@/lib/schemas/fiscal";
 
-import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
+import {
+  documentoDerivadoDoMercos,
+  documentoDoCadastro,
+} from "@/lib/contacts/documento-do-cadastro";
 
 import { municipioIbge, normalizarMunicipio, ufsPossiveisDoMunicipio } from "./municipio-ibge";
 
@@ -34,6 +37,8 @@ export interface PedidoParaDestinatario {
   cliente_nome?: string | null;
   cliente_documento?: string | null;
   contact_id?: string | null;
+  /** `mercos` = o documento do pedido é snapshot do ERP e pode divergir do cadastro. */
+  origem?: string | null;
   /** Reserva de endereço quando o cadastro está vazio (coletor Mercos não traz rua/número/bairro). */
   endereco_entrega?: string | null;
 }
@@ -95,6 +100,12 @@ export interface DestinatarioDaNota {
    * a UF informada não existe para o município, que tem uma única UF possível.
    */
   corrigido: { campo: "uf"; de: string; para: string } | null;
+  /**
+   * Pedido Mercos com documento diferente do contato vinculado E sem outro
+   * cadastro com o documento do snapshot. A emissão BLOQUEIA: nunca misturar
+   * CNPJ de um cadastro com IE/endereço de outro.
+   */
+  divergencia: { documentoPedido: string; documentoContato: string } | null;
 }
 
 const COLUNAS_DO_CONTATO =
@@ -330,7 +341,17 @@ export function montarDestinatario(
         }
       : null;
 
-  return { nome, documento, ie, indicador_ie, entrega, faltando, origem, corrigido };
+  return {
+    nome,
+    documento,
+    ie,
+    indicador_ie,
+    entrega,
+    faltando,
+    origem,
+    corrigido,
+    divergencia: null,
+  };
 }
 
 /**
@@ -368,6 +389,35 @@ async function cpfDecifrado(
   }
 }
 
+async function contatoComDocumento(
+  supabase: SupabaseClient,
+  organizationId: string,
+  documento: string,
+  excluirId: string,
+): Promise<ContatoFiscal | null> {
+  const porCnpj = await supabase
+    .from("contacts")
+    .select(COLUNAS_DO_CONTATO)
+    .eq("organization_id", organizationId)
+    .neq("id", excluirId)
+    .eq("cnpj", documento)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (porCnpj.data) return porCnpj.data as unknown as ContatoFiscal;
+
+  const porMetadado = await supabase
+    .from("contacts")
+    .select(COLUNAS_DO_CONTATO)
+    .eq("organization_id", organizationId)
+    .neq("id", excluirId)
+    .eq("source_metadata->mercos->>documento", documento)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  return (porMetadado.data as unknown as ContatoFiscal) ?? null;
+}
+
 export async function carregarDestinatario(
   supabase: SupabaseClient,
   organizationId: string,
@@ -400,6 +450,47 @@ export async function carregarDestinatario(
     }
   }
 
+  /**
+   * DOCUMENTO DO PEDIDO × CONTATO — o caso do 19713.
+   *
+   * O snapshot do Mercos pode mudar antes do cadastro. Se o contato vinculado
+   * tem outro documento, procura na MESMA organização um cadastro com o
+   * documento do snapshot e usa o cadastro INTEIRO (documento + IE + endereço).
+   * Sem cadastro correspondente, a emissão é BLOQUEADA por `divergencia` — não
+   * se mistura CNPJ de um com IE de outro.
+   */
+  let divergencia: { documentoPedido: string; documentoContato: string } | null = null;
+  const documentoDoSnapshot = documentoFiscal(pedido.cliente_documento);
+  const documentoDoContato = documentoDoCadastro(contato)?.digitos ?? null;
+  if (
+    pedido.origem === "mercos" &&
+    contato &&
+    documentoDoSnapshot &&
+    documentoDoContato !== documentoDoSnapshot
+  ) {
+    const outro = await contatoComDocumento(
+      supabase,
+      organizationId,
+      documentoDoSnapshot,
+      contato.id,
+    );
+    if (outro) {
+      contato = outro;
+    } else if (documentoDoContato && documentoDerivadoDoMercos(contato)) {
+      // Cadastro derivado do Mercos (não editado à mão) e sem outro contato com
+      // o documento novo: NÃO emite misturando. Cadastro editado à mão é
+      // preservado e a emissão segue com ele (documento + IE da mesma ficha).
+      divergencia = {
+        documentoPedido: documentoDoSnapshot,
+        documentoContato: documentoDoContato,
+      };
+    } else if (!documentoDoContato && (contato.ie ?? "").trim() !== "") {
+      // Contato SEM documento, mas COM IE: usar o documento do snapshot com a
+      // IE do cadastro mistura duas fichas. Também bloqueia.
+      divergencia = { documentoPedido: documentoDoSnapshot, documentoContato: "" };
+    }
+  }
+
   // Fallback do CPF da ficha: se nem o cadastro (cnpj/mercos) nem o snapshot
   // do pedido têm documento, tenta o campo cifrado que o operador digitou.
   if (contato && !documentoDoCadastro(contato) && !documentoFiscal(pedido.cliente_documento)) {
@@ -407,5 +498,5 @@ export async function carregarDestinatario(
     if (cpf) pedido = { ...pedido, cliente_documento: cpf };
   }
 
-  return montarDestinatario(pedido, contato, ajuste);
+  return { ...montarDestinatario(pedido, contato, ajuste), divergencia };
 }

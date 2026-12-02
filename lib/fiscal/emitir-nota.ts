@@ -237,7 +237,7 @@ export async function emitirNota(input: EmitirNotaInput): Promise<NotaEmitida> {
   const { data: pedidos, error: erroPedidos } = await supabase
     .from("commercial_orders")
     .select(
-      "id, numero, cliente_nome, cliente_documento, contact_id, total_cents, frete_cents, status, informacoes_fiscais, observacoes, endereco_entrega",
+      "id, numero, cliente_nome, cliente_documento, contact_id, origem, total_cents, frete_cents, status, informacoes_fiscais, observacoes, endereco_entrega",
     )
     .in("id", ids)
     .eq("organization_id", orgId);
@@ -246,6 +246,7 @@ export async function emitirNota(input: EmitirNotaInput): Promise<NotaEmitida> {
     numero: number;
     cliente_nome: string;
     cliente_documento: string | null;
+    origem: string | null;
     contact_id: string | null;
     total_cents: number;
     frete_cents: number;
@@ -336,6 +337,9 @@ export async function emitirNota(input: EmitirNotaInput): Promise<NotaEmitida> {
     // Nome, CPF/CNPJ e IE digitados na tela vencem o cadastro/ snapshot.
     extras?.destinatario,
   );
+  if (destinatario.divergencia) {
+    throw new ApiError(422, "validation_failed", undefined, requestId, "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.");
+  }
   const entrega = extras?.entrega ?? destinatario.entrega;
 
   // A SEFAZ recusa a NF-e sem o endereço do destinatário (rejeição 726), e o
