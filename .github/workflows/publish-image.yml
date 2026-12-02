@@ -457,6 +457,7 @@ jobs:
             -e SUPABASE_SERVICE_ROLE_KEY=chave-de-mentira \
             -e SUPABASE_DB_URL=postgres://u:p@127.0.0.1:5432/postgres \
             -e SENTRY_DSN=off \
+            -e ORCAMENTO_CODE_PEPPER=smoke-pepper-com-mais-de-32-bytes-ok \
             nexus-smoke:pr
 
           # Espera o boot; falha rápido se o processo morreu (crashloop).

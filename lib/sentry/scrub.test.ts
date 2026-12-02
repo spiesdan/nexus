@@ -17,11 +17,22 @@ describe("scrubUrl", () => {
       `/api/v1/webhooks/in/${TOKEN}`,
       `/api/v1/webhooks/canal-qualquer/${TOKEN}`,
       `/team/accept-invite/${TOKEN}`,
+      `/o/${TOKEN}`,
+      `/o/${TOKEN}/pdf`,
+      `/api/v1/public/orcamento/${TOKEN}`,
     ]) {
       const out = scrubUrl(`https://crm.exemplo.com${path}`);
       expect(out).not.toContain(TOKEN);
       expect(out).toContain("[TOKEN]");
     }
+  });
+
+  it("redige o token da API pública do orçamento — a mesma credencial da página", () => {
+    // A rota não está sob `/o/`: sem esta alternativa, o bearer ia inteiro para o
+    // Sentry junto com nome do cliente, itens e preços.
+    const out = scrubUrl(`https://crm.exemplo.com/api/v1/public/orcamento/${TOKEN}?acao=aprovar`);
+    expect(out).not.toContain(TOKEN);
+    expect(out).toContain("[TOKEN]");
   });
 
   it("NÃO redige os segmentos [id], que são UUID e servem pra depurar", () => {

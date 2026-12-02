@@ -8,7 +8,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
-import { assinarOrcamento } from "@/lib/comercial/orcamento-link";
+import { garantirCodigoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
@@ -81,8 +81,20 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     );
   }
 
-  const token = assinarOrcamento({ orderId: pedido.id, orgId: authz.org.orgId });
-  const url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${token}`;
+  // Link curto: reusa o código ativo do pedido; o v1 não é mais emitido.
+  let url: string;
+  try {
+    const codigo = await garantirCodigoDoOrcamento(admin, {
+      organizationId: authz.org.orgId,
+      orderId: pedido.id,
+      createdBy: authz.user.id,
+    });
+    url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${codigo}`;
+  } catch {
+    return fail("internal_error", "Não foi possível gerar o link do orçamento.", 500, {
+      requestId,
+    });
+  }
 
   let contato: { id: string } | null = null;
   let telefone: string | null = null;

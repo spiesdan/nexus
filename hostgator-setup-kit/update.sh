@@ -444,6 +444,11 @@ gravar_imagens .env "$VERSAO_ALVO"
 # antes do `up`.
 garantir_segredo_do_sidecar
 
+# O pepper do link curto do orçamento (3.2.8) é exigido no BOOT (`lib/env.ts`,
+# 32+ bytes): instalação que atualiza sem ele não sobe. Gerar aqui é o que evita
+# pedir edição manual do `.env` a cada bump. Valor válido existente é preservado.
+garantir_pepper_do_orcamento
+
 # `dc pull` falha se alguma das imagens ainda não existir no registro — o
 # que acontece numa instalação atualizando para a primeira versão publicada
 # depois desta mudança, ou se um run de publicação quebrou. Nesse caso o compose

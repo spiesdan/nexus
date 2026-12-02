@@ -3,6 +3,7 @@ import { cookieSecure } from "@/lib/supabase/cookie-secure";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { limitarOrcamentoPublico } from "@/lib/comercial/orcamento-limite";
 import { BILLING_GATE_ALLOWLIST } from "@/lib/billing/gate";
 import { lerConfiguracaoBilling } from "@/lib/billing/config";
 import {
@@ -30,6 +31,33 @@ export async function proxy(request: NextRequest) {
   // exists as documentation of the intended deploy topology.
   const host = request.headers.get("host") ?? "";
   const isAdminSurface = host.startsWith("admin.") || pathname.startsWith("/admin");
+
+  // LINK PÚBLICO DO ORÇAMENTO: limite antes de qualquer render. A página não
+  // consegue responder 429 por si; o proxy consegue, e cobre página e PDF.
+  if (pathname.startsWith("/o/")) {
+    const retryAfter = await limitarOrcamentoPublico(
+      request.headers,
+      pathname.endsWith("/pdf") ? "pdf" : "pagina",
+    );
+    if (retryAfter !== null) {
+      return new NextResponse(
+        "<!doctype html><meta charset=\"utf-8\"><title>Muitas tentativas</title><p>Muitas tentativas. Tente em alguns minutos.</p>",
+        {
+          status: 429,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "retry-after": String(retryAfter),
+            "cache-control": "private, no-store",
+            "referrer-policy": "no-referrer",
+            "x-request-id": requestId,
+          },
+        },
+      );
+    }
+    response.headers.set("referrer-policy", "no-referrer");
+    response.headers.set("cache-control", "private, no-store");
+    return response;
+  }
 
   if (isPublicPath(pathname)) {
     return response;

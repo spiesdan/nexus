@@ -286,3 +286,125 @@ export async function peekRateLimit(bucket: string, windowSec: number): Promise<
     return emMemoria();
   }
 }
+
+/**
+ * COOLDOWN ANCORADO — para bloqueio que começa na tentativa, não no calendário.
+ *
+ * `checkRateLimit` é janela FIXA: a chave embute `floor(now / janela)` e o
+ * contador morre na virada. Isso serve para teto de tráfego (30/min), mas NÃO
+ * para "N falhas → bloqueio de 15 min": medido no link público, 11 inválidos a
+ * 1 s do fim da janela viravam 1 s depois `null`, e 10 no fim de uma janela
+ * mais 10 no início da seguinte somavam 20 sem bloquear nada.
+ *
+ * Aqui a chave NÃO carrega `windowStart`. O contador de tentativas nasce na
+ * primeira e expira `janelaSec` depois dela; o bloqueio é uma chave própria com
+ * TTL armado no momento em que o teto é atingido — morre por tempo, não por
+ * calendário.
+ *
+ * Aditivo de propósito: `checkRateLimit` segue intocado, porque webhook,
+ * dispatcher e autenticação dependem da semântica de janela fixa deles.
+ */
+export interface CooldownConfig {
+  /** Chave do contador de tentativas (sem `windowStart`). */
+  bucket: string;
+  /** Chave do bloqueio; separada para o TTL não acompanhar o contador. */
+  bloqueio: string;
+  /** Tentativas que ainda passam antes do bloqueio. */
+  limite: number;
+  /** Vida do contador de tentativas, em segundos, contada da primeira. */
+  janelaSec: number;
+  /** Duração do bloqueio, em segundos, contada do último inválido. */
+  bloqueioSec: number;
+}
+
+export interface CooldownResult {
+  /** `true` quando ESTA tentativa atingiu o teto e armou o bloqueio. */
+  bloqueado: boolean;
+  tentativas: number;
+  restanteSec: number;
+}
+
+/** Segundos restantes de um bloqueio. `0` = livre. */
+export async function cooldownRestanteSec(chave: string): Promise<number> {
+  const emMemoria = (): number => {
+    const balde = _memBuckets.get(chave);
+    if (!balde || balde.expiresAt <= Date.now()) return 0;
+    return Math.ceil((balde.expiresAt - Date.now()) / 1000);
+  };
+
+  const redis = getRedis();
+  if (!redis) return emMemoria();
+  try {
+    // `ttl` devolve -2 (chave ausente) e -1 (sem TTL); os dois são "livre".
+    const ttl = await redis.ttl(chave);
+    const doRedis = typeof ttl === "number" && ttl > 0 ? ttl : 0;
+    // Mesmo motivo do `peekRateLimit`: escrita que caiu para a memória com o
+    // Redis atendendo leitura. Num bloqueio de segurança, errar para o lado de
+    // manter bloqueado é o único lado aceitável.
+    return Math.max(doRedis, emMemoria());
+  } catch (err) {
+    declararFallback(err instanceof Error ? err.message : String(err));
+    return emMemoria();
+  }
+}
+
+/** Conta a tentativa e, ao atingir o teto, arma o bloqueio a partir de agora. */
+export async function registrarTentativaCooldown(cfg: CooldownConfig): Promise<CooldownResult> {
+  const tentativas = await contarAncorado(cfg.bucket, cfg.janelaSec);
+  if (tentativas >= cfg.limite) {
+    await armarBloqueio(cfg.bloqueio, cfg.bloqueioSec);
+    return { bloqueado: true, tentativas, restanteSec: cfg.bloqueioSec };
+  }
+  return { bloqueado: false, tentativas, restanteSec: 0 };
+}
+
+async function contarAncorado(bucket: string, ttlSec: number): Promise<number> {
+  const redis = getRedis();
+  if (!redis) return memIncrement(bucket, ttlSec);
+  try {
+    const count = await redis.incr(bucket);
+    // `expire` só na criação: o contador morre `ttlSec` depois da PRIMEIRA
+    // tentativa. Renovar a cada INCR transformaria a janela em "10 min sem
+    // atividade", que é outro limite (e deixaria a varredura sem fim).
+    if (count === 1) await redis.expire(bucket, ttlSec);
+    declararRedisDeVolta();
+    return count;
+  } catch (err) {
+    declararFallback(err instanceof Error ? err.message : String(err));
+    logger.warn("[ai-dispatcher.rate-limit] redis incr falhou; usando memória", {
+      error: err instanceof Error ? err.message : String(err),
+      bucket,
+    });
+    return memIncrement(bucket, ttlSec);
+  }
+}
+
+/**
+ * Arma (ou REarma) o bloqueio, sempre com o TTL contado de agora. Diferente de
+ * `memIncrement`, que preserva o `expiresAt` da primeira escrita — aqui rearmar
+ * é justamente o comportamento desejado: o cooldown corre do último inválido.
+ */
+function memArmar(chave: string, ttlSec: number): void {
+  _memBuckets.set(chave, { count: 1, expiresAt: Date.now() + ttlSec * 1000 });
+}
+
+async function armarBloqueio(chave: string, ttlSec: number): Promise<void> {
+  const redis = getRedis();
+  if (!redis) {
+    memArmar(chave, ttlSec);
+    return;
+  }
+  try {
+    // `EX` no SET, não INCR+EXPIRE: rearmar o bloqueio precisa REINICIAR o TTL
+    // do último inválido. Com INCR o valor subiria e o TTL antigo ficaria.
+    await redis.set(chave, 1, { ex: ttlSec });
+    declararRedisDeVolta();
+  } catch (err) {
+    declararFallback(err instanceof Error ? err.message : String(err));
+    logger.warn("[ai-dispatcher.rate-limit] redis set falhou; usando memória", {
+      error: err instanceof Error ? err.message : String(err),
+      bucket: chave,
+    });
+    memArmar(chave, ttlSec);
+  }
+}

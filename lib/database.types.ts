@@ -8276,6 +8276,64 @@ export type Database = {
           },
         ];
       };
+      orcamento_links: {
+        Row: {
+          codigo_hash: string;
+          created_at: string;
+          created_by: string | null;
+          expires_at: string;
+          id: string;
+          order_id: string;
+          organization_id: string;
+          revoked_at: string | null;
+          semente: string;
+        };
+        Insert: {
+          codigo_hash: string;
+          created_at?: string;
+          created_by?: string | null;
+          expires_at: string;
+          id?: string;
+          order_id: string;
+          organization_id: string;
+          revoked_at?: string | null;
+          semente: string;
+        };
+        Update: {
+          codigo_hash?: string;
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          id?: string;
+          order_id?: string;
+          organization_id?: string;
+          revoked_at?: string | null;
+          semente?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "orcamento_links_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "orcamento_links_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "commercial_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "orcamento_links_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       orders: {
         Row: {
           contact_id: string | null;

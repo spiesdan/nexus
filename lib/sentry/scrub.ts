@@ -69,13 +69,19 @@ export function scrubMessage(input: string): string {
  *     transporte assina — então na instalação padrão o token do path é a credencial
  *     INTEIRA daquela rota. Publicá-lo na telemetria a anula.
  *   /team/accept-invite/<token>       — link de convite, aberto no browser.
+ *   /o/<token|codigo>[/pdf]           — link público do orçamento (v1 ou curto);
+ *     o segmento é bearer token e não pode ir para a telemetria.
+ *   /api/v1/public/orcamento/<token>  — a MESMA credencial numa API JSON, que a
+ *     página usa para aprovar. Ela não fica sob o prefixo `/o/` do proxy, então
+ *     ficou de fora da primeira versão — um erro ali mandaria nome, itens e
+ *     preços com o bearer para o Sentry.
  *
  * O segmento do canal é `[^/]+` de propósito, não uma lista: canal novo ganha a
  * proteção sozinho, e este arquivo não precisa nomear provider (invariante 1 de
  * `docs/doctrine/restricao-de-canal.md`).
  */
 const CREDENTIAL_PATH =
-  /(\/api\/v1\/webhooks\/[^/?#\s]+\/|\/team\/accept-invite\/)[^/?#\s]+/g;
+  /(\/api\/v1\/webhooks\/[^/?#\s]+\/|\/api\/v1\/public\/orcamento\/|\/team\/accept-invite\/|\/o\/)[^/?#\s]+/g;
 
 /**
  * Redige credencial de path e valor de query string, preservando as CHAVES da query.

@@ -113,6 +113,14 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "de agent negada e anon/sem-org sem linha.",
   },
   {
+    tabela: "orcamento_links",
+    razao:
+      "tests/invariants/orcamento-codigo-rls.test.ts (0371/3.2.8) prova, em Postgres, " +
+      "que authenticated/anon não leem a tabela (service-role-only), que o hash é " +
+      "único global e que há um código ativo por pedido; o pedido é sempre carregado " +
+      "pelo org da linha.",
+  },
+  {
     tabela: "prospecting_followups",
     razao:
       "tests/invariants/prospect-membresia-campanhas.test.ts (0339) prova, com " +

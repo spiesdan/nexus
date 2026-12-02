@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { verificarOrcamento } from "@/lib/comercial/orcamento-link";
+import { resolverSegmentoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
+import { registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -20,15 +21,17 @@ type Params = { params: Promise<{ token: string }> };
 
 export async function GET(req: NextRequest, { params }: Params): Promise<Response> {
   const { token } = await params;
-  const carga = verificarOrcamento(token);
+  const admin = createAdminClient();
+  const carga = await resolverSegmentoDoOrcamento(admin, token);
   if (!carga) {
+    await registrarCodigoInvalido(req.headers);
     return new NextResponse("Link inválido ou vencido", { status: 404 });
   }
 
-  const admin = createAdminClient();
   const gerado = await gerarOrcamentoPdf(admin, carga.orgId, carga.orderId);
   if (!gerado) {
-    return new NextResponse("Orçamento não encontrado", { status: 404 });
+    await registrarCodigoInvalido(req.headers);
+    return new NextResponse("Link inválido ou vencido", { status: 404 });
   }
 
   const baixar = req.nextUrl.searchParams.get("baixar") === "1";
@@ -40,6 +43,7 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
         baixar ? "attachment" : "inline"
       }; filename="orcamento-${gerado.numero}.pdf"`,
       "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
       "X-Robots-Tag": "noindex",
     },
   });

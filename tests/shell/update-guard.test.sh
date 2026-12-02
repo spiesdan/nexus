@@ -233,8 +233,15 @@ run_update --to v1.1.0
 check "a atualização termina com sucesso" test "$RC" -eq 0
 check ".env aponta para a imagem da versão instalada" grep -q "^APP_IMAGE=${NS}/nexus:1.1.0$" .env
 check "a chave APP_IMAGE não duplicou" test "$(grep -c '^APP_IMAGE=' .env)" -eq 1
+# 3.2.8: o boot exige ORCAMENTO_CODE_PEPPER (32+ bytes). A instalação que
+# atualiza sem a var não pode exigir edição manual do .env.
+PEPPER1="$(grep -m1 '^ORCAMENTO_CODE_PEPPER=' .env | cut -d= -f2- | tr -d '\"')"
+check "pepper do orçamento foi gerado no update" test "${#PEPPER1}" -ge 32
+check "e sem duplicar a chave" test "$(grep -c '^ORCAMENTO_CODE_PEPPER=' .env)" -eq 1
 run_update --to v1.1.0 --force
 check "segunda execução também não duplica" test "$(grep -c '^APP_IMAGE=' .env)" -eq 1
+PEPPER2="$(grep -m1 '^ORCAMENTO_CODE_PEPPER=' .env | cut -d= -f2- | tr -d '\"')"
+check "segunda execução PRESERVA o pepper (trocar invalidaria os links vivos)" test "$PEPPER2" = "$PEPPER1"
 check "as outras chaves do .env sobreviveram" grep -q '^INTERNAL_SECRET=segredo$' .env
 check "a política de pull vira 'missing' — a tag é imutável, e 'always' derrubaria o CRM se o GHCR caísse" \
   grep -q '^APP_PULL_POLICY=missing$' .env

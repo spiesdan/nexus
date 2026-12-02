@@ -13,6 +13,7 @@ import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
+import { garantirCodigoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
 import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
 import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
 import { renderPedidoPdf } from "@/lib/comercial/pedido-pdf";
@@ -27,7 +28,7 @@ vi.mock("@/lib/prospeccao/envio", () => ({ enviarParaProspect: vi.fn() }));
 vi.mock("@/lib/automation/start-conversation", () => ({ ensureConversation: vi.fn() }));
 vi.mock("@/lib/channels", () => ({ sessaoDeEnvioValida: vi.fn() }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: vi.fn() }));
-vi.mock("@/lib/comercial/orcamento-link", () => ({ assinarOrcamento: vi.fn(() => "token") }));
+vi.mock("@/lib/comercial/orcamento-codigo-db", () => ({ garantirCodigoDoOrcamento: vi.fn() }));
 vi.mock("@/lib/comercial/emitente-pdf", () => ({ emitenteDoPdf: vi.fn() }));
 vi.mock("@/lib/comercial/montar-pedidos", () => ({ montarPedidosPdf: vi.fn() }));
 vi.mock("@/lib/comercial/pedido-pdf", () => ({ renderPedidoPdf: vi.fn() }));
@@ -109,6 +110,7 @@ beforeEach(() => {
   uploads = [];
   tabelas = [];
 
+  vi.mocked(garantirCodigoDoOrcamento).mockResolvedValue("ABCDEFGHJKMN");
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: "u1" },
@@ -162,7 +164,7 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     await chamar({ enviar: true });
     const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
     expect(entrada.body).toContain("Orçamento #10 — Bill Comercio");
-    expect(entrada.body).toContain("https://app.test/o/token");
+    expect(entrada.body).toContain("https://app.test/o/ABCDEFGHJKMN");
   });
 
   it("sem número configurado não envia e diz o motivo", async () => {

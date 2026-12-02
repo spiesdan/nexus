@@ -7,11 +7,11 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { verificarOrcamento } from "@/lib/comercial/orcamento-link";
+import { resolverSegmentoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-vi.mock("@/lib/comercial/orcamento-link", () => ({ verificarOrcamento: vi.fn() }));
+vi.mock("@/lib/comercial/orcamento-codigo-db", () => ({ resolverSegmentoDoOrcamento: vi.fn() }));
 vi.mock("@/lib/comercial/orcamento-pdf", () => ({ gerarOrcamentoPdf: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
@@ -29,7 +29,7 @@ function chamar(token = "tok", query = "") {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createAdminClient).mockReturnValue({} as never);
-  vi.mocked(verificarOrcamento).mockReturnValue({
+  vi.mocked(resolverSegmentoDoOrcamento).mockResolvedValue({
     orderId: PEDIDO,
     orgId: ORG,
     expiraEm: 9_999_999_999,
@@ -50,8 +50,20 @@ describe("GET /o/[token]/pdf", () => {
     expect(res.headers.get("content-type")).toBe("application/pdf");
     expect(res.headers.get("content-disposition")).toContain('filename="orcamento-10.pdf"');
     expect(res.headers.get("content-disposition")).toContain("inline");
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
     expect(bytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     expect(gerarOrcamentoPdf).toHaveBeenCalledWith(expect.anything(), ORG, PEDIDO);
+  });
+
+  it("aceita o segmento v1 antigo pelo mesmo resolvedor", async () => {
+    const res = await chamar("v1.eyJvIjoieCJ9.assinatura");
+    expect(res.status).toBe(200);
+    expect(resolverSegmentoDoOrcamento).toHaveBeenCalledWith(
+      expect.anything(),
+      "v1.eyJvIjoieCJ9.assinatura",
+    );
   });
 
   it("?baixar=1 vira attachment", async () => {
@@ -60,7 +72,7 @@ describe("GET /o/[token]/pdf", () => {
   });
 
   it("token inválido/vencido é 404 sem gerar PDF", async () => {
-    vi.mocked(verificarOrcamento).mockReturnValue(null);
+    vi.mocked(resolverSegmentoDoOrcamento).mockResolvedValue(null);
     const res = await chamar("vencido");
 
     expect(res.status).toBe(404);
