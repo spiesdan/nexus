@@ -561,6 +561,12 @@ export function DetalheDoPedido({
     nome: string;
   } | null>(null);
   const [motivoOrcamento, setMotivoOrcamento] = React.useState<string | null>(null);
+  // Envio em um clique pela sessão da organização. `motivoSessao` é o código
+  // que o servidor devolve quando NÃO enviou (sem número, sessão caída…); é
+  // ele que revela a reserva manual — a tela nunca finge um envio.
+  const [motivoSessao, setMotivoSessao] = React.useState<string | null>(null);
+  const [reservaAberta, setReservaAberta] = React.useState(false);
+  const [enviandoSessao, setEnviandoSessao] = React.useState(false);
   const [compartilhando, setCompartilhando] = React.useState(false);
   // 0297: uma revisão do Mercos em andamento (o scrape leva minutos).
   const [sincronizandoMercos, setSincronizandoMercos] = React.useState(false);
@@ -925,6 +931,8 @@ export function DetalheDoPedido({
     setGerandoLink(true);
     setWhatsappPendente(null);
     setMotivoOrcamento(null);
+    setMotivoSessao(null);
+    setReservaAberta(false);
     try {
       const corpo = await apiClient.post<{
         data: {
@@ -941,9 +949,8 @@ export function DetalheDoPedido({
       setTelefoneDoCliente(corpo.data.telefone);
       setPdfDoOrcamento({ base64: corpo.data.pdf_base64, nome: corpo.data.pdf_nome });
       setMensagemOrcamento(
-        `Olá! Segue o link para o orçamento ${pedido.numero} da ${corpo.data.nome_empresa}: ${corpo.data.url}`,
+        `Olá! Segue o link para o Pedido #${pedido.numero} feito na ${corpo.data.nome_empresa}: ${corpo.data.url}`,
       );
-      setMotivoOrcamento(corpo.data.telefone ? null : "sem_telefone");
       setModalOrcamento(true);
     } catch (e) {
       showApiError(e);
@@ -953,46 +960,105 @@ export function DetalheDoPedido({
   }
 
   /**
-   * O envio do PDF: no CELULAR pelo share sheet (o arquivo vai de verdade,
-   * com o WhatsApp como destino); no DESKTOP baixa o arquivo e abre a conversa
-   * no navegador — WhatsApp Web não aceita anexo por URL, então arrastar é o
-   * caminho e a tela diz isso.
+   * O ENVIO PRINCIPAL: um clique, pela sessão da organização.
+   *
+   * O servidor manda o PDF como DOCUMENTO pelo número configurado e a conversa
+   * aparece no inbox. A tela NÃO finge: `enviado:false` traz o motivo exato e
+   * só então a reserva manual aparece. Nada aqui chama WAHA nem cria conversa.
    */
-  async function enviarPdfDoOrcamento() {
+  async function enviarPdfPelaSessao() {
+    setEnviandoSessao(true);
+    setMotivoSessao(null);
+    setMotivoOrcamento(null);
+    setWhatsappPendente(null);
+    setReservaAberta(false);
+    try {
+      const corpo = await apiClient.post<{
+        data: {
+          enviado?: boolean;
+          motivo?: string | null;
+          telefone?: string | null;
+          pdf_base64?: string;
+          pdf_nome?: string;
+          url?: string;
+        };
+      }>(`/api/v1/commercial-orders/${pedido.id}/orcamento`, {
+        enviar: true,
+        mensagem: mensagemOrcamento,
+      });
+      if (corpo.data.telefone !== undefined) setTelefoneDoCliente(corpo.data.telefone);
+      if (corpo.data.pdf_base64 && corpo.data.pdf_nome) {
+        setPdfDoOrcamento({ base64: corpo.data.pdf_base64, nome: corpo.data.pdf_nome });
+      }
+      if (corpo.data.url) setLinkDoOrcamento(corpo.data.url);
+      if (corpo.data.enviado === true) {
+        toast.success(t("PDF enviado"));
+        setModalOrcamento(false);
+        return;
+      }
+      setMotivoSessao(corpo.data.motivo ?? "falha_envio");
+      setReservaAberta(true);
+    } catch (e) {
+      showApiError(e);
+      setMotivoSessao("falha_envio");
+      setReservaAberta(true);
+    } finally {
+      setEnviandoSessao(false);
+    }
+  }
+
+  /** Celular/tablet: toque + ponteiro grosso. Desktop, inclusive Safari, não. */
+  function dispositivoDeToque(): boolean {
+    if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+    const temToque = navigator.maxTouchPoints > 0;
+    const ponteiroGrosso =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    return temToque && ponteiroGrosso;
+  }
+
+  /**
+   * A RESERVA MANUAL — só aparece quando o envio pela sessão não foi possível.
+   *
+   * No CELULAR/TABLET, o share sheet leva o File de verdade. No DESKTOP
+   * (inclusive Safari do macOS, onde `canShare({files})` é true), baixa o PDF e
+   * abre o `wa.me` — WhatsApp Web não aceita anexo por URL, então a tela diz
+   * para arrastar o arquivo. Sem telefone, nada abre sozinho.
+   */
+  async function compartilharPdfManualmente() {
     if (!pdfDoOrcamento) return;
     setCompartilhando(true);
     setMotivoOrcamento(null);
     setWhatsappPendente(null);
     try {
+      const arquivo = arquivoDoOrcamento();
+      // Sem telefone não há conversa para abrir: baixa e deixa a mensagem
+      // copiável, sem abrir o share sheet nem o wa.me.
       if (!telefoneDoCliente) {
         baixarPdfDoOrcamento(pdfDoOrcamento.base64, pdfDoOrcamento.nome);
         setPdfBaixado(true);
         setMotivoOrcamento("sem_telefone");
         return;
       }
-
-      const arquivo = arquivoDoOrcamento();
-      let podeCompartilhar = false;
-      try {
-        podeCompartilhar =
-          !!arquivo &&
-          typeof navigator !== "undefined" &&
-          typeof navigator.canShare === "function" &&
-          typeof navigator.share === "function" &&
-          navigator.canShare({ files: [arquivo] });
-      } catch {
-        podeCompartilhar = false;
-      }
-
-      if (podeCompartilhar && arquivo) {
+      if (dispositivoDeToque() && arquivo) {
+        let podeCompartilhar = false;
         try {
-          await navigator.share({ files: [arquivo], text: mensagemOrcamento });
-          toast.success(t("PDF compartilhado. Escolha o WhatsApp e o contato."));
-          setModalOrcamento(false);
-          return;
-        } catch (erro) {
-          // Cancelar o share sheet não é falha: a pessoa desistiu de propósito.
-          if ((erro as Error)?.name === "AbortError") return;
+          podeCompartilhar =
+            typeof navigator.canShare === "function" &&
+            typeof navigator.share === "function" &&
+            navigator.canShare({ files: [arquivo] });
+        } catch {
+          podeCompartilhar = false;
+        }
+        if (podeCompartilhar) {
+          try {
+            await navigator.share({ files: [arquivo], text: mensagemOrcamento });
+            toast.success(t("PDF compartilhado. Escolha o WhatsApp e o contato."));
+            setModalOrcamento(false);
+            return;
+          } catch (erro) {
+            // Cancelar o share sheet não é falha: a pessoa desistiu de propósito.
+            if ((erro as Error)?.name === "AbortError") return;
+          }
         }
       }
 
@@ -1009,6 +1075,33 @@ export function DetalheDoPedido({
     } finally {
       setCompartilhando(false);
     }
+  }
+
+  function textoDoMotivoSessao(motivo: string | null): string | null {
+    if (motivo === "sem_numero_configurado") {
+      return t(
+        "Nenhum número configurado para enviar o PDF em um clique. Configure em Ajustes ou use o envio manual.",
+      );
+    }
+    if (motivo === "sem_sessao") {
+      return t("O número configurado não existe mais. Use o envio manual ou configure outro número.");
+    }
+    if (motivo === "sessao_caida") {
+      return t("O número configurado está desconectado. Reconecte em Conexões ou use o envio manual.");
+    }
+    if (motivo === "sem_cliente") {
+      return t("O pedido não tem cliente vinculado — o PDF está disponível para baixar.");
+    }
+    if (motivo === "sem_telefone") {
+      return t("O cliente não tem telefone no cadastro — baixe o PDF e copie a mensagem.");
+    }
+    if (motivo === "falha_documento") {
+      return t("Não foi possível gerar o PDF para o envio. Use o envio manual.");
+    }
+    if (motivo === "falha_envio") {
+      return t("O WhatsApp não confirmou o envio. Use o envio manual.");
+    }
+    return motivo ? t("Não foi possível enviar pela sessão. Use o envio manual.") : null;
   }
 
   function textoDoMotivoOrcamento(motivo: string | null): string | null {
@@ -1225,10 +1318,10 @@ export function DetalheDoPedido({
       <Dialog open={modalOrcamento} onOpenChange={setModalOrcamento}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t("Enviar orçamento por WhatsApp")}</DialogTitle>
+            <DialogTitle>{t("Enviar por WhatsApp")}</DialogTitle>
             <DialogDescription>
               {t(
-                "No celular, o PDF vai pelo compartilhamento com o WhatsApp como destino. No computador, ele é baixado e a conversa abre no navegador — arraste o arquivo para anexar.",
+                "O PDF sai pelo número configurado da organização, como documento, e a conversa aparece no inbox. Se o envio não estiver disponível, use o compartilhamento manual.",
               )}
             </DialogDescription>
           </DialogHeader>
@@ -1243,11 +1336,45 @@ export function DetalheDoPedido({
               onChange={(e) => setMensagemOrcamento(e.target.value)}
               rows={5}
             />
-            <p className="text-xs text-muted-foreground" data-testid="orcamento-telefone">
-              {telefoneDoCliente
-                ? t(`Telefone do cliente: ${telefoneDoCliente}`)
-                : t("Cliente sem telefone no cadastro.")}
-            </p>
+            <div className="space-y-1.5">
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="orcamento-telefone"
+              >
+                {t("Telefone do cliente")}
+              </label>
+              {/* O destino é o telefone NORMALIZADO que a rota devolve (hoje
+                  uma opção). Não há digitação de número novo nesta rodada. */}
+              <select
+                id="orcamento-telefone"
+                data-testid="orcamento-telefone"
+                className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text disabled:opacity-60"
+                value={telefoneDoCliente ?? ""}
+                onChange={(e) => setTelefoneDoCliente(e.target.value || null)}
+                disabled={!telefoneDoCliente}
+              >
+                {telefoneDoCliente ? (
+                  <option value={telefoneDoCliente}>{telefoneDoCliente}</option>
+                ) : (
+                  <option value="">{t("Sem telefone no cadastro")}</option>
+                )}
+              </select>
+              {!telefoneDoCliente && (
+                <p className="text-xs text-muted-foreground">
+                  {t("Sem telefone, nada abre sozinho: baixe o PDF e copie a mensagem.")}
+                </p>
+              )}
+            </div>
+            {motivoSessao && (
+              <p
+                className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-warning-fg"
+                role="alert"
+                data-testid="orcamento-motivo-sessao"
+                data-motivo={motivoSessao}
+              >
+                {textoDoMotivoSessao(motivoSessao)}
+              </p>
+            )}
             {textoDoMotivoOrcamento(motivoOrcamento) && (
               <p className="text-xs text-warning-fg" role="alert" data-testid="orcamento-motivo">
                 {textoDoMotivoOrcamento(motivoOrcamento)}
@@ -1261,11 +1388,11 @@ export function DetalheDoPedido({
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                onClick={() => void enviarPdfDoOrcamento()}
-                disabled={compartilhando || !pdfDoOrcamento}
+                onClick={() => void enviarPdfPelaSessao()}
+                disabled={enviandoSessao || !pdfDoOrcamento}
                 data-testid="orcamento-enviar"
               >
-                {compartilhando ? t("Enviando…") : t("Enviar PDF")}
+                {enviandoSessao ? t("Enviando…") : t("Enviar PDF do pedido por WhatsApp")}
               </Button>
               <Button
                 size="sm"
@@ -1299,6 +1426,28 @@ export function DetalheDoPedido({
                 </Button>
               )}
             </div>
+            {reservaAberta && (
+              <div
+                className="space-y-2 rounded-lg border border-warning/40 bg-warning-bg p-3"
+                data-testid="orcamento-reserva"
+              >
+                <p className="text-xs font-medium text-warning-fg">{t("Envio manual")}</p>
+                <p className="text-xs text-warning-fg">
+                  {t(
+                    "O envio pela sessão não aconteceu. No celular, o PDF vai pelo compartilhamento; no computador, ele é baixado e a conversa abre para você arrastar o arquivo.",
+                  )}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void compartilharPdfManualmente()}
+                  disabled={compartilhando || !pdfDoOrcamento}
+                  data-testid="orcamento-enviar-manual"
+                >
+                  {compartilhando ? t("Preparando…") : t("Enviar manualmente")}
+                </Button>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button size="sm" variant="ghost" onClick={() => setModalOrcamento(false)}>
