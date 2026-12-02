@@ -549,7 +549,7 @@ export const env = parsed.data;
 
 if (
   env.NODE_ENV === "production" &&
-  Buffer.byteLength(env.ORCAMENTO_CODE_PEPPER.trim(), "utf8") < 32
+  new TextEncoder().encode(env.ORCAMENTO_CODE_PEPPER.trim()).length < 32
 ) {
   throw new Error(
     "ORCAMENTO_CODE_PEPPER ausente ou com menos de 32 bytes: o link curto do orçamento não pode ser emitido/resolvido em produção. Gere com `openssl rand -base64 32`.",
