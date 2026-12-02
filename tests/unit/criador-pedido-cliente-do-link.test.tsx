@@ -84,8 +84,7 @@ const TEXTO = {
   prazoLivre: "Prazo livre",
   prazoPrecisaNf: "Prazo com NF",
   exigeNf: "Nota fiscal",
-  exigeNfCurto: "NF",
-  exigeNfOpcao: "Com NF",
+  exigeNfOpcao: "Este pedido é com NF",
   observacoes: "Observações",
   informacoesFiscais: "Informações fiscais (NF-e)",
   informacoesFiscaisDica: "Vai no infCpl da nota.",
@@ -268,7 +267,6 @@ describe("autosave restaura TODOS os campos editáveis", () => {
           condicao: "30 dias",
           formaPagamento: "agendado_30",
           exigeNf: true,
-          exigeNfCurto: "NF",
           observacoes: "Obs do cliente",
           obsInterna: "Só equipe",
           endereco: "Rua A, 10",
@@ -424,7 +422,6 @@ describe("revisão antes de finalizar (B.7)", () => {
           condicao: "30/60",
           formaPagamento: "agendado_30",
           exigeNf: true,
-          exigeNfCurto: "NF",
           observacoes: "Entregar à tarde",
           obsInterna: "Conferir",
           endereco: "Rua A, 10",
@@ -707,5 +704,34 @@ describe("rascunhoDeOutroCliente", () => {
     expect(rascunhoDeOutroCliente(null, "a")).toBe(false);
     // Sem cliente no rascunho (avulso/versão antiga) e link com cliente: conflito.
     expect(rascunhoDeOutroCliente({ contatoId: null }, "a")).toBe(true);
+  });
+});
+
+describe("NF fica em Detalhes, não na barra de ação", () => {
+  it("o controle existe na seção Detalhes e a barra não o carrega", () => {
+    montar();
+
+    const nf = document.getElementById("exige-nf") as HTMLInputElement;
+    expect(nf).toBeTruthy();
+    expect(nf.closest('[data-testid="barra-acoes-pedido"]')).toBeNull();
+    expect(nf.closest('section[aria-label="Detalhes do pedido"]')).toBeTruthy();
+    expect(screen.getByLabelText("Este pedido é com NF")).toBe(nf);
+
+    const barra = screen.getByTestId("barra-acoes-pedido");
+    expect(barra.textContent).not.toContain("Com NF");
+    expect(barra.textContent).not.toContain("Este pedido é com NF");
+  });
+
+  it("marcar em Detalhes reflete na prévia", async () => {
+    montar();
+    const nf = document.getElementById("exige-nf") as HTMLInputElement;
+
+    fireEvent.click(nf);
+    expect(nf.checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Visualizar" }));
+    const previa = await screen.findByRole("dialog");
+    expect(previa.textContent).toContain("Nota fiscal");
+    expect(previa.textContent).toContain("Sim");
   });
 });
