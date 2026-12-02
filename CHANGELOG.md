@@ -8,6 +8,17 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.6] — 2026-12-02
+
+### Corrigido
+
+- **NF em Detalhes e barra do pedido inteira no primeiro paint** A escolha "Este pedido é com NF" saiu da barra de ação e passou para a seção
+  Detalhes do pedido, onde ficam as condições da venda; a barra fica só com o
+  resumo, "Visualizar" e "Gerar pedido". Depois de gerado, a ficha continua
+  alternando sim/não pelo mesmo PATCH. A barra também deixa de nascer atrás da
+  barra de endereço do celular: ela sobe pela faixa coberta do visualViewport,
+  sem limiar que ignorasse a chrome, e acompanha o teclado abrir e fechar.
+
 ## [3.2.5] — 2026-12-02
 
 ### Adicionado
@@ -9743,7 +9754,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.5...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.6...HEAD
+[3.2.6]: https://github.com/spiesdan/nexus/compare/v3.2.5...v3.2.6
 [3.2.5]: https://github.com/spiesdan/nexus/compare/v3.2.4...v3.2.5
 [3.2.4]: https://github.com/spiesdan/nexus/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/spiesdan/nexus/compare/v3.2.2...v3.2.3
