@@ -377,7 +377,7 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
   function resposta(telefone: string | null = "+5547999998888") {
     return {
       data: {
-        url: "https://app.test/o/token",
+        url: "https://app.test/o/ABCDEFGHJKMN",
         numero: 19538,
         nome_empresa: "BILL COMERCIO DE ESTOPAS",
         telefone,
@@ -465,7 +465,7 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
     const texto = await abrirModal(usuario);
 
     expect(texto.value).toBe(
-      "Olá! Segue o link para o Pedido #19538 feito na BILL COMERCIO DE ESTOPAS: https://app.test/o/token",
+      "Olá! Segue o link para o Pedido #19538 feito na BILL COMERCIO DE ESTOPAS: https://app.test/o/ABCDEFGHJKMN",
     );
     const telefone = screen.getByTestId("orcamento-telefone") as HTMLSelectElement;
     expect(telefone.tagName).toBe("SELECT");
