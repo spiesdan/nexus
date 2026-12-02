@@ -1673,8 +1673,12 @@ esac
   # no .env de todo cliente — por cima do default pinado do compose, que então
   # nunca chegava a ninguém. O `dc pull` de cada update entregava qualquer versão
   # que o upstream tivesse publicado, sem ninguém ter testado.
-  # `latest-2026.7.2` é o mesmo digest de `latest` hoje (65e593e30bb7…).
-  envq WAHA_IMAGE "${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}"
+  # `latest-2026.11.1` é a tag de 2026-12-02. A 2026.7.2 anunciava WhatsApp Web
+  # 2.3000.1043857760 e o login era recusado (upstream #2191/#2198).
+  envq WAHA_IMAGE "${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}"
+  # `auto-web` busca a versão mais nova do WhatsApp Web no start e só a usa se
+  # for maior que a embutida; o valor exato (`2.3000.<revision>`) é o escape.
+  envq WAHA_NOWEB_WA_VERSION "${WAHA_NOWEB_WA_VERSION:-auto-web}"
   envq WAHA_DEFAULT_ENGINE "${WAHA_DEFAULT_ENGINE:-NOWEB}"
   envq UPSTASH_REDIS_REST_URL "http://srh:80"
   envq UPSTASH_REDIS_REST_TOKEN "$UPSTASH_REDIS_REST_TOKEN"

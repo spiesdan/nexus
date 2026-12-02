@@ -272,7 +272,7 @@ Medido em 06/10/2026.
 | `app`       | `${APP_IMAGE:-ghcr.io/spiesdan/nexus:stable}`        | Next.js (UI + API)                      |
 | `worker`    | `${WORKER_IMAGE:-ghcr.io/spiesdan/nexus-worker:stable}` | workers de `event_log` + crons          |
 | `scheduler` | `${SCHEDULER_IMAGE:-.../nexus-scheduler:stable}`        | agenda o `fiscal-drain` etc.            |
-| `waha`      | `devlikeapro/waha:latest-2026.7.2`                         | WhatsApp (pinned, **nunca republicar**) |
+| `waha`      | `devlikeapro/waha:latest-2026.11.1`                        | WhatsApp (pinned, **nunca republicar**; `auto-web`) |
 | `redis`     | `redis:7-alpine`                                           | fila/cache                              |
 | `srh`       | `hiett/serverless-redis-http@sha256:5b0bb92...`            | HTTP do Redis, **pinned por digest**    |
 | `caddy`     | `caddy:2-alpine`                                           | proxy/TLS                               |

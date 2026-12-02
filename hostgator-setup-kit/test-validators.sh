@@ -1533,6 +1533,17 @@ STUB
   fi
   printf '  ✓ o WAHA sai pinado no .env (%s), não em :latest\n' "$img_waha"
 
+  # O pin sozinho não basta: a 2026.7.2 anunciava WhatsApp Web que o WhatsApp
+  # recusa no login (QR não sai), e a correção depende do par imagem + engine.
+  if [ "$img_waha" != "devlikeapro/waha:latest-2026.11.1" ]; then
+    printf '  ✗ WAHA devia sair no pin 2026.11.1: %s\n' "$img_waha"; exit 1
+  fi
+  if [ "$(valor_no_env "$VPS_PROJ/.env" WAHA_NOWEB_WA_VERSION)" != "auto-web" ]; then
+    printf '  ✗ WAHA_NOWEB_WA_VERSION devia ser auto-web: %s\n' \
+      "$(grep -E '^WAHA_NOWEB_WA_VERSION=' "$VPS_PROJ/.env" || echo '(ausente)')"; exit 1
+  fi
+  printf '  ✓ instalação fresca grava 2026.11.1 + WAHA_NOWEB_WA_VERSION=auto-web\n'
+
   # ── A cor da marca sai da ENTREVISTA e chega ao .env ───────────────────────
   # Este é o caso que prova o defeito que o épico da marca deixou aberto: o
   # revendedor punha o nome dele e recebia o VERDE DO PRODUTO em todo e-mail de
