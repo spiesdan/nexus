@@ -144,12 +144,21 @@ services:
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregava ao cliente qualquer versão que o upstream tivesse
     # publicado — inclusive uma nunca testada por nós, no meio de uma
-    # atualização. `latest-2026.7.2` é o mesmo digest de `latest` hoje
-    # (65e593e30bb7…), então o pin não muda um bit; muda quem escolhe quando
-    # o WhatsApp do cliente troca de motor. Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # atualização. `latest-2026.11.1` é a tag publicada em 2026-12-02 07:18Z;
+    # muda quem escolhe quando o WhatsApp do cliente troca de motor. Bumpar faz
+    # parte do release.
+    #
+    # Por que subir de 2026.7.2: aquela versão anunciava WhatsApp Web
+    # 2.3000.1043857760 e o WhatsApp recusava o login (upstream #2191/#2198) —
+    # o QR não era gerado. Desde a 2026.8.1 o engine NOWEB aceita
+    # `WAHA_NOWEB_WA_VERSION=auto-web`, que busca a versão mais nova no start e
+    # só a usa se for maior que a embutida, sem depender de republicar a imagem.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     environment:
+      # `auto-web` (default) acompanha a versão do WhatsApp Web sem nova imagem.
+      # Para fixar uma versão exata, use `WAHA_NOWEB_WA_VERSION=2.3000.<revision>`.
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
       # hash. Sem o prefixo ele compara literal → o app (que manda o plaintext) toma 401.
       WAHA_API_KEY: "sha512:${WAHA_API_KEY_SHA512}"
