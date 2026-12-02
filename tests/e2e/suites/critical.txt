@@ -22,6 +22,7 @@ jornadas-ui-p1-01.spec.ts
 meu-dia-alertas.spec.ts
 meu-dia.spec.ts
 navegacao.spec.ts
+o-link-curto-do-orcamento.spec.ts
 password-recovery.spec.ts
 pedido-idempotencia.spec.ts
 pipelines-gestao.spec.ts
