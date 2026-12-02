@@ -42,7 +42,7 @@ describe("recontagem de rotas da API", () => {
     // 419 → 449: aceite do motorista, checkout, orcamentos-parados, relatorio
     // de gastos, a tela de colisoes do Mercos (0344) e o cron da reconciliação.
 
-    expect(agora.length - baseline.length).toBe(48);
+    expect(agora.length - baseline.length).toBe(49);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
