@@ -213,22 +213,35 @@ describe("montarDestinatario", () => {
 function clienteFalso(contatos: ContatoFiscal[]): SupabaseClient {
   function consulta() {
     const filtros: Record<string, string> = {};
+    const negados: [string, string][] = [];
     const api = {
       select: () => api,
+      neq: (coluna: string, valor: string) => {
+        negados.push([coluna, valor]);
+        return api;
+      },
       eq: (coluna: string, valor: string) => {
         filtros[coluna] = valor;
         return api;
       },
+      order: () => api,
+      limit: () => api,
       maybeSingle: async () => ({
         data:
-          contatos.find((c) =>
-            Object.entries(filtros).every(
-              ([coluna, valor]) =>
-                // O filtro de organização é do client real; o fixture não o carrega.
-                coluna === "organization_id" ||
-                (c as unknown as Record<string, unknown>)[coluna] === valor,
-            ),
-          ) ?? null,
+          contatos.find((c) => {
+            const docMercos = String(
+              ((c.source_metadata as { mercos?: { documento?: unknown } } | undefined)?.mercos
+                ?.documento ?? ""),
+            ).replace(/\D/g, "");
+            return (
+              negados.every(([col, val]) => (c as unknown as Record<string, unknown>)[col] !== val) &&
+              Object.entries(filtros).every(([coluna, valor]) => {
+                if (coluna === "organization_id") return true;
+                if (coluna === "source_metadata->mercos->>documento") return docMercos === valor;
+                return (c as unknown as Record<string, unknown>)[coluna] === valor;
+              })
+            );
+          }) ?? null,
       }),
     };
     return api;
@@ -255,6 +268,96 @@ describe("carregarDestinatario", () => {
     );
     expect(d.nome).toBe("Wanderlei Machado");
     expect(d.documento).toBe("12345678000195");
+  });
+
+  it("pedido Mercos com snapshot novo usa o OUTRO cadastro inteiro (doc + IE + endereço)", async () => {
+    const velho: ContatoFiscal = {
+      ...WANDERLEI,
+      id: "contato-velho",
+      cnpj: "75014258000308",
+      ie: "253340349",
+      source_metadata: { mercos: { documento: "75014258000308" } },
+    };
+    const novo: ContatoFiscal = {
+      ...WANDERLEI,
+      id: "contato-novo",
+      cnpj: "75014258000227",
+      ie: "250775824",
+      cidade: "Joinville",
+      source_metadata: { mercos: { documento: "75014258000227" } },
+    };
+    const d = await carregarDestinatario(clienteFalso([velho, novo]), "org", {
+      contact_id: velho.id,
+      cliente_documento: "75.014.258/0002-27",
+      origem: "mercos",
+    });
+
+    expect(d.divergencia).toBeNull();
+    expect(d.documento).toBe("75014258000227");
+    expect(d.ie).toBe("250775824");
+    expect(d.nome).toBe("Wanderlei Machado");
+  });
+
+  it("sem cadastro com o documento do snapshot, bloqueia em vez de misturar", async () => {
+    const velho: ContatoFiscal = {
+      ...WANDERLEI,
+      cnpj: "75014258000308",
+      ie: "253340349",
+      source_metadata: { mercos: { documento: "75014258000308" } },
+    };
+    const d = await carregarDestinatario(clienteFalso([velho]), "org", {
+      contact_id: velho.id,
+      cliente_documento: "75.014.258/0002-27",
+      origem: "mercos",
+    });
+
+    expect(d.divergencia).toEqual({
+      documentoPedido: "75014258000227",
+      documentoContato: "75014258000308",
+    });
+  });
+
+  it("contato sem documento e COM IE não mistura com o documento do snapshot", async () => {
+    const semDoc: ContatoFiscal = {
+      ...WANDERLEI,
+      cnpj: null,
+      ie: "253340349",
+      source_metadata: null,
+    };
+    const d = await carregarDestinatario(clienteFalso([semDoc]), "org", {
+      contact_id: semDoc.id,
+      cliente_documento: "75.014.258/0002-27",
+      origem: "mercos",
+    });
+    expect(d.divergencia).toEqual({
+      documentoPedido: "75014258000227",
+      documentoContato: "",
+    });
+  });
+
+  it("fora do Mercos o cadastro continua vencendo, sem bloqueio", async () => {
+    const d = await carregarDestinatario(clienteFalso([WANDERLEI]), "org", {
+      contact_id: WANDERLEI.id,
+      cliente_documento: "99.999.999/0001-99",
+      origem: "vendedor",
+    });
+    expect(d.divergencia).toBeNull();
+    expect(d.documento).toBe(WANDERLEI.cnpj);
+  });
+
+  it("contato com edição manual não é bloqueado nem trocado por um snapshot divergente", async () => {
+    const manual: ContatoFiscal = {
+      ...WANDERLEI,
+      cnpj: "75014258000308",
+      source_metadata: { mercos: { documento: "75014258000100" } },
+    };
+    const d = await carregarDestinatario(clienteFalso([manual]), "org", {
+      contact_id: manual.id,
+      cliente_documento: "75.014.258/0002-27",
+      origem: "mercos",
+    });
+    expect(d.divergencia).toBeNull();
+    expect(d.documento).toBe("75014258000308");
   });
 
   it("contato que sumiu não derruba a emissão: volta o que falta, para a tela completar", async () => {

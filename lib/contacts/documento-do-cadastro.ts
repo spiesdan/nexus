@@ -53,6 +53,27 @@ function documentoDoMercos(metadados: unknown): string | null {
  * XML é rejeição da SEFAZ, e "11 dígitos" é a única coisa que distingue CPF de
  * um número qualquer.
  */
+/** O documento do Mercos nos metadados, só dígitos e só 11/14. */
+export function documentoDoMercosNormalizado(
+  contato: ContatoComDocumento | null | undefined,
+): string | null {
+  const digitos = String(documentoDoMercos(contato?.source_metadata) ?? "").replace(/\D/g, "");
+  return digitos.length === 11 || digitos.length === 14 ? digitos : null;
+}
+
+/**
+ * `true` = o documento do cadastro veio do Mercos (ou não existe), então pode
+ * ser atualizado sem apagar edição manual. `cnpj` diferente do metadado é
+ * correção do operador e não é sobrescrito.
+ */
+export function documentoDerivadoDoMercos(
+  contato: ContatoComDocumento | null | undefined,
+): boolean {
+  const cnpj = String(contato?.cnpj ?? "").replace(/\D/g, "");
+  if (!cnpj) return true;
+  return documentoDoMercosNormalizado(contato) === cnpj;
+}
+
 export function documentoDoCadastro(
   contato: ContatoComDocumento | null | undefined,
 ): DocumentoDoCadastro | null {

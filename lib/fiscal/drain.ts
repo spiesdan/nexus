@@ -188,6 +188,10 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       cliente_documento: avulsa.cliente_documento ?? null,
       contact_id: avulsa.contato_id ?? null,
     });
+    if (destinatario.divergencia) {
+      await finalizar(admin, job, nota, "erro", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", null);
+      return { saidas: "concluido", destino: "erro" };
+    }
     entrega = nota.extras_fiscais?.entrega ?? destinatario.entrega;
     extras = entrega ? { ...(nota.extras_fiscais ?? {}), entrega } : nota.extras_fiscais;
 
@@ -225,7 +229,7 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
   } else {
     const { data: pedido } = await admin
       .from("commercial_orders")
-      .select("id, numero, cliente_nome, cliente_documento, contact_id, total_cents, frete_cents, endereco_entrega")
+      .select("id, numero, cliente_nome, cliente_documento, contact_id, origem, total_cents, frete_cents, endereco_entrega")
       .eq("id", nota.order_id)
       .maybeSingle();
     const ped = pedido as unknown as {
@@ -233,6 +237,7 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       numero: number;
       cliente_nome: string;
       cliente_documento: string | null;
+      origem: string | null;
       contact_id: string | null;
       total_cents: number;
       frete_cents: number;
@@ -272,6 +277,10 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       ped,
       nota.extras_fiscais?.destinatario,
     );
+    if (destinatario.divergencia) {
+      await finalizar(admin, job, nota, "erro", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", null);
+      return { saidas: "concluido", destino: "erro" };
+    }
     const entregaDoCadastro = nota.extras_fiscais?.entrega ?? destinatario.entrega;
     entrega = entregaDoCadastro;
     extras = entregaDoCadastro
