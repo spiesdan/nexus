@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.7] — 2026-12-02
+
+### Corrigido
+
+- **NF-e usa o cadastro certo quando o Mercos muda o documento do cliente** Quando o Mercos mudava o CNPJ de um cliente, o pedido guardava o documento novo
+  mas o cadastro continuava com o antigo — e a nota saía com o CNPJ velho. Agora
+  a sincronização revincula o pedido ao cadastro que tem o documento novo (com
+  documento, IE e endereço da mesma ficha) ou atualiza o cadastro vinculado quando
+  não há outro; um CNPJ editado à mão não é sobrescrito. Se não existir cadastro
+  com o documento do pedido, a emissão é bloqueada com motivo claro em vez de
+  misturar documento de um cliente com IE de outro.
+
 ## [3.2.6] — 2026-12-02
 
 ### Corrigido
@@ -9754,7 +9766,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.6...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.7...HEAD
+[3.2.7]: https://github.com/spiesdan/nexus/compare/v3.2.6...v3.2.7
 [3.2.6]: https://github.com/spiesdan/nexus/compare/v3.2.5...v3.2.6
 [3.2.5]: https://github.com/spiesdan/nexus/compare/v3.2.4...v3.2.5
 [3.2.4]: https://github.com/spiesdan/nexus/compare/v3.2.3...v3.2.4
