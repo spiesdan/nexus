@@ -57,7 +57,7 @@ const PEDIDO = (status: string) =>
     parcelas: [],
   }).replace(/'/g, "''");
 
-const ITENS = (qtd: number) =>
+const ITENS = (qtd: number, tabela: number | null = null) =>
   JSON.stringify([
     {
       product_id: PROD,
@@ -65,21 +65,23 @@ const ITENS = (qtd: number) =>
       produto_nome: "Produto Atomico",
       quantidade: qtd,
       preco_unit_cents: 1500,
+      preco_tabela_cents: tabela,
       desconto_pct: 0,
       subtotal_cents: 1500 * qtd,
     },
   ]).replace(/'/g, "''");
 
-function chamar(qtd: number, opts: { status?: string; baixar?: boolean; ignorar?: boolean; chave?: string | null; numero?: number } = {}) {
+function chamar(qtd: number, opts: { status?: string; baixar?: boolean; ignorar?: boolean; chave?: string | null; numero?: number; tabela?: number | null } = {}) {
   const {
     status = "aprovado",
     baixar = true,
     ignorar = false,
     chave = null,
     numero = 990001,
+    tabela = null,
   } = opts;
   return `select public.fn_criar_pedido_com_estoque(
-    '${ORG}'::uuid, ${numero}, '${PEDIDO(status)}'::jsonb, '${ITENS(qtd)}'::jsonb,
+    '${ORG}'::uuid, ${numero}, '${PEDIDO(status)}'::jsonb, '${ITENS(qtd, tabela)}'::jsonb,
     ${chave ? `'${chave}'` : "null"}, ${baixar}, ${ignorar}, false
   );`;
 }
@@ -169,4 +171,38 @@ describe("fn_criar_pedido_com_estoque", () => {
     // mesmo efeito do override atual, que só deixava de recusar).
     expect(saldo()).toBe(1);
   });
+
+  it("0372: grava o preço de tabela do item e deixa null quando não veio", () => {
+    ajustarSaldo(5);
+    sql(chamar(1, { status: "rascunho", baixar: false, numero: 990007, tabela: 2000 }));
+    sql(chamar(1, { status: "rascunho", baixar: false, numero: 990008 }));
+
+    const comTabela = sql(`
+      select coalesce(i.preco_tabela_cents::text, 'null')
+        from public.commercial_order_items i
+        join public.commercial_orders o on o.id = i.order_id
+       where o.organization_id = '${ORG}' and o.numero = 990007;
+    `);
+    const semTabela = sql(`
+      select coalesce(i.preco_tabela_cents::text, 'null')
+        from public.commercial_order_items i
+        join public.commercial_orders o on o.id = i.order_id
+       where o.organization_id = '${ORG}' and o.numero = 990008;
+    `);
+
+    // A coluna precisa chegar ao INSERT da RPC: com ORDER_STOCK_ATOMIC=true o
+    // caminho atômico é o único que grava, e um snapshot perdido aqui é
+    // invisível no resto do teste.
+    expect(comTabela).toBe("2000");
+    expect(semTabela).toBe("null");
+  });
+
+  it("0372: preço de tabela negativo é recusado pelo CHECK", () => {
+    const erro = falha(`
+      update public.commercial_order_items set preco_tabela_cents = -1
+       where order_id in (select id from public.commercial_orders where organization_id = '${ORG}');
+    `);
+    expect(erro).toContain("commercial_order_items_preco_tabela_nao_negativo");
+  });
+
 });

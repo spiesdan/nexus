@@ -3356,6 +3356,7 @@ export type Database = {
           order_id: string;
           organization_id: string;
           posicao: number;
+          preco_tabela_cents: number | null;
           preco_unit_cents: number;
           product_id: string | null;
           produto_codigo: string;
@@ -3370,6 +3371,7 @@ export type Database = {
           order_id: string;
           organization_id: string;
           posicao?: number;
+          preco_tabela_cents?: number | null;
           preco_unit_cents: number;
           product_id?: string | null;
           produto_codigo: string;
@@ -3384,6 +3386,7 @@ export type Database = {
           order_id?: string;
           organization_id?: string;
           posicao?: number;
+          preco_tabela_cents?: number | null;
           preco_unit_cents?: number;
           product_id?: string | null;
           produto_codigo?: string;
