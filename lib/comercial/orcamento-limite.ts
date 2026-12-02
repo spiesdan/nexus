@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
-import { checkRateLimit, peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import {
+  checkRateLimit,
+  cooldownRestanteSec,
+  registrarTentativaCooldown,
+} from "@/lib/ai/dispatcher/rate-limit";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 /**
@@ -16,11 +20,27 @@ import { ipDoCliente } from "@/lib/http/ip-do-cliente";
  * helper documenta. Sem IP, o limite por IP não entra (não cria balde global
  * compartilhado); o global continua.
  *
+ * ═══ POR QUE O BALDE DE INVÁLIDOS NÃO USA `checkRateLimit` ═══
+ *
+ * Janela fixa embute `floor(now/600)` na chave: o contador zera na virada do
+ * calendário, não no último inválido. Medido no head anterior — 11 inválidos a
+ * 1 s do fim da janela respondiam `null` 1 s depois, 10 no fim de uma janela
+ * mais 10 no início da seguinte davam 20 sem bloqueio, e um bloqueio "de 15
+ * min" armado a 1 s do fim valia 1 s. O declarado era 10/10 min → 15 min; o
+ * medido era calendário.
+ *
+ * Aqui o contador de inválidos tem chave SEM `windowStart` (TTL de 600 s contado
+ * da primeira tentativa) e o bloqueio é um `SET ... EX 900` próprio, rearmado a
+ * cada inválido que ainda chega — logo, ele morre 900 s depois do último. O
+ * `checkRateLimit` compartilhado segue intocado: página/PDF e o global continuam
+ * em janela fixa, e webhook/dispatcher/autenticação não mudam de semântica.
+ *
  * Nenhum log leva o código/URL.
  */
 const JANELA_MINUTO = 60;
 const JANELA_INVALIDO = 600;
 const BLOQUEIO_INVALIDO = 900;
+const LIMITE_INVALIDO = 10;
 const GLOBAL_POR_MINUTO = 5_000;
 
 function chaveIp(headers: Headers): string | null {
@@ -40,8 +60,8 @@ export async function limitarOrcamentoPublico(
   const ip = chaveIp(headers);
   if (!ip) return null;
 
-  const bloqueado = await peekRateLimit(`orq:publico:bloqueio:${ip}`, BLOQUEIO_INVALIDO);
-  if (bloqueado > 0) return BLOQUEIO_INVALIDO;
+  const restante = await cooldownRestanteSec(`orq:publico:bloqueio:${ip}`);
+  if (restante > 0) return restante;
 
   const limite = tipo === "pdf" ? 10 : 30;
   const porIp = await checkRateLimit(`orq:publico:${tipo}:${ip}`, limite, JANELA_MINUTO);
@@ -49,18 +69,17 @@ export async function limitarOrcamentoPublico(
 }
 
 /**
- * Conta tentativa inválida do caminho público. A 11ª em 10 min cria o bloqueio
- * de 15 min; as requisições seguintes já chegam barradas no proxy.
+ * Conta tentativa inválida do caminho público. A 10ª em até 10 min arma o
+ * bloqueio de 15 min; a requisição seguinte já chega barrada no proxy.
  */
 export async function registrarCodigoInvalido(headers: Headers): Promise<void> {
   const ip = chaveIp(headers);
   if (!ip) return;
-  const tentativas = await checkRateLimit(
-    `orq:publico:invalido:${ip}`,
-    10,
-    JANELA_INVALIDO,
-  );
-  if (!tentativas.allowed) {
-    await checkRateLimit(`orq:publico:bloqueio:${ip}`, 1, BLOQUEIO_INVALIDO);
-  }
+  await registrarTentativaCooldown({
+    bucket: `orq:publico:invalido:${ip}`,
+    bloqueio: `orq:publico:bloqueio:${ip}`,
+    limite: LIMITE_INVALIDO,
+    janelaSec: JANELA_INVALIDO,
+    bloqueioSec: BLOQUEIO_INVALIDO,
+  });
 }
