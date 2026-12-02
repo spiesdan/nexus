@@ -77,6 +77,7 @@ mfa-opcional.spec.ts
 navegacao.spec.ts
 notas-fiscais-modulo.spec.ts
 notificacoes-diz-o-que-falta.spec.ts
+o-link-curto-do-orcamento.spec.ts
 olhar-telas-do-epico.spec.ts
 password-recovery.spec.ts
 pedido-idempotencia.spec.ts

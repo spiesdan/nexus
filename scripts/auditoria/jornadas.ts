@@ -51,6 +51,7 @@ export const TRANSVERSAIS: Record<string, string> = {
   "capturas-1054-seletor": "evidência visual do seletor de cliente (J10): escolhe e fecha a lista com cliente real — ferramenta de captura no CI, não uma jornada nova",
   "captura-mapa-vazio": "evidência visual do estado sem coordenada na rota (J4): \"0 de N no mapa\" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI",
   "pedido-em-orcamento": "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
+  "o-link-curto-do-orcamento": "contrato transversal do link público do orçamento (J10): /o/<12> válido renderiza a página sem cookie; código inexistente cai na tela única — não é a jornada de criação do pedido",
   "abas-canonicas-nas-telas": "contrato de abas (6 telas) — vale para todas",
   "error-pages": "404/403/500/503 + documentos legais",
   "filterbar-unica-nas-listas": "contrato de barra de filtros (compras/estoque/carteira)",
