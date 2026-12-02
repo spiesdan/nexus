@@ -1,20 +1,15 @@
 ---
 impacto: nada_mudou
 secao: corrigido
-titulo: Orçamento em PDF pelo compartilhamento do celular e link no desktop
+titulo: Orçamento em PDF enviado pela sessão de WhatsApp configurada
 ---
 
-O botão "Enviar por WhatsApp" mandava o PDF pela sessão da organização, o que
-não é o que o dono quer. Agora abre um modal com a mensagem editável e o
-telefone do cliente: no celular, o PDF vai pelo compartilhamento do sistema
-(Web Share) com o WhatsApp como destino; no computador, o arquivo é baixado
-como `orcamento-{numero}.pdf` e a conversa abre em `wa.me` — arrastar o PDF é
-o que o WhatsApp Web aceita. Sem telefone, nada abre sozinho: a mensagem fica
-copiável e o PDF baixado.
+O "Enviar orçamento por WhatsApp" volta a enviar o PDF como documento, agora
+pela sessão escolhida em Configurações → Comercial (o número fica em
+`organizations.settings.orcamento_pdf.channel_session_id`). A conversa e a
+mensagem ficam no inbox, e a legenda é a que o operador editou no modal.
 
-Nada sai pela sessão de WhatsApp da organização e nenhuma conversa entra no
-inbox. O link público `/o/<token>` ganhou "Ver PDF" e "Baixar PDF", servidos
-pelo mesmo token assinado.
-
-O cabeçalho impresso segue com "Empresa" e o nome comercial de
-`settings.pdf_nome`.
+Sem número configurado, sessão caída, cliente ou telefone, a resposta diz o
+motivo e NADA é enviado — o link e o PDF continuam na tela como reserva manual.
+O PDF público em `/o/<token>` segue com "Ver PDF" e "Baixar PDF", e o cabeçalho
+continua com "Empresa" e o nome comercial de `settings.pdf_nome`.

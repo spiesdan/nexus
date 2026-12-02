@@ -650,6 +650,7 @@ export const AUDIT_ACTIONS = [
   "campaign.spend.updated",
   "campaign.spend.deleted",
   /** Configuração de formas/prazos por organização (0334). */
+  "settings.orcamento_pdf_changed",
   "settings.payment_method.created",
   "settings.payment_method.updated",
   "settings.payment_method.disabled",

@@ -24,6 +24,7 @@ export function getAdapter(provider: ChannelProvider): ChannelAdapter {
 }
 
 export { capabilitiesOf, CHANNEL_CAPABILITIES, DEFAULT_CHANNEL_PROVIDER } from "./capabilities";
+export { sessaoDeEnvioValida, type SessaoDeEnvio } from "./sessao-de-envio";
 export { CHANNEL_SESSION_REF_COLUMNS, resolveSessionRef } from "./session-ref";
 export type { ChannelSessionRef } from "./session-ref";
 export type {
