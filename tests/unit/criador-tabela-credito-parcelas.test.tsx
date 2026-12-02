@@ -436,7 +436,11 @@ describe("5 · crédito: avisa antes de gerar, com a régua do servidor", () => 
     rascunho({ contatoId: BILL.id, linhas: [linha({ precoTexto: "50,00" })] });
 
     montar({ contatoInicial: BILL.id });
-    await waitFor(() => expect(screen.getByText("Bill Higiene")).toBeTruthy());
+    await waitFor(() =>
+      expect((document.getElementById("busca-cliente") as HTMLInputElement).value).toBe(
+        "Bill Higiene",
+      ),
+    );
     // 9.000 de orçamento não é compromisso: nada a avisar.
     expect(screen.queryByTestId("credito-estourado")).toBeNull();
   });
@@ -453,7 +457,11 @@ describe("5 · crédito: avisa antes de gerar, com a régua do servidor", () => 
     rascunho({ contatoId: BILL.id, linhas: [linha({ precoTexto: "50,00" })] });
 
     montar({ contatoInicial: BILL.id });
-    await waitFor(() => expect(screen.getByText("Bill Higiene")).toBeTruthy());
+    await waitFor(() =>
+      expect((document.getElementById("busca-cliente") as HTMLInputElement).value).toBe(
+        "Bill Higiene",
+      ),
+    );
     expect(screen.queryByTestId("credito-estourado")).toBeNull();
   });
 });

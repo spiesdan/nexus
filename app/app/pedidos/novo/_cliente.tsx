@@ -54,13 +54,16 @@ export function filtrarContatos(
 ): ContatoOpcao[] {
   const b = termo.trim().toLowerCase();
   if (!b) return [];
-  const locais = contatos.filter((c) =>
+  const combina = (c: ContatoOpcao) =>
     [c.fantasia, c.display_name, c.name, c.phone_number, c.email]
       .filter(Boolean)
-      .some((v) => (v as string).toLowerCase().includes(b)),
-  );
+      .some((v) => (v as string).toLowerCase().includes(b));
+  const locais = contatos.filter(combina);
   const vistos = new Set(locais.map((c) => c.id));
-  return [...locais, ...remotos.filter((c) => !vistos.has(c.id))].slice(0, limite);
+  // O remoto também passa pelo termo VIGENTE: a resposta da busca anterior
+  // continuava na lista depois de a pessoa digitar outra coisa, e um "Daniel"
+  // de duas consultas atrás aparecia embaixo do termo novo.
+  return [...locais, ...remotos.filter((c) => !vistos.has(c.id) && combina(c))].slice(0, limite);
 }
 
 /**
@@ -101,6 +104,9 @@ export function CustomerSelector({
 }) {
   const t = useT();
   const [busca, setBusca] = React.useState(clienteNome);
+  // A lista abre ao focar/digitar e fecha ao escolher. Antes não havia estado:
+  // o resultado da busca anterior ficava na tela depois do clique.
+  const [aberto, setAberto] = React.useState(false);
   const [resumo, setResumo] = React.useState<ResumoDoCliente | null>(null);
 
   // Espelha a prop (restauração de rascunho / escolha externa).
@@ -215,20 +221,30 @@ export function CustomerSelector({
   );
 
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2"
+      onBlur={(e) => {
+        // Fechar só quando o foco sai do seletor: clicar numa opção mantém a
+        // lista viva até o clique fechar por escolha (Tab entre as opções
+        // continua funcionando).
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false);
+      }}
+    >
       <div className="space-y-1.5">
         <Label htmlFor="busca-cliente">{textos.cliente}</Label>
         <Input
           id="busca-cliente"
           value={busca}
+          onFocus={() => setAberto(true)}
           onChange={(e) => {
             setBusca(e.target.value);
+            setAberto(true);
             aoEscolher(null, e.target.value);
           }}
           placeholder={textos.buscarCliente}
           autoComplete="off"
         />
-        {filtrados.length > 0 && (
+        {aberto && filtrados.length > 0 && (
           <ul className="rounded-lg border bg-background shadow-sm">
             {filtrados.map((c) => {
               // Nome na primeira linha; telefone e cidade na segunda. A cidade
@@ -243,6 +259,8 @@ export function CustomerSelector({
                     className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted"
                     onClick={() => {
                       setBusca(nome);
+                      setRemotos([]);
+                      setAberto(false);
                       aoEscolher(c.id, nome);
                     }}
                     aria-label={[nome, c.phone_number, municipio].filter(Boolean).join(" — ")}
@@ -260,7 +278,7 @@ export function CustomerSelector({
         {/* Nenhum contato com esse nome não é erro: o campo aceita nome
             avulso. Mas o operador precisa SABER que nada foi encontrado, em
             vez de supor que a busca falhou. */}
-        {filtrados.length === 0 && busca.trim() !== "" && (
+        {aberto && filtrados.length === 0 && busca.trim() !== "" && (
           <p className="px-1 text-xs text-muted-foreground">
             {t("Nenhum contato encontrado — o nome digitado será usado como cliente avulso.")}
           </p>
