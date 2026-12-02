@@ -1233,7 +1233,7 @@ export function DetalheDoPedido({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <label className="text-xs font-medium text-muted-foreground" htmlFor="orcamento-mensagem">
+            <label className="block text-xs font-medium text-muted-foreground" htmlFor="orcamento-mensagem">
               {t("Mensagem")}
             </label>
             <Textarea
