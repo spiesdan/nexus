@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.9] — 2026-12-02
+
+### Corrigido
+
+- **O QR do WhatsApp volta a ser gerado (WAHA 2026.11.1 com auto-web)** A imagem do WAHA subiu de `latest-2026.7.2` para `latest-2026.11.1`. A 2026.7.2
+  anunciava o WhatsApp Web 2.3000.1043857760, e o WhatsApp recusava o login — o QR
+  não era gerado (upstream #2191/#2198). O engine NOWEB agora recebe
+  `WAHA_NOWEB_WA_VERSION=auto-web`, que busca a versão mais nova no start e só a
+  usa se for maior que a embutida; o valor exato (`2.3000.<revision>`) continua
+  disponível como escape. É bump de dependência de infraestrutura: nenhum
+  comportamento do produto muda. Instalação que fixou `WAHA_IMAGE` no próprio
+  `.env` continua com o valor dela — o default novo do compose vale para quem não
+  fixou.
+
 ## [3.2.8] — 2026-12-02
 
 ### Alterado
@@ -9798,7 +9812,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.8...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.9...HEAD
+[3.2.9]: https://github.com/spiesdan/nexus/compare/v3.2.8...v3.2.9
 [3.2.8]: https://github.com/spiesdan/nexus/compare/v3.2.7...v3.2.8
 [3.2.7]: https://github.com/spiesdan/nexus/compare/v3.2.6...v3.2.7
 [3.2.6]: https://github.com/spiesdan/nexus/compare/v3.2.5...v3.2.6
