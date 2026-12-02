@@ -189,7 +189,8 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       contact_id: avulsa.contato_id ?? null,
     });
     if (destinatario.divergencia) {
-      throw new Error("destinatario_divergente: documento do pedido difere do cadastro e não há cadastro correspondente");
+      await finalizar(admin, job, nota, "erro", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", null);
+      return { saidas: "concluido", destino: "erro" };
     }
     entrega = nota.extras_fiscais?.entrega ?? destinatario.entrega;
     extras = entrega ? { ...(nota.extras_fiscais ?? {}), entrega } : nota.extras_fiscais;
@@ -277,7 +278,8 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       nota.extras_fiscais?.destinatario,
     );
     if (destinatario.divergencia) {
-      throw new Error("destinatario_divergente: documento do pedido difere do cadastro e não há cadastro correspondente");
+      await finalizar(admin, job, nota, "erro", "Destinatário divergente: o documento do pedido não corresponde ao cadastro vinculado e não existe outro cadastro com esse documento. Corrija o vínculo do cliente antes de emitir.", null);
+      return { saidas: "concluido", destino: "erro" };
     }
     const entregaDoCadastro = nota.extras_fiscais?.entrega ?? destinatario.entrega;
     entrega = entregaDoCadastro;

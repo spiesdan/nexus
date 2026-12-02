@@ -33450,8 +33450,20 @@ begin
 
   update public.contacts
      set cnpj = case when length(v_novo) = 14 then v_novo else null end,
+         -- jsonb_set NÃO cria objeto intermediário: sem o set de '{mercos}'
+         -- antes, um contato com source_metadata '{}' ficava sem o documento
+         -- e o resolvedor o tratava como edição manual (emitia errado).
          source_metadata = jsonb_set(
-           coalesce(source_metadata, '{}'::jsonb),
+           jsonb_set(
+             coalesce(source_metadata, '{}'::jsonb),
+             '{mercos}',
+             case
+               when jsonb_typeof(coalesce(source_metadata, '{}'::jsonb)->'mercos') = 'object'
+                 then coalesce(source_metadata, '{}'::jsonb)->'mercos'
+               else '{}'::jsonb
+             end,
+             true
+           ),
            '{mercos,documento}',
            to_jsonb(new.cliente_documento),
            true

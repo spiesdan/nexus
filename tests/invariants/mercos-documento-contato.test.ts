@@ -28,13 +28,16 @@ const VELHO = "d0d1e0a2-9911-4000-8000-00000000000a";
 const NOVO = "d0d1e0a2-9911-4000-8000-00000000000b";
 const MANUAL = "d0d1e0a2-9911-4000-8000-00000000000c";
 const DERIVADO = "d0d1e0a2-9911-4000-8000-00000000000d";
+const ORG_D = "d0d1e0a2-9900-4000-8000-00000000000d";
+const SEM_META = "d0d1e0a2-9911-4000-8000-00000000000e";
 
 beforeAll(() => {
   sql(`
     insert into public.organizations (id, slug, legal_name, display_name) values
       ('${ORG}', 'mercdoc-a', 'Merc Doc A', 'A'),
       ('${ORG_B}', 'mercdoc-b', 'Merc Doc B', 'B'),
-      ('${ORG_C}', 'mercdoc-c', 'Merc Doc C', 'C')
+      ('${ORG_C}', 'mercdoc-c', 'Merc Doc C', 'C'),
+      ('${ORG_D}', 'mercdoc-d', 'Merc Doc D', 'D')
       on conflict (id) do nothing;
 
     insert into public.contacts (id, organization_id, display_name, cnpj, source_metadata) values
@@ -45,7 +48,8 @@ beforeAll(() => {
       ('${MANUAL}', '${ORG_B}'::uuid, 'Cliente Manual', '75014258000999',
        '{"mercos":{"documento":"75014258000100"}}'),
       ('${DERIVADO}', '${ORG_C}'::uuid, 'Cliente Derivado', '75014258000308',
-       '{"mercos":{"documento":"75014258000308"}}')
+       '{"mercos":{"documento":"75014258000308"}}'),
+      ('${SEM_META}', '${ORG_D}'::uuid, 'Cliente Sem Meta', '75014258000308', '{}')
       on conflict (id) do nothing;
 
     insert into public.commercial_orders
@@ -53,7 +57,8 @@ beforeAll(() => {
     values
       ('d0d1e0a2-9922-4000-8000-00000000000a', '${ORG}'::uuid, 920001, 'Cliente Velho', '75014258000308', '${VELHO}'::uuid, 'aprovado', 'mercos'),
       ('d0d1e0a2-9922-4000-8000-00000000000b', '${ORG_B}'::uuid, 920002, 'Cliente Manual', '75014258000308', '${MANUAL}'::uuid, 'aprovado', 'mercos'),
-      ('d0d1e0a2-9922-4000-8000-00000000000c', '${ORG_C}'::uuid, 920003, 'Cliente Derivado', '75014258000308', '${DERIVADO}'::uuid, 'aprovado', 'mercos')
+      ('d0d1e0a2-9922-4000-8000-00000000000c', '${ORG_C}'::uuid, 920003, 'Cliente Derivado', '75014258000308', '${DERIVADO}'::uuid, 'aprovado', 'mercos'),
+      ('d0d1e0a2-9922-4000-8000-00000000000d', '${ORG_D}'::uuid, 920004, 'Cliente Sem Meta', '75014258000308', '${SEM_META}'::uuid, 'aprovado', 'mercos')
       on conflict (id) do nothing;
   `);
 });
@@ -86,6 +91,19 @@ describe("trigger 0370 — documento do contato", () => {
     const linha = sql(`
       select cnpj || '|' || (source_metadata->'mercos'->>'documento')
         from public.contacts where id = '${DERIVADO}'::uuid;
+    `);
+    expect(linha).toBe("75014258000227|75014258000227");
+  });
+
+  it("source_metadata '{}' ganha o objeto mercos antes da chave documento", () => {
+    sql(`
+      update public.commercial_orders
+         set cliente_documento = '75014258000227'
+       where id = 'd0d1e0a2-9922-4000-8000-00000000000d'::uuid;
+    `);
+    const linha = sql(`
+      select cnpj || '|' || (source_metadata->'mercos'->>'documento')
+        from public.contacts where id = '${SEM_META}'::uuid;
     `);
     expect(linha).toBe("75014258000227|75014258000227");
   });
