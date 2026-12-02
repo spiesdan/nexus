@@ -16,6 +16,14 @@ KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 source "$KIT_DIR/_common.sh"
 enter_project
 
+# O script em execução veio do checkout ANTIGO. Guardamos o hash do que está
+# rodando para, depois do checkout, saber se a versão ALVO trocou o próprio
+# atualizador (ou a _common.sh) e precisa re-executar antes do pull/up. Sem
+# isso, um secret introduzido na versão nova nunca é criado pelo script velho —
+# foi o que subiu a 3.2.9 sem ORCAMENTO_CODE_PEPPER e deixou o app em 500.
+HASH_UPDATE_ANTES="$(hash_arquivo "$KIT_DIR/update.sh")"
+HASH_COMMON_ANTES="$(hash_arquivo "$KIT_DIR/_common.sh")"
+
 FORCE=""; SKIP_BACKUP=""; TARGET_TAG=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -208,6 +216,25 @@ if ! git checkout --quiet "$TARGET_TAG" 2>&1; then
   die "Não consegui trocar para a versão $TARGET_TAG (parece haver mudanças locais que divergem).
      Rode 'git status' pra ver, ou peça ajuda. NÃO mexi no banco — está tudo como estava."
 fi
+
+# ── 3.1 A etapa de env é da versão ALVO, não da que está rodando ─────────────
+# O `update.sh` em execução foi lido do checkout ANTIGO. Se a versão alvo muda
+# este arquivo (novo secret, nova garantia), a etapa nova não rodaria — foi o
+# caso do ORCAMENTO_CODE_PEPPER na 3.2.9: o script da 3.2.7 não o conhecia e o
+# app subiu em 500. Depois do checkout, se o script mudou, re-executamos UMA vez
+# com o script da versão alvo. A guarda evita laço; `--skip-backup` evita um
+# segundo dump (o backup já foi feito acima).
+if [ "${ATUALIZADOR_REEXEC:-0}" != "1" ]; then
+  if [ "$(hash_arquivo "$KIT_DIR/update.sh")" != "$HASH_UPDATE_ANTES" ] || \
+     [ "$(hash_arquivo "$KIT_DIR/_common.sh")" != "$HASH_COMMON_ANTES" ]; then
+    c_ylw "→ a versão $TARGET_TAG traz um atualizador novo; retomando com ele antes de subir o parque"
+    export ATUALIZADOR_REEXEC=1
+    _args=(--to "$TARGET_TAG" --skip-backup)
+    [ -n "$FORCE" ] && _args+=(--force)
+    exec bash "$KIT_DIR/update.sh" "${_args[@]}"
+  fi
+fi
+
 [ -n "${NEXUS_AGENT_REPORT:-}" ] && eval "${NEXUS_AGENT_REPORT_CMD}" codigo
 
 # ── 3.5 Pausa das automações ANTES do DDL ───────────────────────────────────

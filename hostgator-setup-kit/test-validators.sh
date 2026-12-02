@@ -2787,6 +2787,34 @@ else
   printf '  ✓ install.sh gera e grava o pepper no .env\n'
 fi
 
+# A ORDEM é o defeito real: o script que roda é o do checkout ANTIGO. Sem o
+# re-exec pós-checkout, a etapa de env da versão alvo nunca executa.
+if ! grep -q 'ATUALIZADOR_REEXEC' ./update.sh; then
+  printf '  ✗ update.sh não re-executa o script da versão alvo após o checkout\n'
+  fail=1
+elif ! grep -q 'exec bash "$KIT_DIR/update.sh"' ./update.sh; then
+  printf '  ✗ update.sh não executa o script novo (re-exec) — secret novo não nasce\n'
+  fail=1
+else
+  printf '  ✓ update.sh re-executa o script da versão alvo antes do pull/up\n'
+fi
+
+# Fail-closed: sem conseguir gerar, aborta antes de subir o app.
+if ! grep -q 'A atualização parou ANTES de subir o app' ./_common.sh; then
+  printf '  ✗ garantir_pepper_do_orcamento não é fail-closed (subiria sem pepper)\n'
+  fail=1
+else
+  printf '  ✓ pepper ausente e impossível de gerar aborta antes do app\n'
+fi
+
+# O exemplo e o install precisam declarar a variável (instalação limpa).
+if ! grep -q '^ORCAMENTO_CODE_PEPPER=' ../.env.example; then
+  printf '  ✗ .env.example não declara ORCAMENTO_CODE_PEPPER\n'
+  fail=1
+else
+  printf '  ✓ .env.example declara ORCAMENTO_CODE_PEPPER\n'
+fi
+
 # E o app precisa do caminho do certificado no formato que o sidecar valida
 # (`/certs/...`). Mandar só o nome faria TODO POST recusado com "deve estar
 # dentro de /certs/", e a tela mostraria só "nota não transmitida".

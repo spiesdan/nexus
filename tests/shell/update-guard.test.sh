@@ -227,10 +227,16 @@ echo "── 4. Atualização de verdade grava a imagem no .env, sem duplicar a 
 set_env_missing() { grep -v '^APP_PULL_POLICY=' .env > .env.t; echo 'APP_PULL_POLICY=missing' >> .env.t; mv .env.t .env; }
 set_env_missing
 git checkout --quiet main 2>/dev/null || git checkout --quiet master
-echo nova > nova.txt; git add -A; git commit --quiet -m "v1.1.0"; git tag v1.1.0
+echo nova > nova.txt
+# A versão ALVO muda o próprio update.sh: a linha abaixo só existe no script
+# de v1.1.0. Sem o re-exec pós-checkout, ela nunca roda — e é assim que um
+# secret novo deixa de ser criado (foi o caso do pepper na 3.2.9).
+printf '\ntouch "$PROJECT_DIR/.reexec-alvo-rodou"\n' >> hostgator-setup-kit/update.sh
+git add -A; git commit --quiet -m "v1.1.0"; git tag v1.1.0
 git checkout --quiet v0.9.0
 run_update --to v1.1.0
 check "a atualização termina com sucesso" test "$RC" -eq 0
+check "o update.sh da versão ALVO rodou (re-exec depois do checkout)" test -f .reexec-alvo-rodou
 check ".env aponta para a imagem da versão instalada" grep -q "^APP_IMAGE=${NS}/nexus:1.1.0$" .env
 check "a chave APP_IMAGE não duplicou" test "$(grep -c '^APP_IMAGE=' .env)" -eq 1
 # 3.2.8: o boot exige ORCAMENTO_CODE_PEPPER (32+ bytes). A instalação que
