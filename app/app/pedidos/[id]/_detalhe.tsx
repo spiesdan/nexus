@@ -964,7 +964,7 @@ export function DetalheDoPedido({
    *
    * O servidor manda o PDF como DOCUMENTO pelo número configurado e a conversa
    * aparece no inbox. A tela NÃO finge: `enviado:false` traz o motivo exato e
-   * só então a reserva manual aparece. Nada aqui chama WAHA nem cria conversa.
+   * só então a reserva manual aparece. Nada aqui fala com o canal nem cria conversa.
    */
   async function enviarPdfPelaSessao() {
     setEnviandoSessao(true);
