@@ -664,6 +664,48 @@ garantir_segredo_do_sidecar() {
   c_grn "✓ segredo do sidecar fiscal gerado e gravado no .env"
 }
 
+# ── Pepper do link curto do orçamento (3.2.8) ────────────────────────────────
+# O boot exige 32+ bytes (`lib/env.ts`); instalação que atualiza sem ele NÃO
+# sobe. Gerar aqui é o que impede o bump de exigir edição manual do `.env` —
+# e a regra de packaging é explícita nisso.
+#
+# Idempotente de propósito: valor válido existente é PRESERVADO. Trocá-lo
+# invalidaria todos os links `/o/<12>` já emitidos.
+garantir_pepper_do_orcamento() {
+  local env_de="${PROJECT_DIR:-.}/.env" valor tmp
+  [ -f "$env_de" ] || return 0
+
+  valor="$(grep -E '^ORCAMENTO_CODE_PEPPER=' "$env_de" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "'\"" || true)"
+  if [ "${#valor}" -ge 32 ]; then
+    export ORCAMENTO_CODE_PEPPER="$valor"
+    return 0
+  fi
+
+  valor="$(openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64 | tr -d '\n')"
+  if [ -z "$valor" ]; then
+    c_ylw "⚠ não consegui gerar ORCAMENTO_CODE_PEPPER — defina 32+ bytes no .env à mão."
+    return 0
+  fi
+
+  if grep -qE '^ORCAMENTO_CODE_PEPPER=' "$env_de" 2>/dev/null; then
+    # Existe vazia ou curta: substitui a linha no lugar, sem duplicar a chave.
+    tmp="$(mktemp "${env_de}.tmp.XXXXXX")"
+    awk -v v="$valor" '
+      /^ORCAMENTO_CODE_PEPPER=/ { print "ORCAMENTO_CODE_PEPPER=\"" v "\""; next }
+      { print }
+    ' "$env_de" > "$tmp" && mv "$tmp" "$env_de"
+  else
+    {
+      echo ""
+      echo "# Pepper do link curto do orçamento (/o/<12>). 32+ bytes."
+      echo "# Gerado pelo kit. NÃO troque: invalida todos os links já emitidos."
+      printf 'ORCAMENTO_CODE_PEPPER="%s"\n' "$valor"
+    } >> "$env_de"
+  fi
+  export ORCAMENTO_CODE_PEPPER="$valor"
+  c_grn "✓ pepper do link curto do orçamento gerado e gravado no .env"
+}
+
 # ── As três imagens que NÓS publicamos ───────────────────────────────────────
 # O namespace é constante e literal de propósito: ele está gravado no .env de
 # toda instalação viva, e derivá-lo de variável faria o kit antigo (que já está

@@ -2730,6 +2730,52 @@ else
   printf '  ✓ segredo do sidecar gerado por entropia e idempotente\n'
 fi
 
+# ── Pepper do link curto do orçamento (3.2.8) ───────────────────────────────
+# O boot exige 32+ bytes. Instalação que atualiza sem a var não pode exigir
+# edição manual do .env; e gerar de novo tem de PRESERVAR o valor existente,
+# senão todos os links /o/<12> já emitidos morrem.
+PEP_TMP="$(mktemp -d)"
+printf 'APP_NAME=x\n' > "$PEP_TMP/.env"
+( PROJECT_DIR="$PEP_TMP"; garantir_pepper_do_orcamento >/dev/null )
+PEP1="$(grep -m1 '^ORCAMENTO_CODE_PEPPER=' "$PEP_TMP/.env" | cut -d= -f2- | tr -d '\"')"
+if [ "${#PEP1}" -lt 32 ]; then
+  printf '  ✗ update não gerou ORCAMENTO_CODE_PEPPER (ou gerou curto)\n'
+  fail=1
+else
+  ( PROJECT_DIR="$PEP_TMP"; garantir_pepper_do_orcamento >/dev/null )
+  PEP2="$(grep -m1 '^ORCAMENTO_CODE_PEPPER=' "$PEP_TMP/.env" | cut -d= -f2- | tr -d '\"')"
+  if [ "$PEP2" != "$PEP1" ]; then
+    printf '  ✗ segunda execução TROCOU o pepper — invalidaria os links vivos\n'
+    fail=1
+  else
+    printf '  ✓ pepper do orçamento gerado com 32+ bytes e preservado no update\n'
+  fi
+fi
+
+# Valor curto (config antiga ou digitada à mão) não sobe: regenera.
+awk '/^ORCAMENTO_CODE_PEPPER=/{print "ORCAMENTO_CODE_PEPPER=curto"; next} {print}' \
+  "$PEP_TMP/.env" > "$PEP_TMP/.env.t" && mv "$PEP_TMP/.env.t" "$PEP_TMP/.env"
+( PROJECT_DIR="$PEP_TMP"; garantir_pepper_do_orcamento >/dev/null )
+PEP3="$(grep -m1 '^ORCAMENTO_CODE_PEPPER=' "$PEP_TMP/.env" | cut -d= -f2- | tr -d '\"')"
+if [ "${#PEP3}" -lt 32 ] || [ "$PEP3" = "curto" ]; then
+  printf '  ✗ pepper curto não foi regenerado — o app não sobe com <32 bytes\n'
+  fail=1
+else
+  printf '  ✓ pepper curto é regenerado (o boot exige 32+)\n'
+fi
+rm -rf "$PEP_TMP"
+
+# O install também tem de gerar e gravar — é a instalação limpa.
+if ! grep -q '^: "${ORCAMENTO_CODE_PEPPER:=$(gen_b64)}"' ./install.sh; then
+  printf '  ✗ install.sh não gera ORCAMENTO_CODE_PEPPER na instalação limpa\n'
+  fail=1
+elif ! grep -q '^  envq ORCAMENTO_CODE_PEPPER ' ./install.sh; then
+  printf '  ✗ install.sh não grava ORCAMENTO_CODE_PEPPER no .env\n'
+  fail=1
+else
+  printf '  ✓ install.sh gera e grava o pepper no .env\n'
+fi
+
 # E o app precisa do caminho do certificado no formato que o sidecar valida
 # (`/certs/...`). Mandar só o nome faria TODO POST recusado com "deve estar
 # dentro de /certs/", e a tela mostraria só "nota não transmitida".
