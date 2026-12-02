@@ -9,11 +9,16 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { limitarOrcamentoPublico, registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import {
   aprovarOrcamentoPublico,
   carregarOrcamentoPublico,
 } from "@/lib/comercial/orcamento-publico";
 
+vi.mock("@/lib/comercial/orcamento-limite", () => ({
+  limitarOrcamentoPublico: vi.fn(),
+  registrarCodigoInvalido: vi.fn(),
+}));
 vi.mock("@/lib/comercial/orcamento-publico", () => ({
   carregarOrcamentoPublico: vi.fn(),
   aprovarOrcamentoPublico: vi.fn(),
@@ -32,6 +37,8 @@ function post(corpoo: unknown): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(limitarOrcamentoPublico).mockResolvedValue(null);
+  vi.mocked(registrarCodigoInvalido).mockResolvedValue(undefined);
 });
 
 describe("GET /api/v1/public/orcamento/[token]", () => {
@@ -42,11 +49,31 @@ describe("GET /api/v1/public/orcamento/[token]", () => {
     expect(resposta.status).toBe(404);
   });
 
-  it("link que vale devolve o orçamento", async () => {
+  it("link inválido conta no mesmo balde do link curto — a API é superfície de enumeração", async () => {
+    vi.mocked(carregarOrcamentoPublico).mockResolvedValue(null);
+    const { GET } = await import("./route");
+    await GET(new NextRequest("http://localhost/x"), params("tok"));
+    expect(registrarCodigoInvalido).toHaveBeenCalledTimes(1);
+  });
+
+  it("rate limit barra ANTES de consultar o token, com Retry-After real", async () => {
+    vi.mocked(limitarOrcamentoPublico).mockResolvedValue(870);
+    const { GET } = await import("./route");
+    const resposta = await GET(new NextRequest("http://localhost/x"), params("tok"));
+
+    expect(resposta.status).toBe(429);
+    expect(resposta.headers.get("retry-after")).toBe("870");
+    expect(vi.mocked(carregarOrcamentoPublico)).not.toHaveBeenCalled();
+    expect(registrarCodigoInvalido).not.toHaveBeenCalled();
+  });
+
+  it("link que vale devolve o orçamento, sem cache e sem Referer", async () => {
     vi.mocked(carregarOrcamentoPublico).mockResolvedValue({ numero: 42 } as never);
     const { GET } = await import("./route");
     const resposta = await GET(new NextRequest("http://localhost/x"), params("tok"));
     expect(resposta.status).toBe(200);
+    expect(resposta.headers.get("cache-control")).toBe("private, no-store");
+    expect(resposta.headers.get("referrer-policy")).toBe("no-referrer");
     const corpo = (await resposta.json()) as { data: { numero: number } };
     expect(corpo.data.numero).toBe(42);
     expect(vi.mocked(carregarOrcamentoPublico)).toHaveBeenCalledWith(expect.anything(), "tok");
@@ -54,6 +81,16 @@ describe("GET /api/v1/public/orcamento/[token]", () => {
 });
 
 describe("POST /api/v1/public/orcamento/[token]", () => {
+  it("rate limit barra a aprovação antes do corpo e da escrita", async () => {
+    vi.mocked(limitarOrcamentoPublico).mockResolvedValue(900);
+    const { POST } = await import("./route");
+    const resposta = await POST(post({ acao: "aprovar" }), params("tok"));
+
+    expect(resposta.status).toBe(429);
+    expect(resposta.headers.get("retry-after")).toBe("900");
+    expect(vi.mocked(aprovarOrcamentoPublico)).not.toHaveBeenCalled();
+  });
+
   it("ação desconhecida é 422, antes de qualquer escrita", async () => {
     const { POST } = await import("./route");
     const resposta = await POST(post({ acao: "cancelar" }), params("tok"));
@@ -105,8 +142,12 @@ describe("POST /api/v1/public/orcamento/[token]", () => {
 
     vi.mocked(aprovarOrcamentoPublico).mockResolvedValue({ ok: false, motivo: "link_invalido" });
     expect((await POST(post({ acao: "aprovar" }), params("tok"))).status).toBe(404);
+    // Link inválido no POST conta no balde; pedido sumido/cancelado não é
+    // tentativa de adivinhar código.
+    expect(registrarCodigoInvalido).toHaveBeenCalledTimes(1);
 
     vi.mocked(aprovarOrcamentoPublico).mockResolvedValue({ ok: false, motivo: "nao_encontrado" });
     expect((await POST(post({ acao: "aprovar" }), params("tok"))).status).toBe(404);
+    expect(registrarCodigoInvalido).toHaveBeenCalledTimes(1);
   });
 });
