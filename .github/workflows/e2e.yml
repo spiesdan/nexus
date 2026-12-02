@@ -350,6 +350,7 @@ jobs:
         expedicao-nova-barra-mobile.spec.ts
         expedicao-fila-205-elegiveis.spec.ts
         expedicao-rotas-390.spec.ts
+        capturas-1053-barra.spec.ts
         meu-dia-alertas.spec.ts
         pedido-idempotencia.spec.ts        agente-marca-consulta.spec.ts agenda-marcar-pela-tela.spec.ts agenda-remarcar-e-cancelar.spec.ts
         agenda-tipos-de-agendamento.spec.ts agenda-grade-interativa.spec.ts
@@ -911,8 +912,10 @@ jobs:
           echo "suíte $SUITE: ${{ steps.suite.outcome }}"
           [ "${{ steps.suite.outcome }}" = "success" ]
 
+      # `always()`: as specs de captura (capturas-*) precisam das imagens no
+      # verde; o trace só existe na falha, mas o relatório e os PNGs são baratos.
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
           name: playwright-report
           path: |
