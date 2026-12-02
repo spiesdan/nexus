@@ -549,6 +549,9 @@ export const env = parsed.data;
 
 if (
   env.NODE_ENV === "production" &&
+  // O `next build` roda com NODE_ENV=production e coleta dados de páginas; o
+  // pepper só é exigido no BOOT do servidor, não na construção da imagem.
+  process.env.NEXT_PHASE !== "phase-production-build" &&
   new TextEncoder().encode(env.ORCAMENTO_CODE_PEPPER.trim()).length < 32
 ) {
   throw new Error(
