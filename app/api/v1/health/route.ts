@@ -25,6 +25,7 @@ import { timingSafeEqual } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { ok } from "@/lib/api/wrappers";
 
+import { origemDoPepperDoOrcamento } from "@/lib/comercial/pepper";
 import { checkRateLimit, rateLimitBackend, statusDeSaudeDoRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { env } from "@/lib/env";
 import { alvoDe, classificarFalhaDeAlcance, type FalhaDeAlcance } from "@/lib/net/alcance";
@@ -306,6 +307,9 @@ export async function GET(req: NextRequest) {
       // um campo ausente — ele desliga a pergunta em vez de deixá-la aberta.
       // Por isso o fallback agora é "desconhecido", e não um número plausível.
       version: process.env.APP_VERSION || "desconhecido",
+      // De onde vem o pepper do link curto: explícito da env ou derivado do
+      // INTERNAL_SECRET. Só a origem — nunca o valor. Não mexe no status.
+      pepper_orcamento: { origem: origemDoPepperDoOrcamento() },
       timestamp: new Date().toISOString(),
       checks,
     },

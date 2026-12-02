@@ -46,10 +46,31 @@ describe("codigoDoOrcamento", () => {
     expect(`https://app.test/o/${codigo}`.length).toBeLessThanOrEqual(45);
   });
 
-  it("sem pepper não há fallback", () => {
+  it("sem pepper explícito, usa o pepper derivado do INTERNAL_SECRET (estável)", () => {
+    const seguroAnterior = process.env.INTERNAL_SECRET;
+    process.env.INTERNAL_SECRET = "segredo-de-teste";
     delete process.env.ORCAMENTO_CODE_PEPPER;
-    expect(() => codigoDoOrcamento(PEDIDO, SEMENTE)).toThrow(/ORCAMENTO_CODE_PEPPER/);
+
+    const derivado = codigoDoOrcamento(PEDIDO, SEMENTE);
+    expect(codigoDoOrcamento(PEDIDO, SEMENTE)).toBe(derivado);
+
+    // O explícito vence o derivado: o mesmo pedido muda de código.
     process.env.ORCAMENTO_CODE_PEPPER = PEPPER;
+    expect(codigoDoOrcamento(PEDIDO, SEMENTE)).not.toBe(derivado);
+
+    process.env.INTERNAL_SECRET = seguroAnterior;
+  });
+
+  it("sem pepper e sem INTERNAL_SECRET lança — nunca chave vazia", () => {
+    const pepperAnterior = process.env.ORCAMENTO_CODE_PEPPER;
+    const seguroAnterior = process.env.INTERNAL_SECRET;
+    delete process.env.ORCAMENTO_CODE_PEPPER;
+    delete process.env.INTERNAL_SECRET;
+
+    expect(() => codigoDoOrcamento(PEDIDO, SEMENTE)).toThrow(/INTERNAL_SECRET/);
+
+    process.env.ORCAMENTO_CODE_PEPPER = pepperAnterior;
+    process.env.INTERNAL_SECRET = seguroAnterior;
   });
 });
 

@@ -80,6 +80,16 @@ describe("GET /api/v1/health — o endereço interno não sai para quem não tem
     expect(data.checks.redis.status).toBe("down");
   });
 
+  it("diz a ORIGEM do pepper do link curto, nunca o valor", async () => {
+    const { GET } = await import("./route");
+    const { data } = await (await GET(pedido())).json();
+
+    expect(["env", "derivado"]).toContain(data.pepper_orcamento.origem);
+    // A origem é diagnóstico; o pepper, se saísse, anularia o HMAC do link.
+    const corpo = JSON.stringify(data.pepper_orcamento);
+    expect(corpo).not.toMatch(/[A-Za-z0-9_-]{40,}/);
+  });
+
   it("devolve o texto original a quem tem o segredo interno", async () => {
     const { GET } = await import("./route");
     const req = pedido("?verbose=1", { authorization: `Bearer ${SEGREDO}` });

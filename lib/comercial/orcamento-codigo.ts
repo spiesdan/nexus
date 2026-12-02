@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 
+import { pepperDoOrcamento } from "./pepper";
+
 /**
  * O CÓDIGO CURTO DO ORÇAMENTO — 12 chars base32 Crockford, determinístico.
  *
@@ -22,12 +24,10 @@ export type SegmentoDoOrcamento =
   | { tipo: "codigo"; codigo: string };
 
 function pepper(): string {
-  const valor = process.env.ORCAMENTO_CODE_PEPPER?.trim() ?? "";
-  if (Buffer.byteLength(valor, "utf8") < 32) {
-    // Sem fallback de dev: um pepper fraco é o mesmo que hash sem pepper.
-    throw new Error("ORCAMENTO_CODE_PEPPER ausente ou curto — link curto indisponível");
-  }
-  return valor;
+  // Explícito (>= 32 bytes) vence; sem ele, o pepper é derivado do
+  // INTERNAL_SECRET. Sem os dois, `pepperDoOrcamento` lança: nunca há HMAC com
+  // chave vazia — um pepper fraco é o mesmo que hash sem pepper.
+  return pepperDoOrcamento().pepper;
 }
 
 /** Forma canônica para o HMAC: maiúsculas e aliases Crockford. */
