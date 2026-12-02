@@ -41,3 +41,4 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-nova-barra-mobile.spec.ts
 capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
+capturas-1052-ficha.spec.ts
