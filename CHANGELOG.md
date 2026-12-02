@@ -8,6 +8,38 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.8] — 2026-12-02
+
+### Alterado
+
+- **Link do orçamento fica curto, com código opaco de 12 caracteres** O link público do orçamento deixa de ser o token assinado de 100+ caracteres e
+  passa a `/o/<12>` (e `/o/<12>/pdf`). O código é HMAC com pepper dedicado,
+  guardado no banco apenas como hash; o link antigo (v1) continua abrindo até
+  vencer. A página e o PDF aplicam limite de acesso e os links inválidos, expirados
+  ou revogados caem na mesma tela, sem revelar se o código existiu.
+
+### Corrigido
+
+- **Enviar o PDF de um pedido que já saiu do orçamento** O botão "Enviar por WhatsApp" recusava pedidos aprovados, faturados,
+  concluídos, expedidos ou entregues com "Este pedido já saiu do orçamento". Agora
+  esses pedidos mandam o PDF como documento pela sessão de WhatsApp configurada,
+  com a conversa no inbox, sem emitir link de aprovação — o arquivo sai como
+  `pedido-{numero}.pdf`. Rascunho e pedido em análise continuam com o link de
+  aprovação, e pedido cancelado continua recusado.
+
+- **Barra do pedido inteira no desktop e "Salvar orçamento" na barra** A barra do editor de pedido deixa de depender de `sticky` no último filho (que
+  ficava no fluxo, abaixo da dobra, no desktop): a página vira coluna com a altura
+  do conteúdo e a barra é o rodapé fixo da coluna, visível no topo, no meio e no
+  fim. No celular ela continua no rodapé, agora com o resumo em uma linha e as
+  ações na outra. "Salvar orçamento" entra na barra com a mesma ação do menu
+  ("Mais opções"), sem endpoint novo: grava rascunho e vai para a lista, com o
+  pedido em "Em orçamento".
+
+- **Seletor de cliente fecha ao escolher e não mostra busca antiga** O autocomplete de cliente no editor de pedido agora fecha a lista ao escolher
+  um contato e reabre ao focar/digitar. O resultado remoto da consulta anterior
+  não sobrevive ao termo novo — antes um "Daniel" de duas buscas atrás continuava
+  embaixo do texto digitado. O nome avulso e a navegação por teclado continuam.
+
 ## [3.2.7] — 2026-12-02
 
 ### Corrigido
@@ -9766,7 +9798,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.7...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.8...HEAD
+[3.2.8]: https://github.com/spiesdan/nexus/compare/v3.2.7...v3.2.8
 [3.2.7]: https://github.com/spiesdan/nexus/compare/v3.2.6...v3.2.7
 [3.2.6]: https://github.com/spiesdan/nexus/compare/v3.2.5...v3.2.6
 [3.2.5]: https://github.com/spiesdan/nexus/compare/v3.2.4...v3.2.5
