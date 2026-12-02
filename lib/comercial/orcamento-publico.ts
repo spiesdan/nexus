@@ -29,7 +29,7 @@ import { audit } from "@/lib/audit";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { ROTULO_DO_STATUS, type StatusDoPedido } from "@/lib/schemas/pedidos";
 
-import { verificarOrcamento } from "./orcamento-link";
+import { resolverSegmentoDoOrcamento } from "./orcamento-codigo-db";
 
 /** Estágios em que o pedido já saiu do orçamento — nada a aprovar. */
 const JA_APROVADO: ReadonlySet<StatusDoPedido> = new Set<StatusDoPedido>([
@@ -138,7 +138,7 @@ export async function carregarOrcamentoPublico(
   token: string,
   agoraMs = Date.now(),
 ): Promise<OrcamentoPublico | null> {
-  const carga = verificarOrcamento(token, agoraMs);
+  const carga = await resolverSegmentoDoOrcamento(admin, token, agoraMs);
   if (!carga) return null;
 
   const { data: pedidoDb } = await admin
@@ -218,7 +218,7 @@ export async function aprovarOrcamentoPublico(
   admin: SupabaseClient,
   p: { token: string; requestId: string; agoraMs?: number },
 ): Promise<ResultadoDaAprovacao> {
-  const carga = verificarOrcamento(p.token, p.agoraMs);
+  const carga = await resolverSegmentoDoOrcamento(admin, p.token, p.agoraMs);
   if (!carga) return { ok: false, motivo: "link_invalido" };
 
   const { data: pedidoDb } = await admin

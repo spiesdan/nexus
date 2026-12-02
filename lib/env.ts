@@ -458,6 +458,12 @@ const schema = z.object({
 
   // LGPD export (S-08.04)
   LGPD_SIGNING_KEY: z.string().optional().default(""),
+  /**
+   * Pepper do código curto do orçamento (3.2.8). 32+ bytes; sem fallback de
+   * dev no caminho que emite/resolve. Em produção o boot abaixo falha se
+   * faltar; em dev/teste o módulo do código lança ao ser usado.
+   */
+  ORCAMENTO_CODE_PEPPER: z.string().optional().default(""),
   LGPD_EXPORT_EXPIRES_HOURS: z.string().optional().default("72"),
   LGPD_DPO_EMAIL: z.string().optional().default(""),
 
@@ -540,6 +546,15 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+if (
+  env.NODE_ENV === "production" &&
+  Buffer.byteLength(env.ORCAMENTO_CODE_PEPPER.trim(), "utf8") < 32
+) {
+  throw new Error(
+    "ORCAMENTO_CODE_PEPPER ausente ou com menos de 32 bytes: o link curto do orçamento não pode ser emitido/resolvido em produção. Gere com `openssl rand -base64 32`.",
+  );
+}
 
 // Soft warning for env-gated AI keys (worker degrades gracefully but operators
 // should know when the bot is silent for config reasons).

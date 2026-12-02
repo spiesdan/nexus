@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import { carregarOrcamentoPublico } from "@/lib/comercial/orcamento-publico";
+import { registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import { branding } from "@/lib/branding";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -43,6 +45,7 @@ export default async function OrcamentoPublicoPage({
   const orcamento = await carregarOrcamentoPublico(admin, token);
 
   if (!orcamento) {
+    await registrarCodigoInvalido(await headers());
     return (
       /*
         ESTADO INVÁLIDO TAMBÉM É TELA — não um beco.

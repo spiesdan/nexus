@@ -24,7 +24,7 @@
 #   pnpm e2e:build && pnpm test:e2e   # build embute NEXT_PUBLIC_*, ver e2e-build.sh
 set -uo pipefail
 set -e
-CHAVE_CPF=""; CHAVE_WAHA=""; CHAVE_AI=""
+CHAVE_CPF=""; CHAVE_WAHA=""; CHAVE_AI=""; CHAVE_ORCAMENTO=""
 
 cd "$(dirname "$0")/.."
 
@@ -47,10 +47,12 @@ if [ -f .env.e2e ]; then
   CHAVE_CPF="$(grep -E '^CPF_ENCRYPTION_KEY=' .env.e2e | cut -d= -f2-)"
   CHAVE_WAHA="$(grep -E '^WAHA_BYO_ENCRYPTION_KEY=' .env.e2e | cut -d= -f2-)"
   CHAVE_AI="$(grep -E '^AI_CRED_AES_KEY=' .env.e2e | cut -d= -f2-)"
+  CHAVE_ORCAMENTO="$(grep -E '^ORCAMENTO_CODE_PEPPER=' .env.e2e | cut -d= -f2-)"
 fi
 [ "${#CHAVE_CPF}" -ge 44 ] || CHAVE_CPF="$(openssl rand -base64 32)"
 [ "${#CHAVE_WAHA}" -ge 44 ] || CHAVE_WAHA="$(openssl rand -base64 32)"
 [ "${#CHAVE_AI}" -ge 44 ] || CHAVE_AI="$(openssl rand -base64 32)"
+[ "${#CHAVE_ORCAMENTO}" -ge 32 ] || CHAVE_ORCAMENTO="$(openssl rand -base64 32)"
 
 ENVOUT="$($SUPABASE status -o env 2>/dev/null)"
 ler() { printf '%s\n' "$ENVOUT" | grep "^$1=" | cut -d= -f2- | tr -d '"'; }
@@ -135,6 +137,7 @@ INTERNAL_SECRET=e2e-placeholder-nao-e-segredo
 # agente morria em \`credential_decrypt_failed\`, o que aparecia como "o modelo
 # não respondeu". Geradas na hora: são de teste, não precisam sobreviver.
 CPF_ENCRYPTION_KEY=$CHAVE_CPF
+ORCAMENTO_CODE_PEPPER=$CHAVE_ORCAMENTO
 WAHA_BYO_ENCRYPTION_KEY=$CHAVE_WAHA
 AI_CRED_AES_KEY=$CHAVE_AI
 WAHA_API_BASE_URL=http://127.0.0.1:3999

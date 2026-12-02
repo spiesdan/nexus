@@ -1301,6 +1301,7 @@ gen_b64() { openssl rand -base64 32; }
 : "${WAHA_BYO_ENCRYPTION_KEY:=$(gen_b64)}"
 : "${IMPERSONATE_COOKIE_SECRET:=$(gen_hex)}"
 : "${LGPD_SIGNING_KEY:=$(gen_hex)}"
+: "${ORCAMENTO_CODE_PEPPER:=$(gen_b64)}"
 : "${WAHA_HMAC_SECRET:=$(gen_hex)}"
 : "${SRH_TOKEN:=$(gen_hex)}"
 : "${WAHA_API_KEY:=$(gen_hex)}"
@@ -1633,6 +1634,7 @@ esac
   envq WAHA_BYO_ENCRYPTION_KEY "$WAHA_BYO_ENCRYPTION_KEY"
   envq IMPERSONATE_COOKIE_SECRET "$IMPERSONATE_COOKIE_SECRET"
   envq LGPD_SIGNING_KEY "$LGPD_SIGNING_KEY"
+  envq ORCAMENTO_CODE_PEPPER "$ORCAMENTO_CODE_PEPPER"
   envq WAHA_API_BASE_URL "http://waha:3000"
   envq WAHA_WEBHOOK_BASE_URL "http://app:3000"
   # OCR do pedido: o app tenta o OCR ANTES da IA no botão "Adicionar com IA".
