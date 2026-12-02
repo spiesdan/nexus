@@ -36,15 +36,25 @@ function idConfigurado(settings: Record<string, unknown> | null): string | null 
     : null;
 }
 
-async function lerSettings(orgId: string): Promise<Record<string, unknown> | null> {
+interface LeituraDeSettings {
+  settings: Record<string, unknown>;
+  /** Não-nulo = a leitura falhou; NUNCA trate como "sem configuração". */
+  error: string | null;
+}
+
+async function lerSettings(orgId: string): Promise<LeituraDeSettings> {
   const admin = createAdminClient();
-  const { data } = await admin
+  const { data, error } = await admin
     .from("organizations")
     .select("settings")
     .eq("id", orgId)
     .maybeSingle();
-  return ((data as unknown as { settings: Record<string, unknown> | null } | null)?.settings ??
-    {}) as Record<string, unknown>;
+  if (error) return { settings: {}, error: error.message };
+  return {
+    settings: ((data as unknown as { settings: Record<string, unknown> | null } | null)
+      ?.settings ?? {}) as Record<string, unknown>,
+    error: null,
+  };
 }
 
 export async function GET(_req: NextRequest): Promise<Response> {
@@ -55,8 +65,13 @@ export async function GET(_req: NextRequest): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
 
-  const settings = await lerSettings(authz.org.orgId);
-  const configurado = idConfigurado(settings);
+  const leitura = await lerSettings(authz.org.orgId);
+  // Leitura que falhou NÃO é "sem configuração": devolver null aqui faria a
+  // tela mostrar "desconectado" num erro transitório.
+  if (leitura.error) {
+    return fail("internal_error", "Erro ao ler a configuração.", 500, { requestId });
+  }
+  const configurado = idConfigurado(leitura.settings);
   // GET só devolve uma sessão que ainda SERVE como número de envio; uma
   // configuração quebrada aparece como ausente para a tela reconfigurar.
   const valida = configurado
@@ -84,6 +99,13 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     });
   }
 
+  // A LEITURA VEM ANTES DO UPDATE. Se falhar, o merge não tem base e gravar
+  // `{orcamento_pdf}` sozinho apagaria branding/pdf_nome/IA do tenant.
+  const leitura = await lerSettings(authz.org.orgId);
+  if (leitura.error) {
+    return fail("internal_error", "Erro ao ler a configuração.", 500, { requestId });
+  }
+
   const admin = createAdminClient();
   const novoId = parsed.data.channel_session_id;
 
@@ -99,14 +121,14 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     }
   }
 
-  const settings = await lerSettings(authz.org.orgId);
-  const atual = settings?.orcamento_pdf;
+  const settings = leitura.settings;
+  const atual = settings.orcamento_pdf;
   const configAtual =
     atual && typeof atual === "object" && !Array.isArray(atual)
       ? (atual as Record<string, unknown>)
       : {};
   const nextSettings = {
-    ...(settings ?? {}),
+    ...settings,
     orcamento_pdf: { ...configAtual, channel_session_id: novoId },
   };
 

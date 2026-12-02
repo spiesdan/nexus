@@ -23,6 +23,7 @@ const ORG = "22222222-2222-4222-8222-222222222222";
 const SESSAO = "55555555-5555-4555-8555-555555555555";
 
 let settings: Record<string, unknown>;
+let settingsErro: string | null;
 let sessaoValida: { id: string; status: string } | null;
 let updates: Record<string, unknown>[];
 
@@ -39,10 +40,13 @@ function adminFalso() {
         return q;
       };
       q.maybeSingle = () =>
-        Promise.resolve({
-          data: tabela === "organizations" ? { settings } : null,
-          error: null,
-        });
+        Promise.resolve(
+          tabela === "organizations"
+            ? settingsErro
+              ? { data: null, error: { message: settingsErro } }
+              : { data: { settings }, error: null }
+            : { data: null, error: null },
+        );
       q.then = (ok: (v: unknown) => void) =>
         Promise.resolve(operacao === "update" ? { error: null } : { data: null, error: null }).then(ok);
       return q;
@@ -75,6 +79,7 @@ beforeEach(() => {
     branding: { nome: "Bill" },
     orcamento_pdf: { channel_session_id: null, outro: "preservar" },
   };
+  settingsErro = null;
   sessaoValida = { id: SESSAO, status: "WORKING" };
   updates = [];
   vi.mocked(createAdminClient).mockReturnValue(adminFalso() as never);
@@ -95,6 +100,12 @@ describe("GET /settings/orcamento-pdf", () => {
     expect(res.status).toBe(200);
     expect(corpo.data.orcamento_pdf.channel_session_id).toBe(SESSAO);
     expect(requireRole).toHaveBeenCalledWith("manager", expect.anything());
+  });
+
+  it("leitura que falhou é 500, não 'sem configuração'", async () => {
+    settingsErro = "timeout";
+    const res = await get();
+    expect(res.status).toBe(500);
   });
 
   it("configuração que não serve aparece como ausente", async () => {
@@ -133,6 +144,14 @@ describe("PATCH /settings/orcamento-pdf", () => {
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "settings.orcamento_pdf_changed" }),
     );
+  });
+
+  it("leitura que falhou no PATCH é 500 e não faz update", async () => {
+    settingsErro = "timeout";
+    const res = await patch({ channel_session_id: SESSAO });
+
+    expect(res.status).toBe(500);
+    expect(updates).toHaveLength(0);
   });
 
   it("recusa sessão de outra organização", async () => {
