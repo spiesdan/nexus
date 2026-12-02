@@ -239,12 +239,75 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     expect(corpo.data.pdf_base64).toEqual(expect.any(String));
   });
 
-  it("fora de rascunho/em_analise é 409 sem gerar PDF", async () => {
-    pedido = { ...pedido, status: "faturado" };
+  it.each(["aprovado", "faturado", "concluido", "expedido", "entregue"])(
+    "pós-orçamento (%s) envia o PDF e NÃO assina link de aprovação",
+    async (status) => {
+      pedido = { ...pedido, status };
+      const res = await chamar({ enviar: true });
+      const corpo = (await res.json()) as { data: Record<string, unknown> };
+
+      expect(res.status).toBe(200);
+      expect(corpo.data).toMatchObject({
+        enviado: true,
+        motivo: null,
+        url: null,
+        pdf_nome: "pedido-10.pdf",
+      });
+      expect(JSON.stringify(corpo.data)).not.toContain("/o/");
+      expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
+      expect(sendMessageHandler).toHaveBeenCalledTimes(1);
+      const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as {
+        metadata: Record<string, unknown>;
+        media_storage_path: string;
+      };
+      expect(entrada.metadata).toMatchObject({ origem: "pedido_pdf", order_id: PEDIDO });
+      expect(entrada.media_storage_path).toMatch(/\/pedido-10-[a-z0-9]{8}\.pdf$/);
+    },
+  );
+
+  it("em_analise continua assinando o link de aprovação", async () => {
+    pedido = { ...pedido, status: "em_analise" };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
+
+    expect(corpo.data.url).toBe("https://app.test/o/ABCDEFGHJKMN");
+    expect(garantirCodigoDoOrcamento).toHaveBeenCalledTimes(1);
+    expect(sendMessageHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelado é 409 sem assinar e sem gerar PDF", async () => {
+    pedido = { ...pedido, status: "cancelado" };
     const res = await chamar({ enviar: true });
 
     expect(res.status).toBe(409);
+    expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
     expect(renderPedidoPdf).not.toHaveBeenCalled();
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("pós-orçamento com enviar:false é 409 (não há link de aprovação)", async () => {
+    pedido = { ...pedido, status: "aprovado" };
+    const res = await chamar();
+
+    expect(res.status).toBe(409);
+    expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
+    expect(renderPedidoPdf).not.toHaveBeenCalled();
+  });
+
+  it("pós-orçamento sem número configurado devolve o motivo e url null", async () => {
+    pedido = { ...pedido, status: "faturado" };
+    settings = { orcamento_pdf: {} };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
+
+    expect(corpo.data).toMatchObject({
+      enviado: false,
+      motivo: "sem_numero_configurado",
+      url: null,
+    });
+    expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();
   });
 
