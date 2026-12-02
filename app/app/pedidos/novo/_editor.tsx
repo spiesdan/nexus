@@ -51,6 +51,7 @@ import { OrderItems, type LinhaDoPedido } from "./_itens";
 import { AfinsNoPedido } from "./_afins";
 import { FORMA_DE_PAGAMENTO_LABEL, type FormaDePagamento } from "@/lib/comercial/pedido-fiscal";
 import { OrderSummary } from "./_resumo";
+import { useRecuoDaBarra } from "./_barra";
 import { BlocoDeOverride, type EstadoDoOverride } from "./_override";
 import { DialogReprecificacao } from "./_reprecificacao";
 import { mudancasDePreco, type MudancaDePreco } from "@/lib/comercial/reprecificacao";
@@ -100,8 +101,6 @@ interface TextosBase {
   prazoLivre: string;
   prazoPrecisaNf: string;
   exigeNf: string;
-  /** Rótulo curto da barra no celular, onde "Com NF" não cabe ao lado do total. */
-  exigeNfCurto: string;
   exigeNfOpcao: string;
   observacoes: string;
   informacoesFiscais: string;
@@ -282,11 +281,9 @@ export function OrderEditor({
   // cliques (ou Cmd+Enter repetido) no mesmo frame entrariam duas vezes.
   const envioEmVoo = React.useRef(false);
   const [aprovacao, setAprovacao] = React.useState(false);
-  // Quanto o teclado do celular cobre da tela. A barra de ação sobe por cima
-  // dele em vez de sumir atrás: "Gerar pedido" é a última coisa que a pessoa
-  // faz, e ela faz isso com o teclado ainda aberto. `visualViewport` é a única
-  // medida que enxerga o teclado no navegador mobile.
-  const [tecladoPx, setTecladoPx] = React.useState(0);
+  // Quanto a barra sobe para ficar dentro do que o navegador mostra (chrome
+  // do celular ou teclado). Medido pelo `_barra.ts`, sem limiar mágico.
+  const recuoDaBarra = useRecuoDaBarra();
   // Em lg a barra é `sticky` (não `fixed`) e não deve receber o deslocamento
   // do teclado: o `bottom` inline só vale na coluna de conteúdo abaixo de lg.
   const [larguraDeDesktop, setLarguraDeDesktop] = React.useState(false);
@@ -308,26 +305,6 @@ export function OrderEditor({
   >([]);
 
   const porId = React.useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
-
-  // Teclado do celular: a barra de ação acompanha o `visualViewport` em vez de
-  // ficar embaixo dele. Abaixo de 120 px de diferença não é teclado, é a barra
-  // de endereço do navegador mudando de altura — e nesse caso a barra fica no
-  // lugar. No desktop não há teclado virtual: o valor fica em zero.
-  React.useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const medir = () => {
-      const oculto = window.innerHeight - vv.height - vv.offsetTop;
-      setTecladoPx(oculto > 120 ? Math.round(oculto) : 0);
-    };
-    medir();
-    vv.addEventListener("resize", medir);
-    vv.addEventListener("scroll", medir);
-    return () => {
-      vv.removeEventListener("resize", medir);
-      vv.removeEventListener("scroll", medir);
-    };
-  }, []);
 
   React.useEffect(() => {
     // jsdom (testes unitários) não implementa matchMedia; sem o guarda o
@@ -1274,10 +1251,25 @@ export function OrderEditor({
                   ))}
                 </select>
               </div>
-              {/* A marcação "com NF" NÃO mora mais aqui: ela vive na barra de
-                  ação, ao lado de "Gerar pedido". Dois controles do mesmo
-                  booleano na mesma dobra foi o defeito barrado no desenho da
-                  barra — um controle, um lugar. */}
+              {/* A ESCOLHA DE NF MORA AQUI, em Detalhes, junto das condições
+                  do pedido — não na barra de ação. A barra conclui; não
+                  configura. O mesmo booleano aparece na ficha depois de gerado
+                  (`pedido-com-nf`), com PATCH próprio. */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="exige-nf"
+                  className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+                >
+                  <input
+                    id="exige-nf"
+                    type="checkbox"
+                    checked={exigeNf}
+                    onChange={(e) => setExigeNf(e.target.checked)}
+                    className="h-4 w-4 shrink-0 rounded-sm border-border accent-primary"
+                  />
+                  {textos.exigeNfOpcao}
+                </label>
+              </div>
               {formaPagamento !== "" && formaPagamento !== "a_vista" && !exigeNf && (
                 <p className="text-xs text-muted-foreground">{textos.prazoPrecisaNf}</p>
               )}
@@ -1413,7 +1405,7 @@ export function OrderEditor({
           // A régua de espaçamento proíbe valor arbitrário em classe; o
           // inline faz o mesmo e mantém a safe-area do iPhone.
           paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))",
-          ...(larguraDeDesktop ? {} : { bottom: tecladoPx || undefined }),
+          ...(larguraDeDesktop ? {} : { bottom: recuoDaBarra || undefined }),
         }}
         data-testid="barra-acoes-pedido"
       >
@@ -1426,24 +1418,6 @@ export function OrderEditor({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {/* A escolha de NF fica onde a pessoa conclui. Alvo de 44 px como os
-              vizinhos; no celular cabe só "NF" ao lado do total. */}
-          <label
-            htmlFor="exige-nf"
-            title={textos.exigeNfOpcao}
-            className="flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
-          >
-            <input
-              id="exige-nf"
-              type="checkbox"
-              checked={exigeNf}
-              onChange={(e) => setExigeNf(e.target.checked)}
-              aria-label={textos.exigeNfOpcao}
-              className="h-4 w-4 shrink-0 rounded-sm border-border accent-primary"
-            />
-            <span className="whitespace-nowrap sm:hidden">{textos.exigeNfCurto}</span>
-            <span className="hidden whitespace-nowrap sm:inline">{textos.exigeNf}</span>
-          </label>
           <Button
             variant="outline"
             className="h-11 w-11 justify-center px-0 sm:w-auto sm:px-4 lg:h-11"

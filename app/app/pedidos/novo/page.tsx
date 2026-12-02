@@ -178,10 +178,9 @@ export default async function NovoPedidoPage({
         formaPagamento: t("Forma de pagamento"),
         prazoLivre: t("Prazo livre / não informado"),
         prazoPrecisaNf: t(
-          "O prazo começa a contar quando a nota for emitida. Marque “Com NF” na barra de ação para o sistema acompanhar a emissão.",
+          "O prazo começa a contar quando a nota for emitida. Marque “Este pedido é com NF” em Detalhes do pedido para o sistema acompanhar a emissão.",
         ),
         exigeNf: t("Com NF"),
-        exigeNfCurto: t("NF"),
         exigeNfOpcao: t("Este pedido é com NF"),
         observacoes: t("Informações adicionais"),
         informacoesFiscais: t("Informações fiscais (NF-e)"),

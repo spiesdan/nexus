@@ -90,6 +90,10 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   // 3. Seção Detalhes — pagamento (condição) + desconto dentro do teto.
   await page.locator("#condicao").fill("30/60 dias");
   await page.locator("#desconto-pct").fill("3");
+  // A ESCOLHA DE NF MORA EM DETALHES (não na barra): o pedido criado leva
+  // `exige_nf: true` e a ficha já nasce com o toggle marcado.
+  await expect(page.locator("#exige-nf")).toBeVisible();
+  await page.locator("#exige-nf").check();
 
   // 4. Os totais ficam na seção Produtos; o primário vive na barra do rodapé.
   //    Por papel + nome (não por testid): o botão é o mesmo em qualquer layout
@@ -120,6 +124,8 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   await expect(page.getByRole("heading", { level: 1, name: /^PED-\d+$/ })).toBeVisible();
   await expect(page.getByText("Aprovado", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Faturar pedido" })).toBeVisible();
+  // O NF marcado no editor chegou ao pedido e a ficha permite mudar depois.
+  await expect(page.locator("#pedido-com-nf")).toBeChecked();
 
   // 8. Aprovação de verdade: um pedido em `em_analise` (fora do teto, papel
   // menor que manager, ou seja, o estado que a fila de aprovação usa) é
@@ -298,4 +304,72 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Pedido criado" }).first();
   await expect(toast).toBeVisible({ timeout: 30_000 });
   await page.waitForURL((url) => url.pathname === "/app/pedidos", { timeout: 20_000 });
+});
+
+/**
+ * PRIMEIRO PAINT DA BARRA (#3.2.6) — sem interação.
+ *
+ * O dono viu a barra "meio cortada" ao entrar em /app/pedidos/novo. No 390 ela
+ * é fixed e senta no rodapé do visualViewport (chrome/teclado). O Playwright
+ * não modela a chrome do navegador; aqui se prova o que é possível no viewport:
+ * a barra inteira, sem overflow e sem NF. A chrome em si é provada no unit de
+ * `_barra.test.tsx` (visualViewport com 60 px de faixa) e fica declarada como
+ * dependente de aparelho real no PR.
+ */
+test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginComoAdmin(page, lerCreds());
+  await page.goto("/app/pedidos/novo");
+  await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const barra = page.getByTestId("barra-acoes-pedido");
+  await expect(barra).toBeVisible();
+  // Sem NF na barra: o controle foi para Detalhes.
+  await expect(barra).not.toContainText("Com NF");
+  await expect(barra).not.toContainText("Este pedido é com NF");
+
+  const box = await barra.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height, "a barra passa do viewport no primeiro paint").toBeLessThanOrEqual(
+    844 + 1,
+  );
+  const larguras = await page.evaluate(() => ({
+    doc: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  expect(larguras.doc).toBeLessThanOrEqual(larguras.viewport);
+  expect(larguras.body).toBeLessThanOrEqual(larguras.viewport);
+
+  // PRIMEIRO PAINT: sem interação e sem rolagem.
+  await page.screenshot({
+    path: test.info().outputPath("barra-primeiro-paint-390.png"),
+  });
+
+  // Controle de NF alcançável em Detalhes, acima da barra.
+  const nf = page.locator("#exige-nf");
+  await nf.scrollIntoViewIfNeeded();
+  await expect(nf).toBeVisible();
+  await expect(page.getByLabel("Este pedido é com NF")).toBeVisible();
+  const nfBox = await nf.boundingBox();
+  expect(nfBox!.y + nfBox!.height).toBeLessThanOrEqual(box!.y);
+  await page.screenshot({
+    path: test.info().outputPath("nf-em-detalhes-390.png"),
+  });
+
+  // Desktop: a barra é sticky na coluna; no fim do formulário ela aparece e
+  // não cobre conteúdo (o container tem pb para ela).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app/pedidos/novo");
+  await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible();
+  await page.locator("#obs-interna").scrollIntoViewIfNeeded();
+  await expect(barra).toBeVisible();
+  const boxDesktop = await barra.boundingBox();
+  expect(boxDesktop!.y + boxDesktop!.height).toBeLessThanOrEqual(900 + 1);
+  await page.screenshot({
+    path: test.info().outputPath("barra-primeiro-paint-1440.png"),
+  });
 });

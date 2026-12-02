@@ -596,3 +596,41 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
     expect(abrir).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * A4 — DEPOIS DE GERADO, O SIM/NÃO DA NF CONTINUA NA FICHA.
+ *
+ * O controle do editor não é o único caminho: a ficha já tinha o toggle e o
+ * PATCH `exige_nf`, com estado otimista. A mudança do editor não pode tirar
+ * essa porta — este caso a prende.
+ */
+describe("ficha — NF depois de gerado", () => {
+  it("desmarcar grava exige_nf:false pelo PATCH e reflete na hora", async () => {
+    vi.mocked(apiClient.patch).mockResolvedValue({ data: {} } as never);
+    const usuario = userEvent.setup();
+    render(
+      <DetalheDoPedido
+        pedido={pedidoDeTeste("rascunho")}
+        itens={ITENS_ANTIGOS}
+        contato={null}
+        nomeVendedor={null}
+        nomeOrganizacao="Bill Higiene"
+        podeEditar
+        podeExcluir={false}
+        podeSincronizarMercos
+      />,
+    );
+
+    const nf = (await screen.findByLabelText("Pedido com nota fiscal")) as HTMLInputElement;
+    expect(nf.checked).toBe(true);
+
+    await usuario.click(nf);
+
+    await waitFor(() =>
+      expect(apiClient.patch).toHaveBeenCalledWith(`/api/v1/commercial-orders/${PEDIDO_ID}`, {
+        exige_nf: false,
+      }),
+    );
+    expect(nf.checked).toBe(false);
+  });
+});
