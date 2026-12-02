@@ -69,6 +69,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
   "pedido-em-orcamento":
     "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
+  "o-link-curto-do-orcamento":
+    "contrato transversal do link público do orçamento (J10): /o/<12> válido renderiza a página sem cookie; código inexistente cai na tela única — não é a jornada de criação do pedido",
   "indicadores-painel-sessao":
     "contrato transversal do painel de indicadores (sessão): widget removido volta no reload sem storage, diálogos avisam que é só da sessão, Comparar com 3 linhas e 390 sem overflow — não é jornada ponta a ponta",
   "indicadores-pedidos-por-cidade":
