@@ -377,7 +377,7 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
   function resposta(telefone: string | null = "+5547999998888") {
     return {
       data: {
-        url: "https://app.test/o/token",
+        url: "https://app.test/o/ABCDEFGHJKMN",
         numero: 19538,
         nome_empresa: "BILL COMERCIO DE ESTOPAS",
         telefone,
@@ -465,7 +465,7 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
     const texto = await abrirModal(usuario);
 
     expect(texto.value).toBe(
-      "Olá! Segue o link para o Pedido #19538 feito na BILL COMERCIO DE ESTOPAS: https://app.test/o/token",
+      "Olá! Segue o link para o Pedido #19538 feito na BILL COMERCIO DE ESTOPAS: https://app.test/o/ABCDEFGHJKMN",
     );
     const telefone = screen.getByTestId("orcamento-telefone") as HTMLSelectElement;
     expect(telefone.tagName).toBe("SELECT");
@@ -632,5 +632,98 @@ describe("ficha — NF depois de gerado", () => {
       }),
     );
     expect(nf.checked).toBe(false);
+  });
+});
+
+/**
+ * ENVIO DO PDF DEPOIS DO ORÇAMENTO.
+ *
+ * Aprovado/faturado/concluído/expedido/entregue não têm link de aprovação: o
+ * botão abre o modal já no envio direto, com "Segue o Pedido #N em PDF" e sem
+ * campo/link. Rascunho/em análise seguem no fluxo de link; cancelado não tem
+ * ação. O menu chama a MESMA função do botão.
+ */
+describe("ficha — envio do PDF no pós-orçamento", () => {
+  function montarCom(status: PedidoComercial["status"]) {
+    return render(
+      <DetalheDoPedido
+        pedido={pedidoDeTeste(status)}
+        itens={ITENS_ANTIGOS}
+        contato={null}
+        nomeVendedor={null}
+        nomeOrganizacao="Bill Higiene"
+        podeEditar
+        podeExcluir={false}
+        podeSincronizarMercos
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.includes("/timeline")) return { data: [] } as never;
+      if (url.includes("/financeiro/recebiveis")) return { data: [] } as never;
+      if (url.includes("/invoices")) return { data: [] } as never;
+      return { data: { ...pedidoDeTeste("aprovado"), itens: ITENS_ANTIGOS } } as never;
+    });
+    vi.mocked(apiClient.post).mockReset();
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { enviado: true, url: null, motivo: null },
+    } as never);
+    vi.mocked(nexusToast.success).mockReset();
+  });
+
+  it("aprovado abre o envio direto, sem link de aprovação, e envia pela sessão", async () => {
+    const usuario = userEvent.setup();
+    montarCom("aprovado");
+
+    await usuario.click(screen.getByTestId("enviar-orcamento"));
+
+    const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
+    expect(texto.value).toBe("Segue o Pedido #19538 em PDF");
+    expect(screen.queryByText(/Aprove por aqui/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).toBeNull();
+    expect(vi.mocked(apiClient.post)).not.toHaveBeenCalled();
+
+    await usuario.click(screen.getByTestId("orcamento-enviar"));
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.post)).toHaveBeenCalledWith(
+        `/api/v1/commercial-orders/${PEDIDO_ID}/orcamento`,
+        { enviar: true, mensagem: "Segue o Pedido #19538 em PDF" },
+      ),
+    );
+    expect(nexusToast.success).toHaveBeenCalledWith("PDF enviado");
+    expect(screen.queryByTestId("orcamento-mensagem")).toBeNull();
+  });
+
+  it("concluido também entra no envio direto", async () => {
+    const usuario = userEvent.setup();
+    montarCom("concluido");
+
+    await usuario.click(screen.getByTestId("enviar-orcamento"));
+
+    const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
+    expect(texto.value).toContain("Pedido #19538 em PDF");
+    expect(screen.queryByText(/Aprove por aqui/)).toBeNull();
+  });
+
+  it("cancelado não mostra a ação nem no cabeçalho nem no menu", async () => {
+    montarCom("cancelado");
+    expect(screen.queryByTestId("enviar-orcamento")).toBeNull();
+    const menu = screen.getAllByRole("button", { name: "Mais opções" })[0]!;
+    await userEvent.setup().click(menu);
+    expect(screen.queryByRole("menuitem", { name: "Enviar PDF por WhatsApp" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Orçamento com aprovação" })).toBeNull();
+  });
+
+  it("o item do menu abre a mesma função do botão", async () => {
+    const usuario = userEvent.setup();
+    montarCom("aprovado");
+
+    await usuario.click(screen.getByRole("button", { name: "Mais opções" }));
+    await usuario.click(await screen.findByRole("menuitem", { name: "Enviar PDF por WhatsApp" }));
+
+    const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
+    expect(texto.value).toBe("Segue o Pedido #19538 em PDF");
   });
 });

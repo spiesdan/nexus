@@ -34,10 +34,17 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
+/** A resposta tem telefone e o PDF do pedido; cache privado é obrigatório. */
+const NO_STORE = { "cache-control": "no-store, max-age=0" } as const;
+
 const corpoSchema = z.object({
   enviar: z.boolean().optional().default(false),
   mensagem: z.string().trim().max(2000).optional(),
 });
+
+function okPrivado<T>(data: T, opts: { requestId: string }): Response {
+  return ok(data, { ...opts, headers: NO_STORE });
+}
 
 export async function POST(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
@@ -72,28 +79,58 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     cliente_nome: string;
     total_cents: number;
   };
-  if (pedido.status !== "rascunho" && pedido.status !== "em_analise") {
+  const ehOrcamento = pedido.status === "rascunho" || pedido.status === "em_analise";
+  /**
+   * PÓS-ORÇAMENTO: o pedido já saiu da proposta, mas o operador continua
+   * precisando mandar o PDF ao cliente (repro do dono em 02/12/2026, pedido já
+   * aprovado). Estes status enviam o documento SEM emitir token: um link de
+   * aprovação para pedido aprovado seria uma porta que não devia existir.
+   */
+  const ehPosOrcamento =
+    pedido.status === "aprovado" ||
+    pedido.status === "faturado" ||
+    pedido.status === "concluido" ||
+    pedido.status === "expedido" ||
+    pedido.status === "entregue";
+
+  if (pedido.status === "cancelado") {
+    return fail("conflict", "Pedido cancelado não tem orçamento para enviar.", 409, {
+      requestId,
+    });
+  }
+  if (!ehOrcamento && !ehPosOrcamento) {
     return fail(
       "conflict",
-      "Este pedido já saiu do orçamento. O link só vale para rascunho ou pedido em análise.",
+      "Este status não permite enviar o PDF do pedido.",
+      409,
+      { requestId },
+    );
+  }
+  if (ehPosOrcamento && !enviar) {
+    return fail(
+      "conflict",
+      "Pedido já saiu do orçamento — não há link de aprovação. Use Enviar por WhatsApp para mandar o PDF.",
       409,
       { requestId },
     );
   }
 
   // Link curto: reusa o código ativo do pedido; o v1 não é mais emitido.
-  let url: string;
-  try {
-    const codigo = await garantirCodigoDoOrcamento(admin, {
-      organizationId: authz.org.orgId,
-      orderId: pedido.id,
-      createdBy: authz.user.id,
-    });
-    url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${codigo}`;
-  } catch {
-    return fail("internal_error", "Não foi possível gerar o link do orçamento.", 500, {
-      requestId,
-    });
+  // Só o ORÇAMENTO gera link; o pós-orçamento nunca chama o gerador.
+  let url: string | null = null;
+  if (ehOrcamento) {
+    try {
+      const codigo = await garantirCodigoDoOrcamento(admin, {
+        organizationId: authz.org.orgId,
+        orderId: pedido.id,
+        createdBy: authz.user.id,
+      });
+      url = `${env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/o/${codigo}`;
+    } catch {
+      return fail("internal_error", "Não foi possível gerar o link do orçamento.", 500, {
+        requestId,
+      });
+    }
   }
 
   let contato: { id: string } | null = null;
@@ -130,16 +167,16 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     nome_empresa: gerado.nomeEmpresa,
     telefone,
     pdf_base64: gerado.pdf.toString("base64"),
-    pdf_nome: `orcamento-${gerado.numero}.pdf`,
+    pdf_nome: `${ehOrcamento ? "orcamento" : "pedido"}-${gerado.numero}.pdf`,
   };
   const motivoDeContato = contato ? (telefone ? null : "sem_telefone") : "sem_cliente";
 
   if (!enviar) {
-    return ok({ ...payload, motivo: motivoDeContato }, { requestId });
+    return okPrivado({ ...payload, motivo: motivoDeContato }, { requestId });
   }
 
   if (motivoDeContato || !contato || !telefone) {
-    return ok(
+    return okPrivado(
       { ...payload, enviado: false, motivo: motivoDeContato ?? "sem_telefone" },
       { requestId },
     );
@@ -159,7 +196,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   const sessaoConfigurada =
     config && typeof config.channel_session_id === "string" ? config.channel_session_id : null;
   if (!sessaoConfigurada) {
-    return ok({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
   }
 
   // Revalidação imediata antes de enviar, e SEM cair para outra sessão: a
@@ -167,17 +204,21 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   // seguras mora em `lib/channels`.
   const sessao = await sessaoDeEnvioValida(admin, authz.org.orgId, sessaoConfigurada);
   if (!sessao) {
-    return ok({ ...payload, enviado: false, motivo: "sem_sessao" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sem_sessao" }, { requestId });
   }
   if (sessao.status !== "WORKING") {
-    return ok({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
   }
 
   const legenda =
     (parsed.data.mensagem ?? "").trim() ||
-    `Orçamento #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
-      `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-      `Veja os itens e aprove por aqui: ${url}`;
+    (ehOrcamento
+      ? `Orçamento #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
+        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
+        `Veja os itens e aprove por aqui: ${url}`
+      : `Pedido #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
+        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
+        `Segue o PDF do pedido.`);
 
   let conversaId: string;
   const curto = randomUUID().slice(0, 8);
@@ -189,15 +230,16 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
       order_id: pedido.id,
       motivo: "falha_documento",
     });
-    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
   }
 
-  const caminhoFinal = `${authz.org.orgId}/${conversaId}/orcamento-${gerado.numero}-${curto}.pdf`;
+  const nomeDoArquivo = `${ehOrcamento ? "orcamento" : "pedido"}-${gerado.numero}-${curto}.pdf`;
+  const caminhoFinal = `${authz.org.orgId}/${conversaId}/${nomeDoArquivo}`;
   const { error: erroUpload } = await admin.storage
     .from("whatsapp-media")
     .upload(caminhoFinal, gerado.pdf, { contentType: "application/pdf", upsert: false });
   if (erroUpload) {
-    return ok({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
   }
 
   try {
@@ -211,7 +253,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
         media_storage_path: caminhoFinal,
         media_mime: "application/pdf",
         media_size_bytes: gerado.pdf.length,
-        metadata: { origem: "orcamento_pdf", order_id: pedido.id },
+        metadata: {
+          origem: ehOrcamento ? "orcamento_pdf" : "pedido_pdf",
+          order_id: pedido.id,
+        },
       },
     );
   } catch {
@@ -221,10 +266,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
       order_id: pedido.id,
       motivo: "falha_envio",
     });
-    return ok({ ...payload, enviado: false, motivo: "falha_envio" }, { requestId });
+    return okPrivado({ ...payload, enviado: false, motivo: "falha_envio" }, { requestId });
   }
 
-  return ok(
+  return okPrivado(
     { ...payload, enviado: true, motivo: null, legenda_usada: legenda },
     { requestId },
   );

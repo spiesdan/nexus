@@ -555,6 +555,8 @@ export function DetalheDoPedido({
   // O modal do Mercos: mensagem editável + telefone do cliente. O anexo vai
   // pelo share sheet no celular e, no desktop, fica baixado para arrastar.
   const [modalOrcamento, setModalOrcamento] = React.useState(false);
+  // Pós-orçamento não tem link: o modal abre direto no envio do PDF.
+  const [envioDireto, setEnvioDireto] = React.useState(false);
   const [mensagemOrcamento, setMensagemOrcamento] = React.useState("");
   const [pdfDoOrcamento, setPdfDoOrcamento] = React.useState<{
     base64: string;
@@ -929,6 +931,7 @@ export function DetalheDoPedido({
    */
   async function gerarLinkDoOrcamento() {
     setGerandoLink(true);
+    setEnvioDireto(false);
     setWhatsappPendente(null);
     setMotivoOrcamento(null);
     setMotivoSessao(null);
@@ -1077,6 +1080,33 @@ export function DetalheDoPedido({
     }
   }
 
+  /**
+   * UM BOTÃO, DOIS CAMINHOS — escolhidos pelo STATUS, num lugar só.
+   *
+   * Rascunho/em análise ainda têm link de aprovação: gera o link e o PDF.
+   * Aprovado/faturado/concluído/expedido/entregue já saíram do orçamento: o
+   * servidor não assina mais token, só envia o PDF. Cancelado não tem ação.
+   * O botão do cabeçalho e o item do menu chamam ESTA função.
+   */
+  async function abrirEnvioDoOrcamento() {
+    const status = pedido.status as StatusDoPedido;
+    if (status === "rascunho" || status === "em_analise") {
+      await gerarLinkDoOrcamento();
+      return;
+    }
+    if (!POS_ORCAMENTO.includes(status)) return;
+    setEnvioDireto(true);
+    setLinkDoOrcamento(null);
+    setPdfDoOrcamento(null);
+    setTelefoneDoCliente(contato?.fone ?? null);
+    setMensagemOrcamento(`Segue o Pedido #${pedido.numero} em PDF`);
+    setWhatsappPendente(null);
+    setMotivoOrcamento(null);
+    setMotivoSessao(null);
+    setReservaAberta(false);
+    setModalOrcamento(true);
+  }
+
   function textoDoMotivoSessao(motivo: string | null): string | null {
     if (motivo === "sem_numero_configurado") {
       return t(
@@ -1147,6 +1177,15 @@ export function DetalheDoPedido({
     : "";
   const qtdTotal = itensDoPedido.reduce((a, i) => a + i.quantidade, 0);
   const proximo = PROXIMO_STATUS[pedido.status as StatusDoPedido];
+  const statusAtual = pedido.status as StatusDoPedido;
+  const POS_ORCAMENTO: StatusDoPedido[] = [
+    "aprovado",
+    "faturado",
+    "concluido",
+    "expedido",
+    "entregue",
+  ];
+  const podeEnviarWhats = statusAtual !== "cancelado";
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
@@ -1181,19 +1220,24 @@ export function DetalheDoPedido({
                 CLIENTE, com o telefone do cadastro. Sem telefone, o botão
                 continua abrindo o WhatsApp e o `title` diz o que falta — em vez
                 de esconder a ação e deixar o operador procurando. */}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={gerandoLink}
-              onClick={() => void gerarLinkDoOrcamento()}
-              title={
-                contato?.fone
-                  ? t(`Gerar o PDF e abrir o WhatsApp ${contato.fone}`)
-                  : t("Cliente sem telefone no cadastro — o PDF e o link continuam na tela")
-              }
-            >
-              {gerandoLink ? t("Gerando PDF…") : t("Enviar por WhatsApp")}
-            </Button>
+            {podeEnviarWhats && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={gerandoLink || enviandoSessao}
+                onClick={() => void abrirEnvioDoOrcamento()}
+                data-testid="enviar-orcamento"
+                title={
+                  POS_ORCAMENTO.includes(statusAtual)
+                    ? t("Enviar o PDF do pedido pelo WhatsApp")
+                    : contato?.fone
+                      ? t(`Gerar o PDF e abrir o WhatsApp ${contato.fone}`)
+                      : t("Cliente sem telefone no cadastro — o PDF e o link continuam na tela")
+                }
+              >
+                {gerandoLink ? t("Gerando PDF…") : t("Enviar por WhatsApp")}
+              </Button>
+            )}
             <Button size="sm" variant="outline" asChild>
               <Link
                 href={`/api/v1/commercial-orders/${pedido.id}/pdf`}
@@ -1219,9 +1263,17 @@ export function DetalheDoPedido({
                 {podeEditar && (pedido.status === "rascunho" || pedido.status === "em_analise") && (
                   <DropdownMenuItem
                     disabled={gerandoLink}
-                    onSelect={() => void gerarLinkDoOrcamento()}
+                    onSelect={() => void abrirEnvioDoOrcamento()}
                   >
                     {gerandoLink ? t("Gerando link…") : t("Orçamento com aprovação")}
+                  </DropdownMenuItem>
+                )}
+                {podeEditar && POS_ORCAMENTO.includes(statusAtual) && (
+                  <DropdownMenuItem
+                    disabled={gerandoLink || enviandoSessao}
+                    onSelect={() => void abrirEnvioDoOrcamento()}
+                  >
+                    {t("Enviar PDF por WhatsApp")}
                   </DropdownMenuItem>
                 )}
                 {contato?.email && (
@@ -1389,7 +1441,7 @@ export function DetalheDoPedido({
               <Button
                 size="sm"
                 onClick={() => void enviarPdfPelaSessao()}
-                disabled={enviandoSessao || !pdfDoOrcamento}
+                disabled={enviandoSessao || (!envioDireto && !pdfDoOrcamento)}
                 data-testid="orcamento-enviar"
               >
                 {enviandoSessao ? t("Enviando…") : t("Enviar PDF do pedido por WhatsApp")}

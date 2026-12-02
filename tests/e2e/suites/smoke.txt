@@ -15,3 +15,4 @@ expedicao-nova-barra-mobile.spec.ts
 expedicao-rotas-390.spec.ts
 capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
+capturas-1052-ficha.spec.ts
