@@ -912,8 +912,10 @@ jobs:
           echo "suíte $SUITE: ${{ steps.suite.outcome }}"
           [ "${{ steps.suite.outcome }}" = "success" ]
 
+      # `always()`: as specs de captura (capturas-*) precisam das imagens no
+      # verde; o trace só existe na falha, mas o relatório e os PNGs são baratos.
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
           name: playwright-report
           path: |
