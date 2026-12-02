@@ -350,6 +350,7 @@ jobs:
         expedicao-nova-barra-mobile.spec.ts
         expedicao-fila-205-elegiveis.spec.ts
         expedicao-rotas-390.spec.ts
+        capturas-1053-barra.spec.ts
         meu-dia-alertas.spec.ts
         pedido-idempotencia.spec.ts        agente-marca-consulta.spec.ts agenda-marcar-pela-tela.spec.ts agenda-remarcar-e-cancelar.spec.ts
         agenda-tipos-de-agendamento.spec.ts agenda-grade-interativa.spec.ts
