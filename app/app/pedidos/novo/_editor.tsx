@@ -900,8 +900,8 @@ export function OrderEditor({
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 sm:pb-28 lg:pb-6">
-      <div className="grid gap-5 lg:grid-cols-12">
+    <div className="mx-auto flex w-full max-w-7xl flex-col p-4 pb-28 sm:p-6 sm:pb-28 lg:h-full lg:min-h-0 lg:pb-6">
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:overflow-y-auto">
         <div className="min-w-0 space-y-5 lg:col-span-8">
           <NexusPageHeader
             title={textos.titulo}
@@ -1392,15 +1392,16 @@ export function OrderEditor({
         </aside>
       </div>
 
-      {/* A BARRA DE AÇÃO — a única, e sempre visível enquanto se preenche.
-          Abaixo de lg ela é `fixed`: senta no rodapé (com safe-area) e sobe por
-          cima do teclado do celular (`visualViewport`). De lg para cima ela é
-          `sticky` na coluna de conteúdo — `fixed` de ponta a ponta cobriria a
-          sidebar e criaria uma quarta forma de concluir tela. O primário vive
-          só aqui: um "Gerar pedido" no DOM. A barra mobile do resumo foi
-          removida; o total não se repete. */}
+      {/* A BARRA DE AÇÃO — a única, e sempre visível.
+          Abaixo de lg ela é `fixed`: senta no rodapé (safe-area) e sobe pela
+          faixa coberta do visualViewport. De lg para cima ela NÃO é sticky:
+          sticky dentro do último filho não tem base e ficava no fluxo, abaixo
+          da dobra. A página vira coluna de altura cheia do `main`; o grid rola
+          dentro dela e a barra é o rodapé `shrink-0` — visível no topo, no meio
+          e no fim. Três ações: no celular o resumo ocupa uma linha e as ações
+          outra; no desktop cabem na mesma linha. */}
       <div
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-background px-4 pt-2.5 pb-2.5 sm:gap-3 lg:sticky lg:inset-x-auto lg:bottom-0 lg:rounded-t-xl lg:border lg:bg-card"
+        className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 border-t bg-background px-4 pt-2.5 pb-2.5 sm:gap-3 lg:static lg:inset-auto lg:shrink-0 lg:flex-row lg:items-center lg:justify-between lg:rounded-t-xl lg:border lg:bg-card"
         style={{
           // A régua de espaçamento proíbe valor arbitrário em classe; o
           // inline faz o mesmo e mantém a safe-area do iPhone.
@@ -1409,18 +1410,16 @@ export function OrderEditor({
         }}
         data-testid="barra-acoes-pedido"
       >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] text-muted-foreground sm:text-sm">
-            {linhas.length} {t("itens")} · {qtdUnidades} un
-          </p>
-          <p className="text-base font-semibold tabular-nums sm:text-lg">
+        <p className="min-w-0 truncate text-[11px] text-muted-foreground sm:text-sm">
+          {linhas.length} {t("itens")} · {qtdUnidades} un{" "}
+          <span className="font-semibold text-text tabular-nums">
             {comoMoeda(total, "BRL")}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+          </span>
+        </p>
+        <div className="flex w-full items-center gap-2 lg:w-auto">
           <Button
             variant="outline"
-            className="h-11 w-11 justify-center px-0 sm:w-auto sm:px-4 lg:h-11"
+            className="h-11 w-11 shrink-0 justify-center px-0 sm:w-auto sm:px-4 lg:h-11"
             onClick={() => setPreviaAberta(true)}
             disabled={enviando}
             aria-label={t("Visualizar")}
@@ -1429,7 +1428,16 @@ export function OrderEditor({
             <span className="ml-1.5 hidden sm:inline">{t("Visualizar")}</span>
           </Button>
           <Button
-            className="h-11 lg:h-11"
+            variant="outline"
+            className="h-11 min-w-0 flex-1 whitespace-nowrap px-3 lg:flex-none lg:h-11"
+            onClick={() => void comEnvio("rascunho")}
+            disabled={enviando}
+            data-testid="salvar-rascunho-barra"
+          >
+            {textos.salvarRascunho}
+          </Button>
+          <Button
+            className="h-11 min-w-0 flex-1 whitespace-nowrap px-3 lg:flex-none lg:h-11"
             onClick={() => void comEnvio("aprovado")}
             disabled={enviando}
             data-testid="gerar-pedido"

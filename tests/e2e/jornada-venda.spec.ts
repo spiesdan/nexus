@@ -160,9 +160,10 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
  *
  * O pedido do dono era preencher tudo e ter de voltar ao topo para concluir.
  * A régua: rolar até o último campo, a barra continuar na tela com contagem e
- * total corretos, o primário ter alvo de 44 px e ser clicável sem rolagem.
- * Abaixo de lg a barra é `fixed` (rota sem dock por desenho — `SEM_DOCK` em
- * MobileDock); de lg para cima é `sticky` na coluna, sem cobrir a sidebar.
+ * total corretos, as TRÊS ações (Visualizar, Salvar orçamento, Gerar pedido)
+ * dentro do viewport e sem overflow. Abaixo de lg a barra é `fixed` (rota sem
+ * dock por desenho — `SEM_DOCK` em MobileDock); de lg para cima é o rodapé
+ * `shrink-0` da coluna, sempre visível no topo/meio/fim.
  */
 test("editor de pedido — barra de ação visível e clicável em 390/768/1024/1440, um primário só", async ({
   page,
@@ -201,6 +202,7 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
 
   const barra = page.getByTestId("barra-acoes-pedido");
   const gerar = page.getByRole("button", { name: /^Gerar pedido$/ });
+  const salvar = barra.getByRole("button", { name: "Salvar orçamento" });
 
   // O total e a contagem saem de graça da mesma linha de 1 item.
   await expect(barra).toContainText("1 itens · 1 un");
@@ -227,6 +229,8 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
     await expect(barra, `${vp.nome}: a barra sumiu`).toBeVisible();
     await expect(gerar, `${vp.nome}: o primário sumiu`).toBeVisible();
     await expect(gerar, `${vp.nome}: o primário está desabilitado`).toBeEnabled();
+    await expect(salvar, `${vp.nome}: salvar sumiu`).toBeVisible();
+    await expect(salvar, `${vp.nome}: salvar desabilitado`).toBeEnabled();
 
     // Rola até o último campo do formulário — é onde o vendedor termina.
     await page.locator("#obs-interna").scrollIntoViewIfNeeded();
@@ -245,6 +249,20 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
       gerarBox!.y + gerarBox!.height,
       `${vp.nome}: botão fora do viewport`,
     ).toBeLessThanOrEqual(vp.height + 1);
+    const overflow = await barra.evaluate((el) => ({
+      sw: el.scrollWidth,
+      cw: el.clientWidth,
+    }));
+    expect(overflow.sw, `${vp.nome}: a barra estoura na horizontal`).toBeLessThanOrEqual(
+      overflow.cw + 1,
+    );
+    for (const botao of [barra.getByRole("button", { name: "Visualizar" }), salvar, gerar]) {
+      const box = await botao.boundingBox();
+      expect(box!.x, `${vp.nome}: botão começa fora`).toBeGreaterThanOrEqual(-1);
+      expect(box!.x + box!.width, `${vp.nome}: botão passa da borda`).toBeLessThanOrEqual(
+        vp.width + 1,
+      );
+    }
 
     // "Clicável" medido por hit-test, sem concluir o pedido ainda: se houver
     // overlay (dock, sidebar, diálogo) o trial falha.
@@ -265,9 +283,10 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
       expect(visualizarBox!.width, "Visualizar < 44 px").toBeGreaterThanOrEqual(44);
       expect(visualizarBox!.height, "Visualizar < 44 px").toBeGreaterThanOrEqual(44);
     } else if (vp.width >= 1024) {
-      // De lg para cima a barra é sticky na coluna: não cobre a sidebar.
+      // De lg para cima a barra é o rodapé da coluna (layout real), não sticky:
+      // não cobre a sidebar e não depende de base para grudar.
       const posicao = await barra.evaluate((el) => getComputedStyle(el).position);
-      expect(posicao, `${vp.nome}: a barra devia ser sticky`).toBe("sticky");
+      expect(posicao, `${vp.nome}: a barra devia estar no layout`).toBe("static");
       const [alvoBox, mainBox] = [barraBox!, await main.boundingBox()];
       expect(alvoBox.x, `${vp.nome}: a barra cobre a sidebar`).toBeGreaterThanOrEqual(
         mainBox!.x - 1,
@@ -343,6 +362,13 @@ test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async
   }));
   expect(larguras.doc).toBeLessThanOrEqual(larguras.viewport);
   expect(larguras.body).toBeLessThanOrEqual(larguras.viewport);
+  const overflow390 = await barra.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(overflow390.sw).toBeLessThanOrEqual(overflow390.cw + 1);
+  for (const nome of ["Visualizar", "Salvar orçamento", "Gerar pedido"]) {
+    const b = await barra.getByRole("button", { name: nome }).boundingBox();
+    expect(b!.x + b!.width, `${nome} passa da borda no 390`).toBeLessThanOrEqual(390 + 1);
+    expect(b!.height, `${nome} < 44 px`).toBeGreaterThanOrEqual(44);
+  }
 
   // PRIMEIRO PAINT: sem interação e sem rolagem.
   await page.screenshot({
@@ -360,16 +386,87 @@ test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async
     path: test.info().outputPath("nf-em-detalhes-390.png"),
   });
 
-  // Desktop: a barra é sticky na coluna; no fim do formulário ela aparece e
-  // não cobre conteúdo (o container tem pb para ela).
+  // Desktop: a barra é o rodapé da coluna (layout real) e fica inteira no
+  // topo, no meio e no fim da rolagem — o defeito era justamente não ter base
+  // para o sticky e ficar abaixo da dobra.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/pedidos/novo");
   await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible();
-  await page.locator("#obs-interna").scrollIntoViewIfNeeded();
-  await expect(barra).toBeVisible();
-  const boxDesktop = await barra.boundingBox();
-  expect(boxDesktop!.y + boxDesktop!.height).toBeLessThanOrEqual(900 + 1);
+  const grade = page.locator('div[class*="lg:overflow-y-auto"]');
+  const barraTopo = await barra.boundingBox();
+  expect(barraTopo).not.toBeNull();
+  expect(barraTopo!.y).toBeGreaterThanOrEqual(0);
+  expect(barraTopo!.y + barraTopo!.height).toBeLessThanOrEqual(900 + 1);
   await page.screenshot({
     path: test.info().outputPath("barra-primeiro-paint-1440.png"),
   });
+  for (const fracao of [0.5, 1]) {
+    await grade.evaluate((el, f) => {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+    }, fracao);
+    await page.waitForTimeout(150);
+    await expect(barra).toBeVisible();
+    const b = await barra.boundingBox();
+    expect(b!.y, "a barra mudou de posição ao rolar").toBeCloseTo(barraTopo!.y, 0);
+    expect(b!.y + b!.height, "a barra sai do viewport ao rolar").toBeLessThanOrEqual(900 + 1);
+  }
+  await page.screenshot({
+    path: test.info().outputPath("barra-1440-fim.png"),
+  });
+});
+
+/**
+ * B1 — SALVAR ORÇAMENTO NA BARRA, O MESMO CAMINHO DO MENU.
+ *
+ * A ação chama `comEnvio("rascunho")`, a mesma função do item "Salvar
+ * orçamento" do menu "Mais opções": mesmos campos, mesmo POST, mesmo destino.
+ * O pedido nasce em rascunho — a ficha mostra "Em orçamento".
+ */
+test("editor de pedido — Salvar orçamento na barra grava rascunho como o menu", async ({ page }) => {
+  const carimbo = Date.now();
+  const codigo = `BS${carimbo}`;
+  const cliente = `Cliente Barra Salvar ${carimbo}`;
+
+  await page.addInitScript(() => window.localStorage.removeItem("pedido-rascunho"));
+  await loginComoAdmin(page, lerCreds());
+
+  const produto = await page.request.post("/api/v1/products", {
+    data: {
+      codigo,
+      nome: `Produto Barra Salvar ${carimbo}`,
+      preco_cents: 1990,
+      controla_estoque: false,
+    },
+  });
+  expect(produto.status(), await produto.text()).toBe(201);
+  const contato = await page.request.post("/api/v1/contacts", {
+    data: { display_name: cliente, source: "manual" },
+  });
+  expect(contato.status(), await contato.text()).toBe(201);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/pedidos/novo");
+  await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.locator("#busca-cliente").fill(cliente);
+  await page.getByRole("button", { name: new RegExp(cliente) }).click();
+  await page.locator("#busca-produto").fill(codigo);
+  await page.getByRole("option", { name: new RegExp(codigo) }).click();
+  await expect(page.getByRole("spinbutton", { name: "Quantidade" })).toBeVisible();
+
+  await page.getByTestId("barra-acoes-pedido").getByRole("button", { name: "Salvar orçamento" }).click();
+
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Pedido criado" }).first();
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  const numero = ((await toast.textContent()) ?? "").match(/PED-\d+/)?.[0];
+  expect(numero, "o toast devolve o número do pedido").toBeTruthy();
+  await page.waitForURL((url) => url.pathname === "/app/pedidos", { timeout: 20_000 });
+
+  // Rascunho de verdade: a ficha do pedido criado mostra "Em orçamento".
+  await page.getByRole("textbox", { name: "Buscar" }).fill(numero!);
+  await expect(page.locator(".animate-pulse")).toHaveCount(0, { timeout: 20_000 });
+  await page.getByRole("link", { name: numero!, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^PED-\d+$/ })).toBeVisible();
+  await expect(page.getByText("Em orçamento", { exact: true }).first()).toBeVisible();
 });
