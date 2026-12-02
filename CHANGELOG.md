@@ -8,6 +8,47 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.5] — 2026-12-02
+
+### Adicionado
+
+- **Ver a cidade do cliente na busca e marcar "com NF" sem sair do pedido** Na busca de cliente do novo pedido, cada sugestão agora mostra a cidade/UF
+  embaixo do nome, junto do telefone — duas lojas de nome parecido deixam de ser
+  indistinguíveis. Quem não tem cidade cadastrada aparece só com o telefone.
+
+  A marcação "com NF" saiu do meio de "Detalhes" e ficou na barra de ação, ao
+  lado de "Gerar pedido", visível enquanto se preenche. E depois que o pedido
+  existe, a ficha ganhou o mesmo marcador no card Fiscal: dá para marcar ou
+  desmarcar sem refazer o pedido, e a cobrança de nota do Meu Dia passa a
+  enxergá-lo. Desmarcar não cancela nota já emitida.
+
+### Corrigido
+
+- **Número do inbox sobrevive ao refresh e troca de número não mistura conversas** O filtro por número do inbox agora é lido da URL na montagem e gravado nela ao
+  trocar — o número escolhido sobrevive ao F5 e ao link, como a aba. Trocar de
+  número limpa a conversa aberta e o `?id=`: o mesmo contato pode ter uma conversa
+  por sessão, e manter a seleção mostraria as mensagens do número anterior. A
+  lista só mostra as conversas do número escolhido, e a conversa abre com o
+  histórico daquela sessão.
+
+- **Orçamento em PDF enviado pela sessão de WhatsApp configurada** O "Enviar orçamento por WhatsApp" volta a enviar o PDF como documento, agora
+  pela sessão escolhida em Configurações → Distribuição de atendimento (o número
+  fica em `organizations.settings.orcamento_pdf.channel_session_id`). A conversa e
+  a mensagem ficam no inbox, e a legenda é a que o operador editou no modal.
+
+  Sem número configurado, sessão caída, cliente ou telefone, a resposta diz o
+  motivo e NADA é enviado — a tela revela a reserva manual: compartilhamento do
+  PDF no celular, ou download e `wa.me` para arrastar o arquivo no computador.
+  Sem telefone, nada abre sozinho e a mensagem fica copiável. O PDF público em
+  `/o/<token>` segue com "Ver PDF" e "Baixar PDF", e o cabeçalho continua com
+  "Empresa" e o nome comercial de `settings.pdf_nome`.
+
+- **Credencial de teste deixa de existir no repositório e seed recusa instalação publicada** Os scripts de seed paravam de proteger o que importa: a senha das contas de
+  teste era fixa e estava escrita no repositório, e era possível rodar o seed que
+  promove administrador de plataforma contra uma instalação publicada. Agora a
+  senha é sorteada a cada execução e só existe no arquivo local de credenciais, e
+  os dois seeds que criam contas ou promovem administrador recusam alvo remoto.
+
 ## [3.2.4] — 2026-12-01
 
 ### Alterado
@@ -9702,7 +9743,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.4...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.5...HEAD
+[3.2.5]: https://github.com/spiesdan/nexus/compare/v3.2.4...v3.2.5
 [3.2.4]: https://github.com/spiesdan/nexus/compare/v3.2.3...v3.2.4
 [3.2.3]: https://github.com/spiesdan/nexus/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/spiesdan/nexus/compare/v3.2.1...v3.2.2
