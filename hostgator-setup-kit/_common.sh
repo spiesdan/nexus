@@ -239,6 +239,16 @@ c_grn() { paint 32 "$*"; }
 c_ylw() { paint 33 "$*"; }
 c_dim() { paint 2  "$*"; }
 die()   { c_red "✖ $*"; exit 1; }
+
+# Hash de um arquivo do kit, para saber se a versão ALVO trocou o script que
+# está rodando. `sha256sum` no Linux; `shasum` no macOS (onde o test:shell roda).
+hash_arquivo() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
 step()  { printf '\n'; paint 1 "▶ $*"; }
 
 # Gêmea da de install.sh (se mexer numa, mexa na outra) — ver o comentário lá
@@ -683,8 +693,10 @@ garantir_pepper_do_orcamento() {
 
   valor="$(openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64 | tr -d '\n')"
   if [ -z "$valor" ]; then
-    c_ylw "⚠ não consegui gerar ORCAMENTO_CODE_PEPPER — defina 32+ bytes no .env à mão."
-    return 0
+    die "ORCAMENTO_CODE_PEPPER está ausente e não consegui gerar um valor.
+     Gere com: openssl rand -base64 32
+     E grave no .env como: ORCAMENTO_CODE_PEPPER=\"<valor>\" em $env_de
+     A atualização parou ANTES de subir o app."
   fi
 
   if grep -qE '^ORCAMENTO_CODE_PEPPER=' "$env_de" 2>/dev/null; then
@@ -703,6 +715,15 @@ garantir_pepper_do_orcamento() {
     } >> "$env_de"
   fi
   export ORCAMENTO_CODE_PEPPER="$valor"
+
+  # Fail-closed: se o `.env` não ficou com 32+ bytes, o app subiria em 500.
+  # Melhor abortar aqui, antes do pull/up, com o comando na mão.
+  valor="$(grep -E '^ORCAMENTO_CODE_PEPPER=' "$env_de" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "'\"" || true)"
+  if [ "${#valor}" -lt 32 ]; then
+    die "ORCAMENTO_CODE_PEPPER ficou com menos de 32 bytes em $env_de.
+     Gere com: openssl rand -base64 32
+     A atualização parou ANTES de subir o app."
+  fi
   c_grn "✓ pepper do link curto do orçamento gerado e gravado no .env"
 }
 
