@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 
 import { carregarOrcamentoPublico } from "@/lib/comercial/orcamento-publico";
 import { registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
-import { branding } from "@/lib/branding";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { formatCentsBRL } from "@/lib/money";
@@ -45,37 +45,18 @@ export default async function OrcamentoPublicoPage({
   const orcamento = await carregarOrcamentoPublico(admin, token);
 
   if (!orcamento) {
+    // O link é a única credencial: um código que não resolve é 404 de HTTP, não
+    // 200 com uma tela de erro. Métrica e cache intermediário leem o status, e
+    // um 200 anuncia "existe" para todo código adivinhado. A tela continua
+    // existindo, em `not-found.tsx` deste segmento.
     await registrarCodigoInvalido(await headers());
-    return (
-      /*
-        ESTADO INVÁLIDO TAMBÉM É TELA — não um beco.
-
-        O link chega pelo WhatsApp e é aberto no celular, às vezes dias depois.
-        Antes, o vencido era texto solto no canvas: sem a marca de quem mandou,
-        sem cartão, sem nada que dissesse "isto é o orçamento de alguém" — e o
-        cliente não tinha como saber se o link estava errado ou se o sistema
-        tinha caído. O cartão e o nome da instalação dão o mesmo contexto que a
-        página válida (que já usa `bg-card` e o nome da organização).
-      */
-      <main className="mx-auto flex min-h-svh w-full max-w-lg flex-col items-center justify-center px-5 py-8">
-        <div className="w-full rounded-xl border bg-card p-6 text-center">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {branding().name}
-          </p>
-          <h1 className="mt-2 text-xl font-semibold">Link inválido ou vencido</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Peça um novo link para quem enviou o orçamento. Links antigos param de funcionar por
-            segurança.
-          </p>
-        </div>
-      </main>
-    );
+    notFound();
   }
 
   return (
     <main className="mx-auto w-full max-w-lg px-5 py-8">
       <header className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
           {orcamento.organizacao}
         </p>
         <h1 className="mt-1 text-2xl font-semibold">Orçamento #{orcamento.numero}</h1>
@@ -149,7 +130,7 @@ export default async function OrcamentoPublicoPage({
           </p>
         ) : null}
         {orcamento.observacoes ? (
-          <p className="mt-2 whitespace-pre-line text-xs text-muted-foreground">
+          <p className="mt-2 text-xs whitespace-pre-line text-muted-foreground">
             {orcamento.observacoes}
           </p>
         ) : null}
