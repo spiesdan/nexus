@@ -1,0 +1,239 @@
+name: e2e-artefato
+
+# ═══════════════════════════════════════════════════════════════════════════
+# PROVA A IMAGEM PUBLICADA — SEM SECRET, SEM PRODUÇÃO, SEM BUILD LOCAL.
+#
+# O `e2e.yml` prova o CÓDIGO compilado no CI. O `e2e-pos-deploy` prova uma
+# instalação publicada, mas exigia service role e semeava o banco do ALVO — num
+# repositório público, e por isso foi aposentado como gate (ver
+# docs/runbooks/deploy.md). Este workflow fecha o mesmo buraco de outro jeito:
+#
+#   1. puxa a MESMA imagem que foi para produção (tag da release);
+#   2. sobe um Supabase efêmero no runner e aplica `supabase/baseline.sql`,
+#      como o install.sh de um self-host faria;
+#   3. roda a suíte `critical` contra o app DA IMAGEM.
+#
+# Nenhum secret `E2E_*`: as chaves do Supabase são as que o `supabase start`
+# gera no próprio runner, e o `INTERNAL_SECRET`/pepper são os placeholders que
+# `pnpm e2e:env` cria. Nada aqui alcança a VPS do cliente.
+#
+# Disparo:
+#   - automático quando o `publish-image` de uma tag termina com sucesso (a
+#     imagem está publicada e a prova usa exatamente aquela tag);
+#   - manual por `workflow_dispatch`, informando a tag (`v3.4.0` ou `3.4.0`),
+#     para provar uma versão que já está no ar.
+#
+# NÃO é check obrigatório da main (é dispatch/`workflow_run`), e só deve virar
+# um depois de medir estabilidade — decisão do dono.
+# ═══════════════════════════════════════════════════════════════════════════
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag publicada a provar (ex.: v3.4.0 ou 3.4.0)"
+        required: true
+        type: string
+  workflow_run:
+    workflows: ["Publicar imagem Docker (GHCR)"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-artefato-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  artefato:
+    # No `workflow_run`, só tags de release (`v*`) e só publicação bem-sucedida.
+    # Build de PR/main não é release e não entra aqui.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    # Setup do Supabase (~7 min) + seeds (~2) + critical (~15-20) + folga.
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
+      # O app da imagem fala com o Supabase do HOST; a suíte fala com o app.
+      E2E_PORT: "3000"
+      E2E_BASE_URL: "http://127.0.0.1:3000"
+      NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
+      SENTRY_DSN: "off"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Versão FIXA pelo mesmo motivo do e2e.yml: a CLI 3.x recusa o
+      # `[inbucket]` do config.toml e o stack não sobe.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+
+      - name: Autenticar no GHCR (cota de pull maior que anônimo)
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      # O que o self-hoster aplica é o baseline, não a cadeia de migrations.
+      # Tirar `supabase/migrations` do caminho é o mesmo passo do e2e.yml.
+      - name: Subir Supabase local (sem a cadeia de migrations)
+        run: |
+          mv supabase/migrations /tmp/migrations-off
+          mkdir -p supabase/migrations
+          for tentativa in 1 2 3 4 5; do
+            supabase start && break
+            echo "supabase start falhou (tentativa $tentativa/5) — esperando e tentando de novo"
+            sleep $((tentativa * 30))
+          done
+          supabase status
+
+      - name: Habilitar extensões exigidas pelo baseline
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q <<'SQL'
+          create schema if not exists extensions;
+          create extension if not exists "uuid-ossp" with schema extensions;
+          create extension if not exists pgcrypto with schema extensions;
+          create extension if not exists vector with schema public;
+          create extension if not exists citext with schema public;
+          create extension if not exists pg_trgm with schema public;
+          SQL
+
+      - name: Aplicar o baseline.sql (o mesmo que o install.sh do kit aplica)
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            -v ON_ERROR_STOP=1 -q -f supabase/baseline.sql
+
+      # A publication do Realtime nasce com o baseline; o serviço já subiu sem
+      # essas tabelas e não as reconhece depois. Mesmo motivo e mesma espera do
+      # e2e.yml.
+      - name: Reiniciar o Realtime (a publication nasceu no passo anterior)
+        run: |
+          IDS=$(docker ps -q --filter name=supabase_realtime)
+          if [ -z "$IDS" ]; then
+            echo "::error::Nenhum container supabase_realtime — o stack não subiu como esperado."
+            exit 1
+          fi
+          docker restart $IDS
+          for i in $(seq 1 30); do
+            estado=$(docker inspect -f '{{.State.Health.Status}}' $IDS 2>/dev/null || echo desconhecido)
+            [ "$estado" = "healthy" ] && { echo "realtime saudável em ~$((i*2))s"; break; }
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' $IDS
+
+      - name: Exportar credenciais do stack local
+        run: |
+          supabase status -o env > /tmp/sb.env
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(grep '^API_URL=' /tmp/sb.env | cut -d'"' -f2)"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' /tmp/sb.env | cut -d'"' -f2)"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$(grep '^SERVICE_ROLE_KEY=' /tmp/sb.env | cut -d'"' -f2)"
+          } >> "$GITHUB_ENV"
+
+      - name: Gerar o .env.e2e (ambiente da suíte)
+        run: pnpm e2e:env
+
+      - name: Publicar o .env.e2e no ambiente do job
+        run: grep -vE '^[[:space:]]*(#|$)' .env.e2e >> "$GITHUB_ENV"
+
+      - name: Puxar a imagem da tag publicada
+        run: |
+          set -euo pipefail
+          VERSAO="${TAG#v}"
+          echo "imagem: ghcr.io/spiesdan/nexus:${VERSAO}"
+          docker pull "ghcr.io/spiesdan/nexus:${VERSAO}"
+          docker image inspect "ghcr.io/spiesdan/nexus:${VERSAO}" >/dev/null
+
+      # `--network host`: o app enxerga o Supabase publicado em 127.0.0.1 pelo
+      # stack local; é o mesmo endereço que o `.env.e2e` usa. O app escuta em
+      # 3000 e a suíte aponta para lá via E2E_BASE_URL.
+      - name: Subir o app DA IMAGEM contra o Supabase efêmero
+        run: |
+          set -euo pipefail
+          VERSAO="${TAG#v}"
+          docker rm -f nexus-e2e >/dev/null 2>&1 || true
+          docker run -d --name nexus-e2e --network host \
+            --env-file .env.e2e \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            -e NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
+            -e SENTRY_DSN=off \
+            "ghcr.io/spiesdan/nexus:${VERSAO}"
+          code=""
+          for i in $(seq 1 40); do
+            code=$(curl -sS -o /tmp/health.json -w '%{http_code}' http://127.0.0.1:3000/api/v1/health || true)
+            [ "$code" = "200" ] && break
+            sleep 3
+          done
+          echo "health HTTP $code"; cat /tmp/health.json || true; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::a imagem ${VERSAO} não respondeu 200 em /api/v1/health"
+            docker logs --tail=200 nexus-e2e || true
+            exit 1
+          fi
+
+      - name: Restaurar Chromium do cache
+        id: cache-chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Instalar o browser
+        env:
+          CHROMIUM_CACHE_HIT: ${{ steps.cache-chromium.outputs.cache-hit }}
+        run: bash scripts/ci/instalar-chromium.sh
+
+      - name: Semear credenciais de teste
+        run: |
+          cp .env.e2e .env.local
+          pnpm exec tsx scripts/seed-e2e-credentials.ts
+
+      - name: Semear as fixtures que as specs não semeiam sozinhas
+        run: |
+          pnpm exec tsx scripts/seed-e2e-escalacao.ts
+          pnpm exec tsx --env-file=.env.local scripts/seed-e2e-capacidades-ausentes.ts
+          pnpm exec tsx scripts/seed-e2e-followup-agent.ts
+          pnpm exec tsx scripts/seed-e2e-catalogo-openrouter.ts
+          pnpm exec tsx scripts/seed-e2e-fiscal-cifra.ts
+
+      - name: E2E critical contra a imagem ${TAG}
+        run: |
+          set -euo pipefail
+          LISTA=$(cat tests/e2e/suites/critical.txt)
+          [ -n "$LISTA" ] || { echo "::error::lista critical vazia"; exit 1; }
+          echo "suíte critical contra ${TAG}: $(printf '%s\n' "$LISTA" | grep -c .) specs"
+          pnpm exec playwright test --workers=1 $LISTA
+
+      # Falha de infraestrutura tem de dizer "não rodou", não "passou": o log
+      # do app e o relatório do Playwright ficam no artifact.
+      - name: Diagnóstico do app (se falhou)
+        if: failure()
+        run: docker logs --tail=300 nexus-e2e || true
+
+      - name: Guardar relatório
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-artefato-${{ env.TAG }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Derrubar o app
+        if: always()
+        run: docker rm -f nexus-e2e >/dev/null 2>&1 || true
