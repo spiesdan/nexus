@@ -8,6 +8,8 @@
  */
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { randomUUID } from "node:crypto";
+
+import { condicaoAtivaExiste } from "@/lib/comercial/condicao-de-pagamento";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
@@ -35,6 +37,13 @@ export async function GET(
 
   const { id } = await params;
   const supabase = await createClient();
+
+  if (
+    parsed.data.condicao_pagamento?.trim() &&
+    !(await condicaoAtivaExiste(supabase, authz.org.orgId, parsed.data.condicao_pagamento))
+  ) {
+    return fail("invalid_condicao", "Condição de pagamento não cadastrada.", 422, { requestId });
+  }
 
   const { data: pedido, error: erroPedido } = await supabase
     .from("commercial_orders")
