@@ -34,6 +34,8 @@ export interface DadosIndicadores {
   mesAtual: string;
   ehMesAtual: boolean;
   rotuloMes: string;
+  /** Título da loja da organização ativa — nunca marca fixa. */
+  nomeLoja: string;
   diaHoje: number;
   serie: {
     dia: number;

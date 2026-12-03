@@ -115,36 +115,6 @@ function barra(pct: number | null, cor: string) {
 
 const CORES_CARTEIRA = ["#16a34a", "#eab308", "#dc2626", "#9ca3af"];
 
-function lerPaineis(): Painel[] {
-  try {
-    const cru = typeof window === "undefined" ? null : window.localStorage.getItem("indicadores-paineis");
-    return cru ? (JSON.parse(cru) as Painel[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function lerWidgets(): WidgetId[] {
-  try {
-    const cru = typeof window === "undefined" ? null : window.localStorage.getItem("indicadores-widgets");
-    if (!cru) return PADRAO;
-    const ids = JSON.parse(cru) as WidgetId[];
-    const validos = ids.filter((id) => WIDGETS.some((w) => w.id === id));
-    return validos.length > 0 ? validos : PADRAO;
-  } catch {
-    return PADRAO;
-  }
-}
-
-function lerCustom(): Custom[] {
-  try {
-    const cru = typeof window === "undefined" ? null : window.localStorage.getItem("indicadores-ia");
-    return cru ? (JSON.parse(cru) as Custom[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Rótulos curtos do mês, com a primeira letra maiúscula. */
 function nomeDoMes(mes: string): string {
   const [ano, m] = mes.split("-").map(Number);
@@ -160,10 +130,10 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [vendedor, setVendedor] = React.useState(dados.filtroVendedor);
   const [comparar, setComparar] = React.useState(false);
   const [navegando, startTransition] = React.useTransition();
-  const [paineis, setPaineis] = React.useState<Painel[]>(lerPaineis);
+  const [paineis, setPaineis] = React.useState<Painel[]>([]);
   const [painelAtual, setPainelAtual] = React.useState("");
-  const [widgets, setWidgets] = React.useState<WidgetId[]>(lerWidgets);
-  const [custom, setCustom] = React.useState<Custom[]>(lerCustom);
+  const [widgets, setWidgets] = React.useState<WidgetId[]>(PADRAO);
+  const [custom, setCustom] = React.useState<Custom[]>([]);
   const [addAberto, setAddAberto] = React.useState(false);
   const [iaAberta, setIaAberta] = React.useState(false);
   const [compararAberto, setCompararAberto] = React.useState(false);
@@ -197,35 +167,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     aplicar(mes, novo);
   }
 
-  function gravarPaineis(prox: Painel[]) {
-    setPaineis(prox);
-    try {
-      window.localStorage.setItem("indicadores-paineis", JSON.stringify(prox));
-    } catch {
-      // Cortesia, nunca erro.
-    }
-  }
-
-  function gravarWidgets(prox: WidgetId[]) {
-    setWidgets(prox);
-    try {
-      window.localStorage.setItem("indicadores-widgets", JSON.stringify(prox));
-    } catch {
-      // Cortesia, nunca erro.
-    }
-  }
-
-  function gravarCustom(prox: Custom[]) {
-    setCustom(prox);
-    try {
-      window.localStorage.setItem("indicadores-ia", JSON.stringify(prox));
-    } catch {
-      // Cortesia, nunca erro.
-    }
-  }
-
+  // Painéis, widgets e indicadores por IA vivem só na sessão: o Nexus ainda
+  // não tem endpoint nem tabela para salvar o painel no servidor. Nada de
+  // localStorage — persistir por navegador prometia algo que não é do produto.
   function alternarWidget(id: WidgetId) {
-    gravarWidgets(widgets.includes(id) ? widgets.filter((w) => w !== id) : [...widgets, id]);
+    setWidgets(widgets.includes(id) ? widgets.filter((w) => w !== id) : [...widgets, id]);
   }
 
   async function gerarIndicadorIA() {
@@ -237,7 +183,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
         { pergunta: iaInstrucoes.trim(), ano_mes: mes },
       );
       const novo = { nome: iaNome.trim(), instrucoes: iaInstrucoes.trim(), resposta: corpo.data.resposta };
-      gravarCustom([...custom, novo]);
+      setCustom([...custom, novo]);
       setIaNome("");
       setIaInstrucoes("");
       setIaAberta(false);
@@ -284,7 +230,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               }}
               className="h-10 max-w-[18rem] rounded-lg border border-border bg-background px-3 text-lg font-semibold text-text"
             >
-              <option value="">{t("Painel da loja")}</option>
+              <option value="">
+                {t("Painel")} {dados.nomeLoja}
+              </option>
               {paineis.map((p) => (
                 <option key={p.nome} value={p.nome}>
                   {p.nome}
@@ -341,7 +289,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                   onSelect={() => {
                     const atual = painelAtual || paineis[0]?.nome;
                     if (atual) {
-                      gravarPaineis(paineis.filter((p) => p.nome !== atual));
+                      setPaineis(paineis.filter((p) => p.nome !== atual));
                       setPainelAtual("");
                     }
                   }}
@@ -755,6 +703,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("Salvar esta vista como painel")}</DialogTitle>
+            <DialogDescription>
+              {t("Nesta versão o painel vale só para esta sessão. Salvar no servidor é um próximo passo.")}
+            </DialogDescription>
           </DialogHeader>
           <Input
             value={nomePainel}
@@ -768,7 +719,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             <Button
               disabled={!nomePainel.trim()}
               onClick={() => {
-                gravarPaineis([
+                setPaineis([
                   { nome: nomePainel.trim(), mes, vendedor },
                   ...paineis.filter((p) => p.nome !== nomePainel.trim()),
                 ]);
@@ -787,7 +738,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("Editar painel")}</DialogTitle>
-            <DialogDescription>{t("O nome do painel fica salvo neste navegador.")}</DialogDescription>
+            <DialogDescription>
+              {t("Nesta versão o painel vale só para esta sessão; ainda não há gravação no servidor.")}
+            </DialogDescription>
           </DialogHeader>
           <Input
             value={nomePainel}
@@ -803,12 +756,12 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               onClick={() => {
                 const atual = painelAtual || paineis[0]?.nome;
                 if (atual) {
-                  gravarPaineis([
+                  setPaineis([
                     { nome: nomePainel.trim(), mes, vendedor },
                     ...paineis.filter((p) => p.nome !== atual && p.nome !== nomePainel.trim()),
                   ]);
                 } else {
-                  gravarPaineis([{ nome: nomePainel.trim(), mes, vendedor }]);
+                  setPaineis([{ nome: nomePainel.trim(), mes, vendedor }]);
                 }
                 setPainelAtual(nomePainel.trim());
                 setNomePainel("");
