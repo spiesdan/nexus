@@ -336,6 +336,67 @@ describe("o eixo mostra todos os dias do mês", () => {
   });
 });
 
+describe("as faixas de período", () => {
+  afterEach(cleanup);
+
+  const MES_31: CrmSalesPoint[] = Array.from({ length: 31 }, (_, i) => ({
+    dia: i + 1,
+    vendidoAc: (i + 1) * 1000,
+    metaAc: null,
+    projecao: null,
+  }));
+
+  function diasVisiveis(container: HTMLElement): number[] {
+    return [...container.querySelectorAll("rect[data-dia]")].map((r) =>
+      Number(r.getAttribute("data-dia")),
+    );
+  }
+
+  it("as faixas têm aria-pressed e 1D/1W terminam em HOJE no mês corrente", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      diaHoje: 3,
+    });
+    expect(screen.getByRole("button", { name: "1M" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "1D" }));
+    expect(screen.getByRole("button", { name: "1D" })).toHaveAttribute("aria-pressed", "true");
+    expect(diasVisiveis(container)).toEqual([3]);
+
+    fireEvent.click(screen.getByRole("button", { name: "1W" }));
+    expect(screen.getByRole("button", { name: "1W" })).toHaveAttribute("aria-pressed", "true");
+    expect(diasVisiveis(container)).toEqual([1, 2, 3]);
+  });
+
+  it("mês fechado: 1D é o último dia e 1W são os últimos sete", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      ehMesAtual: false,
+      diaHoje: 31,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "1D" }));
+    expect(diasVisiveis(container)).toEqual([31]);
+    fireEvent.click(screen.getByRole("button", { name: "1W" }));
+    expect(diasVisiveis(container)).toEqual([25, 26, 27, 28, 29, 30, 31]);
+  });
+});
+
+describe("sem meta definida", () => {
+  afterEach(cleanup);
+
+  it("o card Meta mostra —, não R$ 0, e o aviso aparece uma vez", () => {
+    renderizar({ objetivo: null, pctObjetivo: null });
+    const meta = screen.getByText("Meta do mês").closest(".rounded-xl") as HTMLElement;
+    expect(meta).toHaveTextContent("—");
+    expect(meta).not.toHaveTextContent("R$ 0");
+    expect(screen.getAllByText("Nenhuma meta definida")).toHaveLength(1);
+  });
+});
+
 describe("o card Projeção", () => {
   afterEach(cleanup);
 

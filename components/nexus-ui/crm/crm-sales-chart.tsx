@@ -148,7 +148,7 @@ function diaExtenso(mes: string, dia: number, tag: string): string {
 
 interface PropsKpi {
   label: string;
-  valor: number;
+  valor: number | null;
   pct: number | null;
   cor: string;
   bgCor: string;
@@ -175,7 +175,7 @@ function CartaoKpi({ label, valor, pct, cor, bgCor, Icone, info }: PropsKpi) {
           <span className="truncate text-xs text-text-muted">{label}</span>
           {info ? <Info size={11} className="shrink-0 text-text-muted" weight="bold" /> : null}
         </div>
-        {pct != null ? (
+        {valor != null && pct != null ? (
           <span
             className={cn(
               "shrink-0 text-[10px] font-medium tabular-nums",
@@ -186,23 +186,33 @@ function CartaoKpi({ label, valor, pct, cor, bgCor, Icone, info }: PropsKpi) {
           </span>
         ) : null}
       </div>
-      <div
-        title={fmtBRL.format(valor / 100)}
-        className="mt-2.5 truncate text-xl leading-none font-semibold text-fg tabular-nums sm:text-2xl xl:text-3xl"
-      >
-        {fmtBRL.format(valor / 100)}
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-          <div
-            className={cn("h-full rounded-full", cor.replace("text-", "bg-"))}
-            style={{ width: `${largura}%` }}
-          />
+      {valor == null ? (
+        // Sem meta: "—", sem R$ 0 e sem badge de percentual. O número zero é
+        // um dado (meta cadastrada em zero), ausência de meta é outra coisa.
+        <div className="mt-2.5 truncate text-xl leading-none font-semibold text-fg tabular-nums sm:text-2xl xl:text-3xl">
+          —
         </div>
-        <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
-          {pct == null ? "—" : `${Math.round(pct)}%`}
-        </span>
-      </div>
+      ) : (
+        <>
+          <div
+            title={fmtBRL.format(valor / 100)}
+            className="mt-2.5 truncate text-xl leading-none font-semibold text-fg tabular-nums sm:text-2xl xl:text-3xl"
+          >
+            {fmtBRL.format(valor / 100)}
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+              <div
+                className={cn("h-full rounded-full", cor.replace("text-", "bg-"))}
+                style={{ width: `${largura}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+              {pct == null ? "—" : `${Math.round(pct)}%`}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -269,7 +279,7 @@ function Legenda({
 
 export function CrmSalesChart({
   pontos,
-  metaAc,
+  metaAc: _metaAc,
   projecao,
   previsaoMes,
   mes,
@@ -380,7 +390,20 @@ export function CrmSalesChart({
   };
 
   const janelaN = janela(n, range);
-  const visiveis = janelaN >= n ? pontos : pontos.slice(n - janelaN);
+  // 1D/1W terminam em HOJE no mês corrente (clamp no dia 1) e no último dia
+  // em mês fechado. Pegar os últimos N dias do mês mostrava futuro (31/12 em
+  // 03/12) e deixava a realizada vazia; 1M/Tudo seguem o mês inteiro.
+  const indiceHoje = pontos.findIndex((p) => p.dia === diaHoje);
+  const fimJanela =
+    range === "1M" || range === "Tudo"
+      ? n - 1
+      : atual && indiceHoje >= 0
+        ? indiceHoje
+        : n - 1;
+  const visiveis =
+    range === "1M" || range === "Tudo"
+      ? pontos
+      : pontos.slice(Math.max(0, fimJanela - (janelaN - 1)), fimJanela + 1);
   const plano = useMemo(
     () => planejarEixo(IW, visiveis.length, atual ? diaHoje : null),
     [IW, visiveis.length, atual, diaHoje],
@@ -598,7 +621,7 @@ export function CrmSalesChart({
     <>
       <CartaoKpi
         label={t("Meta do mês")}
-        valor={metaAc}
+        valor={objetivo}
         pct={pctVendido}
         cor="text-emerald-400"
         bgCor="bg-emerald-400/15"
@@ -688,7 +711,8 @@ export function CrmSalesChart({
                 </button>
               </div>
               <span className="text-xs whitespace-nowrap text-fg-secondary">
-                {t("Vendas acumuladas")} · {janelaN} {janelaN === 1 ? t("dia") : t("dias")}
+                {t("Vendas acumuladas")} · {visiveis.length}{" "}
+                {visiveis.length === 1 ? t("dia") : t("dias")}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -696,10 +720,13 @@ export function CrmSalesChart({
                 <button
                   key={r}
                   type="button"
+                  aria-pressed={r === range}
                   onClick={() => setRange(r)}
                   className={cn(
                     "interactive min-h-6 min-w-6 rounded-sm px-2 py-1 text-[11px] leading-none hover:bg-white/[0.06]",
-                    r === range ? "font-medium text-fg" : "text-text-muted",
+                    r === range
+                      ? "bg-accent-violet/20 font-medium text-fg ring-1 ring-accent-violet/50"
+                      : "text-text-muted",
                   )}
                 >
                   {r}
@@ -1092,9 +1119,7 @@ export function CrmSalesChart({
                 : "—"}
             </p>
             <p className="mt-0.5 text-[11px] text-text-muted">
-              {necessarioDia != null
-                ? `${diasUteisRestantes} ${t("dias úteis restantes")}`
-                : t("Nenhuma meta definida")}
+              {necessarioDia != null ? `${diasUteisRestantes} ${t("dias úteis restantes")}` : "—"}
             </p>
           </div>
         </div>
