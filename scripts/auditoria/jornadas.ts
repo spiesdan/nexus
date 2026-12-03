@@ -52,6 +52,7 @@ export const TRANSVERSAIS: Record<string, string> = {
   "capturas-1052-ficha": "evidência visual do envio do PDF no pós-orçamento (J11): pedido aprovado abre o diálogo direto, sem link — ferramenta de captura no CI, não um fluxo novo",
   "captura-mapa-vazio": "evidência visual do estado sem coordenada na rota (J4): \"0 de N no mapa\" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI",
   "pedido-em-orcamento": "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
+  "indicadores-painel-sessao": "contrato transversal do painel de indicadores (sessão): widget removido volta no reload sem storage, diálogos avisam que é só da sessão, Comparar com 3 linhas e 390 sem overflow — não é jornada ponta a ponta",
   "abas-canonicas-nas-telas": "contrato de abas (6 telas) — vale para todas",
   "error-pages": "404/403/500/503 + documentos legais",
   "filterbar-unica-nas-listas": "contrato de barra de filtros (compras/estoque/carteira)",
