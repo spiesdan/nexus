@@ -7,7 +7,7 @@
  * e NADA é enviado — não existe fallback automático de texto.
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { requireRole } from "@/lib/auth/require-role";
@@ -105,6 +105,7 @@ function chamar(corpo: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  process.env.ORCAMENTO_CODE_PEPPER = "p".repeat(44);
   vi.clearAllMocks();
   pedido = {
     id: PEDIDO,
@@ -388,4 +389,8 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     expect(sendMessageHandler).not.toHaveBeenCalled();
     expect(tabelas).not.toContain("channel_sessions");
   });
+});
+
+afterAll(() => {
+  delete process.env.ORCAMENTO_CODE_PEPPER;
 });

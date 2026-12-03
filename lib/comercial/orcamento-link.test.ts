@@ -1,12 +1,20 @@
 import { createHmac } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { assinarOrcamento, verificarOrcamento, VALIDADE_DO_LINK_DIAS } from "./orcamento-link";
 
 const PEDIDO = "11111111-1111-4111-8111-111111111111";
 const ORG = "22222222-2222-4222-8222-222222222222";
 const AGORA = Date.UTC(2026, 9, 19, 12, 0, 0);
+
+// O v1 falha fechado com `INTERNAL_SECRET` < 32 bytes; o teste usa um válido.
+beforeAll(() => {
+  process.env.INTERNAL_SECRET = "s".repeat(32);
+});
+afterAll(() => {
+  delete process.env.INTERNAL_SECRET;
+});
 
 describe("link público do orçamento", () => {
   it("assina e verifica: o pedido e a organização saem da CARGA, não do path", () => {
@@ -41,7 +49,12 @@ describe("link público do orçamento", () => {
   });
 
   it("link vencido não passa", () => {
-    const token = assinarOrcamento({ orderId: PEDIDO, orgId: ORG, agoraMs: AGORA, validadeDias: 1 });
+    const token = assinarOrcamento({
+      orderId: PEDIDO,
+      orgId: ORG,
+      agoraMs: AGORA,
+      validadeDias: 1,
+    });
     expect(verificarOrcamento(token, AGORA + 86_400 * 1000 - 1)).not.toBeNull();
     expect(verificarOrcamento(token, AGORA + 86_400 * 1000)).toBeNull();
   });

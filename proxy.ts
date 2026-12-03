@@ -4,7 +4,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { limitarOrcamentoPublico } from "@/lib/comercial/orcamento-limite";
-import { pepperDoOrcamentoInvalido } from "@/lib/comercial/pepper-config";
+import {
+  ehTokenV1,
+  pepperDoOrcamentoInvalido,
+  segredoInternoCurto,
+} from "@/lib/comercial/pepper-config";
 import { BILLING_GATE_ALLOWLIST } from "@/lib/billing/gate";
 import { lerConfiguracaoBilling } from "@/lib/billing/config";
 import {
@@ -38,7 +42,10 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/o/")) {
     // FAIL-CLOSED ESCOPADO: pepper explícito curto não entra em HMAC. O app
     // sobe, mas o link público responde 503; o operador corrige a env.
-    if (pepperDoOrcamentoInvalido()) {
+    // O v1 também falha fechado quando o INTERNAL_SECRET é curto — só ele,
+    // porque o código curto não depende desse segredo.
+    const tokenDoPath = pathname.split("/")[2] ?? "";
+    if (pepperDoOrcamentoInvalido() || (ehTokenV1(tokenDoPath) && segredoInternoCurto())) {
       return new NextResponse(
         '<!doctype html><meta charset="utf-8"><title>Indisponível</title><p>Este link está temporariamente indisponível. Tente mais tarde ou peça um novo link.</p>',
         {

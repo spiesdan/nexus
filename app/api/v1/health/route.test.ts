@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -57,7 +57,10 @@ function pedido(query = "", headers: Record<string, string> = {}): NextRequest {
 }
 
 describe("GET /api/v1/health — o endereço interno não sai para quem não tem o segredo", () => {
-  beforeEach(() => vi.resetModules());
+  beforeEach(() => {
+    process.env.ORCAMENTO_CODE_PEPPER = "p".repeat(44);
+    vi.resetModules();
+  });
 
   it("não publica o host numa resposta anônima, nem pelo error", async () => {
     const { GET } = await import("./route");
@@ -107,6 +110,25 @@ describe("GET /api/v1/health — o endereço interno não sai para quem não tem
     process.env.INTERNAL_SECRET = seguroAnterior;
   });
 
+  it("INTERNAL_SECRET curto deixa o check próprio em down, mesmo com pepper 32+", async () => {
+    const anterior = process.env.INTERNAL_SECRET;
+    process.env.INTERNAL_SECRET = "x".repeat(31);
+    try {
+      const { GET } = await import("./route");
+      const { data } = await (await GET(pedido())).json();
+
+      expect(data.checks.internal_secret).toMatchObject({
+        status: "down",
+        reason: "segredo_curto",
+      });
+      // O pepper explícito continua válido: o v1 é que está bloqueado.
+      expect(data.checks.orcamento_pepper).toMatchObject({ status: "ok", origem: "env" });
+    } finally {
+      if (anterior === undefined) delete process.env.INTERNAL_SECRET;
+      else process.env.INTERNAL_SECRET = anterior;
+    }
+  });
+
   it("pepper explícito curto deixa o check em down/invalid", async () => {
     const anterior = process.env.ORCAMENTO_CODE_PEPPER;
     process.env.ORCAMENTO_CODE_PEPPER = "1234567890";
@@ -134,4 +156,8 @@ describe("GET /api/v1/health — o endereço interno não sai para quem não tem
     // acima ficaria verde do mesmo jeito.
     expect(corpo).toContain(HOST_VAZADO);
   });
+});
+
+afterAll(() => {
+  delete process.env.ORCAMENTO_CODE_PEPPER;
 });

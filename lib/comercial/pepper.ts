@@ -37,7 +37,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 
 import { logger } from "@/lib/logger";
 
-import { pepperDoOrcamentoInvalido } from "./pepper-config";
+import { pepperDoOrcamentoInvalido, segredoInternoCurto } from "./pepper-config";
 
 export { pepperDoOrcamentoInvalido };
 
@@ -60,10 +60,10 @@ export interface PepperDoOrcamento {
 
 /** Pepper explícito abaixo do piso: a chave não pode ser usada (fail-closed). */
 export class PepperInvalidoError extends Error {
-  constructor() {
-    super(
-      `ORCAMENTO_CODE_PEPPER com menos de ${BYTES_MINIMOS_DO_PEPPER} bytes: o link público do orçamento está indisponível até a chave ser corrigida.`,
-    );
+  constructor(
+    motivo = `ORCAMENTO_CODE_PEPPER com menos de ${BYTES_MINIMOS_DO_PEPPER} bytes: o link público do orçamento está indisponível até a chave ser corrigida.`,
+  ) {
+    super(motivo);
     this.name = "PepperInvalidoError";
   }
 }
@@ -115,7 +115,13 @@ export function resolverPepperDoOrcamento(entrada: {
     return montar(explícito, "env");
   }
 
-  return montar(derivarPepperDoOrcamento((entrada.segredoInterno ?? "").trim()), "derived");
+  const segredo = (entrada.segredoInterno ?? "").trim();
+  if (bytes(segredo) < BYTES_MINIMOS_DO_SEGREDO) {
+    throw new PepperInvalidoError(
+      `INTERNAL_SECRET ausente ou com menos de ${BYTES_MINIMOS_DO_SEGREDO} bytes: não há como derivar o pepper do link curto.`,
+    );
+  }
+  return montar(derivarPepperDoOrcamento(segredo), "derived");
 }
 
 let _avisou = false;
@@ -177,4 +183,29 @@ export function saudeDoPepperDoOrcamento(): Omit<PepperDoOrcamento, "pepper"> {
   } catch {
     return { origem: "invalid", fingerprint: "" };
   }
+}
+
+/** Aviso ÚNICO de segredo interno curto: o v1 e o bearer interno herdam o raio. */
+let _avisouSegredo = false;
+
+export function avisarSegredoInternoCurto(): void {
+  if (!segredoInternoCurto() || _avisouSegredo) return;
+  _avisouSegredo = true;
+  logger.error(
+    "[orcamento] INTERNAL_SECRET com menos de 32 bytes: o link v1 está bloqueado e o MESMO segredo é bearer de /api/internal/agents/run, fallback de cron e HMAC do estado do Google. O bearer só muda em 4.0.0, com ação do operador (ver issue de migração).",
+  );
+}
+
+/**
+ * Aquece o pepper no boot SEM derrubar o app: pepper curto é fail-closed
+ * escopado (503 no link público), não crash. O log único já sai dentro de
+ * `pepperDoOrcamento`.
+ */
+export function aquecerPepperDoOrcamento(): void {
+  try {
+    pepperDoOrcamento();
+  } catch {
+    // Esperado no estado invalid: /o/ responde 503 e o health fica invalid.
+  }
+  avisarSegredoInternoCurto();
 }

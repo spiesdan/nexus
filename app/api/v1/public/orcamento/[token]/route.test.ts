@@ -7,7 +7,7 @@
  * existe — porque a tela mostra uma mensagem diferente para cada um.
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { limitarOrcamentoPublico, registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import {
@@ -36,6 +36,7 @@ function post(corpoo: unknown): NextRequest {
 }
 
 beforeEach(() => {
+  process.env.ORCAMENTO_CODE_PEPPER = "p".repeat(44);
   vi.clearAllMocks();
   vi.mocked(limitarOrcamentoPublico).mockResolvedValue(null);
   vi.mocked(registrarCodigoInvalido).mockResolvedValue(undefined);
@@ -174,4 +175,8 @@ describe("POST /api/v1/public/orcamento/[token]", () => {
     expect((await POST(post({ acao: "aprovar" }), params("tok"))).status).toBe(404);
     expect(registrarCodigoInvalido).toHaveBeenCalledTimes(1);
   });
+});
+
+afterAll(() => {
+  delete process.env.ORCAMENTO_CODE_PEPPER;
 });

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { audit } from "@/lib/audit";
 
@@ -64,7 +64,9 @@ class Query {
     let saida = alvo;
     if (this.ordem) {
       const { col, asc } = this.ordem;
-      saida = [...saida].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
+      saida = [...saida].sort(
+        (a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1),
+      );
     }
     return { data: saida, error: null };
   }
@@ -133,6 +135,14 @@ beforeEach(() => {
   vi.mocked(audit).mockClear();
 });
 
+// O v1 falha fechado com `INTERNAL_SECRET` < 32 bytes; o teste usa um válido.
+beforeAll(() => {
+  process.env.INTERNAL_SECRET = "s".repeat(32);
+});
+afterAll(() => {
+  delete process.env.INTERNAL_SECRET;
+});
+
 describe("orçamento visto pelo cliente", () => {
   it("mostra o pedido, os itens e o nome da empresa — e o botão vale", async () => {
     const dados = base();
@@ -187,7 +197,10 @@ describe("orçamento visto pelo cliente", () => {
 describe("aprovação do cliente", () => {
   it("coloca o pedido na fila e escreve a trilha com o fato certo", async () => {
     const dados = base();
-    const r = await aprovarOrcamentoPublico(criarAdmin(dados), { token: token(), requestId: "req-1" });
+    const r = await aprovarOrcamentoPublico(criarAdmin(dados), {
+      token: token(),
+      requestId: "req-1",
+    });
 
     expect(r).toEqual({ ok: true, jaAprovado: false, aguardandoGerente: false });
     expect(dados.commercial_orders![0]!.status).toBe("aprovado");
@@ -214,7 +227,10 @@ describe("aprovação do cliente", () => {
   it("desconto acima do teto: registra a aprovação e NÃO furou a alçada do gerente", async () => {
     const dados = base();
     dados.commercial_order_items![0]!.desconto_pct = 30;
-    const r = await aprovarOrcamentoPublico(criarAdmin(dados), { token: token(), requestId: "req-1" });
+    const r = await aprovarOrcamentoPublico(criarAdmin(dados), {
+      token: token(),
+      requestId: "req-1",
+    });
 
     expect(r).toEqual({ ok: true, jaAprovado: false, aguardandoGerente: true });
     expect(dados.commercial_orders![0]!.status).toBe("em_analise");
@@ -226,7 +242,10 @@ describe("aprovação do cliente", () => {
   it("pedido cancelado não aprova", async () => {
     const dados = base();
     dados.commercial_orders![0]!.status = "cancelado";
-    const r = await aprovarOrcamentoPublico(criarAdmin(dados), { token: token(), requestId: "req-1" });
+    const r = await aprovarOrcamentoPublico(criarAdmin(dados), {
+      token: token(),
+      requestId: "req-1",
+    });
     expect(r).toEqual({ ok: false, motivo: "cancelado" });
   });
 

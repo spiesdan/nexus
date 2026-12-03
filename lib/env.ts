@@ -549,23 +549,10 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
-// O pepper do link curto NÃO derruba mais o boot quando falta: sem valor
-// explícito ele é derivado do INTERNAL_SECRET em `lib/comercial/pepper.ts`.
-// O que ainda derruba é a base da derivação ser fraca: sem pepper explícito e
-// com INTERNAL_SECRET abaixo de 32 bytes, não há chave boa para derivar e o
-// boot falha (um HMAC com segredo curto é o mesmo que hash sem pepper).
-if (
-  env.NODE_ENV === "production" &&
-  // O `next build` roda com NODE_ENV=production e coleta dados de páginas; o
-  // pepper só é exigido no BOOT do servidor, não na construção da imagem.
-  process.env.NEXT_PHASE !== "phase-production-build" &&
-  env.ORCAMENTO_CODE_PEPPER.trim() === "" &&
-  new TextEncoder().encode(env.INTERNAL_SECRET.trim()).length < 32
-) {
-  throw new Error(
-    "ORCAMENTO_CODE_PEPPER ausente e INTERNAL_SECRET com menos de 32 bytes: não há como derivar o pepper do link curto. Defina ORCAMENTO_CODE_PEPPER (openssl rand -base64 32) ou um INTERNAL_SECRET de 32+ bytes.",
-  );
-}
+// O pepper do link curto NÃO derruba o boot: sem valor explícito ele é derivado
+// do INTERNAL_SECRET em `lib/comercial/pepper.ts`; se o segredo for curto, a
+// derivação falha fechada (link público 503 + health invalid) em vez de tirar a
+// instalação inteira do ar. `INTERNAL_SECRET` vazio continua `required()`.
 
 // Soft warning for env-gated AI keys (worker degrades gracefully but operators
 // should know when the bot is silent for config reasons).

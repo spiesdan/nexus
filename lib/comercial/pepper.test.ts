@@ -60,12 +60,17 @@ describe("derivarPepperDoOrcamento", () => {
 });
 
 describe("pepperDoOrcamentoInvalido", () => {
-  it("ausente/vazio não é inválido (é o caso do derivado); curto é", () => {
-    expect(pepperDoOrcamentoInvalido(undefined)).toBe(false);
-    expect(pepperDoOrcamentoInvalido("")).toBe(false);
-    expect(pepperDoOrcamentoInvalido("   ")).toBe(false);
-    expect(pepperDoOrcamentoInvalido(EXPLICITO)).toBe(false);
-    expect(pepperDoOrcamentoInvalido("1234567890")).toBe(true);
+  it("explícito válido passa; curto não", () => {
+    expect(pepperDoOrcamentoInvalido(EXPLICITO, SEGREDO)).toBe(false);
+    expect(pepperDoOrcamentoInvalido("1234567890", SEGREDO)).toBe(true);
+  });
+
+  it("ausente depende do segredo: sem segredo forte não há como derivar", () => {
+    expect(pepperDoOrcamentoInvalido(undefined, SEGREDO)).toBe(false);
+    expect(pepperDoOrcamentoInvalido("", SEGREDO)).toBe(false);
+    expect(pepperDoOrcamentoInvalido("   ", SEGREDO)).toBe(false);
+    expect(pepperDoOrcamentoInvalido(undefined, CURTO)).toBe(true);
+    expect(pepperDoOrcamentoInvalido(undefined, undefined)).toBe(true);
   });
 });
 

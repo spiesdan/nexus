@@ -11,8 +11,8 @@ export async function register() {
     // INTERNAL_SECRET, o aviso único sai aqui e não no primeiro link emitido.
     // Import dinâmico de propósito — o módulo usa `node:crypto` e não pode
     // entrar no bundle do runtime edge.
-    const { pepperDoOrcamento } = await import("./lib/comercial/pepper");
-    pepperDoOrcamento();
+    const { aquecerPepperDoOrcamento } = await import("./lib/comercial/pepper");
+    aquecerPepperDoOrcamento();
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {

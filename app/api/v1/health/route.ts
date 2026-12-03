@@ -26,6 +26,7 @@ import { type NextRequest } from "next/server";
 import { ok } from "@/lib/api/wrappers";
 
 import { saudeDoPepperDoOrcamento } from "@/lib/comercial/pepper";
+import { segredoInternoCurto } from "@/lib/comercial/pepper-config";
 import {
   checkRateLimit,
   rateLimitBackend,
@@ -45,7 +46,8 @@ type MotivoDeFalha =
   | "credencial_recusada"
   | "resposta_inesperada"
   | "nao_configurado"
-  | "fallback_em_memoria";
+  | "fallback_em_memoria"
+  | "segredo_curto";
 
 type Check = {
   status: CheckStatus;
@@ -301,6 +303,13 @@ export async function GET(req: NextRequest) {
     waha: filtrar(waha),
     // Diagnóstico, não segredo: origem + fingerprint. Derivado/inválido deixa
     // o agregado em `degraded` (HTTP continua 200), como o parecer pediu.
+    // Independente do pepper: o MESMO segredo é HMAC do v1 e bearer interno.
+    // Curto = down; o valor nunca sai.
+    internal_secret: filtrar({
+      status: segredoInternoCurto() ? "down" : "ok",
+      latency_ms: 0,
+      ...(segredoInternoCurto() ? { reason: "segredo_curto" as const } : {}),
+    }),
     orcamento_pepper: filtrar({
       // Derivado = degraded (funciona, mas é ponte); invalid = down (o valor
       // curto não entra em HMAC e o link público está em 503).
