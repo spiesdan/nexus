@@ -8,6 +8,15 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.3.1] — 2026-12-03
+
+### Corrigido
+
+- **Navegação e painel de Indicadores cabem em tablet e celular** Em telas de 768 a 1023 px a navegação passa a ser a gaveta e o dock do
+  celular, e o painel de Indicadores ganha uma barra compacta (ação principal +
+  menu) e filtros em uma linha rolável; em 390 nenhuma ação fica inalcançável.
+  Acima de 1024 px a sidebar fixa e as ações completas continuam como estavam.
+
 ## [3.3.0] — 2026-12-03
 
 ### Adicionado
@@ -9885,7 +9894,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.1...HEAD
+[3.3.1]: https://github.com/spiesdan/nexus/compare/v3.3.0...v3.3.1
 [3.3.0]: https://github.com/spiesdan/nexus/compare/v3.2.10...v3.3.0
 [3.2.10]: https://github.com/spiesdan/nexus/compare/v3.2.9...v3.2.10
 [3.2.9]: https://github.com/spiesdan/nexus/compare/v3.2.8...v3.2.9
