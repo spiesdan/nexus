@@ -301,18 +301,17 @@ export async function GET(req: NextRequest) {
     redis: filtrar(redis),
     rate_limit: filtrar(rateLimit),
     waha: filtrar(waha),
-    // Diagnóstico, não segredo: origem + fingerprint. Derivado/inválido deixa
-    // o agregado em `degraded` (HTTP continua 200), como o parecer pediu.
     // Independente do pepper: o MESMO segredo é HMAC do v1 e bearer interno.
-    // Curto = down; o valor nunca sai.
+    // Curto = down (HTTP 503); o valor nunca sai.
     internal_secret: filtrar({
       status: segredoInternoCurto() ? "down" : "ok",
       latency_ms: 0,
       ...(segredoInternoCurto() ? { reason: "segredo_curto" as const } : {}),
     }),
     orcamento_pepper: filtrar({
-      // Derivado = degraded (funciona, mas é ponte); invalid = down (o valor
-      // curto não entra em HMAC e o link público está em 503).
+      // Diagnóstico, não segredo: origem + fingerprint. Derivado = degraded
+      // (funciona, mas é ponte; HTTP 200); invalid = down (o valor curto não
+      // entra em HMAC e o link público está em 503).
       status: pepper.origem === "env" ? "ok" : pepper.origem === "derived" ? "degraded" : "down",
       latency_ms: 0,
       origem: pepper.origem,
