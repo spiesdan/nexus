@@ -16,6 +16,7 @@ inbox-scope.spec.ts
 jornada-expedicao.spec.ts
 jornada-financeiro.spec.ts
 jornada-fiscal.spec.ts
+indicadores-painel-sessao.spec.ts
 jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
 jornadas-ui-p1-01.spec.ts
