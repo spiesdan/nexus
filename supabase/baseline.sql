@@ -34331,7 +34331,7 @@ revoke execute on function public.fn_importar_pedido_mercos(uuid, jsonb)
 grant execute on function public.fn_importar_pedido_mercos(uuid, jsonb)
   to service_role;
 
--- O padrão tem de ser membro ATIVO da MESMA organização. O UUID sozinho aceita
+-- O padrão tem de ser membro ATIVO e QUE VENDE da MESMA organização. O UUID sozinho aceita
 -- qualquer usuário de qualquer tenant, e a ficha resolve o full_name dele via
 -- service role — vazamento de nome cross-tenant. O check é no write: outra org
 -- ou vínculo revogado levantam exceção.
@@ -34352,6 +34352,7 @@ begin
      where m.organization_id = new.organization_id
        and m.user_id = new.vendedor_padrao_user_id
        and m.revoked_at is null
+       and m.vende
   ) then
     raise exception 'vendedor_padrao_fora_da_organizacao'
       using errcode = '23514',

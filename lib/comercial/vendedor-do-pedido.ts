@@ -71,10 +71,26 @@ export async function contextoDoVendedor(
   if (!linha || linha.revoked_at !== null) {
     return { userId, vende: true, vendedorPadraoUserId: null };
   }
+
+  // O padrão pode ter sido revogado DEPOIS de configurado. A leitura confere
+  // que ele ainda é membro ativo da mesma org; se não for, vale null — em vez
+  // de mandar o pedido para um UUID que já não pertence à equipe.
+  let padrao = linha.vendedor_padrao_user_id;
+  if (padrao) {
+    const { data: alvo } = await supabase
+      .from("user_organizations")
+      .select("user_id, revoked_at")
+      .eq("organization_id", orgId)
+      .eq("user_id", padrao)
+      .maybeSingle();
+    const alvoLinha = alvo as { user_id: string; revoked_at: string | null } | null;
+    if (!alvoLinha || alvoLinha.revoked_at !== null) padrao = null;
+  }
+
   return {
     userId,
     vende: linha.vende,
-    vendedorPadraoUserId: linha.vendedor_padrao_user_id,
+    vendedorPadraoUserId: padrao,
   };
 }
 

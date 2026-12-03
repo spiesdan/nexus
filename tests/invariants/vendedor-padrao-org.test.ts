@@ -108,6 +108,25 @@ describe("0373 · vendedor padrão", () => {
     expect(erro).toContain("vendedor_padrao_fora_da_organizacao");
   });
 
+  it("recusa membro ativo que NÃO vende", () => {
+    sql(`
+      update public.user_organizations
+         set vende = false
+       where organization_id = '${ORG_A}' and user_id = '${VENDEDOR_A}';
+    `);
+    const erro = falha(`
+      update public.user_organizations
+         set vendedor_padrao_user_id = '${VENDEDOR_A}'
+       where organization_id = '${ORG_A}' and user_id = '${SISTEMA}';
+    `);
+    expect(erro).toContain("vendedor_padrao_fora_da_organizacao");
+    sql(`
+      update public.user_organizations
+         set vende = true
+       where organization_id = '${ORG_A}' and user_id = '${VENDEDOR_A}';
+    `);
+  });
+
   it("recusa no INSERT também, não só no update", () => {
     const erro = falha(`
       insert into public.user_organizations

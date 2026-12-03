@@ -101,13 +101,16 @@ describe("vendedor do pedido na criação", () => {
 });
 
 describe("contextoDoVendedor", () => {
-  function supabaseCom(linha: Record<string, unknown> | null) {
+  function supabaseCom(...linhas: (Record<string, unknown> | null)[]) {
     const consultas: string[] = [];
+    let i = 0;
     const cadeia: Record<string, unknown> = {
       select: () => cadeia,
       eq: () => cadeia,
-      is: () => cadeia,
-      maybeSingle: async () => ({ data: linha, error: null }),
+      maybeSingle: async () => ({
+        data: linhas[Math.min(i++, linhas.length - 1)] ?? null,
+        error: null,
+      }),
     };
     return {
       consultas,
@@ -121,17 +124,41 @@ describe("contextoDoVendedor", () => {
   }
 
   it("lê vende e o padrão da linha do usuário na org", async () => {
-    const { client, consultas } = supabaseCom({
-      vende: false,
-      vendedor_padrao_user_id: PADRAO,
-      revoked_at: null,
-    });
+    const { client, consultas } = supabaseCom(
+      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
+      { user_id: PADRAO, revoked_at: null },
+    );
     await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
       userId: QUEM,
       vende: false,
       vendedorPadraoUserId: PADRAO,
     });
-    expect(consultas).toEqual(["user_organizations"]);
+    // A segunda consulta confere se o padrão AINDA é membro ativo.
+    expect(consultas).toEqual(["user_organizations", "user_organizations"]);
+  });
+
+  it("padrão revogado depois de configurado vira null na leitura", async () => {
+    const { client } = supabaseCom(
+      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
+      { user_id: PADRAO, revoked_at: "2026-12-03T00:00:00Z" },
+    );
+    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: false,
+      vendedorPadraoUserId: null,
+    });
+  });
+
+  it("padrão que sumiu do vínculo vira null na leitura", async () => {
+    const { client } = supabaseCom(
+      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
+      null,
+    );
+    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: false,
+      vendedorPadraoUserId: null,
+    });
   });
 
   it("sem linha (job/membro removido) mantém o comportamento antigo", async () => {
