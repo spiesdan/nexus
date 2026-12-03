@@ -8,6 +8,47 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.2.10] — 2026-12-03
+
+### Adicionado
+
+- **O item do pedido passa a guardar o preço de tabela no momento da venda** O item passa a registrar a referência do preço (tabela efetiva do pedido ou
+  catálogo do produto) no instante em que a venda foi feita, numa coluna nova e
+  anulável. Nada muda para quem usa: o total continua sendo o preço negociado, o
+  link público e o PDF continuam mostrando o mesmo valor, e pedido antigo ou item
+  avulso fica sem referência em vez de ganhar um número inventado. É a base para a
+  ficha mostrar tabela × negociado e para a alçada por desconto efetivo.
+
+### Corrigido
+
+- **Atualizar uma instalação existente não quebra mais o link do orçamento** Nenhuma versão publicada até aqui sabia gerar o pepper do código curto do
+  orçamento, e o `update.sh` que roda numa atualização é sempre o da versão
+  antiga — então a instalação que atualizava subia sem a variável e respondia 500
+  no link público. Agora, quando o pepper não está definido, o app deriva um valor
+  estável do segredo interno da instalação, avisa uma vez no boot e sobe com a
+  saúde `degraded`; o operador não precisa fazer nada para atualizar. Para voltar a
+  `healthy`, defina `ORCAMENTO_CODE_PEPPER` com 32+ bytes (os links emitidos com o
+  derivado ficam mortos, como em qualquer troca de chave). Se o pepper explícito
+  tiver menos de 32 bytes, a chave não é usada: o app sobe, mas o link público
+  responde 503 e a saúde fica `invalid` até a correção.
+
+- **Atualização prepara o .env da versão nova antes de subir o app** **Antes de atualizar, se você está na 3.2.7 ou na 3.2.9:** grave
+  `ORCAMENTO_CODE_PEPPER="<32+ bytes>"` no `.env` (gere com
+  `openssl rand -base64 32`) ANTES de rodar o update. Sem ele, esta versão sobe
+  com o app em **500** — e o contêiner pode aparecer `healthy`, porque o
+  healthcheck responde antes da primeira requisição que carrega o pepper.
+
+  A partir da 3.2.10, a atualização prepara o `.env` da versão alvo sozinha: depois
+  de trocar o código, se o `update.sh` mudou, ela re-executa o script novo antes de
+  subir o parque, e a etapa que cria variáveis novas roda já nesta atualização.
+  Isso vale para o salto **a partir da 3.2.10 em diante** — o salto direto de
+  3.2.7/3.2.9 para esta versão ainda roda o script antigo e depende do passo
+  manual acima.
+
+  A preparação é idempotente: valor existente não é trocado (rotacionar o pepper
+  invalidaria os links de orçamento já emitidos), e, se não for possível gerar, a
+  atualização aborta com o comando exato em vez de subir um app quebrado.
+
 ## [3.2.9] — 2026-12-02
 
 ### Corrigido
@@ -9812,7 +9853,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.9...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.10...HEAD
+[3.2.10]: https://github.com/spiesdan/nexus/compare/v3.2.9...v3.2.10
 [3.2.9]: https://github.com/spiesdan/nexus/compare/v3.2.8...v3.2.9
 [3.2.8]: https://github.com/spiesdan/nexus/compare/v3.2.7...v3.2.8
 [3.2.7]: https://github.com/spiesdan/nexus/compare/v3.2.6...v3.2.7
