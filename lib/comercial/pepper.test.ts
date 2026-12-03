@@ -165,6 +165,20 @@ describe("pepperDoOrcamento (processo)", () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain(CURTO);
   });
 
+  it("pepper ausente + INTERNAL curto loga INTERNAL_SECRET, não o pepper", async () => {
+    delete process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.INTERNAL_SECRET = CURTO;
+    const { pepperDoOrcamento } = await import("./pepper");
+
+    expect(() => pepperDoOrcamento()).toThrow(/INTERNAL_SECRET/);
+    expect(error).toHaveBeenCalledTimes(1);
+    const texto = JSON.stringify(error.mock.calls);
+    expect(texto).toContain("INTERNAL_SECRET");
+    expect(texto).not.toContain("ORCAMENTO_CODE_PEPPER");
+    // O valor curto não pode aparecer no log.
+    expect(texto).not.toContain(CURTO);
+  });
+
   it("o health do derivado é degraded, o do explícito é env", async () => {
     delete process.env.ORCAMENTO_CODE_PEPPER;
     process.env.INTERNAL_SECRET = SEGREDO;

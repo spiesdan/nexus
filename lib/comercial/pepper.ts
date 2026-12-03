@@ -143,9 +143,11 @@ export function pepperDoOrcamento(): PepperDoOrcamento {
   } catch (erro) {
     if (erro instanceof PepperInvalidoError && !_avisou) {
       _avisou = true;
-      // Sem valor e sem segredo no texto: o log é público no Sentry/arquivo.
+      // `erro.message` diz QUAL configuração está errada (pepper curto OU
+      // INTERNAL_SECRET curto). Mensagem fixa do pepper apontaria a variável
+      // errada no caso em que a derivação é que falta. Sem valor no texto.
       logger.error(
-        `[orcamento] ORCAMENTO_CODE_PEPPER com menos de ${BYTES_MINIMOS_DO_PEPPER} bytes: valor NÃO usado. Emissor, resolvedor e approve do link público respondem 503 e o health fica invalid. Corrija para 32+ bytes (os links do valor curto morrem, como em rotação).`,
+        `[orcamento] ${erro.message} Valor NÃO usado: emissor, resolvedor e approve do link público respondem 503 e o health fica invalid. Corrija a configuração (os links da chave anterior morrem, como em rotação).`,
       );
     }
     throw erro;
