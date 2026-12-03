@@ -8,6 +8,26 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.3.2] — 2026-12-03
+
+### Alterado
+
+- **Menu do celular prioriza Indicadores, Pedidos, Clientes e Produtos** O dock inferior do celular deixa de abrir em Inbox, Radar, Pedidos e
+  Inteligência e passa a mostrar os quatro destinos principais do Mercos:
+  Indicadores, Pedidos, Clientes e Produtos. O botão central de criar pedido
+  continua no meio. Radar, Inteligência e Inbox não somem: ficam na gaveta de
+  navegação, que carrega o sidebar completo. Nada muda em permissões, dados ou
+  rotas.
+
+### Corrigido
+
+- **Gráfico de Evolução de Vendas ocupa a largura do painel de Indicadores** O card de Evolução de Vendas deixa de dividir a linha com uma coluna de
+  cartões à esquerda: o gráfico ocupa a largura do conteúdo, com o resumo de
+  vendido/objetivo/necessário dentro do mesmo card à direita. Meta do mês,
+  Projeção e Previsão passam para uma faixa de três cartões abaixo do gráfico,
+  e Carteira, Positivação, Curva ABC e E-commerce seguem na grade. No celular o
+  gráfico fica em largura cheia e o resumo empilha embaixo.
+
 ## [3.3.1] — 2026-12-03
 
 ### Corrigido
@@ -9894,7 +9914,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.2...HEAD
+[3.3.2]: https://github.com/spiesdan/nexus/compare/v3.3.1...v3.3.2
 [3.3.1]: https://github.com/spiesdan/nexus/compare/v3.3.0...v3.3.1
 [3.3.0]: https://github.com/spiesdan/nexus/compare/v3.2.10...v3.3.0
 [3.2.10]: https://github.com/spiesdan/nexus/compare/v3.2.9...v3.2.10
