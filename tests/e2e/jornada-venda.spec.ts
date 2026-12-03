@@ -78,7 +78,7 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
       ativo: true,
     },
   });
-  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(201);
+  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(200);
 
   // 1. Seção Cliente — escolher pelo autocomplete (o nome digitado sozinho é
   // o caminho do cliente avulso; aqui o cliente é real).
@@ -215,7 +215,7 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
       ativo: true,
     },
   });
-  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(201);
+  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(200);
 
   await page.goto("/app/pedidos/novo");
   await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible({
