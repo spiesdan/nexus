@@ -8,7 +8,16 @@ import { ROLE_RANK, type Role } from "@/lib/auth/types";
 import { searchable, type NavDestination } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
-const DESTINOS = ["/app/inbox", "/app/radar", "/app/pedidos", "/app/inteligencia"];
+/**
+ * OS QUATRO DO MERCOS — a ordem importa.
+ *
+ * O painel mobile do Mercos abre em Indicadores, Pedidos, Clientes e Produtos
+ * (medido no menu dele em 2026-12-03). Radar, Inteligência e Inbox não são
+ * portas principais de celular: continuam na gaveta (`MobileSidebar`), que
+ * carrega o sidebar inteiro. O `+` central de criar pedido fica entre as duas
+ * duplas, então a ordem visual é a mesma do Mercos.
+ */
+const DESTINOS = ["/app/indicadores", "/app/pedidos", "/app/contacts", "/app/products"];
 const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**
