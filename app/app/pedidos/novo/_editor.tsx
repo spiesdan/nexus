@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -191,15 +192,10 @@ export function OrderEditor({
   prazos?: { codigo: string; nome: string }[];
 }) {
   const t = useT();
-  // A configuração da org manda quando existe; a lista legada é o fallback de
-  // instalação sem a tabela nova, não uma segunda fonte de verdade.
-  const opcoesDePrazo: { codigo: string; nome: string }[] =
-    prazos && prazos.length > 0
-      ? prazos
-      : (Object.keys(FORMA_DE_PAGAMENTO_LABEL) as FormaDePagamento[]).map((f) => ({
-          codigo: f,
-          nome: FORMA_DE_PAGAMENTO_LABEL[f],
-        }));
+  // SÓ as condições cadastradas pela organização. Sem lista legada e sem
+  // texto livre: o pedido nasce com uma condição que existe em Configurações,
+  // para o financeiro e a nota não receberem um rótulo inventado na hora.
+  const opcoesDePrazo: { codigo: string; nome: string }[] = prazos ?? [];
   const tagIdioma = useTagDeIdioma();
   const router = useRouter();
   const buscaRef = React.useRef<HTMLInputElement | null>(null);
@@ -1261,12 +1257,34 @@ export function OrderEditor({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="condicao">{textos.condicao}</Label>
-                <Input
-                  id="condicao"
-                  value={condicao}
-                  onChange={(e) => setCondicao(e.target.value)}
-                  placeholder="30/60/90 dias"
-                />
+                {opcoesDePrazo.length === 0 ? (
+                  <p className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+                    {t("Nenhuma condição cadastrada. Cadastre em")}{" "}
+                    <Link href="/app/settings/tenant/formas-pagamento" className="underline">
+                      {t("Formas e condições de pagamento")}
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <select
+                    id="condicao"
+                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={formaPagamento}
+                    onChange={(e) => {
+                      const codigo = e.target.value as FormaDePagamento | "";
+                      setFormaPagamento(codigo);
+                      const escolhida = opcoesDePrazo.find((p) => p.codigo === codigo);
+                      setCondicao(escolhida?.nome ?? "");
+                    }}
+                  >
+                    <option value="">{t("Selecione a condição")}</option>
+                    {opcoesDePrazo.map((p) => (
+                      <option key={p.codigo} value={p.codigo}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               {/* ─── FORMA DE PAGAMENTO + NF ──────────────────────────────────────
                *
@@ -1280,22 +1298,6 @@ export function OrderEditor({
                * emissão — que é verdade, e é o que `vencimentoDoRecebimento`
                * devolve para `aguardando_nf`.
                */}
-              <div className="space-y-1.5">
-                <Label htmlFor="forma-pagamento">{textos.formaPagamento}</Label>
-                <select
-                  id="forma-pagamento"
-                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
-                  value={formaPagamento}
-                  onChange={(e) => setFormaPagamento(e.target.value as FormaDePagamento | "")}
-                >
-                  <option value="">{textos.prazoLivre}</option>
-                  {opcoesDePrazo.map((p) => (
-                    <option key={p.codigo} value={p.codigo}>
-                      {p.nome}
-                    </option>
-                  ))}
-                </select>
-              </div>
               {/* A ESCOLHA DE NF MORA AQUI, em Detalhes, junto das condições
                   do pedido — não na barra de ação. A barra conclui; não
                   configura. O mesmo booleano aparece na ficha depois de gerado

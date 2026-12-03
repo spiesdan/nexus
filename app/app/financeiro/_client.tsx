@@ -39,6 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CondicoesDePagamento } from "./_condicoes";
 import { apiClient } from "@/lib/api/client";
 import { comoMoeda, centavosDeBr } from "@/lib/format/moeda";
 import { randomId } from "@/lib/random-id";
@@ -95,10 +96,12 @@ function maisDias(n: number): string {
 
 export function FinanceiroClient({
   podeRegistrar,
+  condicoes,
   abaInicial,
   buscaInicial,
 }: {
   podeRegistrar: boolean;
+  condicoes: { id: string; nome: string; dias_prazo: number | null; ativo: boolean }[];
   abaInicial?: string;
   buscaInicial?: string;
 }) {
@@ -284,6 +287,7 @@ export function FinanceiroClient({
           <TabsTrigger value="conciliacao">{t("Conciliação")}</TabsTrigger>
           <TabsTrigger value="fluxo">{t("Fluxo de caixa")}</TabsTrigger>
           <TabsTrigger value="titulos">{t("Títulos")}</TabsTrigger>
+          <TabsTrigger value="configuracoes">{t("Configurações")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="recebiveis" className="mt-4 space-y-3">
@@ -546,6 +550,10 @@ export function FinanceiroClient({
 
         <TabsContent value="fluxo" className="mt-4">
           <AbaFluxo />
+        </TabsContent>
+
+        <TabsContent value="configuracoes" className="mt-4">
+          <CondicoesDePagamento podeEditar={podeRegistrar} iniciais={condicoes} />
         </TabsContent>
 
         <TabsContent value="titulos" className="mt-4">
