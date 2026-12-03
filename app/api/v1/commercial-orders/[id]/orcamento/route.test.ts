@@ -181,7 +181,7 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     await chamar({ enviar: true });
     const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
     expect(entrada.body).toBe(
-      "Olá! Segue o orçamento nº 10 da Bill Comercio, em PDF.\n\n" +
+      "Olá! Segue o orçamento nº 10, em PDF.\n\n" +
         "Para aprovar online, abra: https://app.test/o/ABCDEFGHJKMN",
     );
   });
@@ -290,7 +290,7 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
       });
       expect(JSON.stringify(corpo.data)).not.toContain("/o/");
       const legenda = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
-      expect(legenda.body).toBe("Olá! Segue o pedido nº 10 da Bill Comercio, em PDF.");
+      expect(legenda.body).toBe("Olá! Segue o pedido nº 10, em PDF.");
       expect(legenda.body).not.toContain("Para aprovar online");
       expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
       expect(sendMessageHandler).toHaveBeenCalledTimes(1);

@@ -226,7 +226,8 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     legendaDoEnvio({
       tipo: ehOrcamento ? "orcamento" : "pedido",
       numero: gerado.numero,
-      empresa: gerado.nomeEmpresa,
+      // O envio por sessão manda o PDF como documento.
+      comPdf: true,
       url,
     });
 

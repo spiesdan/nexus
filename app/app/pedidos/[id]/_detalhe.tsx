@@ -959,7 +959,7 @@ export function DetalheDoPedido({
         legendaDoEnvio({
           tipo: "orcamento",
           numero: corpo.data.numero,
-          empresa: corpo.data.nome_empresa,
+          comPdf: true,
           url: corpo.data.url,
         }),
       );
@@ -1108,9 +1108,7 @@ export function DetalheDoPedido({
     setLinkDoOrcamento(null);
     setPdfDoOrcamento(null);
     setTelefoneDoCliente(contato?.fone ?? null);
-    setMensagemOrcamento(
-      legendaDoEnvio({ tipo: "pedido", numero: pedido.numero, empresa: nomeOrganizacao }),
-    );
+    setMensagemOrcamento(legendaDoEnvio({ tipo: "pedido", numero: pedido.numero, comPdf: true }));
     setWhatsappPendente(null);
     setMotivoOrcamento(null);
     setMotivoSessao(null);

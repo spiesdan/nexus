@@ -1,10 +1,9 @@
 /**
  * A LEGENDA DO WHATSAPP — o texto que o cliente recebe de fato.
  *
- * O caso que estes testes prendem: o modal e o servidor divergirem (um com
- * "Pedido #N em PDF", outro com outro texto), link de aprovação sumindo em
- * silêncio ou aparecendo em pedido já aprovado, e "null" impresso quando a URL
- * falta.
+ * O caso que estes testes prendem: o modal e o servidor divergirem, link de
+ * aprovação sumindo em silêncio ou aparecendo em pedido já aprovado, e "null"
+ * impresso quando a URL falta.
  */
 import { describe, expect, it } from "vitest";
 
@@ -13,62 +12,61 @@ import { legendaDoEnvio } from "./legenda-orcamento";
 const URL = "https://app.test/o/ABCDEFGHJKMN";
 
 describe("legendaDoEnvio — orçamento", () => {
-  it("traz número, empresa e o link UMA vez, com a frase de aprovação", () => {
-    const texto = legendaDoEnvio({
-      tipo: "orcamento",
-      numero: 19538,
-      empresa: "Bill Higiene",
-      url: URL,
-    });
-
-    expect(texto).toBe(
-      "Olá! Segue o orçamento nº 19538 da Bill Higiene, em PDF.\n\n" +
-        `Para aprovar online, abra: ${URL}`,
+  it("com PDF: número, link uma vez e a frase de aprovação", () => {
+    expect(legendaDoEnvio({ tipo: "orcamento", numero: 19538, comPdf: true, url: URL })).toBe(
+      "Olá! Segue o orçamento nº 19538, em PDF.\n\n" + `Para aprovar online, abra: ${URL}`,
     );
-    expect(texto.match(/ABCDEFGHJKMN/g)).toHaveLength(1);
-    expect(texto).toContain("Para aprovar online");
+  });
+
+  it("sem PDF: aviso de que está pronto, com o mesmo link", () => {
+    expect(legendaDoEnvio({ tipo: "orcamento", numero: 19538, comPdf: false, url: URL })).toBe(
+      "Olá! O orçamento nº 19538 está pronto.\n\n" + `Para aprovar online, abra: ${URL}`,
+    );
   });
 
   it("sem URL lança — nunca imprime null nem esconde o link", () => {
-    expect(() => legendaDoEnvio({ tipo: "orcamento", numero: 1, empresa: "X", url: null })).toThrow(
-      /URL de aprovação/,
-    );
-    expect(() => legendaDoEnvio({ tipo: "orcamento", numero: 1, empresa: "X" })).toThrow(
-      /URL de aprovação/,
-    );
-    expect(() =>
-      legendaDoEnvio({ tipo: "orcamento", numero: 1, empresa: "X", url: "   " }),
-    ).toThrow(/URL de aprovação/);
+    for (const comPdf of [true, false]) {
+      expect(() => legendaDoEnvio({ tipo: "orcamento", numero: 1, comPdf, url: null })).toThrow(
+        /URL de aprovação/,
+      );
+      expect(() => legendaDoEnvio({ tipo: "orcamento", numero: 1, comPdf })).toThrow(
+        /URL de aprovação/,
+      );
+      expect(() => legendaDoEnvio({ tipo: "orcamento", numero: 1, comPdf, url: "   " })).toThrow(
+        /URL de aprovação/,
+      );
+    }
   });
 });
 
 describe("legendaDoEnvio — pedido", () => {
-  it("não tem link nem frase de aprovação, mesmo se uma URL for passada", () => {
-    const texto = legendaDoEnvio({
-      tipo: "pedido",
-      numero: 19538,
-      empresa: "Bill Higiene",
-      url: URL,
-    });
+  it("com PDF: frase de envio, sem link", () => {
+    expect(legendaDoEnvio({ tipo: "pedido", numero: 19538, comPdf: true, url: URL })).toBe(
+      "Olá! Segue o pedido nº 19538, em PDF.",
+    );
+  });
 
-    expect(texto).toBe("Olá! Segue o pedido nº 19538 da Bill Higiene, em PDF.");
+  it("sem PDF: frase de aprovado, sem link", () => {
+    expect(legendaDoEnvio({ tipo: "pedido", numero: 19538, comPdf: false })).toBe(
+      "Olá! O pedido nº 19538 foi aprovado.",
+    );
+  });
+
+  it("ignora a url mesmo quando ela existe", () => {
+    const texto = legendaDoEnvio({ tipo: "pedido", numero: 7, comPdf: true, url: URL });
     expect(texto).not.toContain(URL);
     expect(texto).not.toContain("/o/");
     expect(texto).not.toContain("aprovar");
-  });
-
-  it("interpola empresa e número", () => {
-    expect(legendaDoEnvio({ tipo: "pedido", numero: 7, empresa: "Loja do Zé" })).toBe(
-      "Olá! Segue o pedido nº 7 da Loja do Zé, em PDF.",
-    );
   });
 });
 
 describe("legendaDoEnvio — invariantes de texto", () => {
   it("não existe 'Segue o link', 'null' nem emoji", () => {
     const textos = [
-      legendaDoEnvio({ tipo: "orcamento", numero: 1, empresa: "A", url: URL }),
-      legendaDoEnvio({ tipo: "pedido", numero: 1, empresa: "A" }),
+      legendaDoEnvio({ tipo: "orcamento", numero: 1, comPdf: true, url: URL }),
+      legendaDoEnvio({ tipo: "orcamento", numero: 1, comPdf: false, url: URL }),
+      legendaDoEnvio({ tipo: "pedido", numero: 1, comPdf: true }),
+      legendaDoEnvio({ tipo: "pedido", numero: 1, comPdf: false }),
     ];
     for (const texto of textos) {
       expect(texto).not.toContain("Segue o link");
