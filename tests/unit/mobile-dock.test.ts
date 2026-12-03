@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { destinosDoDock } from "@/components/shell/MobileDock";
+import { destinosDoDock, dockAtivo } from "@/components/shell/MobileDock";
 
 /**
  * O DOCK MOBILE É A PORTA PRINCIPAL — e no Mercos ela é comercial.
@@ -14,7 +14,7 @@ describe("dock mobile — prioridade do Mercos", () => {
   it("mostra Indicadores, Pedidos, Clientes e Produtos, nessa ordem", () => {
     const hrefs = destinosDoDock(true, "admin").map((d) => d.href);
     expect(hrefs).toEqual([
-      "/app/indicadores",
+      "/app",
       "/app/pedidos",
       "/app/contacts",
       "/app/products",
@@ -31,10 +31,26 @@ describe("dock mobile — prioridade do Mercos", () => {
   it("viewer também vê os quatro — a prioridade não é permissão", () => {
     const hrefs = destinosDoDock(false, "viewer").map((d) => d.href);
     expect(hrefs).toEqual([
-      "/app/indicadores",
+      "/app",
       "/app/pedidos",
       "/app/contacts",
       "/app/products",
     ]);
+  });
+});
+
+describe("dock mobile — item ativo", () => {
+  it("/app só acende na home exata, não em toda rota do tenant", () => {
+    expect(dockAtivo("/app", "/app")).toBe(true);
+    expect(dockAtivo("/app", "/app/pedidos")).toBe(false);
+    expect(dockAtivo("/app", "/app/contacts/abc")).toBe(false);
+    expect(dockAtivo("/app", "/app/indicadores")).toBe(false);
+  });
+
+  it("os outros destinos continuam ativos nas subtelas", () => {
+    expect(dockAtivo("/app/pedidos", "/app/pedidos")).toBe(true);
+    expect(dockAtivo("/app/pedidos", "/app/pedidos/123")).toBe(true);
+    expect(dockAtivo("/app/contacts", "/app/contacts/abc")).toBe(true);
+    expect(dockAtivo("/app/products", "/app/products/abc")).toBe(true);
   });
 });

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
  * carrega o sidebar inteiro. O `+` central de criar pedido fica entre as duas
  * duplas, então a ordem visual é a mesma do Mercos.
  */
-const DESTINOS = ["/app/indicadores", "/app/pedidos", "/app/contacts", "/app/products"];
+const DESTINOS = ["/app", "/app/pedidos", "/app/contacts", "/app/products"];
 const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**
@@ -97,6 +97,16 @@ export function MobileDock() {
   );
 }
 
+/**
+ * `/app` é prefixo de TODO caminho do tenant: no dock, a home só pode ficar
+ * ativa na igualdade exata, senão Indicadores acende em Pedidos, Clientes e
+ * em qualquer outra tela. A mesma regra que o Sidebar usa para a raiz.
+ */
+export function dockAtivo(href: string, pathname: string): boolean {
+  if (href === "/app") return pathname === "/app";
+  return pathname === href || pathname.startsWith(href + "/");
+}
+
 function ItemDock({
   destino,
   pathname,
@@ -106,7 +116,7 @@ function ItemDock({
   pathname: string;
   t: (texto: string) => string;
 }) {
-  const ativo = pathname === destino.href || pathname.startsWith(destino.href + "/");
+  const ativo = dockAtivo(destino.href, pathname);
   const Icon = destino.icon;
   return (
     <Link
