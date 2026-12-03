@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.4.1] — 2026-12-03
+
+### Alterado
+
+- **A entrada do sistema é o painel de Indicadores em /app** `/app` passa a montar o painel de Indicadores, sem redirect: o endereço
+  continua `/app` e a home antiga (saudação, quatro KPIs e atalhos) deixa de
+  ser rota. `/app/indicadores` continua abrindo o mesmo painel para links
+  salvos e para o ⌘K, mas a porta principal e o item do menu passam a ser
+  `/app` com o nome "Indicadores". O dock do celular acompanha e aponta para
+  `/app`; entregador continua indo para a Expedição e usuário sem organização
+  para o Inbox. Nada muda em banco, API ou dados.
+
 ## [3.4.0] — 2026-12-03
 
 ### Alterado
@@ -9944,7 +9956,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.1...HEAD
+[3.4.1]: https://github.com/spiesdan/nexus/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/spiesdan/nexus/compare/v3.3.2...v3.4.0
 [3.3.2]: https://github.com/spiesdan/nexus/compare/v3.3.1...v3.3.2
 [3.3.1]: https://github.com/spiesdan/nexus/compare/v3.3.0...v3.3.1
