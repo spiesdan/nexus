@@ -1,4 +1,6 @@
 import { Card } from "@/components/ui/card";
+
+export const metadata = { title: "Catálogo de relatórios" };
 import { Badge } from "@/components/ui/badge";
 
 /**
@@ -59,7 +61,7 @@ export default function CatalogoDeRelatoriosPage() {
   return (
     <div className="space-y-4 p-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-text">Catálogo de relatórios</h1>
+        <h1 className="text-2xl font-medium text-text">Catálogo de relatórios</h1>
         <p className="text-sm text-muted-foreground">
           O mapa dos 22 relatórios do Mercos para as rotas equivalentes do Nexus.
         </p>
@@ -75,10 +77,10 @@ export default function CatalogoDeRelatoriosPage() {
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-3 font-medium">Relatório do Mercos</th>
-              <th className="p-3 font-medium">Grupo</th>
-              <th className="p-3 font-medium">No Nexus</th>
-              <th className="p-3 font-medium">Estado</th>
+              <th scope="col" className="p-3 font-medium">Relatório do Mercos</th>
+              <th scope="col" className="p-3 font-medium">Grupo</th>
+              <th scope="col" className="p-3 font-medium">No Nexus</th>
+              <th scope="col" className="p-3 font-medium">Estado</th>
             </tr>
           </thead>
           <tbody className="divide-y">

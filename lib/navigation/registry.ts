@@ -927,6 +927,16 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     minRole: "manager",
   },
   {
+    // O mapa nominal dos 22 relatórios do Mercos para as rotas do Nexus. Tinha
+    // página sem porta; o gate de completude reprovava — aqui está a porta.
+    href: "/app/relatorios/catalogo",
+    label: "Catálogo de relatórios",
+    description: "Os 22 relatórios do Mercos e a rota equivalente no Nexus, com o estado de cada um.",
+    icon: ClipboardText,
+    group: "visao",
+    minRole: "manager",
+  },
+  {
     // Grafo funcional de inteligência (NEXUS FASE 2): clientes, regiões,
     // situações de recompra, riscos, conhecimento e métricas — tudo lido das
     // APIs reais, nada decorativo. SEM sidebar (dobra medida): as portas são o
