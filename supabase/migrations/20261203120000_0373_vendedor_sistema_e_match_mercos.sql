@@ -37,7 +37,7 @@ create or replace function public.fn_importar_pedido_mercos(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_numero integer;
@@ -588,3 +588,46 @@ revoke execute on function public.fn_importar_pedido_mercos(uuid, jsonb)
   from public, anon, authenticated;
 grant execute on function public.fn_importar_pedido_mercos(uuid, jsonb)
   to service_role;
+
+-- O padrão tem de ser membro ATIVO da MESMA organização. O UUID sozinho aceita
+-- qualquer usuário de qualquer tenant, e a ficha resolve o full_name dele via
+-- service role — vazamento de nome cross-tenant. O check é no write: outra org
+-- ou vínculo revogado levantam exceção.
+create or replace function public.fn_user_organizations_vendedor_padrao_valido()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.vendedor_padrao_user_id is null then
+    return new;
+  end if;
+
+  if not exists (
+    select 1
+      from public.user_organizations m
+     where m.organization_id = new.organization_id
+       and m.user_id = new.vendedor_padrao_user_id
+       and m.revoked_at is null
+  ) then
+    raise exception 'vendedor_padrao_fora_da_organizacao'
+      using errcode = '23514',
+            hint = 'o vendedor padrão precisa ser membro ativo da mesma organização';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_user_organizations_vendedor_padrao_valido()
+  from public, anon, authenticated;
+grant execute on function public.fn_user_organizations_vendedor_padrao_valido()
+  to service_role;
+
+drop trigger if exists trg_user_organizations_vendedor_padrao
+  on public.user_organizations;
+create trigger trg_user_organizations_vendedor_padrao
+  before insert or update of vendedor_padrao_user_id, organization_id, user_id
+  on public.user_organizations
+  for each row execute function public.fn_user_organizations_vendedor_padrao_valido();
