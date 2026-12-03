@@ -152,9 +152,32 @@ jobs:
           docker pull "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}"
           docker image inspect "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}" >/dev/null
 
+      # O health exige Redis de verdade: sem ele o rate limit cai para memória
+      # e a rota responde 503 por desenho (`rate_limit.backend = memoria`).
+      # O `.env.e2e` aponta para http://127.0.0.1:3998; o shim é o MESMO
+      # serverless-redis-http que roda na VPS (pinado pelo digest do compose).
+      - name: Subir Redis + shim REST (o health exige Redis)
+        run: |
+          set -euo pipefail
+          TOKEN=$(grep '^UPSTASH_REDIS_REST_TOKEN=' .env.e2e | cut -d= -f2-)
+          docker rm -f e2e-redis e2e-srh >/dev/null 2>&1 || true
+          docker network rm e2e-net >/dev/null 2>&1 || true
+          docker network create e2e-net >/dev/null
+          docker run -d --name e2e-redis --network e2e-net redis:7-alpine
+          docker run -d --name e2e-srh --network e2e-net -p 3998:80 \
+            -e SRH_MODE=env \
+            -e SRH_TOKEN="$TOKEN" \
+            -e SRH_CONNECTION_STRING=redis://e2e-redis:6379 \
+            hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
+          for i in $(seq 1 30); do
+            curl -sS -o /dev/null -m 2 http://127.0.0.1:3998 && break
+            sleep 1
+          done
+          docker ps --filter name=e2e- --format '{{.Names}} {{.Status}}'
+
       # `--network host`: o app enxerga o Supabase publicado em 127.0.0.1 pelo
-      # stack local; é o mesmo endereço que o `.env.e2e` usa. O app escuta em
-      # 3000 e a suíte aponta para lá via E2E_BASE_URL.
+      # stack local e o shim REST em 127.0.0.1:3998. O app escuta em 3000 e a
+      # suíte aponta para lá via E2E_BASE_URL.
       - name: Subir o app DA IMAGEM contra o Supabase efêmero
         run: |
           set -euo pipefail
@@ -232,4 +255,7 @@ jobs:
 
       - name: Derrubar o app
         if: always()
-        run: docker rm -f nexus-e2e >/dev/null 2>&1 || true
+        run: |
+          docker rm -f nexus-e2e >/dev/null 2>&1 || true
+          docker rm -f e2e-redis e2e-srh >/dev/null 2>&1 || true
+          docker network rm e2e-net >/dev/null 2>&1 || true
