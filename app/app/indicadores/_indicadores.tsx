@@ -76,6 +76,8 @@ export interface DadosIndicadores {
     meta: number | null;
     pctMeta: number | null;
   }[];
+  /** true quando a consulta de pedidos por cidade bateu o teto de 20.000. */
+  cidadesCortado: boolean;
   cidades: {
     cidade: string;
     pedidos: number;

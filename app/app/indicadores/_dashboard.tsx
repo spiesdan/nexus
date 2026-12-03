@@ -592,6 +592,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <p className="mt-2 text-xs text-muted-foreground">
             {t("Cidade vem do cadastro do cliente; pedidos sem cidade aparecem como “Sem cidade”.")}
           </p>
+          {dados.cidadesCortado ? (
+            <p className="mt-1 text-xs text-warning-fg">
+              {t("A consulta atingiu 20.000 pedidos: o total por cidade está incompleto.")}
+            </p>
+          ) : null}
         </Card>
       )}
 

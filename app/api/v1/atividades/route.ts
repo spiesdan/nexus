@@ -72,6 +72,22 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
+
+  // O contato do corpo é INPUT, não prova: o id pode ser de outra organização.
+  // A FK de commercial_activities não carrega organization_id e a RLS da tabela
+  // não alcança o contato — então a posse é checada aqui, antes do insert.
+  if (parsed.data.contact_id) {
+    const { data: contato } = await supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", authz.org.orgId)
+      .eq("id", parsed.data.contact_id)
+      .maybeSingle();
+    if (!contato) {
+      return fail("invalid_contact", "Contato não pertence a esta organização.", 422, { requestId });
+    }
+  }
+
   const { data, error } = await supabase
     .from("commercial_activities")
     .insert({

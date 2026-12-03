@@ -30,6 +30,12 @@ function proximoMes(mes: string): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+export type ResultadoPorCidade = {
+  cidades: CidadeResumo[];
+  /** true quando a consulta bateu o teto e o total por cidade está incompleto. */
+  cortado: boolean;
+};
+
 export async function vendasPorCidade(args: {
   supabase: SupabaseClient;
   orgId: string;
@@ -37,7 +43,7 @@ export async function vendasPorCidade(args: {
   hoje: string;
   fuso: string;
   filtroVendedor?: string;
-}): Promise<CidadeResumo[]> {
+}): Promise<ResultadoPorCidade> {
   const { supabase, orgId, mes, hoje, fuso } = args;
   const filtro = args.filtroVendedor ?? "";
 
@@ -54,7 +60,9 @@ export async function vendasPorCidade(args: {
     .limit(20000);
 
   const { data: pedidos, error } = await q;
-  if (error || !pedidos) return [];
+  if (error || !pedidos) return { cidades: [], cortado: false };
+  // O teto de 20.000 não pode mentir em silêncio: quem chama recebe a marca.
+  const cortado = pedidos.length >= 20000;
 
   const linhas = (pedidos as unknown as {
     contact_id: string | null;
@@ -94,5 +102,8 @@ export async function vendasPorCidade(args: {
     mapa.set(cidade, atual);
   }
 
-  return [...mapa.values()].sort((a, b) => b.total - a.total);
+  return {
+    cidades: [...mapa.values()].sort((a, b) => b.total - a.total),
+    cortado,
+  };
 }
