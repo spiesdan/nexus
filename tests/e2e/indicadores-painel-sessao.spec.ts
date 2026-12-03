@@ -1,6 +1,63 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
+
+/**
+ * MEDE O EIXO RENDERIZADO — não o planejador.
+ *
+ * O defeito era o texto de 8,5 px do viewBox virar 7–8 px na tela. Aqui a
+ * prova é `getBoundingClientRect`: altura mínima >= 10 px, todas as marcas
+ * do mês presentes, fileiras conforme a largura e zero sobreposição dentro
+ * da mesma fileira. O resultado vai anexado ao relatório do CI.
+ */
+async function medirEixo(page: Page) {
+  // Espera o ResizeObserver: no primeiro frame o SVG usa a largura de SSR e
+  // o texto ainda escala. Só mede depois que o card foi lido em px reais.
+  await expect(page.getByTestId("svg-vendas")).toHaveAttribute("data-medido", "1");
+  const rotulos = page.locator('[data-testid="eixo-x-rotulo"]');
+  await expect(rotulos.first()).toBeVisible();
+  const itens = await rotulos.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        x: r.x,
+        y: r.y,
+        w: r.width,
+        h: r.height,
+        fileira: el.getAttribute("data-fileira") ?? "0",
+      };
+    }),
+  );
+  expect(itens.length, "marcas do mês").toBeGreaterThanOrEqual(28);
+  const alturaMin = Math.min(...itens.map((i) => i.h));
+  expect(alturaMin, `altura mínima: ${alturaMin}px`).toBeGreaterThanOrEqual(10);
+
+  for (const fileira of ["0", "1"]) {
+    const linha = itens.filter((i) => i.fileira === fileira).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < linha.length; i++) {
+      const anterior = linha[i - 1]!;
+      const atual = linha[i]!;
+      expect(
+        atual.x,
+        `sobreposição na fileira ${fileira}: ${anterior.x + anterior.w} > ${atual.x}`,
+      ).toBeGreaterThanOrEqual(anterior.x + anterior.w - 0.5);
+    }
+  }
+
+  return {
+    marcas: itens.length,
+    alturaMinima: Math.round(alturaMin * 10) / 10,
+    fileiras: new Set(itens.map((i) => i.fileira)).size,
+    folgaMinima: Math.round(
+      Math.min(
+        ...["0", "1"].flatMap((f) => {
+          const linha = itens.filter((i) => i.fileira === f).sort((a, b) => a.x - b.x);
+          return linha.slice(1).map((i, n) => i.x - (linha[n] as { x: number }).x);
+        }),
+      ),
+    ),
+  };
+}
 
 /**
  * O PAINEL DE INDICADORES VALE SÓ PARA A SESSÃO (3.3.0).
@@ -41,6 +98,12 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
     await testInfo.attach("indicadores-1440", {
       path: captura1440,
       contentType: "image/png",
+    });
+    const eixo1440 = await medirEixo(page);
+    expect(eixo1440.fileiras, "1440: uma fileira").toBe(1);
+    await testInfo.attach("eixo-1440.json", {
+      body: JSON.stringify(eixo1440),
+      contentType: "application/json",
     });
 
     const carteira = page.getByText("CARTEIRA DE CLIENTES", { exact: true });
@@ -96,6 +159,12 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
     await testInfo.attach("indicadores-390", {
       path: captura390,
       contentType: "image/png",
+    });
+    const eixo390 = await medirEixo(page);
+    expect(eixo390.fileiras, "390: duas fileiras").toBe(2);
+    await testInfo.attach("eixo-390.json", {
+      body: JSON.stringify(eixo390),
+      contentType: "application/json",
     });
     const larguras = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth,
