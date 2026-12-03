@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { limitarOrcamentoPublico, registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
+import { pepperDoOrcamentoInvalido } from "@/lib/comercial/pepper";
 import {
   aprovarOrcamentoPublico,
   carregarOrcamentoPublico,
@@ -41,6 +42,19 @@ const CABECALHOS_PUBLICOS = {
   "Referrer-Policy": "no-referrer",
 } as const;
 
+/** Config que impede a chave de entrar em HMAC (pepper explícito curto). */
+function pepperIndisponivel(requestId: string): Response {
+  return fail(
+    "unavailable",
+    "O link público do orçamento está temporariamente indisponível.",
+    503,
+    {
+      requestId,
+      headers: CABECALHOS_PUBLICOS,
+    },
+  );
+}
+
 function barradoPorLimite(requestId: string, segundos: number): Response {
   return fail("rate_limited", "Muitas tentativas. Tente em alguns minutos.", 429, {
     requestId,
@@ -53,6 +67,8 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+
+  if (pepperDoOrcamentoInvalido()) return pepperIndisponivel(requestId);
 
   const espera = await limitarOrcamentoPublico(req.headers, "pagina");
   if (espera !== null) return barradoPorLimite(requestId, espera);
@@ -75,6 +91,8 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+
+  if (pepperDoOrcamentoInvalido()) return pepperIndisponivel(requestId);
 
   const espera = await limitarOrcamentoPublico(req.headers, "pagina");
   if (espera !== null) return barradoPorLimite(requestId, espera);

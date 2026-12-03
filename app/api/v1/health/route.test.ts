@@ -80,14 +80,48 @@ describe("GET /api/v1/health — o endereço interno não sai para quem não tem
     expect(data.checks.redis.status).toBe("down");
   });
 
-  it("diz a ORIGEM do pepper do link curto, nunca o valor", async () => {
+  it("diz a ORIGEM e o fingerprint do pepper, nunca o valor", async () => {
+    const { GET } = await import("./route");
+    const { data } = await (await GET(pedido())).json();
+    const check = data.checks.orcamento_pepper;
+
+    expect(["env", "derived", "invalid"]).toContain(check.origem);
+    expect(check.fingerprint).toMatch(/^([0-9a-f]{8})?$/);
+    // A origem/fingerprint são diagnóstico; o pepper, se saísse, anularia o
+    // HMAC do link. Nenhum campo do check pode ter um valor de 40+ chars.
+    expect(JSON.stringify(check)).not.toMatch(/[A-Za-z0-9_-]{40,}/);
+  });
+
+  it("pepper derivado deixa o check em degraded (não em ok)", async () => {
+    const pepperAnterior = process.env.ORCAMENTO_CODE_PEPPER;
+    const seguroAnterior = process.env.INTERNAL_SECRET;
+    delete process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.INTERNAL_SECRET = "s".repeat(32);
+
     const { GET } = await import("./route");
     const { data } = await (await GET(pedido())).json();
 
-    expect(["env", "derivado"]).toContain(data.pepper_orcamento.origem);
-    // A origem é diagnóstico; o pepper, se saísse, anularia o HMAC do link.
-    const corpo = JSON.stringify(data.pepper_orcamento);
-    expect(corpo).not.toMatch(/[A-Za-z0-9_-]{40,}/);
+    expect(data.checks.orcamento_pepper).toMatchObject({ status: "degraded", origem: "derived" });
+
+    process.env.ORCAMENTO_CODE_PEPPER = pepperAnterior;
+    process.env.INTERNAL_SECRET = seguroAnterior;
+  });
+
+  it("pepper explícito curto deixa o check em down/invalid", async () => {
+    const anterior = process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.ORCAMENTO_CODE_PEPPER = "1234567890";
+    try {
+      const { GET } = await import("./route");
+      const { data } = await (await GET(pedido())).json();
+      expect(data.checks.orcamento_pepper).toMatchObject({
+        status: "down",
+        origem: "invalid",
+        fingerprint: "",
+      });
+    } finally {
+      if (anterior === undefined) delete process.env.ORCAMENTO_CODE_PEPPER;
+      else process.env.ORCAMENTO_CODE_PEPPER = anterior;
+    }
   });
 
   it("devolve o texto original a quem tem o segredo interno", async () => {

@@ -227,3 +227,9 @@ Consequência prática para quem opera: o deploy pode ser repetido sem medo (o
 baseline é idempotente), e ele falha alto e cedo quando a conexão do `.env` não
 é o dono do banco. O gate é `tests/shell/deploy-aplica-schema.test.sh`
 (roda no `pnpm test:shell`).
+
+---
+
+## Rotação de segredos e links públicos
+
+Trocar `INTERNAL_SECRET` invalida **todos** os links `/o/<12>` e os links v1 do orçamento (sem pepper explícito, o pepper curto é derivado dele); trocar `ORCAMENTO_CODE_PEPPER` invalida os mesmos links. Não há chave dupla nesta versão — se os links não podem morrer na rotação, reemita antes.

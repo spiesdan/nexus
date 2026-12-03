@@ -150,7 +150,11 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     const corpo = (await res.json()) as { data: Record<string, unknown> };
 
     expect(res.status).toBe(200);
-    expect(corpo.data).toMatchObject({ enviado: true, motivo: null, legenda_usada: "Legenda do modal" });
+    expect(corpo.data).toMatchObject({
+      enviado: true,
+      motivo: null,
+      legenda_usada: "Legenda do modal",
+    });
     expect(ensureConversation).toHaveBeenCalledWith(expect.anything(), ORG, CONTATO, SESSAO);
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.caminho).toMatch(
@@ -181,7 +185,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("sem número configurado não envia e diz o motivo", async () => {
     settings = { orcamento_pdf: {} };
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_numero_configurado" });
     expect(ensureConversation).not.toHaveBeenCalled();
@@ -190,7 +196,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("sessão inválida não cai para outra: devolve sem_sessao", async () => {
     sessaoValida = null;
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_sessao" });
     expect(ensureConversation).not.toHaveBeenCalled();
@@ -199,7 +207,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("sessão configurada que sumiu é sem_sessao", async () => {
     sessaoValida = null;
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_sessao" });
     expect(ensureConversation).not.toHaveBeenCalled();
@@ -208,7 +218,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("sessão configurada mas não WORKING é sessao_caida", async () => {
     sessaoValida = { id: SESSAO, status: "STOPPED" };
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sessao_caida" });
     expect(ensureConversation).not.toHaveBeenCalled();
@@ -217,7 +229,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("falha de upload não cai em texto automático", async () => {
     uploadResultado = { error: { message: "storage fora" } };
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "falha_documento" });
     expect(sendMessageHandler).not.toHaveBeenCalled();
@@ -226,7 +240,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("falha do sendMessageHandler é falha_envio, sem texto automático", async () => {
     vi.mocked(sendMessageHandler).mockRejectedValue(new Error("adapter fora"));
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "falha_envio" });
     expect(enviarParaProspect).not.toHaveBeenCalled();
@@ -234,7 +250,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
 
   it("sem telefone devolve o motivo e não toca na conversa", async () => {
     contato = { id: CONTATO, phone_number: null };
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_telefone" });
     expect(corpo.data.pdf_base64).toEqual(expect.any(String));
@@ -245,7 +263,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
   it("sem cliente devolve sem_cliente e ainda entrega o PDF", async () => {
     pedido = { ...pedido, contact_id: null };
     contato = null;
-    const corpo = (await (await chamar({ enviar: true })).json()) as { data: Record<string, unknown> };
+    const corpo = (await (await chamar({ enviar: true })).json()) as {
+      data: Record<string, unknown>;
+    };
 
     expect(corpo.data).toMatchObject({ enviado: false, motivo: "sem_cliente" });
     expect(corpo.data.pdf_base64).toEqual(expect.any(String));
@@ -310,6 +330,26 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
     expect(renderPedidoPdf).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();
+  });
+
+  it("pepper explícito curto: orçamento 503 e o pós segue (não emite link)", async () => {
+    const anterior = process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.ORCAMENTO_CODE_PEPPER = "1234567890";
+    try {
+      pedido = { ...pedido, status: "rascunho" };
+      const bloqueado = await chamar({ enviar: true });
+      expect(bloqueado.status).toBe(503);
+      expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
+
+      // O pós-orçamento manda o PDF SEM link; não depende do pepper.
+      pedido = { ...pedido, status: "aprovado" };
+      const pos = await chamar({ enviar: true });
+      expect(pos.status).toBe(200);
+      expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
+    } finally {
+      if (anterior === undefined) delete process.env.ORCAMENTO_CODE_PEPPER;
+      else process.env.ORCAMENTO_CODE_PEPPER = anterior;
+    }
   });
 
   it("pós-orçamento com enviar:false é 409 (não há link de aprovação)", async () => {

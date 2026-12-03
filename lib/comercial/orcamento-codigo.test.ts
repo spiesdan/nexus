@@ -48,7 +48,7 @@ describe("codigoDoOrcamento", () => {
 
   it("sem pepper explícito, usa o pepper derivado do INTERNAL_SECRET (estável)", () => {
     const seguroAnterior = process.env.INTERNAL_SECRET;
-    process.env.INTERNAL_SECRET = "segredo-de-teste";
+    process.env.INTERNAL_SECRET = "s".repeat(32);
     delete process.env.ORCAMENTO_CODE_PEPPER;
 
     const derivado = codigoDoOrcamento(PEDIDO, SEMENTE);
@@ -59,6 +59,13 @@ describe("codigoDoOrcamento", () => {
     expect(codigoDoOrcamento(PEDIDO, SEMENTE)).not.toBe(derivado);
 
     process.env.INTERNAL_SECRET = seguroAnterior;
+  });
+
+  it("pepper explícito curto NÃO gera código — nenhum HMAC com o valor curto", () => {
+    const pepperAnterior = process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.ORCAMENTO_CODE_PEPPER = "curto";
+    expect(() => codigoDoOrcamento(PEDIDO, SEMENTE)).toThrow(/32 bytes|indisponível/);
+    process.env.ORCAMENTO_CODE_PEPPER = pepperAnterior;
   });
 
   it("sem pepper e sem INTERNAL_SECRET lança — nunca chave vazia", () => {
