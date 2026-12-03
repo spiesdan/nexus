@@ -685,9 +685,13 @@ export function OrderEditor({
   const diasDesdeUltimaCompra = React.useMemo(() => {
     const mapa = new Map<string, number>();
     for (const h of historicoItens) {
-      if (!h.product_id) continue;
-      const atual = mapa.get(h.product_id);
-      if (atual === undefined || h.dias_desde < atual) mapa.set(h.product_id, h.dias_desde);
+      // Itens importados do Mercos podem vir sem product_id; o nome é o
+      // vínculo que sobra e vale para o "comprado há Xd" da linha.
+      const chaves = [h.product_id, h.produto_nome].filter((k): k is string => Boolean(k));
+      for (const chave of chaves) {
+        const atual = mapa.get(chave);
+        if (atual === undefined || h.dias_desde < atual) mapa.set(chave, h.dias_desde);
+      }
     }
     return mapa;
   }, [historicoItens]);

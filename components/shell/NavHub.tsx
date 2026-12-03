@@ -6,6 +6,7 @@ import type { Role } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { IDIOMA_PADRAO, type Idioma } from "@/lib/i18n/idiomas";
 import { hubSections, type NavGroupId } from "@/lib/navigation/registry";
+import { FiltroDoHub } from "./FiltroDoHub";
 
 interface NavHubProps {
   group: NavGroupId;
@@ -20,6 +21,8 @@ interface NavHubProps {
    * degrada para pt-BR, que é o comportamento de antes.
    */
   locale?: Idioma;
+  /** Mostra a busca local acima das seções (hub longo, como Configurações). */
+  comBusca?: boolean;
 }
 
 /**
@@ -55,6 +58,7 @@ export function NavHub({
   title,
   subtitle,
   locale = IDIOMA_PADRAO,
+  comBusca = false,
 }: NavHubProps) {
   const secoes = hubSections(group, isPlatformAdmin, role);
 
@@ -65,9 +69,12 @@ export function NavHub({
         subtitle={subtitle ? traduzir(subtitle, locale) : undefined}
       />
 
+      {comBusca ? <FiltroDoHub /> : null}
+
       {secoes.map(({ section, items }) => (
         <section
           key={section}
+          data-hub-secao
           aria-labelledby={`hub-${group}-${slug(section)}`}
           className="space-y-3"
         >
@@ -81,7 +88,14 @@ export function NavHub({
             {items.map((item) => {
               const Icon = item.icon;
               return (
-                <Link key={item.href} href={item.href} prefetch={false} className="block">
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={false}
+                  className="block"
+                  data-hub-card
+                  data-hub-text={`${item.label} ${item.description}`}
+                >
                   <Card className="hover-raise flex h-full gap-3 p-4 transition-colors hover:border-border-strong">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft">
                       <Icon size={20} weight="regular" aria-hidden className="text-accent-ink" />

@@ -56,9 +56,11 @@ export function OrderItems({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{l.nome}</p>
-              {diasDesdeUltimaCompra?.get(l.product_id) !== undefined ? (
+              {(diasDesdeUltimaCompra?.get(l.product_id) ??
+                diasDesdeUltimaCompra?.get(l.nome)) !== undefined ? (
                 <p className="text-xs text-muted-foreground">
-                  {t("comprado há")} {diasDesdeUltimaCompra.get(l.product_id)}d
+                  {t("comprado há")}{" "}
+                  {diasDesdeUltimaCompra.get(l.product_id) ?? diasDesdeUltimaCompra.get(l.nome)}d
                 </p>
               ) : null}
             </div>

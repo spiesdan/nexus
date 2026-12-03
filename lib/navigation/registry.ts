@@ -719,8 +719,9 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     // diferentes e vivem em seções distintas da tela. A migration 0334 substitui
     // a lista fixa de três prazos que antes se chamava "formas de pagamento".
     href: "/app/settings/tenant/formas-pagamento",
-    label: "Formas de pagamento",
-    description: "O meio de pagamento com o código da NF-e e o prazo de vencimento.",
+    label: "Formas e condições de pagamento",
+    description:
+      "Meio de pagamento com o código da NF-e, prazo de vencimento e as condições usadas no pedido.",
     icon: Receipt,
     group: "organizacao",
     minRole: "manager",
