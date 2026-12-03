@@ -8,6 +8,36 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.4.0] — 2026-12-03
+
+### Alterado
+
+- **Positivação do painel mostra novos, ativos e antigos que voltaram** O widget de Positivação passa a seguir o Mercos: rosca com as quatro
+  situações em que o cliente estava ANTES da compra do mês — novos, ativos,
+  inativos recentes e inativos antigos — com o total no centro e a mesma
+  legenda de cores. O percentual usa só o segmento ativo sobre os clientes
+  ativos no fim do mês anterior, como no Mercos: o percentual mudou de régua
+  e não é comparável ao anterior. O cartão informa quantos
+  clientes antigos voltaram. O bloco de faturado × não faturado continua
+  abaixo, separado.
+
+  A mesma régua de dois/três ciclos corrige a classificação do cartão
+  **Carteira de clientes**, que já existia: os números de ativos, inativos
+  recentes e inativos antigos podem mudar para refletir o Mercos. Nada muda
+  em banco, API de pedidos ou dados: é leitura e desenho da tela.
+
+- **Conta de sistema não vende, e o vendedor do Mercos é casado sem chute** Duas contas da equipe (dono/suporte e motorista) deixam de aparecer nos
+  seletores de vendedor de Pedidos, Comissões e Faturamento sem perder nenhuma
+  permissão: a marcação `vende=false` cuida só disso. Quando a conta de sistema
+  tem um vendedor padrão, o pedido criado por ela sai no nome desse vendedor; sem
+  padrão, nasce sem vendedor, em vez de ganhar um nome por acaso.
+
+  Na importação do Mercos, o vendedor passa a ser casado em níveis — nome completo,
+  prefixo do e-mail e primeiro nome — e só quando há exatamente um candidato.
+  Dois homônimos não são mais desempatados pela data de criação: o pedido fica sem
+  vendedor e a importação registra o caso como ambíguo. O operador não precisa
+  fazer nada.
+
 ## [3.3.2] — 2026-12-03
 
 ### Alterado
@@ -9914,7 +9944,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.0...HEAD
+[3.4.0]: https://github.com/spiesdan/nexus/compare/v3.3.2...v3.4.0
 [3.3.2]: https://github.com/spiesdan/nexus/compare/v3.3.1...v3.3.2
 [3.3.1]: https://github.com/spiesdan/nexus/compare/v3.3.0...v3.3.1
 [3.3.0]: https://github.com/spiesdan/nexus/compare/v3.2.10...v3.3.0
