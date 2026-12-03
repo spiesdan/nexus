@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -377,11 +376,6 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             ehMesAtual={dados.ehMesAtual}
             mesAtual={dados.mesAtual}
           />
-          <div className="text-center">
-            <Link href="/app/pedidos" className="text-sm underline underline-offset-4">
-              {t("Detalhar por vendedor")}
-            </Link>
-          </div>
         </>
       )}
 
