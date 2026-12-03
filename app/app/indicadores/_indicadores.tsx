@@ -76,6 +76,13 @@ export interface DadosIndicadores {
     meta: number | null;
     pctMeta: number | null;
   }[];
+  cidades: {
+    cidade: string;
+    pedidos: number;
+    total: number;
+    hojePedidos: number;
+    hojeTotal: number;
+  }[];
   filtroVendedor: string;
   vendedores: { id: string; nome: string }[];
   cortado: boolean;

@@ -51,6 +51,7 @@ import { OrderItems, type LinhaDoPedido } from "./_itens";
 import { AfinsNoPedido } from "./_afins";
 import { FORMA_DE_PAGAMENTO_LABEL, type FormaDePagamento } from "@/lib/comercial/pedido-fiscal";
 import { OrderSummary } from "./_resumo";
+import { UltimaCompraCard, type ResumoDaUltimaCompra } from "./_ultima-compra";
 import { useRecuoDaBarra } from "./_barra";
 import { BlocoDeOverride, type EstadoDoOverride } from "./_override";
 import { DialogReprecificacao } from "./_reprecificacao";
@@ -299,10 +300,12 @@ export function OrderEditor({
       produto_nome: string;
       quantidade: number;
       preco_unit_cents: number;
+      subtotal_cents: number;
       criado_em: string;
       dias_desde: number;
     }[]
   >([]);
+  const [ultimaCompra, setUltimaCompra] = React.useState<ResumoDaUltimaCompra | null>(null);
 
   const porId = React.useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
 
@@ -410,17 +413,25 @@ export function OrderEditor({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setUltimos(new Map());
       setHistoricoItens([]);
+      setUltimaCompra(null);
       return;
     }
     let vivo = true;
     (async () => {
       try {
         const { data: pedidos } = await apiClient.get<{
-          data: { id: string; created_at: string }[];
+          data: {
+            id: string;
+            numero: number;
+            status: string;
+            total_cents: number;
+            created_at: string;
+          }[];
         }>(`/api/v1/commercial-orders?contact_id=${contatoId}`);
         const recentes = pedidos.slice(0, 3);
         const mapa = new Map<string, UltimoPreco>();
         const itens: typeof historicoItens = [];
+        let ultima: ResumoDaUltimaCompra | null = null;
         // Date.now aqui (efeito async), não no render: dias desde a compra
         // viajam prontos nos itens, e o memo abaixo é puro.
         const agoraPid = Date.now();
@@ -432,6 +443,7 @@ export function OrderEditor({
                 produto_nome: string;
                 quantidade: number;
                 preco_unit_cents: number;
+                subtotal_cents: number;
               }[];
             };
           }>(`/api/v1/commercial-orders/${ped.id}`);
@@ -445,10 +457,26 @@ export function OrderEditor({
               dias_desde: Math.floor((agoraPid - new Date(ped.created_at).getTime()) / 86400000),
             });
           }
+          // A primeira linha não cancelada é a última compra de verdade; o
+          // card mostra o pedido inteiro (nº, itens e total), não só preços.
+          if (!ultima && ped.status !== "cancelado") {
+            ultima = {
+              id: ped.id,
+              numero: ped.numero,
+              criadoEm: ped.created_at,
+              totalCents: ped.total_cents,
+              itens: (det.itens ?? []).map((i) => ({
+                nome: i.produto_nome,
+                quantidade: i.quantidade,
+                subtotalCents: i.subtotal_cents,
+              })),
+            };
+          }
         }
         if (vivo) {
           setUltimos(mapa);
           setHistoricoItens(itens);
+          setUltimaCompra(ultima);
         }
       } catch (e) {
         if (vivo) showApiError(e);
@@ -1344,7 +1372,7 @@ export function OrderEditor({
             acompanha a rolagem; no celular é bloco ao fim do fluxo (os campos de
             desconto e frete moram nele) e a barra fixa garante total + ação. */}
         <aside className="lg:col-span-4" aria-label={t("Resumo do pedido")}>
-          <div className="lg:sticky lg:top-4">
+          <div className="space-y-3 lg:sticky lg:top-4">
             {verMargem && (creditoExcedido || faltaEstoque) ? (
               <BlocoDeOverride
                 estado={override}
@@ -1388,6 +1416,7 @@ export function OrderEditor({
                 resumoDoPedido: t("Resumo do pedido"),
               }}
             />
+            <UltimaCompraCard ultima={ultimaCompra} />
           </div>
         </aside>
       </div>

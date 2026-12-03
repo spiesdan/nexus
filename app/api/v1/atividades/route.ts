@@ -15,16 +15,22 @@ export const dynamic = "force-dynamic";
 
 const COLUNAS = "id, contact_id, tipo, resultado, observacao, user_id, ocorrida_em, created_at";
 
-export async function GET(_req: NextRequest): Promise<Response> {
+export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("viewer", { requestId, resource: "commercial_activities" });
   if (!authz.ok) return authz.response;
 
+  // A ficha do contato pede só as atividades DELE; sem o filtro a tela
+  // recebia as 500 mais recentes da organização e filtrava no cliente.
+  const contactId = req.nextUrl.searchParams.get("contact_id");
+
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let consulta = supabase
     .from("commercial_activities")
     .select(COLUNAS)
-    .eq("organization_id", authz.org.orgId)
+    .eq("organization_id", authz.org.orgId);
+  if (contactId) consulta = consulta.eq("contact_id", contactId);
+  const { data, error } = await consulta
     .order("ocorrida_em", { ascending: false })
     .order("id", { ascending: false }).limit(500);
   if (error) return fail("internal_error", "Erro ao ler as atividades.", 500, { requestId });

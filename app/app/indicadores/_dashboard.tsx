@@ -52,7 +52,7 @@ import type { DadosIndicadores } from "./_indicadores";
 type Painel = { nome: string; mes: string; vendedor: string };
 type Custom = { nome: string; instrucoes: string; resposta: string };
 
-type WidgetId = "evolucao" | "carteira" | "positivacao" | "abc" | "ecommerce" | "ranking";
+type WidgetId = "evolucao" | "carteira" | "positivacao" | "abc" | "ecommerce" | "ranking" | "cidades";
 
 const WIDGETS: {
   id: WidgetId;
@@ -96,9 +96,15 @@ const WIDGETS: {
     descricao: "Ranking do mês com ticket, meta e total por vendedor.",
     categoria: "Aquisição",
   },
+  {
+    id: "cidades",
+    titulo: "Pedidos por cidade",
+    descricao: "Quantidade de pedidos e valor total por cidade no dia e no mês.",
+    categoria: "Aquisição",
+  },
 ];
 
-const PADRAO: WidgetId[] = ["evolucao", "carteira", "positivacao", "abc", "ecommerce", "ranking"];
+const PADRAO: WidgetId[] = ["evolucao", "carteira", "positivacao", "abc", "ecommerce", "ranking", "cidades"];
 
 function brl(cents: number): string {
   return comoMoeda(cents, "BRL");
@@ -146,6 +152,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [iaNome, setIaNome] = React.useState("");
   const [iaInstrucoes, setIaInstrucoes] = React.useState("");
   const [iaGerando, setIaGerando] = React.useState(false);
+  const [cidadeModo, setCidadeModo] = React.useState<"mes" | "dia">("mes");
 
   const [ano, mesNumero] = mes.split("-");
 
@@ -211,6 +218,17 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   ];
 
   const mostra = (id: WidgetId) => widgets.includes(id);
+
+  const cidades = [...dados.cidades]
+    .map((c) => ({
+      cidade: c.cidade,
+      pedidos: cidadeModo === "dia" ? c.hojePedidos : c.pedidos,
+      total: cidadeModo === "dia" ? c.hojeTotal : c.total,
+    }))
+    .filter((c) => c.pedidos > 0)
+    .sort((a, b) => b.total - a.total);
+  const cidadesTotal = cidades.reduce((soma, c) => soma + c.total, 0);
+  const cidadesPedidos = cidades.reduce((soma, c) => soma + c.pedidos, 0);
 
   return (
     <div className="space-y-4">
@@ -459,7 +477,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </span>
                   </div>
                   <div className="mt-1">
-                    {barra(f.pct, ["bg-violet-500", "bg-sky-500", "bg-slate-400"][i % 3] ?? "bg-slate-400")}
+                    {barra(f.pct, ["bg-sky-600", "bg-sky-400", "bg-slate-400"][i % 3] ?? "bg-slate-400")}
                   </div>
                 </div>
               ))}
@@ -511,6 +529,69 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               </TableBody>
             </Table>
           </div>
+        </Card>
+      )}
+
+      {mostra("cidades") && (
+        <Card className="p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold tracking-wide">{t("PEDIDOS POR CIDADE")}</p>
+            <div className="flex rounded-lg border p-0.5" role="tablist" aria-label={t("Período do resumo por cidade")}>
+              {(["dia", "mes"] as const).map((modo) => (
+                <button
+                  key={modo}
+                  type="button"
+                  role="tab"
+                  aria-selected={cidadeModo === modo}
+                  onClick={() => setCidadeModo(modo)}
+                  className={
+                    cidadeModo === modo
+                      ? "rounded-md bg-text px-3 py-1 text-xs font-semibold text-background"
+                      : "rounded-md px-3 py-1 text-xs text-muted-foreground hover:text-text"
+                  }
+                >
+                  {modo === "dia" ? t("Hoje") : t("Mês")}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="max-h-80 overflow-y-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("Cidade")}</TableHead>
+                  <TableHead className="text-right">{t("Pedidos")}</TableHead>
+                  <TableHead className="text-right">{t("Valor")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cidades.map((c) => (
+                  <TableRow key={c.cidade}>
+                    <TableCell className="font-medium">{c.cidade}</TableCell>
+                    <TableCell className="text-right tabular-nums">{c.pedidos}</TableCell>
+                    <TableCell className="text-right tabular-nums">{brl(c.total)}</TableCell>
+                  </TableRow>
+                ))}
+                {cidades.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="text-center">
+                      {cidadeModo === "dia" ? t("Nenhum pedido hoje.") : t("Nenhum pedido no mês.")}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {cidades.length > 0 && (
+                  <TableRow>
+                    <TableCell className="font-semibold">{t("Total")}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{cidadesPedidos}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{brl(cidadesTotal)}</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("Cidade vem do cadastro do cliente; pedidos sem cidade aparecem como “Sem cidade”.")}
+          </p>
         </Card>
       )}
 
