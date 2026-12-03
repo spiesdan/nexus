@@ -178,17 +178,15 @@ export const GRUPO_NO_RODAPE: NavGroupId = "organizacao";
 export const NAV_DESTINATIONS: NavDestination[] = [
   // ---- Visão geral — a mesa do dono: onde o dia começa ----
   {
-    // NEXUS §19 (VISÃO GERAL) + §20: o Dashboard é o primeiro item do sidebar,
-    // a porta de entrada (`app/app/page.tsx` já é a Home, não um redirect).
-    // O logo do topo também aponta para cá — o item existe porque a §19 o
-    // lista, e dois caminhos para a mesma tela custam uma linha, não um pixel
-    // de descoberta. ⚠️ href "/app" é prefixo de TODO caminho do tenant: o
-    // `isActive` do Sidebar trata esta rota com igualdade exata, senão o
-    // Dashboard ficaria ativo em todas as telas.
+    // A porta de entrada é o painel de Indicadores (pedido do dono,
+    // 2026-12-03): `/app` monta o MESMO componente de `/app/indicadores`, sem
+    // redirect, para o endereço continuar `/app`. O logo do topo também aponta
+    // para cá. ⚠️ href "/app" é prefixo de TODO caminho do tenant: o `isActive`
+    // do Sidebar trata esta rota com igualdade exata.
     href: "/app",
-    label: "Dashboard",
-    description: "Clientes para agir, roadmap, radar e o que a IA recomenda agora.",
-    icon: Gauge,
+    label: "Indicadores",
+    description: "Evolução de venda, carteira e positivação do mês, ranking e curva ABC.",
+    icon: ChartLineUp,
     group: "visao",
     sidebar: true,
   },
@@ -206,14 +204,11 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     sidebar: true,
   },
   {
-    // A §19 mantém em VISÃO GERAL só Dashboard + Meu Dia. Medição da dobra
-    // (18 links + 8 títulos = 744px de 763px) não comporta um terceiro: a
-    // porta do Indicadores é o ⌘K e o Dashboard, que herda os agregados do mês
-    // (mesma fonte, `agregadosDoMes` — a mesma pergunta respondida em dois
-    // lugar é o que este destino nunca devia ter sido).
+    // Link direto do mesmo painel que agora mora em `/app`. Fica fora do
+    // sidebar (a porta principal é a home) e serve a links salvos e ao ⌘K.
     href: "/app/indicadores",
-    label: "Indicadores",
-    description: "Evolução de venda, carteira de clientes, ranking e curva ABC do mês.",
+    label: "Painel de Indicadores",
+    description: "Link direto do painel que abre em /app.",
     icon: ChartLineUp,
     group: "visao",
   },

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
  * carrega o sidebar inteiro. O `+` central de criar pedido fica entre as duas
  * duplas, então a ordem visual é a mesma do Mercos.
  */
-const DESTINOS = ["/app/indicadores", "/app/pedidos", "/app/contacts", "/app/products"];
+const DESTINOS = ["/app", "/app/pedidos", "/app/contacts", "/app/products"];
 const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**

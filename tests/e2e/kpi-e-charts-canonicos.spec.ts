@@ -37,10 +37,14 @@ async function saudavel(page: Page) {
 test("NexusKpi e NexusChart nas 7 telas", async ({ page }) => {
   await loginComoDono(page, creds);
 
-  // 1. home do tenant - NexusKpiGrid (era CrmKpiGrid)
+  // 1. home do tenant — agora o painel de Indicadores (mesmos primitivos
+  //    canônicos de KPI e gráfico; `/app` é a porta, não um redirect).
   await page.goto("/app");
-  await expect(page.getByText("Vendido hoje")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Previsão de fechamento")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evolução de Vendas" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Vendido no mês")).toBeVisible();
+  await expect(page.getByText("Previsão", { exact: true })).toBeVisible();
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-kpi-charts/1-home-kpi-desktop.png" });
 

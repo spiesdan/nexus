@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 import { Button } from "@/components/ui/button";
@@ -144,6 +144,7 @@ function nomeDoMes(mes: string, tagDoIdioma: string): string {
 
 export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const router = useRouter();
+  const pathname = usePathname();
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
   const [mes, setMes] = React.useState(dados.mes);
@@ -173,8 +174,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     const qs = new URLSearchParams();
     if (novoMes) qs.set("mes", novoMes);
     if (novoVendedor) qs.set("vendedor", novoVendedor);
+    // A mesma tela vive em /app (porta) e /app/indicadores (link direto):
+    // trocar o filtro não pode jogar quem está em /app para a outra rota.
+    const base = pathname.startsWith("/app/indicadores") ? "/app/indicadores" : "/app";
     startTransition(() => {
-      router.push(`/app/indicadores${qs.toString() ? `?${qs}` : ""}`);
+      router.push(`${base}${qs.toString() ? `?${qs}` : ""}`);
     });
   }
 

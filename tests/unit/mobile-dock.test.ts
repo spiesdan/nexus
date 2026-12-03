@@ -14,7 +14,7 @@ describe("dock mobile — prioridade do Mercos", () => {
   it("mostra Indicadores, Pedidos, Clientes e Produtos, nessa ordem", () => {
     const hrefs = destinosDoDock(true, "admin").map((d) => d.href);
     expect(hrefs).toEqual([
-      "/app/indicadores",
+      "/app",
       "/app/pedidos",
       "/app/contacts",
       "/app/products",
@@ -31,7 +31,7 @@ describe("dock mobile — prioridade do Mercos", () => {
   it("viewer também vê os quatro — a prioridade não é permissão", () => {
     const hrefs = destinosDoDock(false, "viewer").map((d) => d.href);
     expect(hrefs).toEqual([
-      "/app/indicadores",
+      "/app",
       "/app/pedidos",
       "/app/contacts",
       "/app/products",
