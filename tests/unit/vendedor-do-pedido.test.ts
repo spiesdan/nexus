@@ -79,16 +79,23 @@ describe("vendedor do pedido na criação", () => {
     ).toBe(PADRAO);
   });
 
+  it("conta que vende fica com a própria conta mesmo com padrão preenchido", () => {
+    // Configuração contraditória: o padrão só existe porque a conta NÃO vende.
+    expect(
+      vendedorDoPedido(
+        { origem: "vendedor" },
+        contexto({ vende: true, vendedorPadraoUserId: PADRAO }),
+      ),
+    ).toBe(QUEM);
+  });
+
   it("conta de sistema SEM padrão nasce sem vendedor", () => {
     expect(vendedorDoPedido({ origem: "vendedor" }, contexto({ vende: false }))).toBeNull();
   });
 
   it("origem de sistema não usa o padrão da conta", () => {
     expect(
-      vendedorDoPedido(
-        { origem: "ia" },
-        contexto({ vende: false, vendedorPadraoUserId: PADRAO }),
-      ),
+      vendedorDoPedido({ origem: "ia" }, contexto({ vende: false, vendedorPadraoUserId: PADRAO })),
     ).toBeNull();
   });
 });
@@ -114,7 +121,11 @@ describe("contextoDoVendedor", () => {
   }
 
   it("lê vende e o padrão da linha do usuário na org", async () => {
-    const { client, consultas } = supabaseCom({ vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null });
+    const { client, consultas } = supabaseCom({
+      vende: false,
+      vendedor_padrao_user_id: PADRAO,
+      revoked_at: null,
+    });
     await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
       userId: QUEM,
       vende: false,

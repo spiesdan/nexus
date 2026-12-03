@@ -95,7 +95,9 @@ export function vendedorDoPedido(
   if (entrada.vendedor_user_id) return entrada.vendedor_user_id;
   // `ia`, `whatsapp`, `b2b` e o resto são de sistema: sem dono.
   if (entrada.origem !== "vendedor") return null;
-  // Pedido feito na mão: a conta de sistema delega ao vendedor padrão.
-  if (contexto.vendedorPadraoUserId) return contexto.vendedorPadraoUserId;
-  return contexto.vende ? contexto.userId : null;
+  // O padrão existe PORQUE a conta não vende: só conta com `vende=false` delega.
+  // Conta que vende fica com o próprio usuário mesmo se um padrão estiver
+  // preenchido (configuração contraditória não troca o dono do pedido).
+  if (!contexto.vende) return contexto.vendedorPadraoUserId;
+  return contexto.userId;
 }
