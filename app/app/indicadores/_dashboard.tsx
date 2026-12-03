@@ -399,6 +399,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
       {mostra("evolucao") && (
         <>
           <CrmSalesChart
+            layout="wide"
             pontos={dados.serie.map((s) => ({
               dia: s.dia,
               vendidoAc: s.vendaAc,
