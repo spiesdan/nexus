@@ -79,7 +79,10 @@ test("pedido salvo como orçamento aparece com o rótulo em lista, filtro e fich
   const pdf = await page.request.get(`/api/v1/commercial-orders/pdf?ids=${pedido.id}`);
   expect(pdf.status(), "a impressão precisa existir").toBe(200);
   const texto = await extractPdfText(Buffer.from(await pdf.body()));
-  expect(texto, "o PDF carrega o rótulo Em orçamento").toMatch(/Em\s+orçamento/);
+  // O papel acompanha o vocabulário: rascunho/em_analise titulam
+  // "Orçamento Nº N" — o sufixo "· Em orçamento" saiu.
+  expect(texto, "o PDF titula Orçamento no rascunho").toContain(`Orçamento Nº ${pedido.numero}`);
+  expect(texto).not.toMatch(/Em\s+orçamento/);
 });
 
 test.describe("cabeçalho do dia em 390", () => {
@@ -118,7 +121,10 @@ test.describe("cabeçalho do dia em 390", () => {
     expect(dataBox?.width ?? 0).toBeGreaterThan(0);
 
     // O resumo fica inteiro e dentro da borda.
-    const resumo = grupo.locator("p").filter({ hasText: /orçamento/i }).first();
+    const resumo = grupo
+      .locator("p")
+      .filter({ hasText: /orçamento/i })
+      .first();
     await expect(resumo).toBeVisible();
     const resumoBox = await resumo.boundingBox();
     expect((resumoBox?.x ?? 0) + (resumoBox?.width ?? 0)).toBeLessThanOrEqual(391);
