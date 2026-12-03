@@ -249,6 +249,93 @@ describe("a legenda", () => {
   });
 });
 
+describe("o eixo mostra todos os dias do mês", () => {
+  afterEach(cleanup);
+
+  // Dia 1 e 2 sem venda (acumulado 0), dia 3 em diante com R$ 100.
+  const MES_31: CrmSalesPoint[] = Array.from({ length: 31 }, (_, i) => ({
+    dia: i + 1,
+    vendidoAc: i < 2 ? 0 : 10000,
+    metaAc: null,
+    projecao: null,
+  }));
+
+  it("dez/2026 tem rect[data-dia] de 1 a 31, inclusive o dia 1 sem venda", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      diaHoje: 31,
+    });
+    const dias = [...container.querySelectorAll("rect[data-dia]")].map((r) =>
+      Number(r.getAttribute("data-dia")),
+    );
+    expect(dias).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
+    expect(container.querySelector('rect[data-dia="1"]')).not.toBeNull();
+  });
+
+  it("mês fechado: a linha acumulada tem 31 pontos e fica plana no zero", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      ehMesAtual: false,
+      diaHoje: 31,
+    });
+    const pontos = (container
+      .querySelector('g[data-serie="vendido"] polyline')
+      ?.getAttribute("points") ?? "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    expect(pontos).toHaveLength(31);
+    // Dias 1 e 2 com 0: mesma altura no desenho — reta plana, sem buraco.
+    const [y1, y2] = pontos.slice(0, 2).map((p) => p.split(",")[1]);
+    expect(y1).toBe(y2);
+  });
+
+  it("mês corrente: futuro tem marca no eixo, mas não tem ponto realizado", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      diaHoje: 3,
+    });
+    const pontos = (container
+      .querySelector('g[data-serie="vendido"] polyline')
+      ?.getAttribute("points") ?? "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    expect(pontos).toHaveLength(3);
+    expect(container.querySelector('rect[data-dia="31"]')).not.toBeNull();
+  });
+
+  it("toque no gráfico abre o tooltip do dia", () => {
+    const { container } = renderizar({
+      pontos: MES_31,
+      mes: "2026-12",
+      mesAtual: "2026-12",
+      diaHoje: 31,
+    });
+    const svg = screen.getByTestId("svg-vendas");
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 680,
+      height: 300,
+      right: 680,
+      bottom: 300,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent.touchStart(svg, { touches: [{ clientX: 300, clientY: 100 }] });
+    expect(screen.getByTestId("tooltip-dia")).toBeTruthy();
+    expect(container.querySelector("svg")).not.toBeNull();
+  });
+});
+
 describe("o card Projeção", () => {
   afterEach(cleanup);
 

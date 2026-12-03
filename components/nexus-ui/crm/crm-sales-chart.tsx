@@ -10,7 +10,7 @@
  * @preserve
  * provenance-mark: uim1-1ea983e5.44807c29
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { toArea } from "@/lib/series";
@@ -18,6 +18,8 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { CaretLeft, CaretRight, ChartLineUp, Clock, Flag, Info, Wallet } from "@/lib/ui/icons";
 import { deslocarMes } from "@/lib/comercial/visao-do-mes";
+
+import { planejarEixo } from "./eixo-do-grafico";
 
 export interface CrmSalesPoint {
   dia: number;
@@ -93,17 +95,19 @@ const ACTIVE_RANGE: Range = "1M";
 /** As cinco séries que a legenda liga e desliga. */
 type SerieId = "vendido" | "meta" | "projecao" | "mesAnt" | "mesAno";
 
+/** Largura de partida (SSR/primeiro frame). O componente mede o card e passa
+ * a usar 1 unidade = 1 px, para o texto do eixo não encolher com o `viewBox`. */
 const PLOT_W = 680;
-const PLOT_H = 262;
-const M = { top: 14, right: 10, bottom: 40, left: 54 };
-const IW = PLOT_W - M.left - M.right;
-const IH = PLOT_H - M.top - M.bottom;
+const PLOT_H = 300;
+const M = { top: 14, right: 10, bottom: 44, left: 54 };
 
-const DIAS_SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
+
 
 function janela(n: number, range: Range): number {
-  if (range === "Tudo") return n;
-  const dias = { "1D": 1, "1W": 7, "1M": 30 }[range];
+  // Decisão do dono: "1M" é o MÊS INTEIRO, não 30 dias fixos. Dez/2026 tem 31
+  // ticks e o dia 1 aparece; "Tudo" também cobre o mês inteiro.
+  if (range === "Tudo" || range === "1M") return n;
+  const dias = { "1D": 1, "1W": 7 }[range];
   return Math.max(1, Math.min(n, dias));
 }
 
@@ -129,14 +133,6 @@ function rotuloDoMes(mes: string, tag: string): string {
   const [ano = "", mm = ""] = mes.split("-");
   const d = new Date(Date.UTC(Number(ano) || 2026, (Number(mm) || 1) - 1, 15));
   return d.toLocaleDateString(tag, { month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-function letraDoDia(mes: string, dia: number): string {
-  const [ano = "", mm = ""] = mes.split("-");
-  return (
-    DIAS_SEMANA[new Date(Date.UTC(Number(ano) || 2026, (Number(mm) || 1) - 1, dia)).getUTCDay()] ??
-    ""
-  );
 }
 
 function diaExtenso(mes: string, dia: number, tag: string): string {
@@ -341,6 +337,25 @@ export function CrmSalesChart({
   });
   const n = pontos.length;
 
+  // O eixo é desenhado em px REAIS: medir o card evita o texto de 8,5px do
+  // viewBox antigo virar 4px quando o gráfico encolhe. `PLOT_W` é só o
+  // primeiro frame; o ResizeObserver assume no navegador.
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [largura, setLargura] = useState(PLOT_W);
+  useEffect(() => {
+    const alvo = areaRef.current;
+    if (!alvo || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver((entradas) => {
+      const medida = entradas[0]?.contentRect.width;
+      if (medida && medida > 0) setLargura(Math.round(medida));
+    });
+    observador.observe(alvo);
+    return () => observador.disconnect();
+  }, []);
+  const plotW = Math.max(280, Math.round(largura));
+  const IW = Math.max(1, plotW - M.left - M.right);
+  const IH = PLOT_H - M.top - M.bottom;
+
   const atual = ehMesAtual !== false;
   const proximoBloqueado = mesAtual != null && deslocarMes(mes, 1) > mesAtual;
 
@@ -362,6 +377,10 @@ export function CrmSalesChart({
 
   const janelaN = janela(n, range);
   const visiveis = janelaN >= n ? pontos : pontos.slice(n - janelaN);
+  const plano = useMemo(
+    () => planejarEixo(IW, visiveis.length, atual ? diaHoje : null),
+    [IW, visiveis.length, atual, diaHoje],
+  );
 
   /** Existência NOS DADOS — independe da porta da legenda e do COMPARAR. */
   const temDados: Record<SerieId, boolean> = {
@@ -499,6 +518,19 @@ export function CrmSalesChart({
         })
       : null;
   const xHoje = idxHoje >= 0 ? M.left + xDoIdx(idxHoje) : null;
+
+  // Toque no celular: o alvo de cada dia tem ~10px no SVG, então o evento é
+  // no SVG inteiro e o índice é o mais próximo do dedo. O tooltip existente
+  // é reaproveitado; o alvo efetivo fica bem acima dos 44px.
+  const aoTocar = (e: TouchEvent<SVGSVGElement>) => {
+    const toque = e.touches[0];
+    if (!toque || visiveis.length === 0) return;
+    const caixa = e.currentTarget.getBoundingClientRect();
+    if (!caixa.width) return;
+    const xView = ((toque.clientX - caixa.left) / caixa.width) * plotW;
+    const indice = Math.round((xView - M.left) / passoX);
+    setHover(Math.max(0, Math.min(visiveis.length - 1, indice)));
+  };
 
   const pontoHover = hover != null ? visiveis[hover] : null;
   const deltaDe = (
@@ -672,13 +704,16 @@ export function CrmSalesChart({
             </div>
           </div>
 
-          <div className="relative">
+          <div ref={areaRef} className="relative">
             <svg
               data-testid="svg-vendas"
-              viewBox={`0 0 ${PLOT_W} ${PLOT_H}`}
+              viewBox={`0 0 ${plotW} ${PLOT_H}`}
               className="mt-4 h-auto w-full"
+              style={{ touchAction: "pan-y" }}
               aria-hidden="true"
               onMouseLeave={() => setHover(null)}
+              onTouchStart={aoTocar}
+              onTouchMove={aoTocar}
             >
               <defs>
                 <linearGradient id="crm-sales-fill" x1="0" y1="0" x2="0" y2="1">
@@ -703,7 +738,7 @@ export function CrmSalesChart({
                       stroke="#94a3b8"
                       strokeOpacity={0.15}
                     />
-                    <text x={M.left - 6} y={y + 3} textAnchor="end" fontSize={9} fill="#94a3b8">
+                    <text x={M.left - 6} y={y + 3} textAnchor="end" fontSize={11} fill="#94a3b8">
                       {fmtNum.format(v)}
                     </text>
                   </g>
@@ -850,38 +885,33 @@ export function CrmSalesChart({
                 ) : null}
               </g>
 
-              {/* eixo X: dia + letra do dia da semana, com desbaste — 31 rótulos
-                lado a lado colidem abaixo de ~1400px (medido em screenshot
-                1280). Mostra ~8 marcos + o último dia + o hoje; o hover por
-                coluna continua dia a dia (os `rect[data-dia]` não mudam). */}
-              {(() => {
-                const passo = Math.max(1, Math.ceil(visiveis.length / 8));
-                return visiveis.map((p, i) =>
-                  i % passo === 0 || i === visiveis.length - 1 || (p.dia === diaHoje && atual) ? (
-                    <g key={p.dia}>
-                      <text
-                        x={M.left + xDoIdx(i)}
-                        y={M.top + IH + 14}
-                        textAnchor="middle"
-                        fontSize={8.5}
-                        fill={p.dia === diaHoje && atual ? "#e4e4e7" : "#94a3b8"}
-                      >
-                        {p.dia}
-                      </text>
-                      <text
-                        x={M.left + xDoIdx(i)}
-                        y={M.top + IH + 26}
-                        textAnchor="middle"
-                        fontSize={8}
-                        fill="#94a3b8"
-                        fillOpacity={0.7}
-                      >
-                        {letraDoDia(mes, p.dia)}
-                      </text>
-                    </g>
-                  ) : null,
+              {/* eixo X: TODOS os dias da janela (a terceira spec não desbasta
+                o mês). Quando a folga por dia é < 18 px, os pares ficam numa
+                fileira e os ímpares na outra; a inicial do dia saiu daqui e
+                vive no tooltip. */}
+              {plano.ticks.map((dia) => {
+                const i = dia - 1;
+                const p = visiveis[i];
+                if (!p) return null;
+                const y =
+                  M.top +
+                  IH +
+                  (plano.fileiras === 2 ? (i % 2 === 0 ? 16 : 30) : 20);
+                return (
+                  <text
+                    key={p.dia}
+                    data-testid="eixo-x-rotulo"
+                    data-fileira={plano.fileiras === 2 ? (i % 2 === 0 ? "0" : "1") : "0"}
+                    x={M.left + xDoIdx(i)}
+                    y={y}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fill={atual && p.dia === diaHoje ? "#e4e4e7" : "#94a3b8"}
+                  >
+                    {p.dia}
+                  </text>
                 );
-              })()}
+              })}
             </svg>
 
             {pontoHover && hover != null ? (
@@ -889,7 +919,7 @@ export function CrmSalesChart({
                 data-testid="tooltip-dia"
                 className="fill-panel pointer-events-none absolute z-10 min-w-[10.5rem] -translate-x-1/2 -translate-y-full rounded-lg border border-border px-2.5 py-2 shadow-lg"
                 style={{
-                  left: `${Math.min(86, Math.max(14, ((M.left + xDoIdx(hover)) / PLOT_W) * 100))}%`,
+                  left: `${Math.min(86, Math.max(14, ((M.left + xDoIdx(hover)) / plotW) * 100))}%`,
                   top: `${Math.min(84, Math.max(20, ((M.top + IH * (1 - norm(pontoHover.vendidoAc))) / PLOT_H) * 100))}%`,
                 }}
               >
