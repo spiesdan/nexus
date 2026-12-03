@@ -39,8 +39,12 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { copyToClipboard } from "@/lib/clipboard";
+import { legendaDoEnvio } from "@/lib/comercial/legenda-orcamento";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
-import { numeroMercosEhReferencia, rotuloNumeroDoPedido } from "@/components/pedidos/numero-do-pedido";
+import {
+  numeroMercosEhReferencia,
+  rotuloNumeroDoPedido,
+} from "@/components/pedidos/numero-do-pedido";
 import { margemDoPedido, type CustoDoPedido } from "@/lib/comercial/custo-do-pedido";
 import type { ItemDoPedido, PedidoComercial, StatusDoPedido } from "@/lib/schemas/pedidos";
 
@@ -952,7 +956,12 @@ export function DetalheDoPedido({
       setTelefoneDoCliente(corpo.data.telefone);
       setPdfDoOrcamento({ base64: corpo.data.pdf_base64, nome: corpo.data.pdf_nome });
       setMensagemOrcamento(
-        `Olá! Segue o link para o Pedido #${pedido.numero} feito na ${corpo.data.nome_empresa}: ${corpo.data.url}`,
+        legendaDoEnvio({
+          tipo: "orcamento",
+          numero: corpo.data.numero,
+          comPdf: true,
+          url: corpo.data.url,
+        }),
       );
       setModalOrcamento(true);
     } catch (e) {
@@ -1099,7 +1108,7 @@ export function DetalheDoPedido({
     setLinkDoOrcamento(null);
     setPdfDoOrcamento(null);
     setTelefoneDoCliente(contato?.fone ?? null);
-    setMensagemOrcamento(`Segue o Pedido #${pedido.numero} em PDF`);
+    setMensagemOrcamento(legendaDoEnvio({ tipo: "pedido", numero: pedido.numero, comPdf: true }));
     setWhatsappPendente(null);
     setMotivoOrcamento(null);
     setMotivoSessao(null);
@@ -1114,10 +1123,14 @@ export function DetalheDoPedido({
       );
     }
     if (motivo === "sem_sessao") {
-      return t("O número configurado não existe mais. Use o envio manual ou configure outro número.");
+      return t(
+        "O número configurado não existe mais. Use o envio manual ou configure outro número.",
+      );
     }
     if (motivo === "sessao_caida") {
-      return t("O número configurado está desconectado. Reconecte em Conexões ou use o envio manual.");
+      return t(
+        "O número configurado está desconectado. Reconecte em Conexões ou use o envio manual.",
+      );
     }
     if (motivo === "sem_cliente") {
       return t("O pedido não tem cliente vinculado — o PDF está disponível para baixar.");
@@ -1136,7 +1149,9 @@ export function DetalheDoPedido({
 
   function textoDoMotivoOrcamento(motivo: string | null): string | null {
     if (motivo === "sem_telefone") {
-      return t("Cliente sem telefone no cadastro — o PDF foi baixado e a mensagem pode ser copiada.");
+      return t(
+        "Cliente sem telefone no cadastro — o PDF foi baixado e a mensagem pode ser copiada.",
+      );
     }
     if (motivo === "sem_cliente") {
       return t("Pedido sem cliente vinculado — o PDF foi baixado e a mensagem pode ser copiada.");
@@ -1378,7 +1393,10 @@ export function DetalheDoPedido({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <label className="block text-xs font-medium text-muted-foreground" htmlFor="orcamento-mensagem">
+            <label
+              className="block text-xs font-medium text-muted-foreground"
+              htmlFor="orcamento-mensagem"
+            >
               {t("Mensagem")}
             </label>
             <Textarea
@@ -1433,7 +1451,11 @@ export function DetalheDoPedido({
               </p>
             )}
             {whatsappPendente && (
-              <p className="text-xs text-warning-fg" role="alert" data-testid="orcamento-popup-bloqueado">
+              <p
+                className="text-xs text-warning-fg"
+                role="alert"
+                data-testid="orcamento-popup-bloqueado"
+              >
                 {t("O navegador bloqueou a nova aba. Use o botão Abrir WhatsApp.")}
               </p>
             )}
@@ -1714,13 +1736,18 @@ export function DetalheDoPedido({
           </p>
           {custo ? (
             <>
-              <p title={t("Custo atual do catálogo — o item do pedido não guarda o custo da época.")}>
+              <p
+                title={t("Custo atual do catálogo — o item do pedido não guarda o custo da época.")}
+              >
                 <span className="text-muted-foreground">{t("Custo (catálogo atual)")}: </span>
-                <strong className="tabular-nums">{comoMoeda(custo.totalCents, pedido.moeda)}</strong>
+                <strong className="tabular-nums">
+                  {comoMoeda(custo.totalCents, pedido.moeda)}
+                </strong>
                 {custo.semCusto > 0 ? (
                   <span className="text-muted-foreground">
                     {" "}
-                    · {custo.semCusto} {custo.semCusto === 1 ? t("item sem custo") : t("itens sem custo")}
+                    · {custo.semCusto}{" "}
+                    {custo.semCusto === 1 ? t("item sem custo") : t("itens sem custo")}
                   </span>
                 ) : null}
               </p>

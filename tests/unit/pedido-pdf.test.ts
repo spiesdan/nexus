@@ -7,9 +7,9 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
+import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
 import {
   montarCabecalho,
-  numeroDoPedidoPdf,
   precoLiquidoCents,
   renderPedidoPdf,
   renderPedidosPdf,
@@ -82,8 +82,7 @@ async function linhasDoPdf(buf: Buffer): Promise<{
   paginas: number;
   trechos: Array<{ texto: string; y: number }>;
 }> {
-  const doc = await PDFJS.getDocument({ data: new Uint8Array(buf), useSystemFonts: true })
-    .promise;
+  const doc = await PDFJS.getDocument({ data: new Uint8Array(buf), useSystemFonts: true }).promise;
   const trechos: Array<{ texto: string; y: number }> = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
@@ -162,12 +161,7 @@ function tracosDoPdf(buf: Buffer): {
         const m = tokens.slice(i - 6, i).map(Number);
         if (m.every((v) => Number.isFinite(v))) ctm = multiplica(ctm, m);
       } else if (tk === "re" && i >= 4) {
-        const [x, y, w, h] = tokens.slice(i - 4, i).map(Number) as [
-          number,
-          number,
-          number,
-          number,
-        ];
+        const [x, y, w, h] = tokens.slice(i - 4, i).map(Number) as [number, number, number, number];
         if ([x, y, w, h].every((v) => Number.isFinite(v))) {
           const cantos = [
             aplica(ctm, x, y),
@@ -501,7 +495,7 @@ describe("renderPedidoPdf", () => {
   });
 
   it("numera com zeros à esquerda", () => {
-    expect(numeroDoPedidoPdf(7)).toBe("PED-0007");
+    expect(nomeDoArquivoPdf("aprovado", 7)).toBe("PED-0007.pdf");
   });
 
   it("preço líquido arredonda, não trunca", () => {
@@ -596,6 +590,34 @@ describe("montarCabecalho", () => {
       "RODOVIA BR 280 SENTIDO MAFRA KM 12 SALA 3 GALPAO 7 DISTRITO INDUSTRIAL NORTE BLOCO B LOJA 4 RUA PROJETADA SN";
     const c = montarCabecalho(EMITENTE, p);
     expect(c.empurrao).toBeGreaterThan(0);
+  });
+});
+
+describe("título do PDF — vocabulário do status", () => {
+  it("rascunho e em_analise saem como Orçamento, sem o sufixo redundante", async () => {
+    for (const status of ["rascunho", "em_analise"] as const) {
+      const buf = await renderPedidoPdf(EMITENTE, { ...pedido(9), status });
+      const t = await texto(buf);
+      expect(t).toContain("Orçamento Nº 9");
+      expect(t).not.toContain("Pedido Nº 9");
+      expect(t).not.toContain("· Em orçamento");
+    }
+  });
+
+  it("status de pedido seguem como Pedido", async () => {
+    for (const status of ["aprovado", "faturado", "concluido", "expedido", "entregue"] as const) {
+      const buf = await renderPedidoPdf(EMITENTE, { ...pedido(10), status });
+      const t = await texto(buf);
+      expect(t).toContain("Pedido Nº 10");
+      expect(t).not.toContain("Orçamento Nº 10");
+    }
+  });
+
+  it("cancelado sai como Pedido com o sufixo Cancelado", async () => {
+    const buf = await renderPedidoPdf(EMITENTE, { ...pedido(11), status: "cancelado" });
+    const t = await texto(buf);
+    expect(t).toContain("Pedido Nº 11 · Cancelado");
+    expect(t).not.toContain("Orçamento Nº 11");
   });
 });
 

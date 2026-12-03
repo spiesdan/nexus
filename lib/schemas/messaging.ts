@@ -73,6 +73,12 @@ export const sendMessageSchema = z
     body: z.string().min(1).max(4096).optional(),
     media_url: z.string().url().optional(),
     media_storage_path: z.string().min(1).max(500).optional(),
+    /**
+     * Nome exibido do documento (ex.: `ORC-70027.pdf`). O path continua com o
+     * hash de unicidade; este campo só muda o que o cliente vê. O handler
+     * sanitiza para basename.
+     */
+    media_filename: z.string().trim().min(1).max(120).optional(),
     media_mime: z.string().optional(),
     media_size_bytes: z.number().int().positive().optional(),
     metadata: z.record(z.string(), z.unknown()).optional(),

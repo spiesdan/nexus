@@ -10,6 +10,7 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
+import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
@@ -159,7 +160,7 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     expect(ensureConversation).toHaveBeenCalledWith(expect.anything(), ORG, CONTATO, SESSAO);
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.caminho).toMatch(
-      new RegExp(`^${ORG}/${CONVERSA}/orcamento-10-[a-z0-9]{8}\\.pdf$`),
+      new RegExp(`^${ORG}/${CONVERSA}/ORC-0010-[a-z0-9]{8}\\.pdf$`),
     );
     expect(uploads[0]?.opcoes).toMatchObject({ contentType: "application/pdf", upsert: false });
 
@@ -171,17 +172,43 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
       type: "document",
       body: "Legenda do modal",
       media_storage_path: uploads[0]?.caminho,
+      media_filename: "ORC-0010.pdf",
       media_mime: "application/pdf",
       metadata: { origem: "orcamento_pdf", order_id: PEDIDO },
     });
     expect(enviarParaProspect).not.toHaveBeenCalled();
   });
 
+  it("duas emissões do mesmo pedido: paths únicos, nome exibido igual", async () => {
+    await chamar({ enviar: true });
+    await chamar({ enviar: true });
+
+    const entradas = vi.mocked(sendMessageHandler).mock.calls.map(
+      (c) =>
+        c[2] as {
+          media_storage_path: string;
+          media_filename?: string;
+        },
+    );
+    expect(entradas).toHaveLength(2);
+    expect(entradas[0]!.media_filename).toBe("ORC-0010.pdf");
+    expect(entradas[1]!.media_filename).toBe("ORC-0010.pdf");
+    // O hash no basename é o que evita colisão com upsert:false.
+    expect(entradas[0]!.media_storage_path).not.toBe(entradas[1]!.media_storage_path);
+    for (const e of entradas) {
+      expect(e.media_storage_path).toMatch(
+        new RegExp(`^${ORG}/${CONVERSA}/ORC-0010-[a-z0-9]{8}\\.pdf$`),
+      );
+    }
+  });
+
   it("legenda vazia usa a canônica com número, empresa e link", async () => {
     await chamar({ enviar: true });
     const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
-    expect(entrada.body).toContain("Orçamento #10 — Bill Comercio");
-    expect(entrada.body).toContain("https://app.test/o/ABCDEFGHJKMN");
+    expect(entrada.body).toBe(
+      "Olá! Segue o orçamento nº 10, em PDF.\n\n" +
+        "Para aprovar online, abra: https://app.test/o/ABCDEFGHJKMN",
+    );
   });
 
   it("sem número configurado não envia e diz o motivo", async () => {
@@ -284,9 +311,12 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
         enviado: true,
         motivo: null,
         url: null,
-        pdf_nome: "pedido-10.pdf",
+        pdf_nome: "PED-0010.pdf",
       });
       expect(JSON.stringify(corpo.data)).not.toContain("/o/");
+      const legenda = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
+      expect(legenda.body).toBe("Olá! Segue o pedido nº 10, em PDF.");
+      expect(legenda.body).not.toContain("Para aprovar online");
       expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
       expect(sendMessageHandler).toHaveBeenCalledTimes(1);
       const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as {
@@ -294,7 +324,8 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
         media_storage_path: string;
       };
       expect(entrada.metadata).toMatchObject({ origem: "pedido_pdf", order_id: PEDIDO });
-      expect(entrada.media_storage_path).toMatch(/\/pedido-10-[a-z0-9]{8}\.pdf$/);
+      expect(entrada.media_storage_path).toMatch(/\/PED-0010-[a-z0-9]{8}\.pdf$/);
+      expect(entrada).toMatchObject({ media_filename: "PED-0010.pdf" });
     },
   );
 
@@ -383,7 +414,7 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
     const corpo = (await res.json()) as { data: Record<string, unknown> };
 
     expect(res.status).toBe(200);
-    expect(corpo.data).toMatchObject({ motivo: null, pdf_nome: "orcamento-10.pdf" });
+    expect(corpo.data).toMatchObject({ motivo: null, pdf_nome: "ORC-0010.pdf" });
     expect(corpo.data).not.toHaveProperty("enviado");
     expect(ensureConversation).not.toHaveBeenCalled();
     expect(sendMessageHandler).not.toHaveBeenCalled();

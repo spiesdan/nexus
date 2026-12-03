@@ -20,7 +20,7 @@ import {
 } from "@/lib/channels";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
-import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import { isMediaPathOwnedBy, nomeDeArquivoExibido } from "@/lib/messaging/media/upload-validation";
 import {
   buildVcard,
   normalizePhoneForDisplay,
@@ -683,7 +683,8 @@ export async function sendMessageHandler(
         if (signErr || !signed?.signedUrl) {
           throw new Error(`storage_sign_failed: ${signErr?.message ?? "no_url"}`);
         }
-        const filename = input.media_storage_path.split("/").pop() ?? undefined;
+        const doPath = input.media_storage_path.split("/").pop() ?? undefined;
+        const filename = nomeDeArquivoExibido(input.media_filename, doPath);
         ({ externalId } = await adapter.send({
           organizationId: ctx.organization_id,
           sessionRef: resolveSessionRef(c.channel_sessions),

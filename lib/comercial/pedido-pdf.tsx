@@ -61,7 +61,7 @@ import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { formatarDocumento } from "@/lib/contacts/documento-do-cadastro";
 import { nomeDoEstado } from "@/lib/format/estados";
 import { formatarCep } from "@/lib/rotas/geocodificacao";
-import { ROTULO_DO_STATUS, type StatusDoPedido } from "@/lib/schemas/pedidos";
+import { type StatusDoPedido } from "@/lib/schemas/pedidos";
 
 import { larguraDoTexto, quebrarEmLinhas } from "./helvetica";
 
@@ -79,7 +79,8 @@ const BASE = 0.9;
 const TRACO = { forte: 1.27, fina: 0.64 };
 
 /** Horizontal: a caixa do documento, medida da referência. */
-const GEO = {  esquerda: 36,
+const GEO = {
+  esquerda: 36,
   direita: 302,
   caixaEsquerda: 33,
   caixaDireita: 566,
@@ -329,10 +330,6 @@ export function precoLiquidoCents(precoUnitCents: number, descontoPct: number): 
 }
 
 /** O nome do arquivo baixado — "PED-0007.pdf". Não é o que sai no papel. */
-export function numeroDoPedidoPdf(numero: number): string {
-  return `PED-${String(numero).padStart(4, "0")}`;
-}
-
 /** O que a referência imprime quando o campo está vazio. */
 function ouTraco(valor: string | null | undefined): string {
   return valor?.trim() ? valor.trim() : "-----";
@@ -346,7 +343,8 @@ function ouTraco(valor: string | null | undefined): string {
 function documentoFormatado(valor: string | null | undefined, rotulo: string): string | null {
   const digitos = (valor ?? "").replace(/\D/g, "");
   if (rotulo === "CPF" && digitos.length === 11) return formatarDocumento({ digitos, tipo: "CPF" });
-  if (rotulo === "CNPJ" && digitos.length === 14) return formatarDocumento({ digitos, tipo: "CNPJ" });
+  if (rotulo === "CNPJ" && digitos.length === 14)
+    return formatarDocumento({ digitos, tipo: "CNPJ" });
   return valor?.trim() || null;
 }
 
@@ -388,11 +386,7 @@ const LARGURA_DO_CODIGO = 70;
  * "C/100") atravessaria as colunas de Qtde./Unidade e borraria o impresso.
  */
 function quebrarNaColuna(texto: string, largura: number, tamanho: number): string[] {
-  const linhas = quebrarEmLinhas(
-    texto,
-    { primeira: largura, seguintes: largura },
-    tamanho,
-  );
+  const linhas = quebrarEmLinhas(texto, { primeira: largura, seguintes: largura }, tamanho);
   const saida: string[] = [];
   for (const linha of linhas) {
     if (larguraDoTexto(linha, tamanho) <= largura) {
@@ -467,11 +461,7 @@ function montarLinhasDaGrade(itens: PedidoPdfItem[]): LinhaDaGrade[] {
       LARGURA_DO_PRODUTO,
       TAMANHO.grade,
     );
-    const codigo = truncarNaColuna(
-      ouTraco(item.produto_codigo),
-      LARGURA_DO_CODIGO,
-      TAMANHO.grade,
-    );
+    const codigo = truncarNaColuna(ouTraco(item.produto_codigo), LARGURA_DO_CODIGO, TAMANHO.grade);
     const linhas = Math.max(nome.length, 1);
     return {
       item,
@@ -560,17 +550,7 @@ function Regua({ y, traco }: { y: number; traco: number }) {
  * `y` é o TOPO da divisória (o maior y, no referencial do documento), e ela
  * desce `altura` pontos a partir dali.
  */
-function Coluna({
-  x,
-  y,
-  altura,
-  traco,
-}: {
-  x: number;
-  y: number;
-  altura: number;
-  traco: number;
-}) {
+function Coluna({ x, y, altura, traco }: { x: number; y: number; altura: number; traco: number }) {
   return (
     <View
       style={{
@@ -633,8 +613,7 @@ interface LinhaDoCabecalho {
 
 /** O fluxo do cabeçalho, de cima para baixo: réguas e linhas. */
 type ItemDoFluxo =
-  | { tipo: "regua"; y: number; traco: number }
-  | { tipo: "linha"; linha: LinhaDoCabecalho };
+  { tipo: "regua"; y: number; traco: number } | { tipo: "linha"; linha: LinhaDoCabecalho };
 
 /** Uma célula já resolvida, com o valor quebrado nas linhas que vai ocupar. */
 interface CelulaMontada extends Celula {
@@ -650,7 +629,10 @@ export interface CabecalhoMontado {
 }
 
 /** As linhas de conteúdo do cabeçalho (sem as réguas), medidas na referência. */
-function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados): LinhaDoCabecalho[] {
+function linhasDoCabecalho(
+  emitente: PedidoPdfEmitente,
+  pedido: PedidoPdfDados,
+): LinhaDoCabecalho[] {
   const c = pedido.cliente;
   const estado = c.uf ? (nomeDoEstado(c.uf) ?? c.uf) : null;
 
@@ -665,9 +647,7 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
   const linhas: LinhaDoCabecalho[] = [
     {
       y: Y.representada,
-      celulas: [
-        { x: GEO.esquerda, largura: COLUNA.cheia, rotulo: "Empresa", valor: empresa },
-      ],
+      celulas: [{ x: GEO.esquerda, largura: COLUNA.cheia, rotulo: "Empresa", valor: empresa }],
     },
     {
       y: Y.representadaDoc,
@@ -687,7 +667,14 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
         // Campo sem valor some inteiro (rótulo e valor): o Mercos não imprime
         // "Nome Fantasia: -----", ele não imprime nada — medido nos exemplos.
         ...(c.fantasia?.trim()
-          ? [{ x: GEO.direita, largura: COLUNA.direita, rotulo: "Nome Fantasia", valor: c.fantasia.trim() }]
+          ? [
+              {
+                x: GEO.direita,
+                largura: COLUNA.direita,
+                rotulo: "Nome Fantasia",
+                valor: c.fantasia.trim(),
+              },
+            ]
           : []),
       ],
     },
@@ -701,7 +688,14 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
           valor: ouTraco(documentoFormatado(c.documento, c.rotuloDocumento)),
         },
         ...(c.ie?.trim()
-          ? [{ x: GEO.direita, largura: COLUNA.direita, rotulo: "Inscrição Estadual", valor: c.ie.trim() }]
+          ? [
+              {
+                x: GEO.direita,
+                largura: COLUNA.direita,
+                rotulo: "Inscrição Estadual",
+                valor: c.ie.trim(),
+              },
+            ]
           : []),
       ],
     },
@@ -720,7 +714,12 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
       y: Y.bairro,
       celulas: [
         { x: GEO.esquerda, largura: COLUNA.esquerda, rotulo: "Bairro", valor: ouTraco(c.bairro) },
-        { x: GEO.direita, largura: COLUNA.direita, rotulo: "CEP", valor: ouTraco(cepFormatado(c.cep)) },
+        {
+          x: GEO.direita,
+          largura: COLUNA.direita,
+          rotulo: "CEP",
+          valor: ouTraco(cepFormatado(c.cep)),
+        },
       ],
     },
     {
@@ -766,8 +765,17 @@ function linhasDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados):
 
 /** O fluxo completo: as réguas fixas intercaladas nas linhas medidas. */
 function fluxoDoCabecalho(emitente: PedidoPdfEmitente, pedido: PedidoPdfDados): ItemDoFluxo[] {
-  const [representada, representadaDoc, cliente, clienteDoc, endereco, bairro, cidade, telefone, ...depois] =
-    linhasDoCabecalho(emitente, pedido);
+  const [
+    representada,
+    representadaDoc,
+    cliente,
+    clienteDoc,
+    endereco,
+    bairro,
+    cidade,
+    telefone,
+    ...depois
+  ] = linhasDoCabecalho(emitente, pedido);
 
   return [
     { tipo: "regua", y: REGUAS_FIXAS.topoDaCaixa, traco: TRACO.forte },
@@ -887,6 +895,11 @@ function Pagina({
   pagina: number;
   paginas: number;
 }) {
+  // O papel usa o MESMO vocabulário da mensagem: rascunho/em_analise saem como
+  // "Orçamento"; os status de pedido seguem "Pedido". O sufixo "· Em orçamento"
+  // era redundante com o próprio título.
+  const ehOrcamento = pedido.status === "rascunho" || pedido.status === "em_analise";
+
   // Quanto o cabeçalho cresceu; a grade e a cauda descem o mesmo tanto (o
   // referencial do documento cresce para cima, então "descer" é subtrair).
   const empurrao = cabecalho.empurrao;
@@ -909,9 +922,7 @@ function Pagina({
     ...cabecalho.reguas,
     ...linhas.map((linha, i) => ({
       y:
-        (posicoes[i] ?? primeiroY) -
-        (linha.linhas - 1) * TAMANHO.alturaDaLinha -
-        CAUDA.reguaDoItem,
+        (posicoes[i] ?? primeiroY) - (linha.linhas - 1) * TAMANHO.alturaDaLinha - CAUDA.reguaDoItem,
       traco: TRACO.fina,
     })),
     ...(ultima
@@ -983,12 +994,28 @@ function Pagina({
           style={{ position: "absolute", left: 433, top: A4.altura - 805.9, width: 127 }}
         />
       )}
-      <Linha y={Y.titulo} x={GEO.caixaEsquerda} largura={GEO.caixaDireita - GEO.caixaEsquerda} tamanho={TAMANHO.titulo} alinhamento="center" negrito>
+      <Linha
+        y={Y.titulo}
+        x={GEO.caixaEsquerda}
+        largura={GEO.caixaDireita - GEO.caixaEsquerda}
+        tamanho={TAMANHO.titulo}
+        alinhamento="center"
+        negrito
+      >
         {emitente.nome}
       </Linha>
-      <Linha y={Y.numeroDoPedido} x={GEO.caixaEsquerda} largura={GEO.caixaDireita - GEO.caixaEsquerda} tamanho={TAMANHO.titulo} alinhamento="center">
-        Pedido Nº {pedido.numero}
-        {pedido.status === "rascunho" ? ` · ${ROTULO_DO_STATUS.rascunho}` : ""}
+      <Linha
+        y={Y.numeroDoPedido}
+        x={GEO.caixaEsquerda}
+        largura={GEO.caixaDireita - GEO.caixaEsquerda}
+        tamanho={TAMANHO.titulo}
+        alinhamento="center"
+      >
+        {ehOrcamento
+          ? `Orçamento Nº ${pedido.numero}`
+          : pedido.status === "cancelado"
+            ? `Pedido Nº ${pedido.numero} · Cancelado`
+            : `Pedido Nº ${pedido.numero}`}
         {continuacao ? " (continuação)" : ""}
       </Linha>
 
@@ -1039,21 +1066,92 @@ function Pagina({
       ))}
 
       {/* A grade: cabeçalho e itens, nas mesmas colunas da referência. */}
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.numero} largura={40} tamanho={TAMANHO.grade} negrito>#</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.codigo} largura={70} tamanho={TAMANHO.grade} negrito>Código</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.produto} largura={140} tamanho={TAMANHO.grade} negrito>Produto</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.qtdeValor.esquerda} largura={GEO.qtdeValor.largura} tamanho={TAMANHO.grade} alinhamento="right" negrito>Qtde.</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.unidade.esquerda} largura={GEO.unidade.largura} tamanho={TAMANHO.grade} alinhamento="center" negrito>Unidade</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.desconto.esquerda} largura={GEO.desconto.largura} tamanho={TAMANHO.grade} alinhamento="center" negrito>Desc.</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.precoValor.esquerda} largura={GEO.precoValor.largura} tamanho={TAMANHO.grade} alinhamento="right" negrito>Preço Líquido</Linha>
-      <Linha y={Y.cabecalhoDaGrade - empurrao} x={GEO.subtotalValor.esquerda} largura={GEO.subtotalValor.largura} tamanho={TAMANHO.grade} alinhamento="right" negrito>Subtotal</Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.numero}
+        largura={40}
+        tamanho={TAMANHO.grade}
+        negrito
+      >
+        #
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.codigo}
+        largura={70}
+        tamanho={TAMANHO.grade}
+        negrito
+      >
+        Código
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.produto}
+        largura={140}
+        tamanho={TAMANHO.grade}
+        negrito
+      >
+        Produto
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.qtdeValor.esquerda}
+        largura={GEO.qtdeValor.largura}
+        tamanho={TAMANHO.grade}
+        alinhamento="right"
+        negrito
+      >
+        Qtde.
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.unidade.esquerda}
+        largura={GEO.unidade.largura}
+        tamanho={TAMANHO.grade}
+        alinhamento="center"
+        negrito
+      >
+        Unidade
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.desconto.esquerda}
+        largura={GEO.desconto.largura}
+        tamanho={TAMANHO.grade}
+        alinhamento="center"
+        negrito
+      >
+        Desc.
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.precoValor.esquerda}
+        largura={GEO.precoValor.largura}
+        tamanho={TAMANHO.grade}
+        alinhamento="right"
+        negrito
+      >
+        Preço Líquido
+      </Linha>
+      <Linha
+        y={Y.cabecalhoDaGrade - empurrao}
+        x={GEO.subtotalValor.esquerda}
+        largura={GEO.subtotalValor.largura}
+        tamanho={TAMANHO.grade}
+        alinhamento="right"
+        negrito
+      >
+        Subtotal
+      </Linha>
 
       {linhas.map((linha, i) => {
         const y = posicoes[i] ?? primeiroY;
         const { item } = linha;
         return (
           <React.Fragment key={`item-${i}`}>
-            <Linha y={y} x={GEO.numero} largura={20} tamanho={TAMANHO.grade}>{i + 1}</Linha>
+            <Linha y={y} x={GEO.numero} largura={20} tamanho={TAMANHO.grade}>
+              {i + 1}
+            </Linha>
             <Linha y={y} x={GEO.codigo} largura={LARGURA_DO_CODIGO} tamanho={TAMANHO.grade}>
               {linha.codigo}
             </Linha>
@@ -1068,15 +1166,49 @@ function Pagina({
                 {parte}
               </Linha>
             ))}
-            <Linha y={y} x={GEO.qtdeValor.esquerda} largura={GEO.qtdeValor.largura} tamanho={TAMANHO.grade} alinhamento="right">{item.quantidade}</Linha>
-            <Linha y={y} x={GEO.unidade.esquerda} largura={GEO.unidade.largura} tamanho={TAMANHO.grade} alinhamento="center">{item.unidade || "UN"}</Linha>
-            <Linha y={y} x={GEO.desconto.esquerda} largura={GEO.desconto.largura} tamanho={TAMANHO.grade} alinhamento="center">
+            <Linha
+              y={y}
+              x={GEO.qtdeValor.esquerda}
+              largura={GEO.qtdeValor.largura}
+              tamanho={TAMANHO.grade}
+              alinhamento="right"
+            >
+              {item.quantidade}
+            </Linha>
+            <Linha
+              y={y}
+              x={GEO.unidade.esquerda}
+              largura={GEO.unidade.largura}
+              tamanho={TAMANHO.grade}
+              alinhamento="center"
+            >
+              {item.unidade || "UN"}
+            </Linha>
+            <Linha
+              y={y}
+              x={GEO.desconto.esquerda}
+              largura={GEO.desconto.largura}
+              tamanho={TAMANHO.grade}
+              alinhamento="center"
+            >
               {Number(item.desconto_pct) > 0 ? `${Number(item.desconto_pct)}%` : "-----"}
             </Linha>
-            <Linha y={y} x={GEO.precoValor.esquerda} largura={GEO.precoValor.largura} tamanho={TAMANHO.grade} alinhamento="right">
+            <Linha
+              y={y}
+              x={GEO.precoValor.esquerda}
+              largura={GEO.precoValor.largura}
+              tamanho={TAMANHO.grade}
+              alinhamento="right"
+            >
               {moeda(precoLiquidoCents(item.preco_unit_cents, item.desconto_pct))}
             </Linha>
-            <Linha y={y} x={GEO.subtotalValor.esquerda} largura={GEO.subtotalValor.largura} tamanho={TAMANHO.grade} alinhamento="right">
+            <Linha
+              y={y}
+              x={GEO.subtotalValor.esquerda}
+              largura={GEO.subtotalValor.largura}
+              tamanho={TAMANHO.grade}
+              alinhamento="right"
+            >
               {moeda(item.subtotal_cents)}
             </Linha>
           </React.Fragment>
@@ -1085,22 +1217,50 @@ function Pagina({
 
       {ultima && (
         <>
-          <Linha y={baseDoConteudo - CAUDA.volumes} x={GEO.rotuloTotal.esquerda} largura={GEO.rotuloTotal.largura} alinhamento="right" negrito>
+          <Linha
+            y={baseDoConteudo - CAUDA.volumes}
+            x={GEO.rotuloTotal.esquerda}
+            largura={GEO.rotuloTotal.largura}
+            alinhamento="right"
+            negrito
+          >
             Qtde. volumes:
           </Linha>
-          <Linha y={baseDoConteudo - CAUDA.volumes} x={GEO.valorTotal.esquerda} largura={GEO.valorTotal.largura} alinhamento="right">
+          <Linha
+            y={baseDoConteudo - CAUDA.volumes}
+            x={GEO.valorTotal.esquerda}
+            largura={GEO.valorTotal.largura}
+            alinhamento="right"
+          >
             0 Vol
           </Linha>
 
-          <Linha y={baseDoConteudo - CAUDA.total} x={GEO.rotuloTotal.esquerda} largura={GEO.rotuloTotal.largura} alinhamento="right" negrito>
+          <Linha
+            y={baseDoConteudo - CAUDA.total}
+            x={GEO.rotuloTotal.esquerda}
+            largura={GEO.rotuloTotal.largura}
+            alinhamento="right"
+            negrito
+          >
             Valor total:
           </Linha>
-          <Linha y={baseDoConteudo - CAUDA.total} x={GEO.valorTotal.esquerda} largura={GEO.valorTotal.largura} tamanho={9.4} alinhamento="right" negrito>
+          <Linha
+            y={baseDoConteudo - CAUDA.total}
+            x={GEO.valorTotal.esquerda}
+            largura={GEO.valorTotal.largura}
+            tamanho={9.4}
+            alinhamento="right"
+            negrito
+          >
             {moeda(pedido.total_cents)}
           </Linha>
 
-          <Linha y={baseDoConteudo - CAUDA.condicao} x={GEO.esquerda} largura={330} negrito>Condição de Pagamento:</Linha>
-          <Linha y={baseDoConteudo - CAUDA.condicao} x={GEO.segundaColuna} largura={180} negrito>Data de Emissão:</Linha>
+          <Linha y={baseDoConteudo - CAUDA.condicao} x={GEO.esquerda} largura={330} negrito>
+            Condição de Pagamento:
+          </Linha>
+          <Linha y={baseDoConteudo - CAUDA.condicao} x={GEO.segundaColuna} largura={180} negrito>
+            Data de Emissão:
+          </Linha>
           <Linha y={baseDoConteudo - CAUDA.valorDaCondicao} x={GEO.esquerda} largura={330}>
             {ouTraco(pedido.condicao_pagamento)}
           </Linha>
@@ -1108,7 +1268,11 @@ function Pagina({
             {dataFmt(pedido.created_at)}
           </Linha>
 
-          <Linha y={baseDoConteudo - CAUDA.vendedor} x={GEO.esquerda} largura={GEO.caixaDireita - GEO.esquerda - 3}>
+          <Linha
+            y={baseDoConteudo - CAUDA.vendedor}
+            x={GEO.esquerda}
+            largura={GEO.caixaDireita - GEO.esquerda - 3}
+          >
             <Campo rotulo="Vendedor" valor={pedido.vendedor_nome} />
           </Linha>
         </>
@@ -1126,7 +1290,7 @@ function Pagina({
           alinhamento="center"
           cor="#666666"
         >
-          Pedido Nº {pedido.numero} · página {pagina} de {paginas}
+          {ehOrcamento ? "Orçamento" : "Pedido"} Nº {pedido.numero} · página {pagina} de {paginas}
         </Linha>
       )}
     </Page>

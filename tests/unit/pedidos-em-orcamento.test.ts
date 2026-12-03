@@ -65,9 +65,13 @@ describe("rótulo do status rascunho = Em orçamento", () => {
     expect(LISTA).not.toMatch(/do rascunho à entrega/);
   });
 
-  it("o impresso do orçamento carrega o mesmo rótulo", () => {
+  it("o impresso do orçamento usa o vocabulário no título", () => {
+    // Rascunho E em análise saem como "Orçamento Nº N"; o sufixo
+    // "· Em orçamento" repetia o título e saiu (contrato do Produto).
     expect(PDF).toMatch(/pedido\.status === "rascunho"/);
-    expect(PDF).toMatch(/ROTULO_DO_STATUS\.rascunho/);
+    expect(PDF).toMatch(/pedido\.status === "em_analise"/);
+    expect(PDF).toMatch(/Orçamento Nº/);
+    expect(PDF).not.toMatch(/· \$\{ROTULO_DO_STATUS\.rascunho\}/);
   });
 
   it("Compras é outro domínio e continua dizendo 'Rascunho'", () => {

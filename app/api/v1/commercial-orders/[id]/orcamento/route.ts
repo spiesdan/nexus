@@ -8,13 +8,14 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
+import { legendaDoEnvio } from "@/lib/comercial/legenda-orcamento";
+import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
 import { garantirCodigoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
 import { pepperDoOrcamentoInvalido } from "@/lib/comercial/pepper";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { formatCentsBRL } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -173,7 +174,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     nome_empresa: gerado.nomeEmpresa,
     telefone,
     pdf_base64: gerado.pdf.toString("base64"),
-    pdf_nome: `${ehOrcamento ? "orcamento" : "pedido"}-${gerado.numero}.pdf`,
+    pdf_nome: nomeDoArquivoPdf(pedido.status, gerado.numero),
   };
   const motivoDeContato = contato ? (telefone ? null : "sem_telefone") : "sem_cliente";
 
@@ -219,15 +220,17 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     return okPrivado({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
   }
 
+  // O fallback é a MESMA função do textarea do modal — nada de segunda cópia
+  // do texto. Orçamento exige link; pedido ignora a url de propósito.
   const legenda =
     (parsed.data.mensagem ?? "").trim() ||
-    (ehOrcamento
-      ? `Orçamento #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
-        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-        `Veja os itens e aprove por aqui: ${url}`
-      : `Pedido #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
-        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-        `Segue o PDF do pedido.`);
+    legendaDoEnvio({
+      tipo: ehOrcamento ? "orcamento" : "pedido",
+      numero: gerado.numero,
+      // O envio por sessão manda o PDF como documento.
+      comPdf: true,
+      url,
+    });
 
   let conversaId: string;
   const curto = randomUUID().slice(0, 8);
@@ -242,7 +245,11 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     return okPrivado({ ...payload, enviado: false, motivo: "falha_documento" }, { requestId });
   }
 
-  const nomeDoArquivo = `${ehOrcamento ? "orcamento" : "pedido"}-${gerado.numero}-${curto}.pdf`;
+  // O nome que o CLIENTE vê é limpo (ORC-70027.pdf); o caminho no storage
+  // continua único pelo hash, que é o que evita colisão com `upsert: false`.
+  // A unicidade sai do path (media_filename), nunca do nome exibido.
+  const nomeLimpo = nomeDoArquivoPdf(pedido.status, gerado.numero);
+  const nomeDoArquivo = `${nomeLimpo.replace(/\.pdf$/, "")}-${curto}.pdf`;
   const caminhoFinal = `${authz.org.orgId}/${conversaId}/${nomeDoArquivo}`;
   const { error: erroUpload } = await admin.storage
     .from("whatsapp-media")
@@ -259,6 +266,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
         conversation_id: conversaId,
         type: "document",
         body: legenda,
+        media_filename: nomeLimpo,
         media_storage_path: caminhoFinal,
         media_mime: "application/pdf",
         media_size_bytes: gerado.pdf.length,

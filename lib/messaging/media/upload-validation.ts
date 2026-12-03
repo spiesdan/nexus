@@ -17,6 +17,21 @@ export function isMediaPathOwnedBy(path: string, orgId: string, conversationId: 
   return path.startsWith(`${orgId}/${conversationId}/`);
 }
 
+/**
+ * O nome que o CLIENTE vê no documento — separado do path de propósito.
+ *
+ * O path precisa do hash para não colidir (`upsert:false`); o nome exibido não
+ * precisa. Só o basename sobrevive: um valor com barra não vira caminho nem no
+ * adaptador. Vazio/inválido cai no basename do path.
+ */
+export function nomeDeArquivoExibido(
+  nome: string | undefined,
+  fallback: string | undefined,
+): string | undefined {
+  const limpo = (nome ?? "").trim().split(/[\\/]/).pop()?.trim() ?? "";
+  return limpo !== "" ? limpo : fallback;
+}
+
 const DOCUMENT_MIMES = new Set([
   "application/pdf",
   "application/msword",
