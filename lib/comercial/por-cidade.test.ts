@@ -67,13 +67,13 @@ describe("vendasPorCidade", () => {
       ...base,
       hoje: "2026-12-02",
     });
-    expect(mesmoDia.cidades[0].hojePedidos).toBe(1);
+    expect(mesmoDia.cidades[0]!.hojePedidos).toBe(1);
     const outroDia = await vendasPorCidade({
       supabase: fake(pedidos, contatos),
       ...base,
       hoje: "2026-12-03",
     });
-    expect(outroDia.cidades[0].hojePedidos).toBe(0);
+    expect(outroDia.cidades[0]!.hojePedidos).toBe(0);
   });
 
   it("filtra por vendedor", async () => {
@@ -105,6 +105,6 @@ describe("vendasPorCidade", () => {
       hoje: "2026-12-01",
     });
     expect(r.cortado).toBe(true);
-    expect(r.cidades[0].pedidos).toBe(20_000);
+    expect(r.cidades[0]!.pedidos).toBe(20_000);
   });
 });

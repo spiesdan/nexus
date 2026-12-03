@@ -117,8 +117,10 @@ export function ProdutosDoContato({ contactId }: { contactId: string }) {
       .filter((p) => p.dias.length >= 2)
       .map((p) => {
         const dias = [...p.dias].sort();
-        const ciclo = dias.length > 1 ? emDias(dias[0], dias[dias.length - 1]) / (dias.length - 1) : 0;
-        const desde = emDias(dias[dias.length - 1], hoje);
+        const primeiro = dias[0]!;
+        const ultimo = dias[dias.length - 1]!;
+        const ciclo = dias.length > 1 ? emDias(primeiro, ultimo) / (dias.length - 1) : 0;
+        const desde = emDias(ultimo, hoje);
         const cicloArredondado = Math.max(1, Math.round(ciclo));
         const qtdPorCompra = p.qtd / p.dias.length;
         return {

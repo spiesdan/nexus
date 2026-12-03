@@ -60,7 +60,9 @@ export function OrderItems({
                 diasDesdeUltimaCompra?.get(l.nome)) !== undefined ? (
                 <p className="text-xs text-muted-foreground">
                   {t("comprado há")}{" "}
-                  {diasDesdeUltimaCompra.get(l.product_id) ?? diasDesdeUltimaCompra.get(l.nome)}d
+                  {diasDesdeUltimaCompra?.get(l.product_id) ??
+                    diasDesdeUltimaCompra?.get(l.nome)}
+                  {"d"}
                 </p>
               ) : null}
             </div>
