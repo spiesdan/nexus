@@ -297,6 +297,7 @@ describe("autosave restaura TODOS os campos editáveis", () => {
           nomeVendedor="Vendedor"
           escopoDoRascunho={ESCOPO}
           textos={TEXTO}
+          prazos={[{ codigo: "agendado_30", nome: "30 dias" }]}
         />
       </QueryClientProvider>,
     );
@@ -306,16 +307,13 @@ describe("autosave restaura TODOS os campos editáveis", () => {
     // O input é `type=number`: vírgula no rascunho é normalizada para ponto.
     expect(valor("desconto-pct")).toBe("3.5");
     expect(valor("frete")).toBe("25,00");
-    expect(valor("condicao")).toBe("30 dias");
+    expect((document.getElementById("condicao") as HTMLSelectElement).value).toBe("agendado_30");
     expect(valor("obs")).toBe("Obs do cliente");
     expect(valor("obs-interna")).toBe("Só equipe");
     expect(valor("endereco")).toBe("Rua A, 10");
     expect(valor("transportadora")).toBe("Transportes X");
     expect(valor("rastreamento")).toBe("BR123");
     expect(valor("contato-no-cliente")).toBe("João");
-    expect((document.getElementById("forma-pagamento") as HTMLSelectElement).value).toBe(
-      "agendado_30",
-    );
     expect(screen.getByText("Tabela Ouro")).toBeTruthy();
     expect((document.getElementById("exige-nf") as HTMLInputElement).checked).toBe(true);
   });

@@ -12,6 +12,7 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { condicaoAtivaExiste, condicaoParaDuplicar } from "@/lib/comercial/condicao-de-pagamento";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
 import { descontoDaDuplicata } from "@/lib/comercial/desconto-da-duplicata";
 import { numeroDoPedido } from "@/lib/format/moeda";
@@ -138,6 +139,14 @@ export async function POST(
     });
   }
 
+  // Duplicar não propaga texto legado: se a condição da origem não existe
+  // ativa hoje, a cópia nasce sem condição e o vendedor escolhe uma válida.
+  const condicaoDaOrigem = base.condicao_pagamento?.trim() ?? "";
+  const existeAtiva = condicaoDaOrigem
+    ? await condicaoAtivaExiste(supabase, authz.org.orgId, condicaoDaOrigem)
+    : false;
+  const condicaoDaCopia = condicaoParaDuplicar(condicaoDaOrigem, existeAtiva);
+
   const resultado = await criarPedidoComercial(supabase, createAdminClient(), {
     orgId: authz.org.orgId,
     userId: authz.user.id,
@@ -159,7 +168,7 @@ export async function POST(
     // subtotal. Ver `descontoDaDuplicata`.
     ...descontoDaDuplicata(base),
     frete_cents: base.frete_cents,
-    condicao_pagamento: base.condicao_pagamento ?? undefined,
+    condicao_pagamento: condicaoDaCopia,
     observacoes: [`Duplicado de ${numeroDoPedido(base.numero)} (origem ${base.origem})`,
       base.observacoes ?? ""].filter(Boolean).join(" | "),
     obs_interna: base.obs_interna ?? undefined,

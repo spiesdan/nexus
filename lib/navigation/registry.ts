@@ -719,8 +719,9 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     // diferentes e vivem em seções distintas da tela. A migration 0334 substitui
     // a lista fixa de três prazos que antes se chamava "formas de pagamento".
     href: "/app/settings/tenant/formas-pagamento",
-    label: "Formas de pagamento",
-    description: "O meio de pagamento com o código da NF-e e o prazo de vencimento.",
+    label: "Formas e condições de pagamento",
+    description:
+      "Meio de pagamento com o código da NF-e, prazo de vencimento e as condições usadas no pedido.",
     icon: Receipt,
     group: "organizacao",
     minRole: "manager",
@@ -921,6 +922,16 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     href: "/app/relatorios",
     label: "Relatórios",
     description: "Vendas por vendedor, cliente e produto, com Curva ABC e exportação.",
+    icon: ClipboardText,
+    group: "visao",
+    minRole: "manager",
+  },
+  {
+    // O mapa nominal dos 22 relatórios do Mercos para as rotas do Nexus. Tinha
+    // página sem porta; o gate de completude reprovava — aqui está a porta.
+    href: "/app/relatorios/catalogo",
+    label: "Catálogo de relatórios",
+    description: "Os 22 relatórios do Mercos e a rota equivalente no Nexus, com o estado de cada um.",
     icon: ClipboardText,
     group: "visao",
     minRole: "manager",

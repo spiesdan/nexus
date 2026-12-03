@@ -1,4 +1,7 @@
+import Link from "next/link";
+
 import { NavHub } from "@/components/shell/NavHub";
+import { Card } from "@/components/ui/card";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -27,13 +30,36 @@ export default async function SettingsHubPage() {
   const idioma = user.idioma;
 
   return (
-    <NavHub
+    <div className="flex flex-col">
+      <NavHub
       group="organizacao"
       isPlatformAdmin={user.is_platform_admin}
       role={activeOrg?.role ?? null}
       title={traduzir("Configurações", idioma)}
       subtitle={traduzir("Sua conta, os dados da empresa e quem tem acesso ao quê.", idioma)}
       locale={idioma}
-    />
+      comBusca
+      />
+      {user.is_platform_admin ? (
+        <section className="px-6 pb-8" aria-labelledby="hub-organizacao-sistema">
+          <h2
+            id="hub-organizacao-sistema"
+            className="mb-3 text-xs font-medium tracking-wider text-muted-foreground uppercase"
+          >
+            {traduzir("Sistema", idioma)}
+          </h2>
+          <Link href="/app/settings/atualizacao" prefetch={false} className="block max-w-md">
+            <Card className="hover-raise p-4">
+              <h3 className="text-sm font-medium text-text">
+                {traduzir("Atualização do sistema", idioma)}
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {traduzir("Versão instalada e atualização do servidor.", idioma)}
+              </p>
+            </Card>
+          </Link>
+        </section>
+      ) : null}
+    </div>
   );
 }

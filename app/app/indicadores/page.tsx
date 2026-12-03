@@ -6,6 +6,7 @@ import { isServiceRoleConfigured } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { acumuladoDiario, agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
+import { vendasPorCidade } from "@/lib/comercial/por-cidade";
 import { diasNoMes } from "@/lib/comercial/inteligencia";
 import { deslocarMes, fusoValido, mesAtualNoFuso, montarGradeDoMes } from "@/lib/comercial/visao-do-mes";
 
@@ -56,20 +57,20 @@ export default async function IndicadoresPage({
   const mesAnterior = deslocarMes(mes, -1);
   const mesAnoPassado = deslocarMes(mes, -12);
 
-  const {
-    agregados: ag,
-    totalContatos,
-    cortado,
-  } = await agregadosDoMes({
-    supabase,
-    orgId: activeOrg.orgId,
-    mes,
-    fuso,
-    hoje,
-    filtroVendedor,
-    inicioJanela: `${deslocarMes(mes, -13)}-01`,
-    mesesExtras: [mesAnterior, mesAnoPassado],
-  });
+  const [cidadeResumo, resultado] = await Promise.all([
+    vendasPorCidade({ supabase, orgId: activeOrg.orgId, mes, hoje, fuso, filtroVendedor }),
+    agregadosDoMes({
+      supabase,
+      orgId: activeOrg.orgId,
+      mes,
+      fuso,
+      hoje,
+      filtroVendedor,
+      inicioJanela: `${deslocarMes(mes, -13)}-01`,
+      mesesExtras: [mesAnterior, mesAnoPassado],
+    }),
+  ]);
+  const { agregados: ag, totalContatos, cortado } = resultado;
 
   const dias = diasNoMes(mes);
   const {
@@ -188,6 +189,8 @@ export default async function IndicadoresPage({
       total: ag.abc.reduce((a, f) => a + f.cents, 0),
     },
     ranking,
+    cidades: cidadeResumo.cidades,
+    cidadesCortado: cidadeResumo.cortado,
     filtroVendedor,
     vendedores: vendedoresFiltro,
     cortado,

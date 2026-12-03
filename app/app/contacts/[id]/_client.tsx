@@ -34,6 +34,7 @@ import { OportunidadesDoContato } from "./_oportunidades";
 import { WhatsappDoContato } from "./_whatsapp360";
 import { InteligenciaDoContato } from "./_inteligencia360";
 import { ProximasAcoes } from "./_acoes";
+import { AtividadesDoContato } from "./_registrar-atividade";
 
 interface Props {
   contactId: string;
@@ -221,7 +222,8 @@ export function ContactDetailClient({ contactId }: Props) {
             <WhatsappDoContato conversa={contact.conversa} />
           </TabsContent>
 
-          <TabsContent value="timeline" className="mt-4">
+          <TabsContent value="timeline" className="mt-4 space-y-4">
+            <AtividadesDoContato contactId={contactId} />
             <TimelineView contactId={contactId} />
           </TabsContent>
 

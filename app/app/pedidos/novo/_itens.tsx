@@ -33,10 +33,13 @@ export function OrderItems({
   linhas,
   aoMudar,
   aoRemover,
+  diasDesdeUltimaCompra,
 }: {
   linhas: LinhaDoPedido[];
   aoMudar: (key: string, patch: Partial<LinhaDoPedido>) => void;
   aoRemover: (key: string) => void;
+  /** product_id → dias desde a última compra do cliente (do histórico real). */
+  diasDesdeUltimaCompra?: Map<string, number>;
 }) {
   const t = useT();
   if (linhas.length === 0) {
@@ -51,7 +54,18 @@ export function OrderItems({
       {linhas.map((l) => (
         <li key={l.key} className="rounded-2xl border p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm font-medium">{l.nome}</p>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{l.nome}</p>
+              {(diasDesdeUltimaCompra?.get(l.product_id) ??
+                diasDesdeUltimaCompra?.get(l.nome)) !== undefined ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("comprado há")}{" "}
+                  {diasDesdeUltimaCompra?.get(l.product_id) ??
+                    diasDesdeUltimaCompra?.get(l.nome)}
+                  {"d"}
+                </p>
+              ) : null}
+            </div>
             <button
               type="button"
               className="text-xs text-destructive underline"

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -51,6 +52,7 @@ import { OrderItems, type LinhaDoPedido } from "./_itens";
 import { AfinsNoPedido } from "./_afins";
 import { FORMA_DE_PAGAMENTO_LABEL, type FormaDePagamento } from "@/lib/comercial/pedido-fiscal";
 import { OrderSummary } from "./_resumo";
+import { UltimaCompraCard, type ResumoDaUltimaCompra } from "./_ultima-compra";
 import { useRecuoDaBarra } from "./_barra";
 import { BlocoDeOverride, type EstadoDoOverride } from "./_override";
 import { DialogReprecificacao } from "./_reprecificacao";
@@ -190,15 +192,10 @@ export function OrderEditor({
   prazos?: { codigo: string; nome: string }[];
 }) {
   const t = useT();
-  // A configuração da org manda quando existe; a lista legada é o fallback de
-  // instalação sem a tabela nova, não uma segunda fonte de verdade.
-  const opcoesDePrazo: { codigo: string; nome: string }[] =
-    prazos && prazos.length > 0
-      ? prazos
-      : (Object.keys(FORMA_DE_PAGAMENTO_LABEL) as FormaDePagamento[]).map((f) => ({
-          codigo: f,
-          nome: FORMA_DE_PAGAMENTO_LABEL[f],
-        }));
+  // SÓ as condições cadastradas pela organização. Sem lista legada e sem
+  // texto livre: o pedido nasce com uma condição que existe em Configurações,
+  // para o financeiro e a nota não receberem um rótulo inventado na hora.
+  const opcoesDePrazo: { codigo: string; nome: string }[] = prazos ?? [];
   const tagIdioma = useTagDeIdioma();
   const router = useRouter();
   const buscaRef = React.useRef<HTMLInputElement | null>(null);
@@ -299,10 +296,12 @@ export function OrderEditor({
       produto_nome: string;
       quantidade: number;
       preco_unit_cents: number;
+      subtotal_cents: number;
       criado_em: string;
       dias_desde: number;
     }[]
   >([]);
+  const [ultimaCompra, setUltimaCompra] = React.useState<ResumoDaUltimaCompra | null>(null);
 
   const porId = React.useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
 
@@ -410,17 +409,25 @@ export function OrderEditor({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setUltimos(new Map());
       setHistoricoItens([]);
+      setUltimaCompra(null);
       return;
     }
     let vivo = true;
     (async () => {
       try {
         const { data: pedidos } = await apiClient.get<{
-          data: { id: string; created_at: string }[];
+          data: {
+            id: string;
+            numero: number;
+            status: string;
+            total_cents: number;
+            created_at: string;
+          }[];
         }>(`/api/v1/commercial-orders?contact_id=${contatoId}`);
         const recentes = pedidos.slice(0, 3);
         const mapa = new Map<string, UltimoPreco>();
         const itens: typeof historicoItens = [];
+        let ultima: ResumoDaUltimaCompra | null = null;
         // Date.now aqui (efeito async), não no render: dias desde a compra
         // viajam prontos nos itens, e o memo abaixo é puro.
         const agoraPid = Date.now();
@@ -432,6 +439,7 @@ export function OrderEditor({
                 produto_nome: string;
                 quantidade: number;
                 preco_unit_cents: number;
+                subtotal_cents: number;
               }[];
             };
           }>(`/api/v1/commercial-orders/${ped.id}`);
@@ -445,10 +453,26 @@ export function OrderEditor({
               dias_desde: Math.floor((agoraPid - new Date(ped.created_at).getTime()) / 86400000),
             });
           }
+          // A primeira linha não cancelada é a última compra de verdade; o
+          // card mostra o pedido inteiro (nº, itens e total), não só preços.
+          if (!ultima && ped.status !== "cancelado") {
+            ultima = {
+              id: ped.id,
+              numero: ped.numero,
+              criadoEm: ped.created_at,
+              totalCents: ped.total_cents,
+              itens: (det.itens ?? []).map((i) => ({
+                nome: i.produto_nome,
+                quantidade: i.quantidade,
+                subtotalCents: i.subtotal_cents,
+              })),
+            };
+          }
         }
         if (vivo) {
           setUltimos(mapa);
           setHistoricoItens(itens);
+          setUltimaCompra(ultima);
         }
       } catch (e) {
         if (vivo) showApiError(e);
@@ -652,6 +676,22 @@ export function OrderEditor({
   }
 
   // Totais calculados AQUI para exibição; o servidor recalcula no POST.
+  // Última compra por produto: a menor distância em dias aparece sob o nome do
+  // item, como o "comprado há X dias" do Mercos — número real, sem estimativa.
+  const diasDesdeUltimaCompra = React.useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const h of historicoItens) {
+      // Itens importados do Mercos podem vir sem product_id; o nome é o
+      // vínculo que sobra e vale para o "comprado há Xd" da linha.
+      const chaves = [h.product_id, h.produto_nome].filter((k): k is string => Boolean(k));
+      for (const chave of chaves) {
+        const atual = mapa.get(chave);
+        if (atual === undefined || h.dias_desde < atual) mapa.set(chave, h.dias_desde);
+      }
+    }
+    return mapa;
+  }, [historicoItens]);
+
   const subtotal = linhas.reduce((s, l) => {
     const unit = precoParaCentavos(l.precoTexto) ?? 0;
     return s + subtotalDoItem(l.quantidade, unit, l.descontoPct);
@@ -824,7 +864,14 @@ export function OrderEditor({
         // e um pedido onde ninguém marcou seriam a mesma linha no banco, e a
         // rotina do Meu Dia não teria como distinguir.
         exige_nf: exigeNf,
-        forma_pagamento: formaPagamento === "" ? null : formaPagamento,
+        // `forma_pagamento` é o enum LEGADO (a_vista/agendado_30/agendado_45).
+        // A condição cadastrada pode ter código próprio; mandar o código novo
+        // aqui faria o schema recusar o pedido (422). O vínculo real é
+        // `condicao_pagamento`, que vai pelo NOME.
+        forma_pagamento:
+          formaPagamento !== "" && formaPagamento in FORMA_DE_PAGAMENTO_LABEL
+            ? formaPagamento
+            : null,
         ...(observacoes.trim() ? { observacoes: observacoes.trim() } : {}),
         ...(informacoesFiscais.trim()
           ? { informacoes_fiscais: informacoesFiscais.trim() }
@@ -1120,6 +1167,7 @@ export function OrderEditor({
                 linhas={linhas}
                 aoMudar={mudarLinha}
                 aoRemover={(k) => setLinhas((ls) => ls.filter((l) => l.key !== k))}
+                diasDesdeUltimaCompra={diasDesdeUltimaCompra}
               />
               {linhas.length > 0 ? (
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -1216,12 +1264,40 @@ export function OrderEditor({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="condicao">{textos.condicao}</Label>
-                <Input
-                  id="condicao"
-                  value={condicao}
-                  onChange={(e) => setCondicao(e.target.value)}
-                  placeholder="30/60/90 dias"
-                />
+                {opcoesDePrazo.length === 0 ? (
+                  <p className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+                    {t("Nenhuma condição cadastrada. Cadastre em")}{" "}
+                    <Link href="/app/settings/tenant/formas-pagamento" className="underline">
+                      {t("Formas e condições de pagamento")}
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <select
+                    id="condicao"
+                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    value={formaPagamento}
+                    onChange={(e) => {
+                      const codigo = e.target.value;
+                      // Só o código legado alimenta o campo antigo; a condição
+                      // nova vive no nome.
+                      setFormaPagamento(
+                        codigo && codigo in FORMA_DE_PAGAMENTO_LABEL
+                          ? (codigo as FormaDePagamento)
+                          : "",
+                      );
+                      const escolhida = opcoesDePrazo.find((p) => p.codigo === codigo);
+                      setCondicao(escolhida?.nome ?? "");
+                    }}
+                  >
+                    <option value="">{t("Selecione a condição")}</option>
+                    {opcoesDePrazo.map((p) => (
+                      <option key={p.codigo} value={p.codigo}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               {/* ─── FORMA DE PAGAMENTO + NF ──────────────────────────────────────
                *
@@ -1235,22 +1311,6 @@ export function OrderEditor({
                * emissão — que é verdade, e é o que `vencimentoDoRecebimento`
                * devolve para `aguardando_nf`.
                */}
-              <div className="space-y-1.5">
-                <Label htmlFor="forma-pagamento">{textos.formaPagamento}</Label>
-                <select
-                  id="forma-pagamento"
-                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
-                  value={formaPagamento}
-                  onChange={(e) => setFormaPagamento(e.target.value as FormaDePagamento | "")}
-                >
-                  <option value="">{textos.prazoLivre}</option>
-                  {opcoesDePrazo.map((p) => (
-                    <option key={p.codigo} value={p.codigo}>
-                      {p.nome}
-                    </option>
-                  ))}
-                </select>
-              </div>
               {/* A ESCOLHA DE NF MORA AQUI, em Detalhes, junto das condições
                   do pedido — não na barra de ação. A barra conclui; não
                   configura. O mesmo booleano aparece na ficha depois de gerado
@@ -1344,7 +1404,7 @@ export function OrderEditor({
             acompanha a rolagem; no celular é bloco ao fim do fluxo (os campos de
             desconto e frete moram nele) e a barra fixa garante total + ação. */}
         <aside className="lg:col-span-4" aria-label={t("Resumo do pedido")}>
-          <div className="lg:sticky lg:top-4">
+          <div className="space-y-3 lg:sticky lg:top-4">
             {verMargem && (creditoExcedido || faltaEstoque) ? (
               <BlocoDeOverride
                 estado={override}
@@ -1388,6 +1448,7 @@ export function OrderEditor({
                 resumoDoPedido: t("Resumo do pedido"),
               }}
             />
+            <UltimaCompraCard ultima={ultimaCompra} />
           </div>
         </aside>
       </div>

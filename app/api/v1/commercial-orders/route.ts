@@ -7,6 +7,8 @@
  * vendedor e IA criam pedido; viewer não.
  */
 import { randomUUID } from "node:crypto";
+
+import { condicaoAtivaExiste } from "@/lib/comercial/condicao-de-pagamento";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
@@ -150,6 +152,17 @@ export async function POST(req: NextRequest): Promise<Response> {
 
 
   const supabase = await createClient();
+
+  // (f) A condição é texto no pedido, mas a borda não aceita rótulo inventado:
+  // se vier preenchida, tem que existir ativa na organização. Vazio continua
+  // permitido. O helper é o mesmo usado no PATCH — uma regra, duas portas.
+  if (
+    entrada.condicao_pagamento?.trim() &&
+    !(await condicaoAtivaExiste(supabase, authz.org.orgId, entrada.condicao_pagamento))
+  ) {
+    return fail("invalid_condicao", "Condição de pagamento não cadastrada.", 422, { requestId });
+  }
+
   const resultado = await criarPedidoComercial(
     supabase,
     createAdminClient(),

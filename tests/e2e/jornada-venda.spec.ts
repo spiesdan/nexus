@@ -40,6 +40,7 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   const carimbo = Date.now();
   const cliente = `Cliente Jornada Venda ${carimbo}`;
   const codigo = `JV${carimbo}`;
+  const condicaoE2E = "À vista (e2e)";
 
   await page.addInitScript(() => {
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
@@ -49,8 +50,9 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   });
   await loginComoAdmin(page, lerCreds());
 
-  // Pré-condições pela API: produto e contato. A jornada sob teste começa na
-  // tela do editor — não há seed e2e de catálogo.
+  // Pré-condições pela API: produto, contato e condição de pagamento. A
+  // jornada sob teste começa na tela do editor — não há seed e2e de catálogo
+  // nem de conditions no baseline.
   const produto = await page.request.post("/api/v1/products", {
     data: {
       codigo,
@@ -66,6 +68,17 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
     data: { display_name: cliente, source: "manual" },
   });
   expect(contato.status(), "não deu para criar o contato de teste").toBe(201);
+
+  const condicao = await page.request.post("/api/v1/payment-methods", {
+    data: {
+      tipo: "prazo",
+      codigo: `e2e_avista_${carimbo}`,
+      nome: condicaoE2E,
+      dias_prazo: 0,
+      ativo: true,
+    },
+  });
+  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(200);
 
   // 1. Seção Cliente — escolher pelo autocomplete (o nome digitado sozinho é
   // o caminho do cliente avulso; aqui o cliente é real).
@@ -88,7 +101,9 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   await expect(page.getByRole("spinbutton", { name: "Quantidade" })).toBeVisible();
 
   // 3. Seção Detalhes — pagamento (condição) + desconto dentro do teto.
-  await page.locator("#condicao").fill("30/60 dias");
+  // A condição agora é uma lista fechada: só o que está cadastrado. A própria
+  // jornada cria "À vista (e2e)" pela API antes de abrir o editor.
+  await page.locator("#condicao").selectOption({ label: condicaoE2E });
   await page.locator("#desconto-pct").fill("3");
   // A ESCOLHA DE NF MORA EM DETALHES (não na barra): o pedido criado leva
   // `exige_nf: true` e a ficha já nasce com o toggle marcado.
@@ -171,6 +186,7 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
   const carimbo = Date.now();
   const codigo = `BV${carimbo}`;
   const cliente = `Cliente Barra Venda ${carimbo}`;
+  const condicaoE2E = "À vista (e2e)";
 
   await page.addInitScript(() => window.localStorage.removeItem("pedido-rascunho"));
   await loginComoAdmin(page, lerCreds());
@@ -189,6 +205,17 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
     data: { display_name: cliente, source: "manual" },
   });
   expect(contato.status(), "não deu para criar o contato de teste").toBe(201);
+
+  const condicao = await page.request.post("/api/v1/payment-methods", {
+    data: {
+      tipo: "prazo",
+      codigo: `e2e_avista_${carimbo}`,
+      nome: condicaoE2E,
+      dias_prazo: 0,
+      ativo: true,
+    },
+  });
+  expect(condicao.status(), "não deu para criar a condição de pagamento").toBe(200);
 
   await page.goto("/app/pedidos/novo");
   await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible({

@@ -129,7 +129,9 @@ export const ApiErrorCodes = {
   unprocessable_entity: "unprocessable_entity",
   channel_without_session: "channel_without_session", // operação de sessão (reiniciar, parear) pedida a canal que não tem sessão no transporte — o oficial
   invalid_state_transition: "invalid_state_transition",
-  invalid_owner: "invalid_owner", // novo dono não é membro ativo agent+ da org (bulk assign, G3-04)
+  invalid_owner: "invalid_owner",
+  invalid_contact: "invalid_contact", // contato do corpo não pertence à organização
+  invalid_condicao: "invalid_condicao", // condição de pagamento não cadastrada/ativa // novo dono não é membro ativo agent+ da org (bulk assign, G3-04)
   trigger_kind_not_implemented: "trigger_kind_not_implemented", // publish de followup-flow com kind sem motor de enrollment (stage_change/conversation_end)
   // Pedido por IA: os três desfechos que a tela precisa distinguir.
   catalogo_vazio: "catalogo_vazio", // não há produto cadastrado — o próximo passo é cadastrar, não tentar outra foto
