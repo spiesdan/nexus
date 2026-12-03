@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { cabeNoCredito, situacaoDeCredito } from "@/lib/comercial/credito";
-import { vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
+import { contextoDoVendedor, vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import {
   calcularParcelas,
@@ -355,6 +355,14 @@ export async function criarPedidoComercial(
     };
   }
 
+  // Uma consulta por criação: a conta pode não vender e delegar a um padrão.
+  const vendedorDoPedidoFinal = vendedorDoPedido(
+    entrada,
+    // `admin` só valida o vendedor padrão (RLS de user_organizations esconde
+    // a linha de outra pessoa do client de sessão).
+    await contextoDoVendedor(supabase, ctx.orgId, ctx.userId, admin),
+  );
+
   if (estoqueAtomicoHabilitado()) {
     const { data, error } = await admin.rpc("fn_criar_pedido_com_estoque", {
       p_org: ctx.orgId,
@@ -363,7 +371,7 @@ export async function criarPedidoComercial(
         contact_id: entrada.contact_id ?? null,
         cliente_nome: nomeDoClienteDoPedido,
         cliente_documento: entrada.cliente_documento ?? null,
-        vendedor_user_id: vendedorDoPedido(entrada, ctx.userId),
+        vendedor_user_id: vendedorDoPedidoFinal,
         status: statusFinal,
         origem: entrada.origem,
         moeda: entrada.moeda,
@@ -427,7 +435,7 @@ export async function criarPedidoComercial(
       contact_id: entrada.contact_id ?? null,
       cliente_nome: nomeDoClienteDoPedido,
       cliente_documento: entrada.cliente_documento ?? null,
-      vendedor_user_id: vendedorDoPedido(entrada, ctx.userId),
+      vendedor_user_id: vendedorDoPedidoFinal,
       status: statusFinal,
       origem: entrada.origem,
       moeda: entrada.moeda,

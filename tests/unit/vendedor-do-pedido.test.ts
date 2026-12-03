@@ -23,17 +23,29 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
+import {
+  contextoDoVendedor,
+  type ContextoDoVendedor,
+  vendedorDoPedido,
+} from "@/lib/comercial/vendedor-do-pedido";
 
 const QUEM = "user-do-vendedor";
+const PADRAO = "user-edith";
+
+/** Contexto padrão: a conta vende e não delega. */
+function contexto(extra: Partial<ContextoDoVendedor> = {}): ContextoDoVendedor {
+  return { userId: QUEM, vende: true, vendedorPadraoUserId: null, ...extra };
+}
 
 describe("vendedor do pedido na criação", () => {
   it("pedido feito na mão é de quem criou", () => {
-    expect(vendedorDoPedido({ origem: "vendedor" }, QUEM)).toBe(QUEM);
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto())).toBe(QUEM);
   });
 
   it("vendedor enviado pelo chamador vence — o campo da tela manda", () => {
-    expect(vendedorDoPedido({ origem: "vendedor", vendedor_user_id: "outro" }, QUEM)).toBe("outro");
+    expect(vendedorDoPedido({ origem: "vendedor", vendedor_user_id: "outro" }, contexto())).toBe(
+      "outro",
+    );
   });
 
   it.each(["ia", "whatsapp", "b2b"])(
@@ -41,21 +53,156 @@ describe("vendedor do pedido na criação", () => {
     (origem) => {
       // Pedido de sistema é de sistema. Atribuir a uma pessoa aqui inventa dono
       // de venda, e nome errado em comissão não se percebe.
-      expect(vendedorDoPedido({ origem }, QUEM)).toBeNull();
+      expect(vendedorDoPedido({ origem }, contexto())).toBeNull();
     },
   );
 
   it("origem de sistema com vendedor explícito respeita o vendedor explícito", () => {
     // Se o chamador DISSE qual é o vendedor, isso vale em qualquer origem: quem
     // atribui é a informação, não o palpite.
-    expect(vendedorDoPedido({ origem: "ia", vendedor_user_id: "outro" }, QUEM)).toBe("outro");
+    expect(vendedorDoPedido({ origem: "ia", vendedor_user_id: "outro" }, contexto())).toBe("outro");
   });
 
   it("sem pessoa criando (job/rotina), não há vendedor a inventar", () => {
     // `created_by` é `string | null`. Um job que cria pedido na origem
     // `vendedor` não tem ninguém para ser dono — e inventar seria o nome errado
     // em comissão que este módulo existe para evitar.
-    expect(vendedorDoPedido({ origem: "vendedor" }, null)).toBeNull();
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto({ userId: null }))).toBeNull();
+  });
+
+  it("conta de sistema com vendedor padrão grava o padrão", () => {
+    expect(
+      vendedorDoPedido(
+        { origem: "vendedor" },
+        contexto({ vende: false, vendedorPadraoUserId: PADRAO }),
+      ),
+    ).toBe(PADRAO);
+  });
+
+  it("conta que vende fica com a própria conta mesmo com padrão preenchido", () => {
+    // Configuração contraditória: o padrão só existe porque a conta NÃO vende.
+    expect(
+      vendedorDoPedido(
+        { origem: "vendedor" },
+        contexto({ vende: true, vendedorPadraoUserId: PADRAO }),
+      ),
+    ).toBe(QUEM);
+  });
+
+  it("conta de sistema SEM padrão nasce sem vendedor", () => {
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto({ vende: false }))).toBeNull();
+  });
+
+  it("origem de sistema não usa o padrão da conta", () => {
+    expect(
+      vendedorDoPedido({ origem: "ia" }, contexto({ vende: false, vendedorPadraoUserId: PADRAO })),
+    ).toBeNull();
+  });
+});
+
+describe("contextoDoVendedor", () => {
+  function clienteFalso(...linhas: (Record<string, unknown> | null)[]) {
+    const consultas: { tabela: string; filtros: [string, unknown][] }[] = [];
+    let i = 0;
+    const cadeia: Record<string, unknown> = {
+      select: () => cadeia,
+      eq: (coluna: string, valor: unknown) => {
+        consultas[consultas.length - 1]!.filtros.push([coluna, valor]);
+        return cadeia;
+      },
+      maybeSingle: async () => ({
+        data: linhas[Math.min(i++, linhas.length - 1)] ?? null,
+        error: null,
+      }),
+    };
+    return {
+      consultas,
+      client: {
+        from(tabela: string) {
+          consultas.push({ tabela, filtros: [] });
+          return cadeia;
+        },
+      },
+    };
+  }
+
+  const chamador = { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null };
+
+  it("lê a própria linha na sessão e valida o padrão no ADMIN (RLS esconde a do outro)", async () => {
+    // A policy de user_organizations deixa o agent ver só a PRÓPRIA linha; com
+    // a sessão, o select do alvo voltaria null. O admin é só para o ponteiro.
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({ user_id: PADRAO, revoked_at: null, vende: true });
+
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: PADRAO });
+
+    expect(sessao.consultas).toEqual([
+      {
+        tabela: "user_organizations",
+        filtros: [
+          ["organization_id", "org"],
+          ["user_id", QUEM],
+        ],
+      },
+    ]);
+    expect(admin.consultas).toEqual([
+      {
+        tabela: "user_organizations",
+        filtros: [
+          ["organization_id", "org"],
+          ["user_id", PADRAO],
+        ],
+      },
+    ]);
+  });
+
+  it("padrão revogado depois de configurado vira null na leitura", async () => {
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({
+      user_id: PADRAO,
+      revoked_at: "2026-12-03T00:00:00Z",
+      vende: true,
+    });
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
+  });
+
+  it("padrão que deixou de vender vira null na leitura", async () => {
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({ user_id: PADRAO, revoked_at: null, vende: false });
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
+  });
+
+  it("padrão que sumiu do vínculo vira null na leitura", async () => {
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso(null);
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
+  });
+
+  it("sem linha (job/membro removido) mantém o comportamento antigo", async () => {
+    const sessao = clienteFalso(null);
+    await expect(contextoDoVendedor(sessao.client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: true,
+      vendedorPadraoUserId: null,
+    });
+  });
+
+  it("sem usuário não consulta o banco", async () => {
+    const sessao = clienteFalso(null);
+    await expect(contextoDoVendedor(sessao.client as never, "org", null)).resolves.toEqual({
+      userId: null,
+      vende: true,
+      vendedorPadraoUserId: null,
+    });
+    expect(sessao.consultas).toEqual([]);
   });
 });
 

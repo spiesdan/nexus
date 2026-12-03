@@ -39,6 +39,7 @@ export default async function ComissoesPage({
     .from("user_organizations")
     .select("user_id")
     .eq("organization_id", activeOrg.orgId)
+    .eq("vende", true)
     .is("revoked_at", null)
     .neq("role", "viewer")
     .limit(50);
