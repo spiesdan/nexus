@@ -53,7 +53,7 @@ export function TopBar() {
       <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
         <MobileSidebar />
         <TenantSwitcher />
-        <div className="hidden min-w-0 flex-1 md:flex">
+        <div className="hidden min-w-0 flex-1 lg:flex">
           <Breadcrumb />
         </div>
       </div>

@@ -78,7 +78,7 @@ export function Breadcrumb() {
       // Sidebar e a TopBar já carregam a mesma marca desde o começo
       // (AppShell.tsx, TopBar.tsx); este era o único bloco do shell sem.
       // A trilha agora vive DENTRO da TopBar (ver `TopBar.tsx`): quem decide
-      // quando ela aparece é o contêiner dela (`hidden md:flex`), não a própria
+      // quando ela aparece é o contêiner dela (`hidden lg:flex`), não a própria
       // trilha. Por isso saíram o `mb-4` (era o respiro da faixa dentro do
       // `main`) e o `hidden md:flex` — mantê-los aqui esconderia a trilha duas
       // vezes e a deixaria sem largura para encolher ao lado da busca.

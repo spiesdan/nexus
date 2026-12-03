@@ -13,7 +13,7 @@ const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**
  * Dock inferior mobile (padrão command-dock): 4 destinos + ação central de
- * criar pedido. Só `<md` — no desktop o sidebar continua valendo.
+ * criar pedido. Só `<lg` — de lg para cima o sidebar continua valendo.
  * Destinos filtrados por papel (mesma regra do sidebar, sem lista paralela).
  */
 // Telas que já possuem barra inferior própria no mobile: o dock sumiria
@@ -64,7 +64,7 @@ export function MobileDock() {
     // seria esconder o sintoma.
     <nav
       aria-label={t("Navegação rápida")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div className="flex items-stretch justify-around px-2 py-1.5">
         {itens.slice(0, 2).map((d) => (

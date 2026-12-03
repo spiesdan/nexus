@@ -233,8 +233,8 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <select
               aria-label={t("Painel")}
               value={painelAtual}
@@ -247,7 +247,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                   aplicar(p.mes, p.vendedor);
                 }
               }}
-              className="h-10 max-w-[18rem] rounded-lg border border-border bg-background px-3 text-lg font-semibold text-text"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-base font-semibold text-text sm:text-lg xl:max-w-[18rem]"
             >
               <option value="">
                 {t("Painel")} {dados.nomeLoja}
@@ -258,17 +258,25 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                 </option>
               ))}
             </select>
-            <Button size="sm" variant="outline" onClick={() => setSalvarAberto(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="hidden shrink-0 xl:inline-flex"
+              onClick={() => setSalvarAberto(true)}
+            >
               {t("Salvar vista")}
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Button size="sm" onClick={() => setAddAberto(true)} data-testid="adicionar-indicador">
-              <Plus size={14} aria-hidden /> {t("Adicionar Indicador")}
+              <Plus size={14} aria-hidden />
+              <span className="xl:hidden">{t("Adicionar")}</span>
+              <span className="hidden xl:inline">{t("Adicionar Indicador")}</span>
             </Button>
             <Button
               size="sm"
               variant="outline"
+              className="hidden xl:inline-flex"
               onClick={() => setIaAberta(true)}
               data-testid="indicador-ia"
             >
@@ -280,6 +288,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             <Button
               size="sm"
               variant="outline"
+              className="hidden xl:inline-flex"
               onClick={() => setCompararAberto(true)}
               data-testid="comparar-periodos"
             >
@@ -288,6 +297,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             <Button
               size="sm"
               variant="outline"
+              className="hidden xl:inline-flex"
               aria-label={t("Compartilhar no WhatsApp")}
               onClick={compartilhar}
             >
@@ -300,6 +310,19 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem className="xl:hidden" onSelect={() => setSalvarAberto(true)}>
+                  <Plus size={14} aria-hidden /> {t("Salvar vista")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="xl:hidden" onSelect={() => setIaAberta(true)}>
+                  <Sparkle size={14} aria-hidden /> {t("Indicador IA")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="xl:hidden" onSelect={() => setCompararAberto(true)}>
+                  <ChartLineUp size={14} aria-hidden /> {t("Comparar")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="xl:hidden" onSelect={compartilhar}>
+                  <ChatsCircle size={14} aria-hidden /> {t("Compartilhar no WhatsApp")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="xl:hidden" />
                 <DropdownMenuItem onSelect={() => setEditarAberto(true)}>
                   <PencilSimple size={14} aria-hidden /> {t("Editar painel")}
                 </DropdownMenuItem>
@@ -321,8 +344,13 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3" aria-busy={navegando}>
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+        <div
+          role="group"
+          aria-label={t("Filtrar por")}
+          className="flex items-center gap-2 overflow-x-auto px-4 py-3"
+          aria-busy={navegando}
+        >
+          <span className="hidden shrink-0 text-xs font-semibold tracking-wide text-muted-foreground sm:inline">
             {t("FILTRAR POR:")}
           </span>
           <select
@@ -330,7 +358,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             value={mesNumero}
             disabled={navegando}
             onChange={(e) => trocarMes(`${ano}-${e.target.value}`)}
-            className="h-10 rounded-lg border border-border bg-background px-3 text-sm"
+            className="h-10 shrink-0 rounded-lg border border-border bg-background px-3 text-sm"
           >
             {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((m) => (
               <option key={m} value={m}>
@@ -343,7 +371,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             value={ano}
             disabled={navegando}
             onChange={(e) => trocarMes(`${e.target.value}-${mesNumero}`)}
-            className="h-10 rounded-lg border border-border bg-background px-3 text-sm"
+            className="h-10 shrink-0 rounded-lg border border-border bg-background px-3 text-sm"
           >
             {[Number(ano) - 1, Number(ano), Number(ano) + 1].map((a) => (
               <option key={a} value={a}>
@@ -356,7 +384,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             value={vendedor}
             disabled={navegando}
             onChange={(e) => trocarVendedor(e.target.value)}
-            className="h-10 min-w-[12rem] flex-1 rounded-lg border border-border bg-background px-3 text-sm"
+            className="h-10 min-w-[12rem] shrink-0 rounded-lg border border-border bg-background px-3 text-sm"
           >
             <option value="">{t("Todos os vendedores")}</option>
             {vendedores.map((v) => (
