@@ -680,6 +680,18 @@ export function OrderEditor({
   }
 
   // Totais calculados AQUI para exibição; o servidor recalcula no POST.
+  // Última compra por produto: a menor distância em dias aparece sob o nome do
+  // item, como o "comprado há X dias" do Mercos — número real, sem estimativa.
+  const diasDesdeUltimaCompra = React.useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const h of historicoItens) {
+      if (!h.product_id) continue;
+      const atual = mapa.get(h.product_id);
+      if (atual === undefined || h.dias_desde < atual) mapa.set(h.product_id, h.dias_desde);
+    }
+    return mapa;
+  }, [historicoItens]);
+
   const subtotal = linhas.reduce((s, l) => {
     const unit = precoParaCentavos(l.precoTexto) ?? 0;
     return s + subtotalDoItem(l.quantidade, unit, l.descontoPct);
@@ -1148,6 +1160,7 @@ export function OrderEditor({
                 linhas={linhas}
                 aoMudar={mudarLinha}
                 aoRemover={(k) => setLinhas((ls) => ls.filter((l) => l.key !== k))}
+                diasDesdeUltimaCompra={diasDesdeUltimaCompra}
               />
               {linhas.length > 0 ? (
                 <p className="mt-2 text-xs text-muted-foreground">
