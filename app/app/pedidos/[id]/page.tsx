@@ -39,7 +39,8 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
     .single();
   if (!pedido) redirect("/app/pedidos");
 
-  const [{ data: itens }, { data: contato }, { data: org }] = await Promise.all([
+  const [{ data: itens }, { data: contato }, { data: org }, { data: condicoesPagamento }] =
+    await Promise.all([
     supabase
       .from("commercial_order_items")
       .select(COLUNAS_DO_ITEM)
@@ -59,6 +60,13 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
       .select("display_name, legal_name, cnpj, phone")
       .eq("id", activeOrg.orgId)
       .maybeSingle(),
+    supabase
+      .from("commercial_payment_methods")
+      .select("nome")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("tipo", "prazo")
+      .eq("ativo", true)
+      .order("nome"),
   ]);
 
   // Nome do vendedor: auth metadata via admin, mesmo molde do dashboard. Sem
@@ -153,6 +161,7 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
         user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager
       }
       custo={custo}
+      condicoesDePagamento={(condicoesPagamento ?? []).map((c: { nome: string }) => c.nome)}
     />
   );
 }

@@ -473,6 +473,7 @@ export function DetalheDoPedido({
   podeExcluir,
   podeSincronizarMercos,
   custo,
+  condicoesDePagamento = [],
 }: {
   pedido: PedidoComercial;
   itens: ItemDoPedido[];
@@ -494,6 +495,8 @@ export function DetalheDoPedido({
    * margem — o número não chega ao cliente nesse caso.
    */
   custo?: CustoDoPedido | null;
+  /** Condições ATIVAS cadastradas — a ficha só oferece estas na edição. */
+  condicoesDePagamento?: string[];
 }) {
   const tagIdioma = useTagDeIdioma();
   const t = useT();
@@ -1840,11 +1843,26 @@ export function DetalheDoPedido({
         {podeEditar &&
           (editando ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Input
+              <select
+                aria-label={t("Condição de pagamento")}
+                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
                 value={condicao}
                 onChange={(e) => setCondicao(e.target.value)}
-                placeholder={t("Condição de pagamento")}
-              />
+              >
+                <option value="">{t("Sem condição")}</option>
+                {condicoesDePagamento.map((nome) => (
+                  <option key={nome} value={nome}>
+                    {nome}
+                  </option>
+                ))}
+                {/* Pedido antigo com texto livre: mostra o valor gravado para
+                    salvar outro campo sem trocar a condição (o PATCH só valida
+                    quando o valor muda). */}
+                {condicao &&
+                  !condicoesDePagamento.some(
+                    (n) => n.trim().toLocaleLowerCase("pt-BR") === condicao.trim().toLocaleLowerCase("pt-BR"),
+                  ) && <option value={condicao}>{`${condicao} (${t("legado")})`}</option>}
+              </select>
               <Input
                 value={transportadora}
                 onChange={(e) => setTransportadora(e.target.value)}
