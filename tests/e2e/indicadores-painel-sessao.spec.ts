@@ -11,6 +11,9 @@ import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
  * da mesma fileira. O resultado vai anexado ao relatório do CI.
  */
 async function medirEixo(page: Page) {
+  // Espera o ResizeObserver: no primeiro frame o SVG usa a largura de SSR e
+  // o texto ainda escala. Só mede depois que o card foi lido em px reais.
+  await expect(page.getByTestId("svg-vendas")).toHaveAttribute("data-medido", "1");
   const rotulos = page.locator('[data-testid="eixo-x-rotulo"]');
   await expect(rotulos.first()).toBeVisible();
   const itens = await rotulos.evaluateAll((els) =>

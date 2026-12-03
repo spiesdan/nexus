@@ -342,12 +342,16 @@ export function CrmSalesChart({
   // primeiro frame; o ResizeObserver assume no navegador.
   const areaRef = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(PLOT_W);
+  const [medido, setMedido] = useState(false);
   useEffect(() => {
     const alvo = areaRef.current;
     if (!alvo || typeof ResizeObserver === "undefined") return;
     const observador = new ResizeObserver((entradas) => {
       const medida = entradas[0]?.contentRect.width;
-      if (medida && medida > 0) setLargura(Math.round(medida));
+      if (medida && medida > 0) {
+        setLargura(Math.round(medida));
+        setMedido(true);
+      }
     });
     observador.observe(alvo);
     return () => observador.disconnect();
@@ -707,6 +711,7 @@ export function CrmSalesChart({
           <div ref={areaRef} className="relative">
             <svg
               data-testid="svg-vendas"
+              data-medido={medido ? "1" : "0"}
               viewBox={`0 0 ${plotW} ${PLOT_H}`}
               className="mt-4 h-auto w-full"
               style={{ touchAction: "pan-y" }}
