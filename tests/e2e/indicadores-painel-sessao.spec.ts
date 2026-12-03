@@ -36,8 +36,10 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
 
     // Evidência do layout largo: gráfico com o resumo dentro do card e a
     // faixa de KPIs abaixo. O anexo vai no relatório do CI.
+    const captura1440 = testInfo.outputPath("indicadores-1440.png");
+    await page.screenshot({ path: captura1440 });
     await testInfo.attach("indicadores-1440", {
-      body: await page.screenshot(),
+      path: captura1440,
       contentType: "image/png",
     });
 
@@ -89,8 +91,10 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(page.getByRole("tab", { name: "PAINÉIS" })).toBeVisible();
+    const captura390 = testInfo.outputPath("indicadores-390.png");
+    await page.screenshot({ path: captura390 });
     await testInfo.attach("indicadores-390", {
-      body: await page.screenshot(),
+      path: captura390,
       contentType: "image/png",
     });
     const larguras = await page.evaluate(() => ({
