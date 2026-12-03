@@ -1,5 +1,5 @@
 {
-  "geradoEm": "2026-12-03T01:02:09.262Z",
+  "geradoEm": "2026-12-03T20:50:13.980Z",
   "telas": [
     {
       "rota": "/",
@@ -297,14 +297,45 @@
     {
       "rota": "/app",
       "abas": [],
-      "modais": [],
+      "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "Adicionar Indicador",
+          "arquivo": "app/app/indicadores/_dashboard.tsx",
+          "linha": 737
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Indicador por IA",
+          "arquivo": "app/app/indicadores/_dashboard.tsx",
+          "linha": 799
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Comparar período",
+          "arquivo": "app/app/indicadores/_dashboard.tsx",
+          "linha": 856
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Salvar esta vista como painel",
+          "arquivo": "app/app/indicadores/_dashboard.tsx",
+          "linha": 902
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Editar painel",
+          "arquivo": "app/app/indicadores/_dashboard.tsx",
+          "linha": 937
+        }
+      ],
       "gavetas": [],
       "rotasIrmaes": [
         {
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "components/shell/MobileDock.tsx",
-          "linha": 92
+          "linha": 99
         },
         {
           "tipo": "nav-rota",
@@ -992,55 +1023,55 @@
           "tipo": "aba",
           "rotulo": "Visão geral",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 107
+          "linha": 108
         },
         {
           "tipo": "aba",
           "rotulo": "Pedidos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 108
+          "linha": 109
         },
         {
           "tipo": "aba",
           "rotulo": "Produtos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 111
+          "linha": 112
         },
         {
           "tipo": "aba",
           "rotulo": "Financeiro",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 114
+          "linha": 115
         },
         {
           "tipo": "aba",
           "rotulo": "WhatsApp",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 115
+          "linha": 116
         },
         {
           "tipo": "aba",
           "rotulo": "Histórico",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 116
+          "linha": 117
         },
         {
           "tipo": "aba",
           "rotulo": "Oportunidades",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 117
+          "linha": 118
         },
         {
           "tipo": "aba",
           "rotulo": "Inteligência",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 120
+          "linha": 121
         },
         {
           "tipo": "aba",
           "rotulo": "LGPD",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 121
+          "linha": 122
         },
         {
           "tipo": "aba",
@@ -1056,6 +1087,24 @@
         }
       ],
       "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "Sugerir reposição",
+          "arquivo": "app/app/contacts/[id]/_produtos.tsx",
+          "linha": 196
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Mix e risco da carteira do cliente",
+          "arquivo": "app/app/contacts/[id]/_produtos.tsx",
+          "linha": 236
+        },
+        {
+          "tipo": "modal",
+          "rotulo": "Registrar atividade",
+          "arquivo": "app/app/contacts/[id]/_registrar-atividade.tsx",
+          "linha": 116
+        },
         {
           "tipo": "modal",
           "rotulo": "Anonimizar cliente (LGPD)",
@@ -1375,37 +1424,43 @@
           "tipo": "aba",
           "rotulo": "Contas a receber",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 281
+          "linha": 284
         },
         {
           "tipo": "aba",
           "rotulo": "Contas a pagar",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 282
+          "linha": 285
         },
         {
           "tipo": "aba",
           "rotulo": "Cobranças",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 283
+          "linha": 286
         },
         {
           "tipo": "aba",
           "rotulo": "Conciliação",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 284
+          "linha": 287
         },
         {
           "tipo": "aba",
           "rotulo": "Fluxo de caixa",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 285
+          "linha": 288
         },
         {
           "tipo": "aba",
           "rotulo": "Títulos",
           "arquivo": "app/app/financeiro/_client.tsx",
-          "linha": 286
+          "linha": 289
+        },
+        {
+          "tipo": "aba",
+          "rotulo": "Configurações",
+          "arquivo": "app/app/financeiro/_client.tsx",
+          "linha": 290
         }
       ],
       "modais": [],
@@ -1603,31 +1658,31 @@
           "tipo": "modal",
           "rotulo": "Adicionar Indicador",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 542
+          "linha": 737
         },
         {
           "tipo": "modal",
           "rotulo": "Indicador por IA",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 604
+          "linha": 799
         },
         {
           "tipo": "modal",
           "rotulo": "Comparar período",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 661
+          "linha": 856
         },
         {
           "tipo": "modal",
           "rotulo": "Salvar esta vista como painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 707
+          "linha": 902
         },
         {
           "tipo": "modal",
           "rotulo": "Editar painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 742
+          "linha": 937
         }
       ],
       "gavetas": [],
@@ -1776,7 +1831,7 @@
           "tipo": "modal",
           "rotulo": "Enviar por WhatsApp",
           "arquivo": "app/app/pedidos/[id]/_detalhe.tsx",
-          "linha": 1228
+          "linha": 1246
         },
         {
           "tipo": "modal",
@@ -1818,13 +1873,13 @@
           "tipo": "modal",
           "rotulo": "Prévia do pedido",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1371
+          "linha": 1432
         },
         {
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1520
+          "linha": 1581
         },
         {
           "tipo": "modal",
@@ -2152,6 +2207,14 @@
     },
     {
       "rota": "/app/relatorios",
+      "abas": [],
+      "modais": [],
+      "gavetas": [],
+      "rotasIrmaes": [],
+      "semTitulo": 0
+    },
+    {
+      "rota": "/app/relatorios/catalogo",
       "abas": [],
       "modais": [],
       "gavetas": [],
