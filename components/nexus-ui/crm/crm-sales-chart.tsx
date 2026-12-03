@@ -289,6 +289,7 @@ export function CrmSalesChart({
   mesAtual,
   onNavegarMes,
   carregando,
+  layout = "split",
 }: {
   pontos: CrmSalesPoint[];
   metaAc: number;
@@ -316,6 +317,13 @@ export function CrmSalesChart({
   onNavegarMes?: (delta: number) => void;
   /** Busca do mês em andamento — trava as setas para não disparar corrida. */
   carregando?: boolean;
+  /**
+   * `split` (padrão): cartões de KPI à esquerda, gráfico no meio, resumo à
+   * direita — como na home. `wide`: sem a coluna esquerda, o gráfico ocupa a
+   * largura e os cartões de KPI viram uma faixa abaixo dele, como em
+   * Indicadores.
+   */
+  layout?: "split" | "wide";
 }) {
   const t = useT();
   const tag = useTagDeIdioma();
@@ -550,6 +558,38 @@ export function CrmSalesChart({
   const pctPrevisao = pctMeta(previsaoMes);
   const pctVendido = pctObjetivo;
 
+  const kpis = (
+    <>
+      <CartaoKpi
+        label={t("Meta do mês")}
+        valor={metaAc}
+        pct={pctVendido}
+        cor="text-emerald-400"
+        bgCor="bg-emerald-400/15"
+        Icone={Wallet}
+        info
+      />
+      <CartaoKpi
+        label={t("Projeção")}
+        valor={projecaoKpi}
+        pct={pctProjecao}
+        cor="text-violet-400"
+        bgCor="bg-violet-400/15"
+        Icone={ChartLineUp}
+        info
+      />
+      <CartaoKpi
+        label={t("Previsão")}
+        valor={previsaoMes}
+        pct={pctPrevisao}
+        cor="text-indigo-400"
+        bgCor="bg-indigo-400/15"
+        Icone={Flag}
+        info
+      />
+    </>
+  );
+
   return (
     <section className="space-y-4" aria-label={t("Evolução de Vendas")}>
       <div className="flex items-center gap-3">
@@ -566,37 +606,18 @@ export function CrmSalesChart({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[210px_minmax(0,1fr)_290px]">
-        {/* KPIs — a referência: régua da meta e badge de variação. */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-1">
-          <CartaoKpi
-            label={t("Meta do mês")}
-            valor={metaAc}
-            pct={pctVendido}
-            cor="text-emerald-400"
-            bgCor="bg-emerald-400/15"
-            Icone={Wallet}
-            info
-          />
-          <CartaoKpi
-            label={t("Projeção")}
-            valor={projecaoKpi}
-            pct={pctProjecao}
-            cor="text-violet-400"
-            bgCor="bg-violet-400/15"
-            Icone={ChartLineUp}
-            info
-          />
-          <CartaoKpi
-            label={t("Previsão")}
-            valor={previsaoMes}
-            pct={pctPrevisao}
-            cor="text-indigo-400"
-            bgCor="bg-indigo-400/15"
-            Icone={Flag}
-            info
-          />
-        </div>
+      <div
+        className={cn(
+          "grid gap-4",
+          layout === "wide"
+            ? "lg:grid-cols-[minmax(0,1fr)_290px]"
+            : "lg:grid-cols-[210px_minmax(0,1fr)_290px]",
+        )}
+      >
+        {layout === "split" ? (
+          /* KPIs — a referência: régua da meta e badge de variação. */
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-1">{kpis}</div>
+        ) : null}
 
         {/* Gráfico */}
         <div className="min-w-0 rounded-xl border border-border fill-well p-4">
@@ -1043,6 +1064,11 @@ export function CrmSalesChart({
           </div>
         </div>
       </div>
+
+      {layout === "wide" ? (
+        /* Faixa de KPIs abaixo do gráfico: a prioridade é o plot largo. */
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{kpis}</div>
+      ) : null}
     </section>
   );
 }
