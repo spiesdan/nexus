@@ -7,9 +7,9 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
+import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
 import {
   montarCabecalho,
-  numeroDoPedidoPdf,
   precoLiquidoCents,
   renderPedidoPdf,
   renderPedidosPdf,
@@ -495,7 +495,7 @@ describe("renderPedidoPdf", () => {
   });
 
   it("numera com zeros à esquerda", () => {
-    expect(numeroDoPedidoPdf(7)).toBe("PED-0007");
+    expect(nomeDoArquivoPdf("aprovado", 7)).toBe("PED-0007.pdf");
   });
 
   it("preço líquido arredonda, não trunca", () => {
@@ -605,10 +605,19 @@ describe("título do PDF — vocabulário do status", () => {
   });
 
   it("status de pedido seguem como Pedido", async () => {
-    const buf = await renderPedidoPdf(EMITENTE, pedido(10));
+    for (const status of ["aprovado", "faturado", "concluido", "expedido", "entregue"] as const) {
+      const buf = await renderPedidoPdf(EMITENTE, { ...pedido(10), status });
+      const t = await texto(buf);
+      expect(t).toContain("Pedido Nº 10");
+      expect(t).not.toContain("Orçamento Nº 10");
+    }
+  });
+
+  it("cancelado sai como Pedido com o sufixo Cancelado", async () => {
+    const buf = await renderPedidoPdf(EMITENTE, { ...pedido(11), status: "cancelado" });
     const t = await texto(buf);
-    expect(t).toContain("Pedido Nº 10");
-    expect(t).not.toContain("Orçamento Nº 10");
+    expect(t).toContain("Pedido Nº 11 · Cancelado");
+    expect(t).not.toContain("Orçamento Nº 11");
   });
 });
 

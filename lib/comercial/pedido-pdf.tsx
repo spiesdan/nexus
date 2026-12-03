@@ -330,10 +330,6 @@ export function precoLiquidoCents(precoUnitCents: number, descontoPct: number): 
 }
 
 /** O nome do arquivo baixado — "PED-0007.pdf". Não é o que sai no papel. */
-export function numeroDoPedidoPdf(numero: number): string {
-  return `PED-${String(numero).padStart(4, "0")}`;
-}
-
 /** O que a referência imprime quando o campo está vazio. */
 function ouTraco(valor: string | null | undefined): string {
   return valor?.trim() ? valor.trim() : "-----";
@@ -1015,7 +1011,11 @@ function Pagina({
         tamanho={TAMANHO.titulo}
         alinhamento="center"
       >
-        {ehOrcamento ? `Orçamento Nº ${pedido.numero}` : `Pedido Nº ${pedido.numero}`}
+        {ehOrcamento
+          ? `Orçamento Nº ${pedido.numero}`
+          : pedido.status === "cancelado"
+            ? `Pedido Nº ${pedido.numero} · Cancelado`
+            : `Pedido Nº ${pedido.numero}`}
         {continuacao ? " (continuação)" : ""}
       </Linha>
 

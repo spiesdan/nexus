@@ -21,7 +21,7 @@ import {
   renderRomaneioPdf,
   totaisPorCondicaoDePagamento,
 } from "@/lib/comercial/romaneio-pdf";
-import { numeroDoPedidoPdf } from "@/lib/comercial/pedido-pdf";
+import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
 
 /**
  * O CONTRATO DA EXPEDIÇÃO — cerca do ATT.txt Fase 3.
@@ -145,7 +145,7 @@ describe("embarque", () => {
 
   it("numera com zeros", () => {
     expect(numeroDaCarga(3)).toBe("Carga 003");
-    expect(numeroDoPedidoPdf(7)).toBe("PED-0007");
+    expect(nomeDoArquivoPdf("aprovado", 7)).toBe("PED-0007.pdf");
   });
 });
 

@@ -19,7 +19,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { emitenteDoPdf } from "@/lib/comercial/emitente-pdf";
 import { idsDoLote } from "@/lib/comercial/ids-do-lote";
 import { montarPedidosPdf } from "@/lib/comercial/montar-pedidos";
-import { numeroDoPedidoPdf, renderPedidosPdf } from "@/lib/comercial/pedido-pdf";
+import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
+import { renderPedidosPdf } from "@/lib/comercial/pedido-pdf";
 import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // nome de lote. ASCII sempre — acento em filename quebra download em
   // alguns navegadores; o título dentro do PDF leva o nome real.
   const unico = pedidos[0];
-  const nome = pedidos.length === 1 && unico ? `${numeroDoPedidoPdf(unico.numero)}.pdf` : "Pedidos.pdf";
+  const nome = pedidos.length === 1 && unico ? nomeDoArquivoPdf(unico.status, unico.numero) : "Pedidos.pdf";
 
   return new NextResponse(new Uint8Array(buf), {
     status: 200,
