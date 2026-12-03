@@ -622,7 +622,7 @@ export function CrmSalesChart({
         {/* Gráfico */}
         <div className="min-w-0 rounded-xl border border-border fill-well p-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5" data-testid="seletor-de-mes">
                 <button
                   type="button"
@@ -651,7 +651,7 @@ export function CrmSalesChart({
                   <CaretRight size={12} weight="bold" />
                 </button>
               </div>
-              <span className="text-xs text-fg-secondary">
+              <span className="text-xs whitespace-nowrap text-fg-secondary">
                 {t("Vendas acumuladas")} · {janelaN} {janelaN === 1 ? t("dia") : t("dias")}
               </span>
             </div>
