@@ -178,6 +178,20 @@ jobs:
       # `--network host`: o app enxerga o Supabase publicado em 127.0.0.1 pelo
       # stack local e o shim REST em 127.0.0.1:3998. O app escuta em 3000 e a
       # suíte aponta para lá via E2E_BASE_URL.
+      # O health consulta `${WAHA_API_BASE_URL}/api/sessions` (o .env.e2e aponta
+      # para 127.0.0.1:3999). Sem isso o check fica `down` e a rota inteira
+      # responde 503 — de novo: o stub devolve 200 de verdade, o gate não afrouxa.
+      - name: Subir um WAHA-stub (o health consulta /api/sessions)
+        run: |
+          set -euo pipefail
+          docker rm -f e2e-waha >/dev/null 2>&1 || true
+          docker run -d --name e2e-waha --network host node:22-alpine \
+            node -e 'require("http").createServer((q,s)=>{s.writeHead(200,{"content-type":"application/json"});s.end("[]")}).listen(3999,"127.0.0.1")'
+          for i in $(seq 1 20); do
+            curl -sS -o /dev/null -m 2 http://127.0.0.1:3999/api/sessions && break
+            sleep 1
+          done
+
       - name: Subir o app DA IMAGEM contra o Supabase efêmero
         run: |
           set -euo pipefail
@@ -257,5 +271,5 @@ jobs:
         if: always()
         run: |
           docker rm -f nexus-e2e >/dev/null 2>&1 || true
-          docker rm -f e2e-redis e2e-srh >/dev/null 2>&1 || true
+          docker rm -f e2e-redis e2e-srh e2e-waha >/dev/null 2>&1 || true
           docker network rm e2e-net >/dev/null 2>&1 || true
