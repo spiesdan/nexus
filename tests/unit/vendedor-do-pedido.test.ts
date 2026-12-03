@@ -101,12 +101,15 @@ describe("vendedor do pedido na criação", () => {
 });
 
 describe("contextoDoVendedor", () => {
-  function supabaseCom(...linhas: (Record<string, unknown> | null)[]) {
-    const consultas: string[] = [];
+  function clienteFalso(...linhas: (Record<string, unknown> | null)[]) {
+    const consultas: { tabela: string; filtros: [string, unknown][] }[] = [];
     let i = 0;
     const cadeia: Record<string, unknown> = {
       select: () => cadeia,
-      eq: () => cadeia,
+      eq: (coluna: string, valor: unknown) => {
+        consultas[consultas.length - 1]!.filtros.push([coluna, valor]);
+        return cadeia;
+      },
       maybeSingle: async () => ({
         data: linhas[Math.min(i++, linhas.length - 1)] ?? null,
         error: null,
@@ -116,66 +119,76 @@ describe("contextoDoVendedor", () => {
       consultas,
       client: {
         from(tabela: string) {
-          consultas.push(tabela);
+          consultas.push({ tabela, filtros: [] });
           return cadeia;
         },
       },
     };
   }
 
-  it("lê vende e o padrão da linha do usuário na org", async () => {
-    const { client, consultas } = supabaseCom(
-      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      { user_id: PADRAO, revoked_at: null, vende: true },
-    );
-    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
-      userId: QUEM,
-      vende: false,
-      vendedorPadraoUserId: PADRAO,
-    });
-    // A segunda consulta confere se o padrão AINDA é membro ativo.
-    expect(consultas).toEqual(["user_organizations", "user_organizations"]);
+  const chamador = { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null };
+
+  it("lê a própria linha na sessão e valida o padrão no ADMIN (RLS esconde a do outro)", async () => {
+    // A policy de user_organizations deixa o agent ver só a PRÓPRIA linha; com
+    // a sessão, o select do alvo voltaria null. O admin é só para o ponteiro.
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({ user_id: PADRAO, revoked_at: null, vende: true });
+
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: PADRAO });
+
+    expect(sessao.consultas).toEqual([
+      {
+        tabela: "user_organizations",
+        filtros: [
+          ["organization_id", "org"],
+          ["user_id", QUEM],
+        ],
+      },
+    ]);
+    expect(admin.consultas).toEqual([
+      {
+        tabela: "user_organizations",
+        filtros: [
+          ["organization_id", "org"],
+          ["user_id", PADRAO],
+        ],
+      },
+    ]);
   });
 
   it("padrão revogado depois de configurado vira null na leitura", async () => {
-    const { client } = supabaseCom(
-      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      { user_id: PADRAO, revoked_at: "2026-12-03T00:00:00Z", vende: true },
-    );
-    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
-      userId: QUEM,
-      vende: false,
-      vendedorPadraoUserId: null,
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({
+      user_id: PADRAO,
+      revoked_at: "2026-12-03T00:00:00Z",
+      vende: true,
     });
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
   });
 
   it("padrão que deixou de vender vira null na leitura", async () => {
-    const { client } = supabaseCom(
-      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      { user_id: PADRAO, revoked_at: null, vende: false },
-    );
-    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
-      userId: QUEM,
-      vende: false,
-      vendedorPadraoUserId: null,
-    });
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso({ user_id: PADRAO, revoked_at: null, vende: false });
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
   });
 
   it("padrão que sumiu do vínculo vira null na leitura", async () => {
-    const { client } = supabaseCom(
-      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      null,
-    );
-    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
-      userId: QUEM,
-      vende: false,
-      vendedorPadraoUserId: null,
-    });
+    const sessao = clienteFalso(chamador);
+    const admin = clienteFalso(null);
+    await expect(
+      contextoDoVendedor(sessao.client as never, "org", QUEM, admin.client as never),
+    ).resolves.toEqual({ userId: QUEM, vende: false, vendedorPadraoUserId: null });
   });
 
   it("sem linha (job/membro removido) mantém o comportamento antigo", async () => {
-    const { client } = supabaseCom(null);
-    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+    const sessao = clienteFalso(null);
+    await expect(contextoDoVendedor(sessao.client as never, "org", QUEM)).resolves.toEqual({
       userId: QUEM,
       vende: true,
       vendedorPadraoUserId: null,
@@ -183,13 +196,13 @@ describe("contextoDoVendedor", () => {
   });
 
   it("sem usuário não consulta o banco", async () => {
-    const { client, consultas } = supabaseCom(null);
-    await expect(contextoDoVendedor(client as never, "org", null)).resolves.toEqual({
+    const sessao = clienteFalso(null);
+    await expect(contextoDoVendedor(sessao.client as never, "org", null)).resolves.toEqual({
       userId: null,
       vende: true,
       vendedorPadraoUserId: null,
     });
-    expect(consultas).toEqual([]);
+    expect(sessao.consultas).toEqual([]);
   });
 });
 

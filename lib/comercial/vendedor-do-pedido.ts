@@ -50,6 +50,13 @@ export async function contextoDoVendedor(
   supabase: SupabaseClient,
   orgId: string,
   userId: string | null,
+  /**
+   * Service role, só para validar o ponteiro do vendedor padrão. A policy de
+   * `user_organizations` deixa agent/vendedor ver só a PRÓPRIA linha; o alvo é
+   * de outra pessoa, então com o client de sessão o select voltaria null e o
+   * pedido nasceria sem vendedor, em silêncio.
+   */
+  admin?: SupabaseClient,
 ): Promise<ContextoDoVendedor> {
   if (!userId) return { userId: null, vende: true, vendedorPadraoUserId: null };
 
@@ -77,7 +84,10 @@ export async function contextoDoVendedor(
   // de mandar o pedido para um UUID que já não pertence à equipe.
   let padrao = linha.vendedor_padrao_user_id;
   if (padrao) {
-    const { data: alvo } = await supabase
+    // Leitura filtrada por org+user, e nada mais: o resultado só valida o
+    // ponteiro, nunca é devolvido ao usuário.
+    const leitor = admin ?? supabase;
+    const { data: alvo } = await leitor
       .from("user_organizations")
       .select("user_id, revoked_at, vende")
       .eq("organization_id", orgId)

@@ -358,7 +358,9 @@ export async function criarPedidoComercial(
   // Uma consulta por criação: a conta pode não vender e delegar a um padrão.
   const vendedorDoPedidoFinal = vendedorDoPedido(
     entrada,
-    await contextoDoVendedor(supabase, ctx.orgId, ctx.userId),
+    // `admin` só valida o vendedor padrão (RLS de user_organizations esconde
+    // a linha de outra pessoa do client de sessão).
+    await contextoDoVendedor(supabase, ctx.orgId, ctx.userId, admin),
   );
 
   if (estoqueAtomicoHabilitado()) {

@@ -35,6 +35,10 @@ function sql(script: string): string {
   ).trim();
 }
 
+function comoServico(saida: string): string {
+  return saida.split("\n").filter(Boolean).pop() ?? "";
+}
+
 function falha(script: string): string {
   try {
     sql(script);
@@ -50,6 +54,7 @@ const SISTEMA = "0373bbbb-1111-4000-8000-000000000001";
 const VENDEDOR_A = "0373bbbb-1111-4000-8000-000000000002";
 const VENDEDOR_B = "0373bbbb-1111-4000-8000-000000000003";
 const REVOGADO_A = "0373bbbb-1111-4000-8000-000000000004";
+const AGENTE = "0373bbbb-1111-4000-8000-000000000005";
 
 beforeAll(() => {
   sql(`
@@ -63,7 +68,8 @@ beforeAll(() => {
       ('${SISTEMA}', 'sistema@padrao.test'),
       ('${VENDEDOR_A}', 'vendedor-a@padrao.test'),
       ('${VENDEDOR_B}', 'vendedor-b@padrao.test'),
-      ('${REVOGADO_A}', 'revogado-a@padrao.test')
+      ('${REVOGADO_A}', 'revogado-a@padrao.test'),
+      ('${AGENTE}', 'agente@padrao.test')
     on conflict (id) do nothing;
 
     insert into public.user_organizations
@@ -72,7 +78,8 @@ beforeAll(() => {
       ('${SISTEMA}',    '${ORG_A}', 'admin',    now(), false, null),
       ('${VENDEDOR_A}', '${ORG_A}', 'vendedor', now(), true,  null),
       ('${VENDEDOR_B}', '${ORG_B}', 'vendedor', now(), true,  null),
-      ('${REVOGADO_A}', '${ORG_A}', 'vendedor', now(), true,  now())
+      ('${REVOGADO_A}', '${ORG_A}', 'vendedor', now(), true,  now()),
+      ('${AGENTE}',     '${ORG_A}', 'agent',    now(), false, null)
     on conflict do nothing;
   `);
 });
@@ -106,6 +113,25 @@ describe("0373 · vendedor padrão", () => {
        where organization_id = '${ORG_A}' and user_id = '${SISTEMA}';
     `);
     expect(erro).toContain("vendedor_padrao_fora_da_organizacao");
+  });
+
+  it("agent de sessão não vê a linha de outro membro; service role vê (a razão do admin)", () => {
+    // É o cenário da conta de sistema com role agent: com o client de sessão, o
+    // select do vendedor padrão volta 0 linhas e o pedido nasceria sem vendedor.
+    const comoAgente = sql(`
+      set role authenticated;
+      select set_config('request.jwt.claims', '{"sub":"${AGENTE}"}', false);
+      select count(*) from public.user_organizations
+       where organization_id = '${ORG_A}' and user_id = '${VENDEDOR_A}';
+    `);
+    expect(comoAgente.split("\n").filter(Boolean).pop()).toBe("0");
+
+    const comoService = sql(`
+      set role service_role;
+      select count(*) from public.user_organizations
+       where organization_id = '${ORG_A}' and user_id = '${VENDEDOR_A}';
+    `);
+    expect(comoServico(comoService)).toBe("1");
   });
 
   it("recusa membro ativo que NÃO vende", () => {
