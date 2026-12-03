@@ -864,7 +864,14 @@ export function OrderEditor({
         // e um pedido onde ninguém marcou seriam a mesma linha no banco, e a
         // rotina do Meu Dia não teria como distinguir.
         exige_nf: exigeNf,
-        forma_pagamento: formaPagamento === "" ? null : formaPagamento,
+        // `forma_pagamento` é o enum LEGADO (a_vista/agendado_30/agendado_45).
+        // A condição cadastrada pode ter código próprio; mandar o código novo
+        // aqui faria o schema recusar o pedido (422). O vínculo real é
+        // `condicao_pagamento`, que vai pelo NOME.
+        forma_pagamento:
+          formaPagamento !== "" && formaPagamento in FORMA_DE_PAGAMENTO_LABEL
+            ? formaPagamento
+            : null,
         ...(observacoes.trim() ? { observacoes: observacoes.trim() } : {}),
         ...(informacoesFiscais.trim()
           ? { informacoes_fiscais: informacoesFiscais.trim() }
@@ -1271,8 +1278,14 @@ export function OrderEditor({
                     className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
                     value={formaPagamento}
                     onChange={(e) => {
-                      const codigo = e.target.value as FormaDePagamento | "";
-                      setFormaPagamento(codigo);
+                      const codigo = e.target.value;
+                      // Só o código legado alimenta o campo antigo; a condição
+                      // nova vive no nome.
+                      setFormaPagamento(
+                        codigo && codigo in FORMA_DE_PAGAMENTO_LABEL
+                          ? (codigo as FormaDePagamento)
+                          : "",
+                      );
                       const escolhida = opcoesDePrazo.find((p) => p.codigo === codigo);
                       setCondicao(escolhida?.nome ?? "");
                     }}
