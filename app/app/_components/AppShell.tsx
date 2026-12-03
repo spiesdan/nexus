@@ -95,7 +95,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
         body — o TopBar (`sticky`) ficava para cima e sumia da tela nas páginas
         longas. Agora só o `main` rola; TopBar e Sidebar ficam sempre visíveis.
       */}
-        <div className="hidden md:block print:hidden">
+        <div className="hidden lg:block print:hidden">
           <Sidebar collapsed={sidebarCollapsed} />
         </div>
         {/*
@@ -125,7 +125,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
       */}
         <div className="flex h-screen min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <TopBar />
-          {/* `pb-24 md:pb-6`: o dock mobile é fixo e cobriria o fim do conteúdo.
+          {/* `pb-24 lg:pb-6`: o dock mobile é fixo e cobriria o fim do conteúdo.
             A trilha de navegação NÃO mora mais aqui: ela subiu para a TopBar
             (`components/shell/TopBar.tsx`), que era onde havia espaço vazio e
             é o lugar em que "onde estou" se lê junto de "para onde vou". Com
@@ -137,7 +137,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
           <main
             id="conteudo"
             tabIndex={-1}
-            className="flex min-h-0 flex-1 flex-col overflow-auto p-6 pb-24 focus:outline-hidden md:pb-6"
+            className="flex min-h-0 flex-1 flex-col overflow-auto p-6 pb-24 focus:outline-hidden lg:pb-6"
           >
             <div className="min-h-0 flex-1">{children}</div>
           </main>
