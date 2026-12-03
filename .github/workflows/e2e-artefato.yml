@@ -49,11 +49,7 @@ jobs:
   artefato:
     # No `workflow_run`, só tags de release (`v*`) e só publicação bem-sucedida.
     # Build de PR/main não é release e não entra aqui.
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       startsWith(github.event.workflow_run.head_branch, 'v'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     # Setup do Supabase (~7 min) + seeds (~2) + critical (~15-20) + folga.
     timeout-minutes: 60
@@ -152,9 +148,9 @@ jobs:
         run: |
           set -euo pipefail
           VERSAO="${TAG#v}"
-          echo "imagem: ghcr.io/spiesdan/nexus:${VERSAO}"
-          docker pull "ghcr.io/spiesdan/nexus:${VERSAO}"
-          docker image inspect "ghcr.io/spiesdan/nexus:${VERSAO}" >/dev/null
+          echo "imagem: ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}"
+          docker pull "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}"
+          docker image inspect "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}" >/dev/null
 
       # `--network host`: o app enxerga o Supabase publicado em 127.0.0.1 pelo
       # stack local; é o mesmo endereço que o `.env.e2e` usa. O app escuta em
@@ -170,7 +166,7 @@ jobs:
             -e PORT=3000 \
             -e NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
             -e SENTRY_DSN=off \
-            "ghcr.io/spiesdan/nexus:${VERSAO}"
+            "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}"
           code=""
           for i in $(seq 1 40); do
             code=$(curl -sS -o /tmp/health.json -w '%{http_code}' http://127.0.0.1:3000/api/v1/health || true)
