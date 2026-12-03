@@ -36,6 +36,7 @@ import { CrmSalesChart } from "@/components/nexus-ui/crm/crm-sales-chart";
 import { apiClient } from "@/lib/api/client";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { comoMoeda } from "@/lib/format/moeda";
 import {
   ChartLineUp,
@@ -116,16 +117,17 @@ function barra(pct: number | null, cor: string) {
 const CORES_CARTEIRA = ["#16a34a", "#eab308", "#dc2626", "#9ca3af"];
 
 /** Rótulos curtos do mês, com a primeira letra maiúscula. */
-function nomeDoMes(mes: string): string {
+function nomeDoMes(mes: string, tagDoIdioma: string): string {
   const [ano, m] = mes.split("-").map(Number);
   if (!ano || !m) return mes;
-  const nome = new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date(ano, m - 1, 1));
+  const nome = new Intl.DateTimeFormat(tagDoIdioma, { month: "long" }).format(new Date(ano, m - 1, 1));
   return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
 export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const router = useRouter();
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const [mes, setMes] = React.useState(dados.mes);
   const [vendedor, setVendedor] = React.useState(dados.filtroVendedor);
   const [comparar, setComparar] = React.useState(false);
@@ -315,7 +317,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           >
             {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((m) => (
               <option key={m} value={m}>
-                {nomeDoMes(`${ano}-${m}`)}
+                {nomeDoMes(`${ano}-${m}`, tagDoIdioma)}
               </option>
             ))}
           </select>
@@ -412,7 +414,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     ))}
                   </Pie>
                   <Tooltip />
-                  <Legend />
+                  <Legend formatter={(valor) => <span className="text-text-muted">{valor}</span>} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
