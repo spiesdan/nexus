@@ -57,3 +57,65 @@ export async function carregarJanelaDeVendas(
   }
   return { linhas, cortado };
 }
+
+/**
+ * ÚLTIMA COMPRA ANTES DE UMA DATA, por contato — só para os poucos clientes
+ * que positivaram no mês sem histórico dentro da janela de 14 meses.
+ *
+ * Sem isto, um cliente que não comprava há 15 meses seria contado como "novo"
+ * na positivação. A consulta recebe o mês de corte e devolve o último dia de
+ * compra ANTERIOR a ele; contato sem linha volta como ausente = novo de fato.
+ */
+export async function carregarUltimasComprasAntes(
+  supabase: SupabaseClient,
+  orgId: string,
+  contactIds: string[],
+  antesDe: string,
+  porLote = 80,
+): Promise<Map<string, string>> {
+  const LIMITE = 2000;
+  const ultima = new Map<string, string>();
+  const ids = [...new Set(contactIds)];
+  for (let i = 0; i < ids.length; i += porLote) {
+    const lote = ids.slice(i, i + porLote);
+    const { data } = await supabase
+      .from("commercial_orders")
+      .select("contact_id, created_at, status")
+      .eq("organization_id", orgId)
+      .not("status", "in", "(rascunho,cancelado)")
+      .in("contact_id", lote)
+      .lt("created_at", `${antesDe}T00:00:00Z`)
+      .order("created_at", { ascending: false })
+      .limit(LIMITE);
+    const linhas = (data ?? []) as { contact_id: string | null; created_at: string }[];
+    for (const linha of linhas) {
+      const id = linha.contact_id;
+      if (!id) continue;
+      const dia = linha.created_at.slice(0, 10);
+      const atual = ultima.get(id);
+      if (!atual || atual < dia) ultima.set(id, dia);
+    }
+
+    // Lote no teto = a consulta pode ter cortado o histórico de um cliente
+    // com muitos pedidos e escondido a última compra de outro. Quem apareceu
+    // no resultado já está correto (a ordem é desc, a primeira linha de cada
+    // contato é a mais nova); só os ausentes precisam de consulta individual.
+    if (linhas.length === LIMITE) {
+      for (const id of lote) {
+        if (ultima.has(id)) continue;
+        const { data: uma } = await supabase
+          .from("commercial_orders")
+          .select("created_at")
+          .eq("organization_id", orgId)
+          .eq("contact_id", id)
+          .not("status", "in", "(rascunho,cancelado)")
+          .lt("created_at", `${antesDe}T00:00:00Z`)
+          .order("created_at", { ascending: false })
+          .limit(1);
+        const dia = (uma?.[0] as { created_at?: string } | undefined)?.created_at?.slice(0, 10);
+        if (dia) ultima.set(id, dia);
+      }
+    }
+  }
+  return ultima;
+}

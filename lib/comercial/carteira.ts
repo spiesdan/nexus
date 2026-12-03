@@ -3,11 +3,14 @@ import { contaComoVenda } from "./dashboard";
 /**
  * A CARTEIRA DE CLIENTES — matemática pura do painel estilo Indicadores.
  *
- * Vocabulário herdado do Mercos (medido na tela de clientes, 2026-09-06):
- * - ATIVO: comprou dentro de um ciclo médio de pedidos;
- * - INATIVO RECENTE: passou de um ciclo, mas não de dois;
- * - INATIVO ANTIGO: dois ciclos ou mais sem comprar;
- * - PROSPECT: contato sem nenhuma venda.
+ * Vocabulário do Mercos (ajuda oficial "Situação da carteira de clientes"):
+ * - ATIVO: comprou há menos de dois ciclos médios;
+ * - INATIVO RECENTE: está há pelo menos dois ciclos, mas menos de três;
+ * - INATIVO ANTIGO: três ciclos ou mais sem comprar;
+ * - PROSPECT: contato sem nenhuma venda (ou inativo há mais de três anos).
+ *
+ * O corte NÃO é 30/60/90 dias: a própria ajuda diz que a classificação usa o
+ * ciclo médio de compras configurado para a conta.
  *
  * Tudo em dias UTC ("YYYY-MM-DD") — o fuso já foi resolvido por quem chama
  * (`diaNoFuso`), como no resto de `lib/comercial`.
@@ -87,8 +90,9 @@ export function situacaoDaCarteira(args: {
   let antigos = 0;
   for (const dia of ultima.values()) {
     const ha = diasEntre(dia, args.hoje);
-    if (ha <= ciclo) ativos++;
-    else if (ha <= ciclo * 2) recentes++;
+    // Mercos: "recente" começa em dois ciclos e "antigo" em três.
+    if (ha < ciclo * 2) ativos++;
+    else if (ha < ciclo * 3) recentes++;
     else antigos++;
   }
   return {
@@ -100,7 +104,114 @@ export function situacaoDaCarteira(args: {
   };
 }
 
-/** Quantos clientes distintos compraram no mês (base da positivação). */
+export interface PositivacaoDoMes {
+  /** Clientes distintos que compraram no mês (as quatro fatias somam isto). */
+  compraram: number;
+  novos: number;
+  ativos: number;
+  inativosRecentes: number;
+  inativosAntigos: number;
+  /** Clientes ativos no último dia do mês anterior — denominador do Mercos. */
+  base: number;
+  pct: number;
+  /**
+   * Compradores do mês sem histórico de compra DENTRO da janela lida. Quem
+   * chama busca o último pedido anterior no banco para não chamar de "novo"
+   * um cliente que só ficou fora dos 14 meses da janela.
+   */
+  semHistorico: string[];
+}
+
+/** Dia anterior a "YYYY-MM-DD", em UTC (mesma convenção do resto do módulo). */
+function diaAnterior(dia: string): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * POSITIVAÇÃO NO MOLDE DO MERCOS (medido no widget e na API em 2026-12-03).
+ *
+ * Para cada cliente que comprou no mês, olha a compra ANTERIOR e classifica a
+ * situação em que ele estava antes de ser positivado:
+ * - novo: nunca comprou antes;
+ * - ativo: última compra há menos de dois ciclos médios;
+ * - inativo recente: entre dois e três ciclos;
+ * - inativo antigo: três ciclos ou mais.
+ *
+ * O percentual é `clientes_ativos / ativos no fim do mês anterior`. O numerador
+ * é SÓ o segmento ativo, não todos os positivados: a API do Mercos devolveu
+ * 27 ativos com 2,6341463415% (27 ÷ 0,026341463415 = 1.025, os ativos do fim
+ * de novembro) e 270 com 25,6898192198% (270 ÷ 0,256898192198 = 1.051).
+ */
+export function positivacaoDoMes(args: {
+  pedidos: VendaParaCarteira[];
+  anoMes: string;
+  cicloDias?: number;
+  /** Última compra antes do mês para quem não tem histórico na janela. */
+  ultimaCompraAntesDoMes?: Map<string, string>;
+}): PositivacaoDoMes {
+  const ciclo = args.cicloDias ?? cicloMedioDias(args.pedidos);
+  const inicio = `${args.anoMes}-01`;
+  const fimAnterior = diaAnterior(inicio);
+
+  const ultimaAntes = new Map<string, string>();
+  const primeiraNoMes = new Map<string, string>();
+  for (const p of soVendas(args.pedidos)) {
+    const id = p.contact_id as string;
+    if (p.dia < inicio) {
+      const atual = ultimaAntes.get(id);
+      if (!atual || atual < p.dia) ultimaAntes.set(id, p.dia);
+    } else if (p.dia.startsWith(args.anoMes)) {
+      const atual = primeiraNoMes.get(id);
+      if (!atual || atual > p.dia) primeiraNoMes.set(id, p.dia);
+    }
+  }
+  for (const [id, dia] of args.ultimaCompraAntesDoMes ?? []) {
+    if (dia >= inicio) continue;
+    const atual = ultimaAntes.get(id);
+    if (!atual || atual < dia) ultimaAntes.set(id, dia);
+  }
+
+  let base = 0;
+  for (const dia of ultimaAntes.values()) {
+    if (diasEntre(dia, fimAnterior) < ciclo * 2) base++;
+  }
+
+  let novos = 0;
+  let ativos = 0;
+  let recentes = 0;
+  let antigos = 0;
+  const semHistorico: string[] = [];
+  for (const [id, primeira] of primeiraNoMes) {
+    const anterior = ultimaAntes.get(id);
+    if (!anterior) {
+      novos++;
+      semHistorico.push(id);
+      continue;
+    }
+    const gap = diasEntre(anterior, primeira);
+    if (gap < ciclo * 2) ativos++;
+    else if (gap < ciclo * 3) recentes++;
+    else antigos++;
+  }
+
+  const compraram = primeiraNoMes.size;
+  return {
+    compraram,
+    novos,
+    ativos,
+    inativosRecentes: recentes,
+    inativosAntigos: antigos,
+    base,
+    // Numerador é o segmento ativo — o novo e o antigo que voltou aparecem no
+    // gráfico, mas não entram no percentual de positivação do Mercos.
+    pct: base > 0 ? (ativos / base) * 100 : 0,
+    semHistorico,
+  };
+}
+
+/** Quantos clientes distintos compraram no mês. */
 export function clientesNoMes(pedidos: VendaParaCarteira[], anoMes: string): number {
   const ids = new Set<string>();
   for (const p of soVendas(pedidos)) {

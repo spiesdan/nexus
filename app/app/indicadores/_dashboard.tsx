@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -110,16 +111,28 @@ function brl(cents: number): string {
   return comoMoeda(cents, "BRL");
 }
 
-function barra(pct: number | null, cor: string) {
+function barra(pct: number | null, cor: string, rotulo?: string) {
   const v = pct == null ? 0 : Math.min(100, Math.max(0, pct));
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(v)}>
+    <div
+      className="h-2 w-full overflow-hidden rounded-full bg-muted"
+      role="progressbar"
+      aria-label={rotulo}
+      aria-valuenow={Math.round(v)}
+    >
       <div className={`${cor} h-full rounded-full`} style={{ width: `${v}%` }} />
     </div>
   );
 }
 
 const CORES_CARTEIRA = ["#16a34a", "#eab308", "#dc2626", "#9ca3af"];
+
+/**
+ * Cores do widget de Positivação, lidas no Mercos (2026-12-03): novos lilás,
+ * ativos verde, inativos recentes amarelo e inativos antigos vermelho. A cor
+ * não é decoração: é a mesma chave da legenda, então manter a ordem.
+ */
+const CORES_POSITIVACAO = ["#B47AC6", "#57D680", "#FFD54F", "#E57373"];
 
 /** Rótulos curtos do mês, com a primeira letra maiúscula. */
 function nomeDoMes(mes: string, tagDoIdioma: string): string {
@@ -467,17 +480,87 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
 
         {mostra("positivacao") && (
           <Card className="p-4">
-            <p className="text-sm font-semibold tracking-wide">{t("POSITIVAÇÃO")}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">
-              {dados.positivacao.pct.toFixed(1)} %
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-sm font-semibold tracking-wide">{t("POSITIVAÇÃO")}</p>
+              <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {nomeDoMes(dados.mes, tagDoIdioma).toUpperCase()} {t("DE")} {ano}
+              </span>
+            </div>
+
+            {/* Rosca do Mercos: o número do centro é o total positivado; as
+                quatro fatias são a situação do cliente ANTES da compra. */}
+            <div className="relative mt-2 h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { nome: t("Novos"), valor: dados.positivacao.novos },
+                      { nome: t("Ativos"), valor: dados.positivacao.ativos },
+                      { nome: t("Inativos recentes"), valor: dados.positivacao.inativosRecentes },
+                      { nome: t("Inativos antigos"), valor: dados.positivacao.inativosAntigos },
+                    ]}
+                    dataKey="valor"
+                    nameKey="nome"
+                    innerRadius={58}
+                    outerRadius={80}
+                    paddingAngle={2}
+                  >
+                    {CORES_POSITIVACAO.map((cor) => (
+                      <Cell key={cor} fill={cor} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-3xl font-semibold tabular-nums">
+                  {dados.positivacao.compraram}
+                </span>
+                <span className="text-center text-[11px] leading-tight text-muted-foreground">
+                  {t("Clientes")}
+                  <br />
+                  {t("positivados")}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              {[
+                { nome: t("Novos"), valor: dados.positivacao.novos },
+                { nome: t("Ativos"), valor: dados.positivacao.ativos },
+                { nome: t("Inativos recentes"), valor: dados.positivacao.inativosRecentes },
+                { nome: t("Inativos antigos"), valor: dados.positivacao.inativosAntigos },
+              ].map((s, i) => (
+                <div key={s.nome} className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: CORES_POSITIVACAO[i] }}
+                  />
+                  <span className="truncate text-muted-foreground">{s.nome}</span>
+                  <span className="ml-auto font-semibold tabular-nums">{s.valor}</span>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-3 text-xs text-muted-foreground">
+              <strong className="text-foreground">{dados.positivacao.pct.toFixed(1)}%</strong>{" "}
+              {t("dos clientes ativos foram positivados neste mês")}
             </p>
             <p className="text-xs text-muted-foreground">
-              {dados.positivacao.compraram} {t("de")} {dados.positivacao.base}{" "}
-              {t("clientes compraram no mês")}
+              {t("Antigos que voltaram")}:{" "}
+              <strong className="tabular-nums text-foreground">
+                {dados.positivacao.inativosRecentes + dados.positivacao.inativosAntigos}
+              </strong>
             </p>
-            <div className="mt-2">{barra(dados.positivacao.pct, "bg-green-500")}</div>
-            <div className="mt-4 border-t pt-4 text-sm">
-              <p className="text-sm font-semibold tracking-wide">{t("FATURADO X NÃO FATURADO")}</p>
+            <Link
+              href="/app/carteira"
+              className="mt-2 inline-block text-xs underline underline-offset-4"
+            >
+              {t("Detalhar positivação")}
+            </Link>
+
+            <div className="mt-4 border-t pt-3 text-sm">
+              <p className="text-xs font-semibold tracking-wide">{t("FATURADO X NÃO FATURADO")}</p>
               <p className="mt-1 flex justify-between">
                 <span>{t("Faturado")}</span>
                 <strong className="tabular-nums">{brl(dados.faturado)}</strong>
@@ -486,7 +569,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                 <span>{t("Não faturado")}</span>
                 <strong className="tabular-nums">{brl(dados.naoFaturado)}</strong>
               </p>
-              {barra(totalFaturamento > 0 ? (dados.faturado / totalFaturamento) * 100 : 0, "bg-success")}
+              {barra(
+                totalFaturamento > 0 ? (dados.faturado / totalFaturamento) * 100 : 0,
+                "bg-success",
+                t("Faturado x não faturado"),
+              )}
             </div>
           </Card>
         )}
