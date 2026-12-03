@@ -203,6 +203,7 @@ jobs:
             -e PORT=3000 \
             -e NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
             -e SENTRY_DSN=off \
+            -e AUTH_RATE_LIMIT_LOGIN_IP=1000 \
             "ghcr.io/${{ github.repository_owner }}/nexus:${VERSAO}"
           code=""
           for i in $(seq 1 40); do
