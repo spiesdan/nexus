@@ -30,13 +30,19 @@ describe("cicloMedioDias", () => {
 
 describe("situacaoDaCarteira", () => {
   const pedidos = [
+    // 17 dias — ativo
     { contact_id: "a", total_cents: 100, status: "faturado", dia: "2026-08-20" },
+    // 97 dias — antigo (3,2 ciclos)
     { contact_id: "b", total_cents: 100, status: "faturado", dia: "2026-06-01" },
     { contact_id: "c", total_cents: 100, status: "faturado", dia: "2025-01-01" },
+    // 75 dias — recente (2,5 ciclos)
+    { contact_id: "d", total_cents: 100, status: "faturado", dia: "2026-06-23" },
+    // 45 dias — ativo (1,5 ciclo): o Mercos só vira "recente" em dois ciclos
+    { contact_id: "e", total_cents: 100, status: "faturado", dia: "2026-07-23" },
   ];
-  it("classifica por múltiplos do ciclo", () => {
-    const s = situacaoDaCarteira({ pedidos, totalContatos: 5, hoje: "2026-09-06", cicloDias: 30 });
-    expect(s).toEqual({ ativos: 1, inativosRecentes: 0, inativosAntigos: 2, prospects: 2, cicloDias: 30 });
+  it("classifica por múltiplos do ciclo: ativo < 2, recente < 3, antigo 3+", () => {
+    const s = situacaoDaCarteira({ pedidos, totalContatos: 6, hoje: "2026-09-06", cicloDias: 30 });
+    expect(s).toEqual({ ativos: 2, inativosRecentes: 1, inativosAntigos: 2, prospects: 1, cicloDias: 30 });
   });
 });
 
@@ -53,8 +59,8 @@ describe("positivacaoDoMes", () => {
       // a estava ativo (voltou 16 dias depois da última compra)
       venda("a", "2026-08-20"),
       venda("a", "2026-09-05"),
-      // b estava inativo recente (52 dias, entre 1 e 2 ciclos)
-      venda("b", "2026-07-20"),
+      // b estava inativo recente (71 dias, entre 2 e 3 ciclos)
+      venda("b", "2026-07-01"),
       venda("b", "2026-09-10"),
       // c estava inativo antigo (106 dias, mais de 2 ciclos)
       venda("c", "2026-06-01"),
@@ -75,9 +81,24 @@ describe("positivacaoDoMes", () => {
       inativosRecentes: 1,
       inativosAntigos: 1,
       base: 5,
-      pct: 80,
+      pct: 20,
     });
     expect(r.semHistorico).toEqual(["d"]);
+  });
+
+  it("novo não infla o percentual: só o segmento ativo é o numerador", () => {
+    const pedidos = [
+      venda("base1", "2026-08-25"),
+      venda("base2", "2026-08-25"),
+      venda("base3", "2026-08-25"),
+      venda("base4", "2026-08-25"),
+      venda("ativo", "2026-08-25"),
+      venda("ativo", "2026-09-06"),
+      venda("novo", "2026-09-05"),
+    ];
+    const r = positivacaoDoMes({ pedidos, anoMes: "2026-09", cicloDias: 30 });
+    expect(r).toMatchObject({ compraram: 2, ativos: 1, novos: 1, base: 5, pct: 20 });
+    // Se o numerador fosse `compraram`, daria 40%. O Mercos usa 20%.
   });
 
   it("usa o histórico antigo para não chamar de novo quem só voltou", () => {

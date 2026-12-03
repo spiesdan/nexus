@@ -3,11 +3,14 @@ import { contaComoVenda } from "./dashboard";
 /**
  * A CARTEIRA DE CLIENTES — matemática pura do painel estilo Indicadores.
  *
- * Vocabulário herdado do Mercos (medido na tela de clientes, 2026-09-06):
- * - ATIVO: comprou dentro de um ciclo médio de pedidos;
- * - INATIVO RECENTE: passou de um ciclo, mas não de dois;
- * - INATIVO ANTIGO: dois ciclos ou mais sem comprar;
- * - PROSPECT: contato sem nenhuma venda.
+ * Vocabulário do Mercos (ajuda oficial "Situação da carteira de clientes"):
+ * - ATIVO: comprou há menos de dois ciclos médios;
+ * - INATIVO RECENTE: está há pelo menos dois ciclos, mas menos de três;
+ * - INATIVO ANTIGO: três ciclos ou mais sem comprar;
+ * - PROSPECT: contato sem nenhuma venda (ou inativo há mais de três anos).
+ *
+ * O corte NÃO é 30/60/90 dias: a própria ajuda diz que a classificação usa o
+ * ciclo médio de compras configurado para a conta.
  *
  * Tudo em dias UTC ("YYYY-MM-DD") — o fuso já foi resolvido por quem chama
  * (`diaNoFuso`), como no resto de `lib/comercial`.
@@ -87,8 +90,9 @@ export function situacaoDaCarteira(args: {
   let antigos = 0;
   for (const dia of ultima.values()) {
     const ha = diasEntre(dia, args.hoje);
-    if (ha <= ciclo) ativos++;
-    else if (ha <= ciclo * 2) recentes++;
+    // Mercos: "recente" começa em dois ciclos e "antigo" em três.
+    if (ha < ciclo * 2) ativos++;
+    else if (ha < ciclo * 3) recentes++;
     else antigos++;
   }
   return {
@@ -131,12 +135,14 @@ function diaAnterior(dia: string): string {
  * Para cada cliente que comprou no mês, olha a compra ANTERIOR e classifica a
  * situação em que ele estava antes de ser positivado:
  * - novo: nunca comprou antes;
- * - ativo: última compra dentro de um ciclo médio;
- * - inativo recente: entre um e dois ciclos;
- * - inativo antigo: mais de dois ciclos.
+ * - ativo: última compra há menos de dois ciclos médios;
+ * - inativo recente: entre dois e três ciclos;
+ * - inativo antigo: três ciclos ou mais.
  *
- * O percentual é `positivados / clientes ativos no fim do mês anterior`, que é
- * a conta do Mercos ("X% dos clientes ativos foram positivados neste mês").
+ * O percentual é `clientes_ativos / ativos no fim do mês anterior`. O numerador
+ * é SÓ o segmento ativo, não todos os positivados: a API do Mercos devolveu
+ * 27 ativos com 2,6341463415% (27 ÷ 0,026341463415 = 1.025, os ativos do fim
+ * de novembro) e 270 com 25,6898192198% (270 ÷ 0,256898192198 = 1.051).
  */
 export function positivacaoDoMes(args: {
   pedidos: VendaParaCarteira[];
@@ -169,7 +175,7 @@ export function positivacaoDoMes(args: {
 
   let base = 0;
   for (const dia of ultimaAntes.values()) {
-    if (diasEntre(dia, fimAnterior) <= ciclo) base++;
+    if (diasEntre(dia, fimAnterior) < ciclo * 2) base++;
   }
 
   let novos = 0;
@@ -185,8 +191,8 @@ export function positivacaoDoMes(args: {
       continue;
     }
     const gap = diasEntre(anterior, primeira);
-    if (gap <= ciclo) ativos++;
-    else if (gap <= ciclo * 2) recentes++;
+    if (gap < ciclo * 2) ativos++;
+    else if (gap < ciclo * 3) recentes++;
     else antigos++;
   }
 
@@ -198,7 +204,9 @@ export function positivacaoDoMes(args: {
     inativosRecentes: recentes,
     inativosAntigos: antigos,
     base,
-    pct: base > 0 ? (compraram / base) * 100 : 0,
+    // Numerador é o segmento ativo — o novo e o antigo que voltou aparecem no
+    // gráfico, mas não entram no percentual de positivação do Mercos.
+    pct: base > 0 ? (ativos / base) * 100 : 0,
     semHistorico,
   };
 }
