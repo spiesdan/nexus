@@ -8,6 +8,38 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.3.0] — 2026-12-03
+
+### Adicionado
+
+- **Indicadores ganha o painel com filtros e widgets** A tela Indicadores passa a abrir no painel: abas PAINÉIS/RELATÓRIOS, cabeçalho
+  com nome do painel e ações (Adicionar Indicador, Indicador IA, Compartilhar,
+  ⋯), filtros de mês/ano/vendedor, evolução de venda com as comparações e os
+  widgets de carteira, positivação, curva ABC, e-commerce e ranking. Os widgets
+  podem ser adicionados/removidos e a vista salva como painel, mas tudo vale só
+  para a sessão atual: ainda não há persistência no servidor, que fica como
+  próximo passo. O Indicador IA usa a pergunta livre do Nexus. As seções antigas
+  (saudação, briefing, funil, atividade e desempenho) continuam na aba
+  Relatórios.
+
+- **Cliente ganha reposição, mix e atividade; pedido usa condições de pagamento cadastradas** A ficha do cliente passa a ter **Sugerir reposição** e **Analisar mix e risco** calculados do histórico real de compras, e a aba Histórico ganha **Registrar atividade** (meio, data, resultado e observação) gravando em `commercial_activities`, com leitura filtrada por contato.
+
+  No novo pedido, o card da **última compra** mostra número, itens e total do pedido anterior; o item exibe há quantos dias o produto foi comprado; e a **condição de pagamento** deixa de aceitar texto livre: o seletor lista só as condições ativas cadastradas pela organização. O Financeiro ganha a aba **Configurações** para cadastrar condição (nome e dias), na mesma tabela que o pedido consome. Instalação nova começa sem condição: cada empresa cadastra as suas.
+
+  Configurações ganha busca local no hub, o rótulo **Formas e condições de pagamento** e o card **Atualização do sistema** para o admin da instalação.
+
+### Corrigido
+
+- **A legenda e o nome do PDF de orçamento no WhatsApp seguem o texto combinado** A mensagem que acompanha o PDF agora é a mesma no modal e no envio automático,
+  com os quatro textos fechados pelo Produto (orçamento ou pedido, com ou sem
+  PDF), sem nome de empresa e com o link de aprovação uma vez. O papel acompanha
+  o vocabulário: rascunho e em análise saem como "Orçamento Nº N" (sem o sufixo
+  "· Em orçamento") e cancelado como "Pedido Nº N · Cancelado". O arquivo passa a
+  se chamar ORC-{numero}.pdf no orçamento e PED-{numero}.pdf nos demais status,
+  tanto no download quanto no documento que o cliente recebe no WhatsApp — o nome
+  exibido é limpo e a unicidade continua no caminho do storage. O operador não
+  precisa fazer nada.
+
 ## [3.2.10] — 2026-12-03
 
 ### Adicionado
@@ -9853,7 +9885,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.2.10...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/spiesdan/nexus/compare/v3.2.10...v3.3.0
 [3.2.10]: https://github.com/spiesdan/nexus/compare/v3.2.9...v3.2.10
 [3.2.9]: https://github.com/spiesdan/nexus/compare/v3.2.8...v3.2.9
 [3.2.8]: https://github.com/spiesdan/nexus/compare/v3.2.7...v3.2.8
