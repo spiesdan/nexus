@@ -79,12 +79,15 @@ export async function contextoDoVendedor(
   if (padrao) {
     const { data: alvo } = await supabase
       .from("user_organizations")
-      .select("user_id, revoked_at")
+      .select("user_id, revoked_at, vende")
       .eq("organization_id", orgId)
       .eq("user_id", padrao)
       .maybeSingle();
-    const alvoLinha = alvo as { user_id: string; revoked_at: string | null } | null;
-    if (!alvoLinha || alvoLinha.revoked_at !== null) padrao = null;
+    const alvoLinha = alvo as { user_id: string; revoked_at: string | null; vende: boolean } | null;
+    // O alvo precisa continuar ATIVO e VENDENDO: uma coluna pode mudar depois
+    // da configuração, e mandar o pedido para quem não vende é a mesma
+    // incoerência da revogação, só que silenciosa.
+    if (!alvoLinha || alvoLinha.revoked_at !== null || !alvoLinha.vende) padrao = null;
   }
 
   return {

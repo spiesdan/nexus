@@ -126,7 +126,7 @@ describe("contextoDoVendedor", () => {
   it("lê vende e o padrão da linha do usuário na org", async () => {
     const { client, consultas } = supabaseCom(
       { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      { user_id: PADRAO, revoked_at: null },
+      { user_id: PADRAO, revoked_at: null, vende: true },
     );
     await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
       userId: QUEM,
@@ -140,7 +140,19 @@ describe("contextoDoVendedor", () => {
   it("padrão revogado depois de configurado vira null na leitura", async () => {
     const { client } = supabaseCom(
       { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
-      { user_id: PADRAO, revoked_at: "2026-12-03T00:00:00Z" },
+      { user_id: PADRAO, revoked_at: "2026-12-03T00:00:00Z", vende: true },
+    );
+    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: false,
+      vendedorPadraoUserId: null,
+    });
+  });
+
+  it("padrão que deixou de vender vira null na leitura", async () => {
+    const { client } = supabaseCom(
+      { vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null },
+      { user_id: PADRAO, revoked_at: null, vende: false },
     );
     await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
       userId: QUEM,
