@@ -29,3 +29,29 @@ export async function condicaoAtivaExiste(
     (c) => normalizaCondicao((c as { nome: string }).nome) === alvo,
   );
 }
+
+/**
+ * A regra vale para o que MUDA. Pedido antigo pode ter texto livre ("30/60",
+ * "28 dias"): editar outro campo e reenviar a mesma condição não pode dar 422.
+ * Só uma condição DIFERENTE da gravada precisa existir ativa.
+ */
+export function condicaoMudou(antes: string | null | undefined, depois: string | null | undefined): boolean {
+  return normalizaCondicao(antes ?? "") !== normalizaCondicao(depois ?? "");
+}
+
+/** true só quando a condição mudou e o novo valor não é vazio. */
+export function precisaValidarCondicao(
+  antes: string | null | undefined,
+  depois: string | null | undefined,
+): boolean {
+  return condicaoMudou(antes, depois) && Boolean(depois?.trim());
+}
+
+/** Duplicar copia a condição apenas se ela ainda existir ativa; senão, vazio. */
+export function condicaoParaDuplicar(
+  origem: string | null | undefined,
+  existeAtiva: boolean,
+): string | undefined {
+  const nome = origem?.trim() ?? "";
+  return nome && existeAtiva ? nome : undefined;
+}

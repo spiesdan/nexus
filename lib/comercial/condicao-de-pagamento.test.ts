@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   condicaoAtivaExiste,
+  condicaoMudou,
+  condicaoParaDuplicar,
   normalizaCondicao,
+  precisaValidarCondicao,
 } from "./condicao-de-pagamento";
 
 type Linha = { nome: string };
@@ -58,5 +61,23 @@ describe("condição de pagamento — nome cadastrado", () => {
     expect(filtros).toContainEqual(["organization_id", "org-1"]);
     expect(filtros).toContainEqual(["tipo", "prazo"]);
     expect(filtros).toContainEqual(["ativo", true]);
+  });
+});
+
+describe("mudança de condição em pedido antigo", () => {
+  it("legado inalterado não exige cadastro", () => {
+    expect(condicaoMudou("30/60", " 30/60 ")).toBe(false);
+    expect(precisaValidarCondicao("28 dias", "28 dias")).toBe(false);
+  });
+
+  it("mudança exige validação; vazio não", () => {
+    expect(precisaValidarCondicao("30/60", "PIX")).toBe(true);
+    expect(precisaValidarCondicao("30/60", "")).toBe(false);
+  });
+
+  it("duplicar só copia condição que ainda existe ativa", () => {
+    expect(condicaoParaDuplicar("PIX", true)).toBe("PIX");
+    expect(condicaoParaDuplicar("30/60 legado", false)).toBeUndefined();
+    expect(condicaoParaDuplicar(null, true)).toBeUndefined();
   });
 });

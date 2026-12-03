@@ -9,7 +9,7 @@
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { randomUUID } from "node:crypto";
 
-import { condicaoAtivaExiste } from "@/lib/comercial/condicao-de-pagamento";
+import { condicaoAtivaExiste, precisaValidarCondicao } from "@/lib/comercial/condicao-de-pagamento";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
@@ -84,11 +84,22 @@ export async function PATCH(
   const { id } = await params;
   const supabase = await createClient();
 
-  if (
-    parsed.data.condicao_pagamento?.trim() &&
-    !(await condicaoAtivaExiste(supabase, authz.org.orgId, parsed.data.condicao_pagamento))
-  ) {
-    return fail("invalid_condicao", "Condição de pagamento não cadastrada.", 422, { requestId });
+  if (parsed.data.condicao_pagamento !== undefined) {
+    // Legado inalterado passa: a ficha reenvia a condição antiga em qualquer
+    // edição de detalhe. Só uma condição DIFERENTE exige cadastro ativo.
+    const { data: atual } = await supabase
+      .from("commercial_orders")
+      .select("condicao_pagamento")
+      .eq("id", id)
+      .eq("organization_id", authz.org.orgId)
+      .maybeSingle();
+    const antes = (atual as { condicao_pagamento: string | null } | null)?.condicao_pagamento;
+    if (
+      precisaValidarCondicao(antes, parsed.data.condicao_pagamento) &&
+      !(await condicaoAtivaExiste(supabase, authz.org.orgId, parsed.data.condicao_pagamento!))
+    ) {
+      return fail("invalid_condicao", "Condição de pagamento não cadastrada.", 422, { requestId });
+    }
   }
 
   // ─── A MÁQUINA DE ESTADOS DO PEDIDO ────────────────────────────────────
