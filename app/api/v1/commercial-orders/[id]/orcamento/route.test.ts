@@ -180,8 +180,10 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
   it("legenda vazia usa a canônica com número, empresa e link", async () => {
     await chamar({ enviar: true });
     const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
-    expect(entrada.body).toContain("Orçamento #10 — Bill Comercio");
-    expect(entrada.body).toContain("https://app.test/o/ABCDEFGHJKMN");
+    expect(entrada.body).toBe(
+      "Olá! Segue o orçamento nº 10 da Bill Comercio, em PDF.\n\n" +
+        "Para aprovar online, abra: https://app.test/o/ABCDEFGHJKMN",
+    );
   });
 
   it("sem número configurado não envia e diz o motivo", async () => {
@@ -287,6 +289,9 @@ describe("POST /orcamento — envio como documento pela sessão configurada", ()
         pdf_nome: "pedido-10.pdf",
       });
       expect(JSON.stringify(corpo.data)).not.toContain("/o/");
+      const legenda = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as { body: string };
+      expect(legenda.body).toBe("Olá! Segue o pedido nº 10 da Bill Comercio, em PDF.");
+      expect(legenda.body).not.toContain("Para aprovar online");
       expect(garantirCodigoDoOrcamento).not.toHaveBeenCalled();
       expect(sendMessageHandler).toHaveBeenCalledTimes(1);
       const entrada = vi.mocked(sendMessageHandler).mock.calls[0]?.[2] as {

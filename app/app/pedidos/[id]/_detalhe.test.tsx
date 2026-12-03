@@ -465,7 +465,8 @@ describe("ficha do pedido — modal de orçamento com PDF", () => {
     const texto = await abrirModal(usuario);
 
     expect(texto.value).toBe(
-      "Olá! Segue o link para o Pedido #19538 feito na BILL COMERCIO DE ESTOPAS: https://app.test/o/ABCDEFGHJKMN",
+      "Olá! Segue o orçamento nº 19538 da BILL COMERCIO DE ESTOPAS, em PDF.\n\n" +
+        "Para aprovar online, abra: https://app.test/o/ABCDEFGHJKMN",
     );
     const telefone = screen.getByTestId("orcamento-telefone") as HTMLSelectElement;
     expect(telefone.tagName).toBe("SELECT");
@@ -639,7 +640,7 @@ describe("ficha — NF depois de gerado", () => {
  * ENVIO DO PDF DEPOIS DO ORÇAMENTO.
  *
  * Aprovado/faturado/concluído/expedido/entregue não têm link de aprovação: o
- * botão abre o modal já no envio direto, com "Segue o Pedido #N em PDF" e sem
+ * botão abre o modal já no envio direto, com a legenda de pedido (sem link) e sem
  * campo/link. Rascunho/em análise seguem no fluxo de link; cancelado não tem
  * ação. O menu chama a MESMA função do botão.
  */
@@ -680,7 +681,7 @@ describe("ficha — envio do PDF no pós-orçamento", () => {
     await usuario.click(screen.getByTestId("enviar-orcamento"));
 
     const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
-    expect(texto.value).toBe("Segue o Pedido #19538 em PDF");
+    expect(texto.value).toBe("Olá! Segue o pedido nº 19538 da Bill Higiene, em PDF.");
     expect(screen.queryByText(/Aprove por aqui/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Copiar link" })).toBeNull();
     expect(vi.mocked(apiClient.post)).not.toHaveBeenCalled();
@@ -689,7 +690,7 @@ describe("ficha — envio do PDF no pós-orçamento", () => {
     await waitFor(() =>
       expect(vi.mocked(apiClient.post)).toHaveBeenCalledWith(
         `/api/v1/commercial-orders/${PEDIDO_ID}/orcamento`,
-        { enviar: true, mensagem: "Segue o Pedido #19538 em PDF" },
+        { enviar: true, mensagem: "Olá! Segue o pedido nº 19538 da Bill Higiene, em PDF." },
       ),
     );
     expect(nexusToast.success).toHaveBeenCalledWith("PDF enviado");
@@ -703,7 +704,7 @@ describe("ficha — envio do PDF no pós-orçamento", () => {
     await usuario.click(screen.getByTestId("enviar-orcamento"));
 
     const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
-    expect(texto.value).toContain("Pedido #19538 em PDF");
+    expect(texto.value).toBe("Olá! Segue o pedido nº 19538 da Bill Higiene, em PDF.");
     expect(screen.queryByText(/Aprove por aqui/)).toBeNull();
   });
 
@@ -724,6 +725,6 @@ describe("ficha — envio do PDF no pós-orçamento", () => {
     await usuario.click(await screen.findByRole("menuitem", { name: "Enviar PDF por WhatsApp" }));
 
     const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
-    expect(texto.value).toBe("Segue o Pedido #19538 em PDF");
+    expect(texto.value).toBe("Olá! Segue o pedido nº 19538 da Bill Higiene, em PDF.");
   });
 });

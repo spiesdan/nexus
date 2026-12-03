@@ -8,13 +8,13 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
+import { legendaDoEnvio } from "@/lib/comercial/legenda-orcamento";
 import { garantirCodigoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
 import { pepperDoOrcamentoInvalido } from "@/lib/comercial/pepper";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { formatCentsBRL } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -219,15 +219,16 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     return okPrivado({ ...payload, enviado: false, motivo: "sessao_caida" }, { requestId });
   }
 
+  // O fallback é a MESMA função do textarea do modal — nada de segunda cópia
+  // do texto. Orçamento exige link; pedido ignora a url de propósito.
   const legenda =
     (parsed.data.mensagem ?? "").trim() ||
-    (ehOrcamento
-      ? `Orçamento #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
-        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-        `Veja os itens e aprove por aqui: ${url}`
-      : `Pedido #${gerado.numero} — ${gerado.nomeEmpresa}\n` +
-        `Total: ${formatCentsBRL(pedido.total_cents)}\n` +
-        `Segue o PDF do pedido.`);
+    legendaDoEnvio({
+      tipo: ehOrcamento ? "orcamento" : "pedido",
+      numero: gerado.numero,
+      empresa: gerado.nomeEmpresa,
+      url,
+    });
 
   let conversaId: string;
   const curto = randomUUID().slice(0, 8);
