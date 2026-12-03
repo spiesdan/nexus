@@ -192,6 +192,14 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "quem o colocasse na branch protection — o desfecho tem que sair de um " +
       "passo que executa, não da ausência do job.",
   },
+  "e2e-artefato.yml::artefato": {
+    condicao:
+      "github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v'))",
+    efeito:
+      "Prova a imagem publicada da tag contra um Supabase efêmero, sem secret. " +
+      "Desligado, o deploy fica só com o smoke de health/redirect e sem a " +
+      "jornada completa contra o artefato que foi para a VPS.",
+  },
   "smoke-pos-deploy.yml::smoke": {
     condicao: null,
     efeito:
