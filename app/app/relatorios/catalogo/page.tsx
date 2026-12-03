@@ -1,4 +1,12 @@
 import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export const metadata = { title: "Catálogo de relatórios" };
 import { Badge } from "@/components/ui/badge";
@@ -73,25 +81,25 @@ export default function CatalogoDeRelatoriosPage() {
         <Badge variant="destructive">{faltam} sem equivalente</Badge>
       </div>
 
-      <Card className="overflow-hidden p-0">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground">
-            <tr>
-              <th scope="col" className="p-3 font-medium">Relatório do Mercos</th>
-              <th scope="col" className="p-3 font-medium">Grupo</th>
-              <th scope="col" className="p-3 font-medium">No Nexus</th>
-              <th scope="col" className="p-3 font-medium">Estado</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+      <Card className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Relatório do Mercos</TableHead>
+              <TableHead>Grupo</TableHead>
+              <TableHead>No Nexus</TableHead>
+              <TableHead>Estado</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {CATALOGO.map((r) => (
-              <tr key={r.nome}>
-                <td className="p-3">
+              <TableRow key={r.nome}>
+                <TableCell>
                   <p className="font-medium text-text">{r.nome}</p>
                   {r.nota && <p className="text-xs text-muted-foreground">{r.nota}</p>}
-                </td>
-                <td className="p-3 text-muted-foreground">{r.grupo}</td>
-                <td className="p-3">
+                </TableCell>
+                <TableCell className="text-muted-foreground">{r.grupo}</TableCell>
+                <TableCell>
                   {r.nexus ? (
                     <a className="text-accent-ink underline" href={r.nexus}>
                       {r.nexus}
@@ -99,8 +107,8 @@ export default function CatalogoDeRelatoriosPage() {
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
-                </td>
-                <td className="p-3">
+                </TableCell>
+                <TableCell>
                   <Badge
                     variant={
                       r.estado === "ok" ? "success" : r.estado === "parcial" ? "warning" : "destructive"
@@ -108,11 +116,11 @@ export default function CatalogoDeRelatoriosPage() {
                   >
                     {ROTULO[r.estado]}
                   </Badge>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </Card>
     </div>
   );

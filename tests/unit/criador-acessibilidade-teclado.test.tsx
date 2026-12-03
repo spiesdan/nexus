@@ -202,11 +202,11 @@ describe("atalhos de teclado", () => {
   it("`/` DENTRO de um campo não é roubada (escrever data continua possível)", () => {
     montarEditor();
     const busca = screen.getByRole("combobox", { name: TEXTO.buscarProduto });
-    const condicao = document.getElementById("condicao") as HTMLInputElement;
+    const campo = document.getElementById("desconto") as HTMLInputElement;
 
-    condicao.focus();
-    fireEvent.keyDown(condicao, { key: "/" });
-    expect(document.activeElement).toBe(condicao);
+    campo.focus();
+    fireEvent.keyDown(campo, { key: "/" });
+    expect(document.activeElement).toBe(campo);
     expect(document.activeElement).not.toBe(busca);
   });
 
