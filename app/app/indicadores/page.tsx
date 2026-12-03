@@ -153,6 +153,7 @@ export default async function IndicadoresPage({
     mesAtual,
     ehMesAtual,
     rotuloMes: `${ROTULOS_MES[Number(mm || "0") - 1] ?? mm}/${ano.slice(2)}`,
+    nomeLoja: activeOrg.name,
     diaHoje: diasDecorridos,
     serie: ag.serieDiaria.map((s, i) => ({
       dia: Number(s.dia.slice(8, 10)),
