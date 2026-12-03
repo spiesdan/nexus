@@ -179,7 +179,11 @@ export default async function IndicadoresPage({
     positivacao: {
       compraram: ag.positivacao.compraram,
       base: ag.positivacao.base,
-      pct: ag.positivacao.base > 0 ? (ag.positivacao.compraram / ag.positivacao.base) * 100 : 0,
+      pct: ag.positivacao.pct,
+      novos: ag.positivacao.novos,
+      ativos: ag.positivacao.ativos,
+      inativosRecentes: ag.positivacao.inativosRecentes,
+      inativosAntigos: ag.positivacao.inativosAntigos,
     },
     abc: {
       faixas: (() => {

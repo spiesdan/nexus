@@ -57,3 +57,42 @@ export async function carregarJanelaDeVendas(
   }
   return { linhas, cortado };
 }
+
+/**
+ * ÚLTIMA COMPRA ANTES DE UMA DATA, por contato — só para os poucos clientes
+ * que positivaram no mês sem histórico dentro da janela de 14 meses.
+ *
+ * Sem isto, um cliente que não comprava há 15 meses seria contado como "novo"
+ * na positivação. A consulta recebe o mês de corte e devolve o último dia de
+ * compra ANTERIOR a ele; contato sem linha volta como ausente = novo de fato.
+ */
+export async function carregarUltimasComprasAntes(
+  supabase: SupabaseClient,
+  orgId: string,
+  contactIds: string[],
+  antesDe: string,
+  porLote = 80,
+): Promise<Map<string, string>> {
+  const ultima = new Map<string, string>();
+  const ids = [...new Set(contactIds)];
+  for (let i = 0; i < ids.length; i += porLote) {
+    const lote = ids.slice(i, i + porLote);
+    const { data } = await supabase
+      .from("commercial_orders")
+      .select("contact_id, created_at, status")
+      .eq("organization_id", orgId)
+      .not("status", "in", "(rascunho,cancelado)")
+      .in("contact_id", lote)
+      .lt("created_at", `${antesDe}T00:00:00Z`)
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    for (const linha of (data ?? []) as { contact_id: string | null; created_at: string }[]) {
+      const id = linha.contact_id;
+      if (!id) continue;
+      const dia = linha.created_at.slice(0, 10);
+      const atual = ultima.get(id);
+      if (!atual || atual < dia) ultima.set(id, dia);
+    }
+  }
+  return ultima;
+}

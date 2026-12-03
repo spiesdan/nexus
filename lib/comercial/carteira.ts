@@ -100,7 +100,110 @@ export function situacaoDaCarteira(args: {
   };
 }
 
-/** Quantos clientes distintos compraram no mês (base da positivação). */
+export interface PositivacaoDoMes {
+  /** Clientes distintos que compraram no mês (as quatro fatias somam isto). */
+  compraram: number;
+  novos: number;
+  ativos: number;
+  inativosRecentes: number;
+  inativosAntigos: number;
+  /** Clientes ativos no último dia do mês anterior — denominador do Mercos. */
+  base: number;
+  pct: number;
+  /**
+   * Compradores do mês sem histórico de compra DENTRO da janela lida. Quem
+   * chama busca o último pedido anterior no banco para não chamar de "novo"
+   * um cliente que só ficou fora dos 14 meses da janela.
+   */
+  semHistorico: string[];
+}
+
+/** Dia anterior a "YYYY-MM-DD", em UTC (mesma convenção do resto do módulo). */
+function diaAnterior(dia: string): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * POSITIVAÇÃO NO MOLDE DO MERCOS (medido no widget e na API em 2026-12-03).
+ *
+ * Para cada cliente que comprou no mês, olha a compra ANTERIOR e classifica a
+ * situação em que ele estava antes de ser positivado:
+ * - novo: nunca comprou antes;
+ * - ativo: última compra dentro de um ciclo médio;
+ * - inativo recente: entre um e dois ciclos;
+ * - inativo antigo: mais de dois ciclos.
+ *
+ * O percentual é `positivados / clientes ativos no fim do mês anterior`, que é
+ * a conta do Mercos ("X% dos clientes ativos foram positivados neste mês").
+ */
+export function positivacaoDoMes(args: {
+  pedidos: VendaParaCarteira[];
+  anoMes: string;
+  cicloDias?: number;
+  /** Última compra antes do mês para quem não tem histórico na janela. */
+  ultimaCompraAntesDoMes?: Map<string, string>;
+}): PositivacaoDoMes {
+  const ciclo = args.cicloDias ?? cicloMedioDias(args.pedidos);
+  const inicio = `${args.anoMes}-01`;
+  const fimAnterior = diaAnterior(inicio);
+
+  const ultimaAntes = new Map<string, string>();
+  const primeiraNoMes = new Map<string, string>();
+  for (const p of soVendas(args.pedidos)) {
+    const id = p.contact_id as string;
+    if (p.dia < inicio) {
+      const atual = ultimaAntes.get(id);
+      if (!atual || atual < p.dia) ultimaAntes.set(id, p.dia);
+    } else if (p.dia.startsWith(args.anoMes)) {
+      const atual = primeiraNoMes.get(id);
+      if (!atual || atual > p.dia) primeiraNoMes.set(id, p.dia);
+    }
+  }
+  for (const [id, dia] of args.ultimaCompraAntesDoMes ?? []) {
+    if (dia >= inicio) continue;
+    const atual = ultimaAntes.get(id);
+    if (!atual || atual < dia) ultimaAntes.set(id, dia);
+  }
+
+  let base = 0;
+  for (const dia of ultimaAntes.values()) {
+    if (diasEntre(dia, fimAnterior) <= ciclo) base++;
+  }
+
+  let novos = 0;
+  let ativos = 0;
+  let recentes = 0;
+  let antigos = 0;
+  const semHistorico: string[] = [];
+  for (const [id, primeira] of primeiraNoMes) {
+    const anterior = ultimaAntes.get(id);
+    if (!anterior) {
+      novos++;
+      semHistorico.push(id);
+      continue;
+    }
+    const gap = diasEntre(anterior, primeira);
+    if (gap <= ciclo) ativos++;
+    else if (gap <= ciclo * 2) recentes++;
+    else antigos++;
+  }
+
+  const compraram = primeiraNoMes.size;
+  return {
+    compraram,
+    novos,
+    ativos,
+    inativosRecentes: recentes,
+    inativosAntigos: antigos,
+    base,
+    pct: base > 0 ? (compraram / base) * 100 : 0,
+    semHistorico,
+  };
+}
+
+/** Quantos clientes distintos compraram no mês. */
 export function clientesNoMes(pedidos: VendaParaCarteira[], anoMes: string): number {
   const ids = new Set<string>();
   for (const p of soVendas(pedidos)) {

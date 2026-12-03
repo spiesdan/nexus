@@ -1,6 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { cicloMedioDias, clientesNoMes, curvaABC, situacaoDaCarteira } from "./carteira";
+import {
+  cicloMedioDias,
+  curvaABC,
+  positivacaoDoMes,
+  situacaoDaCarteira,
+  type PositivacaoDoMes,
+} from "./carteira";
 import { contaComoVenda } from "./dashboard";
 import {
   diaNoFuso,
@@ -8,7 +14,7 @@ import {
   totaisDoMes,
   vendasPorVendedor,
 } from "./inteligencia";
-import { carregarJanelaDeVendas } from "./janela";
+import { carregarJanelaDeVendas, carregarUltimasComprasAntes } from "./janela";
 
 /**
  * AGREGADOS DO MÊS — fonte única do painel Indicadores e do Indicador IA.
@@ -26,7 +32,7 @@ export interface AgregadosIndicadores {
   metasVendedores: Record<string, number>;
   ranking: { vendedorId: string; total: number; qtd: number; ticket: number; clientes: number }[];
   carteira: { ativos: number; inativosRecentes: number; inativosAntigos: number; prospects: number; cicloDias: number };
-  positivacao: { compraram: number; base: number };
+  positivacao: PositivacaoDoMes;
   abc: { faixa: string; clientes: number; cents: number }[];
   faturado: number;
   naoFaturado: number;
@@ -146,8 +152,26 @@ export async function agregadosDoMes(args: {
   }));
   const ciclo = cicloMedioDias(paraCarteira);
   const carteira = situacaoDaCarteira({ pedidos: paraCarteira, totalContatos: totalContatos ?? 0, hoje, cicloDias: ciclo });
-  const compraram = clientesNoMes(paraCarteira, mes);
-  const basePositivacao = carteira.ativos + carteira.inativosRecentes + carteira.inativosAntigos;
+  // A janela de 14 meses cobre a situação anterior da maioria. Quem comprou no
+  // mês sem NENHUMA compra na janela pode ser novo de verdade ou um cliente
+  // antigo que voltou: busca o último pedido antes do mês só para esses ids.
+  let positivacao = positivacaoDoMes({ pedidos: paraCarteira, anoMes: mes, cicloDias: ciclo });
+  if (positivacao.semHistorico.length > 0) {
+    const anterior = await carregarUltimasComprasAntes(
+      supabase,
+      orgId,
+      positivacao.semHistorico,
+      `${mes}-01`,
+    );
+    if (anterior.size > 0) {
+      positivacao = positivacaoDoMes({
+        pedidos: paraCarteira,
+        anoMes: mes,
+        cicloDias: ciclo,
+        ultimaCompraAntesDoMes: anterior,
+      });
+    }
+  }
 
   const porCliente = new Map<string, number>();
   for (const p of linhas) {
@@ -172,7 +196,7 @@ export async function agregadosDoMes(args: {
         prospects: carteira.prospects,
         cicloDias: carteira.cicloDias,
       },
-      positivacao: { compraram, base: basePositivacao },
+      positivacao,
       abc: abc.faixas.map((f) => ({ faixa: f.faixa, clientes: f.clientes, cents: f.cents })),
       faturado,
       naoFaturado,

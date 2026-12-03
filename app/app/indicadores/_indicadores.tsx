@@ -64,7 +64,15 @@ export interface DadosIndicadores {
     cicloDias: number;
     total: number;
   };
-  positivacao: { compraram: number; base: number; pct: number };
+  positivacao: {
+    compraram: number;
+    base: number;
+    pct: number;
+    novos: number;
+    ativos: number;
+    inativosRecentes: number;
+    inativosAntigos: number;
+  };
   abc: { faixas: { faixa: string; clientes: number; cents: number; pct: number }[]; total: number };
   ranking: {
     id: string;

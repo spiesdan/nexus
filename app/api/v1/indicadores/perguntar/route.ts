@@ -93,7 +93,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     mes,
     fuso,
     hoje,
-    inicioJanela: `${deslocarMes(mes, -12)}-01`,
+    inicioJanela: `${deslocarMes(mes, -13)}-01`,
   });
 
   const contexto = {
@@ -103,7 +103,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     meta_cents: ag.metaLoja,
     ranking_top10: ag.ranking.slice(0, 10).map((r) => ({ vendedor: r.vendedorId, total_cents: r.total, pedidos: r.qtd, ticket_cents: r.ticket })),
     carteira: ag.carteira,
-    positivacao: ag.positivacao,
+    // `semHistorico` são ids de contato usados só na classificação — não vão
+    // para o prompt da IA nem para a resposta.
+    positivacao: {
+      compraram: ag.positivacao.compraram,
+      base: ag.positivacao.base,
+      pct: ag.positivacao.pct,
+      novos: ag.positivacao.novos,
+      ativos: ag.positivacao.ativos,
+      inativos_recentes: ag.positivacao.inativosRecentes,
+      inativos_antigos: ag.positivacao.inativosAntigos,
+    },
     curva_abc: ag.abc,
     faturado_cents: ag.faturado,
     nao_faturado_cents: ag.naoFaturado,
