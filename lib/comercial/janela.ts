@@ -73,6 +73,7 @@ export async function carregarUltimasComprasAntes(
   antesDe: string,
   porLote = 80,
 ): Promise<Map<string, string>> {
+  const LIMITE = 2000;
   const ultima = new Map<string, string>();
   const ids = [...new Set(contactIds)];
   for (let i = 0; i < ids.length; i += porLote) {
@@ -85,13 +86,35 @@ export async function carregarUltimasComprasAntes(
       .in("contact_id", lote)
       .lt("created_at", `${antesDe}T00:00:00Z`)
       .order("created_at", { ascending: false })
-      .limit(2000);
-    for (const linha of (data ?? []) as { contact_id: string | null; created_at: string }[]) {
+      .limit(LIMITE);
+    const linhas = (data ?? []) as { contact_id: string | null; created_at: string }[];
+    for (const linha of linhas) {
       const id = linha.contact_id;
       if (!id) continue;
       const dia = linha.created_at.slice(0, 10);
       const atual = ultima.get(id);
       if (!atual || atual < dia) ultima.set(id, dia);
+    }
+
+    // Lote no teto = a consulta pode ter cortado o histórico de um cliente
+    // com muitos pedidos e escondido a última compra de outro. Quem apareceu
+    // no resultado já está correto (a ordem é desc, a primeira linha de cada
+    // contato é a mais nova); só os ausentes precisam de consulta individual.
+    if (linhas.length === LIMITE) {
+      for (const id of lote) {
+        if (ultima.has(id)) continue;
+        const { data: uma } = await supabase
+          .from("commercial_orders")
+          .select("created_at")
+          .eq("organization_id", orgId)
+          .eq("contact_id", id)
+          .not("status", "in", "(rascunho,cancelado)")
+          .lt("created_at", `${antesDe}T00:00:00Z`)
+          .order("created_at", { ascending: false })
+          .limit(1);
+        const dia = (uma?.[0] as { created_at?: string } | undefined)?.created_at?.slice(0, 10);
+        if (dia) ultima.set(id, dia);
+      }
     }
   }
   return ultima;
