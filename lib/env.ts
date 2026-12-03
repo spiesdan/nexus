@@ -459,9 +459,11 @@ const schema = z.object({
   // LGPD export (S-08.04)
   LGPD_SIGNING_KEY: z.string().optional().default(""),
   /**
-   * Pepper do código curto do orçamento (3.2.8). 32+ bytes; sem fallback de
-   * dev no caminho que emite/resolve. Em produção o boot abaixo falha se
-   * faltar; em dev/teste o módulo do código lança ao ser usado.
+   * Pepper do código curto do orçamento (3.2.8). 32+ bytes quando definido.
+   * Ausente ou curto, o pepper é DERIVADO do INTERNAL_SECRET em
+   * `lib/comercial/pepper.ts` (instalação existente não sobe quebrada por uma
+   * variável que a release anterior não sabia gerar). O valor explícito sempre
+   * vence e nunca é sobrescrito.
    */
   ORCAMENTO_CODE_PEPPER: z.string().optional().default(""),
   LGPD_EXPORT_EXPIRES_HOURS: z.string().optional().default("72"),
@@ -547,17 +549,10 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
-if (
-  env.NODE_ENV === "production" &&
-  // O `next build` roda com NODE_ENV=production e coleta dados de páginas; o
-  // pepper só é exigido no BOOT do servidor, não na construção da imagem.
-  process.env.NEXT_PHASE !== "phase-production-build" &&
-  new TextEncoder().encode(env.ORCAMENTO_CODE_PEPPER.trim()).length < 32
-) {
-  throw new Error(
-    "ORCAMENTO_CODE_PEPPER ausente ou com menos de 32 bytes: o link curto do orçamento não pode ser emitido/resolvido em produção. Gere com `openssl rand -base64 32`.",
-  );
-}
+// O pepper do link curto NÃO derruba o boot: sem valor explícito ele é derivado
+// do INTERNAL_SECRET em `lib/comercial/pepper.ts`; se o segredo for curto, a
+// derivação falha fechada (link público 503 + health invalid) em vez de tirar a
+// instalação inteira do ar. `INTERNAL_SECRET` vazio continua `required()`.
 
 // Soft warning for env-gated AI keys (worker degrades gracefully but operators
 // should know when the bot is silent for config reasons).

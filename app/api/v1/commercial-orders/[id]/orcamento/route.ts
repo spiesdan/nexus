@@ -9,6 +9,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { ensureConversation } from "@/lib/automation/start-conversation";
 import { sessaoDeEnvioValida } from "@/lib/channels";
 import { garantirCodigoDoOrcamento } from "@/lib/comercial/orcamento-codigo-db";
+import { pepperDoOrcamentoInvalido } from "@/lib/comercial/pepper";
 import { gerarOrcamentoPdf } from "@/lib/comercial/orcamento-pdf";
 import { normalizaTelefone } from "@/lib/contacts/csv";
 import { env } from "@/lib/env";
@@ -99,11 +100,16 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     });
   }
   if (!ehOrcamento && !ehPosOrcamento) {
+    return fail("conflict", "Este status não permite enviar o PDF do pedido.", 409, { requestId });
+  }
+  // FAIL-CLOSED ESCOPADO: com pepper explícito curto a chave não entra em
+  // HMAC. O pedido pós-orçamento (PDF sem link) continua funcionando.
+  if (ehOrcamento && pepperDoOrcamentoInvalido()) {
     return fail(
-      "conflict",
-      "Este status não permite enviar o PDF do pedido.",
-      409,
-      { requestId },
+      "unavailable",
+      "O link de aprovação está indisponível: ORCAMENTO_CODE_PEPPER precisa ter 32+ bytes.",
+      503,
+      { requestId, headers: NO_STORE },
     );
   }
   if (ehPosOrcamento && !enviar) {
@@ -196,7 +202,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   const sessaoConfigurada =
     config && typeof config.channel_session_id === "string" ? config.channel_session_id : null;
   if (!sessaoConfigurada) {
-    return okPrivado({ ...payload, enviado: false, motivo: "sem_numero_configurado" }, { requestId });
+    return okPrivado(
+      { ...payload, enviado: false, motivo: "sem_numero_configurado" },
+      { requestId },
+    );
   }
 
   // Revalidação imediata antes de enviar, e SEM cair para outra sessão: a

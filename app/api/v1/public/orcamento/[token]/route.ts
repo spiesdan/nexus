@@ -5,6 +5,11 @@ import type { NextRequest } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import { limitarOrcamentoPublico, registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import {
+  ehTokenV1,
+  pepperDoOrcamentoInvalido,
+  segredoInternoCurto,
+} from "@/lib/comercial/pepper-config";
+import {
   aprovarOrcamentoPublico,
   carregarOrcamentoPublico,
 } from "@/lib/comercial/orcamento-publico";
@@ -41,6 +46,19 @@ const CABECALHOS_PUBLICOS = {
   "Referrer-Policy": "no-referrer",
 } as const;
 
+/** Config que impede a chave de entrar em HMAC (pepper explícito curto). */
+function pepperIndisponivel(requestId: string): Response {
+  return fail(
+    "unavailable",
+    "O link público do orçamento está temporariamente indisponível.",
+    503,
+    {
+      requestId,
+      headers: CABECALHOS_PUBLICOS,
+    },
+  );
+}
+
 function barradoPorLimite(requestId: string, segundos: number): Response {
   return fail("rate_limited", "Muitas tentativas. Tente em alguns minutos.", 429, {
     requestId,
@@ -53,11 +71,15 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+  const { token } = await params;
+
+  if (pepperDoOrcamentoInvalido() || (ehTokenV1(token) && segredoInternoCurto())) {
+    return pepperIndisponivel(requestId);
+  }
 
   const espera = await limitarOrcamentoPublico(req.headers, "pagina");
   if (espera !== null) return barradoPorLimite(requestId, espera);
 
-  const { token } = await params;
   const admin = createAdminClient();
   const orcamento = await carregarOrcamentoPublico(admin, token);
   if (!orcamento) {
@@ -75,11 +97,14 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+  const { token } = await params;
+
+  if (pepperDoOrcamentoInvalido() || (ehTokenV1(token) && segredoInternoCurto())) {
+    return pepperIndisponivel(requestId);
+  }
 
   const espera = await limitarOrcamentoPublico(req.headers, "pagina");
   if (espera !== null) return barradoPorLimite(requestId, espera);
-
-  const { token } = await params;
 
   const corpo = (await req.json().catch(() => null)) as { acao?: unknown } | null;
   if (!corpo || corpo.acao !== "aprovar") {

@@ -25,7 +25,13 @@ import { timingSafeEqual } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { ok } from "@/lib/api/wrappers";
 
-import { checkRateLimit, rateLimitBackend, statusDeSaudeDoRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { saudeDoPepperDoOrcamento } from "@/lib/comercial/pepper";
+import { segredoInternoCurto } from "@/lib/comercial/pepper-config";
+import {
+  checkRateLimit,
+  rateLimitBackend,
+  statusDeSaudeDoRateLimit,
+} from "@/lib/ai/dispatcher/rate-limit";
 import { env } from "@/lib/env";
 import { alvoDe, classificarFalhaDeAlcance, type FalhaDeAlcance } from "@/lib/net/alcance";
 
@@ -40,7 +46,8 @@ type MotivoDeFalha =
   | "credencial_recusada"
   | "resposta_inesperada"
   | "nao_configurado"
-  | "fallback_em_memoria";
+  | "fallback_em_memoria"
+  | "segredo_curto";
 
 type Check = {
   status: CheckStatus;
@@ -51,6 +58,10 @@ type Check = {
   target?: string;
   /** Onde o contador de rate limit está AGORA: Redis compartilhado ou memória do processo. */
   backend?: "redis" | "memoria";
+  /** Origem do pepper do link curto; o valor nunca sai. */
+  origem?: "env" | "derived" | "invalid";
+  /** 8 hex de HMAC(pepper, "fingerprint") — para comparar app e worker. */
+  fingerprint?: string;
 };
 
 const TIMEOUT_MS = 3_000;
@@ -58,9 +69,7 @@ const TIMEOUT_MS = 3_000;
 async function withTimeout<T>(p: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
   return Promise.race([
     p,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms),
-    ),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`timeout after ${ms}ms`)), ms)),
   ]);
 }
 
@@ -109,7 +118,12 @@ async function checkRedis(): Promise<Check> {
   const url = env.UPSTASH_REDIS_REST_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
-    return { status: "degraded", latency_ms: 0, error: "not_configured", reason: "nao_configurado" };
+    return {
+      status: "degraded",
+      latency_ms: 0,
+      error: "not_configured",
+      reason: "nao_configurado",
+    };
   }
   try {
     // Protocolo REST do Upstash (compatível com serverless-redis-http): comando no
@@ -177,7 +191,12 @@ async function checkWaha(): Promise<Check> {
   const t0 = Date.now();
   const base = env.WAHA_API_BASE_URL;
   if (!base) {
-    return { status: "degraded", latency_ms: 0, error: "not_configured", reason: "nao_configurado" };
+    return {
+      status: "degraded",
+      latency_ms: 0,
+      error: "not_configured",
+      reason: "nao_configurado",
+    };
   }
   try {
     // /api/sessions valida conectividade E autenticação num tiro só. O WAHA Core não
@@ -276,11 +295,29 @@ export async function GET(req: NextRequest) {
 
   const verboso = req.nextUrl.searchParams.get("verbose") === "1" && segredoInternoConfere(req);
   const filtrar = verboso ? (c: Check) => c : semAlvo;
+  const pepper = saudeDoPepperDoOrcamento();
   const checks = {
     supabase: filtrar(supabase),
     redis: filtrar(redis),
     rate_limit: filtrar(rateLimit),
     waha: filtrar(waha),
+    // Diagnóstico, não segredo: origem + fingerprint. Derivado/inválido deixa
+    // o agregado em `degraded` (HTTP continua 200), como o parecer pediu.
+    // Independente do pepper: o MESMO segredo é HMAC do v1 e bearer interno.
+    // Curto = down; o valor nunca sai.
+    internal_secret: filtrar({
+      status: segredoInternoCurto() ? "down" : "ok",
+      latency_ms: 0,
+      ...(segredoInternoCurto() ? { reason: "segredo_curto" as const } : {}),
+    }),
+    orcamento_pepper: filtrar({
+      // Derivado = degraded (funciona, mas é ponte); invalid = down (o valor
+      // curto não entra em HMAC e o link público está em 503).
+      status: pepper.origem === "env" ? "ok" : pepper.origem === "derived" ? "degraded" : "down",
+      latency_ms: 0,
+      origem: pepper.origem,
+      fingerprint: pepper.fingerprint,
+    }),
   };
 
   const anyDown = Object.values(checks).some((c) => c.status === "down");

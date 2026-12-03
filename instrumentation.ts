@@ -7,6 +7,12 @@ export async function register() {
   validarConfiguracaoStripe();
   if (process.env.NEXT_RUNTIME === "nodejs") {
     await import("./sentry.server.config");
+    // Resolve o pepper do link curto no BOOT: se ele vier derivado do
+    // INTERNAL_SECRET, o aviso único sai aqui e não no primeiro link emitido.
+    // Import dinâmico de propósito — o módulo usa `node:crypto` e não pode
+    // entrar no bundle do runtime edge.
+    const { aquecerPepperDoOrcamento } = await import("./lib/comercial/pepper");
+    aquecerPepperDoOrcamento();
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {

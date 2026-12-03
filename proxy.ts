@@ -4,6 +4,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { limitarOrcamentoPublico } from "@/lib/comercial/orcamento-limite";
+import {
+  ehTokenV1,
+  pepperDoOrcamentoInvalido,
+  segredoInternoCurto,
+} from "@/lib/comercial/pepper-config";
 import { BILLING_GATE_ALLOWLIST } from "@/lib/billing/gate";
 import { lerConfiguracaoBilling } from "@/lib/billing/config";
 import {
@@ -35,13 +40,32 @@ export async function proxy(request: NextRequest) {
   // LINK PÚBLICO DO ORÇAMENTO: limite antes de qualquer render. A página não
   // consegue responder 429 por si; o proxy consegue, e cobre página e PDF.
   if (pathname.startsWith("/o/")) {
+    // FAIL-CLOSED ESCOPADO: pepper explícito curto não entra em HMAC. O app
+    // sobe, mas o link público responde 503; o operador corrige a env.
+    // O v1 também falha fechado quando o INTERNAL_SECRET é curto — só ele,
+    // porque o código curto não depende desse segredo.
+    const tokenDoPath = pathname.split("/")[2] ?? "";
+    if (pepperDoOrcamentoInvalido() || (ehTokenV1(tokenDoPath) && segredoInternoCurto())) {
+      return new NextResponse(
+        '<!doctype html><meta charset="utf-8"><title>Indisponível</title><p>Este link está temporariamente indisponível. Tente mais tarde ou peça um novo link.</p>',
+        {
+          status: 503,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "private, no-store",
+            "referrer-policy": "no-referrer",
+            "x-request-id": requestId,
+          },
+        },
+      );
+    }
     const retryAfter = await limitarOrcamentoPublico(
       request.headers,
       pathname.endsWith("/pdf") ? "pdf" : "pagina",
     );
     if (retryAfter !== null) {
       return new NextResponse(
-        "<!doctype html><meta charset=\"utf-8\"><title>Muitas tentativas</title><p>Muitas tentativas. Tente em alguns minutos.</p>",
+        '<!doctype html><meta charset="utf-8"><title>Muitas tentativas</title><p>Muitas tentativas. Tente em alguns minutos.</p>',
         {
           status: 429,
           headers: {
@@ -150,8 +174,7 @@ export async function proxy(request: NextRequest) {
   // as APIs de um tenant suspenso operando (há handler com service role que não
   // chama requireRole). Deny-by-default com allowlist EXATA; kill-switch sem
   // escrita. Webhooks/crons já voltaram no isPublicPath acima.
-  const caminhoGateado =
-    pathname.startsWith("/app") || pathname.startsWith("/api/v1/");
+  const caminhoGateado = pathname.startsWith("/app") || pathname.startsWith("/api/v1/");
   if (
     caminhoGateado &&
     !BILLING_GATE_ALLOWLIST.includes(pathname) &&

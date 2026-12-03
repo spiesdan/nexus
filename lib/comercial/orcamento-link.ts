@@ -19,7 +19,10 @@
  * com o prefixo `orcamento:` na derivação: um token de convite de equipe nunca
  * pode valer como link de orçamento, nem o contrário.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
+
+import { hmacSha256Base64Url } from "./hmac";
+import { segredoInternoCurto } from "./pepper-config";
 
 const VERSAO = "v1";
 
@@ -46,7 +49,7 @@ function segredo(): string {
 }
 
 function assinar(payload: string): string {
-  return createHmac("sha256", `orcamento:${segredo()}`).update(payload).digest("base64url");
+  return hmacSha256Base64Url(`orcamento:${segredo()}`, payload);
 }
 
 export function assinarOrcamento(p: {
@@ -56,6 +59,10 @@ export function assinarOrcamento(p: {
   agoraMs?: number;
   validadeDias?: number;
 }): string {
+  if (segredoInternoCurto()) {
+    // Fail-closed ANTES de qualquer HMAC: segredo curto não assina link v1.
+    throw new Error("INTERNAL_SECRET com menos de 32 bytes: link v1 indisponível.");
+  }
   const agora = p.agoraMs ?? Date.now();
   const dias = p.validadeDias ?? VALIDADE_DO_LINK_DIAS;
   const carga: CargaAssinada = {
@@ -72,6 +79,9 @@ export function assinarOrcamento(p: {
  * mostra "link inválido" em vez de 500.
  */
 export function verificarOrcamento(token: string, agoraMs = Date.now()): CargaDoLink | null {
+  // Fail-closed ANTES do HMAC: com segredo curto, nem tenta verificar. O link
+  // v1 fica inválido (404/tela), o código curto segue pelo pepper explícito.
+  if (segredoInternoCurto()) return null;
   const partes = token.split(".");
   if (partes.length !== 3) return null;
   const [versao, payload, assinatura] = partes;

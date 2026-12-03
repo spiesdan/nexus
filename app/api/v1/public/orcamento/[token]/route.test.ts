@@ -7,7 +7,7 @@
  * existe — porque a tela mostra uma mensagem diferente para cada um.
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { limitarOrcamentoPublico, registrarCodigoInvalido } from "@/lib/comercial/orcamento-limite";
 import {
@@ -36,6 +36,7 @@ function post(corpoo: unknown): NextRequest {
 }
 
 beforeEach(() => {
+  process.env.ORCAMENTO_CODE_PEPPER = "p".repeat(44);
   vi.clearAllMocks();
   vi.mocked(limitarOrcamentoPublico).mockResolvedValue(null);
   vi.mocked(registrarCodigoInvalido).mockResolvedValue(undefined);
@@ -77,6 +78,30 @@ describe("GET /api/v1/public/orcamento/[token]", () => {
     const corpo = (await resposta.json()) as { data: { numero: number } };
     expect(corpo.data.numero).toBe(42);
     expect(vi.mocked(carregarOrcamentoPublico)).toHaveBeenCalledWith(expect.anything(), "tok");
+  });
+});
+
+describe("pepper explícito curto — fail-closed escopado", () => {
+  it("GET e POST respondem 503 sem consultar nem gravar o token", async () => {
+    const anterior = process.env.ORCAMENTO_CODE_PEPPER;
+    process.env.ORCAMENTO_CODE_PEPPER = "1234567890";
+    try {
+      const { GET, POST } = await import("./route");
+      const respostaGet = await GET(new NextRequest("http://localhost/x"), params("tok"));
+      expect(respostaGet.status).toBe(503);
+      expect(((await respostaGet.json()) as { error: { code: string } }).error.code).toBe(
+        "unavailable",
+      );
+
+      const respostaPost = await POST(post({ acao: "aprovar" }), params("tok"));
+      expect(respostaPost.status).toBe(503);
+
+      expect(carregarOrcamentoPublico).not.toHaveBeenCalled();
+      expect(aprovarOrcamentoPublico).not.toHaveBeenCalled();
+    } finally {
+      if (anterior === undefined) delete process.env.ORCAMENTO_CODE_PEPPER;
+      else process.env.ORCAMENTO_CODE_PEPPER = anterior;
+    }
   });
 });
 
@@ -150,4 +175,8 @@ describe("POST /api/v1/public/orcamento/[token]", () => {
     expect((await POST(post({ acao: "aprovar" }), params("tok"))).status).toBe(404);
     expect(registrarCodigoInvalido).toHaveBeenCalledTimes(1);
   });
+});
+
+afterAll(() => {
+  delete process.env.ORCAMENTO_CODE_PEPPER;
 });
