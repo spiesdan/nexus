@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.4.2] — 2026-12-03
+
+### Corrigido
+
+- **Eixo do gráfico mostra todos os dias do mês** O eixo X de Evolução de Vendas passa a ser desenhado em px reais (o SVG
+  mede o card), então o número do dia fica em 11 px em qualquer largura — antes
+  o texto de 8,5 px do `viewBox` virava 7–8 px na tela. O mês mostra todos os
+  dias, sem desbaste: 30 dias = 30 marcas, 31 = 31, inclusive o dia 1 sem
+  venda. Quando a folga por dia é menor que 18 px, os rótulos alternam em duas
+  fileiras; a inicial do dia sai do eixo e continua no tooltip. "1M" e "Tudo"
+  são o mês selecionado inteiro. "1D"/"1W" continuam janelas de 1/7 dias.
+  Dia sem venda fica no eixo e na reta acumulada; dia futuro tem marca no eixo
+  mas não tem ponto realizado. Nada muda em dados, API ou banco.
+
 ## [3.4.1] — 2026-12-03
 
 ### Alterado
@@ -9956,7 +9970,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.2...HEAD
+[3.4.2]: https://github.com/spiesdan/nexus/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/spiesdan/nexus/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/spiesdan/nexus/compare/v3.3.2...v3.4.0
 [3.3.2]: https://github.com/spiesdan/nexus/compare/v3.3.1...v3.3.2
