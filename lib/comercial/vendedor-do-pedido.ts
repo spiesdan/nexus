@@ -22,6 +22,8 @@
  * de comissão não se percebe.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 /** Só o que a regra precisa saber — não o pedido inteiro. */
 export interface EntradaDaRegraDeVendedor {
   /** Vendedor explícito do chamador. Vence a regra, em qualquer origem. */
@@ -29,23 +31,71 @@ export interface EntradaDaRegraDeVendedor {
   origem: string;
 }
 
+/** Quem cria o pedido AGORA: a conta e a configuração de venda dela. */
+export interface ContextoDoVendedor {
+  /** `created_by`; `null` em criação por rotina ou job. */
+  userId: string | null;
+  /** `user_organizations.vende`; conta de sistema tem `false`. */
+  vende: boolean;
+  /** Vendedor que assume os pedidos da conta de sistema, se configurado. */
+  vendedorPadraoUserId: string | null;
+}
+
 /**
- * `@param userId` quem está criando o pedido agora (o `created_by`). `null`
- * quando não há pessoa — criação por rotina ou job. Aí não há vendedor a
- * inventar, e a regra cai no `null` do mesmo jeito que cai para as origens de
- * sistema.
+ * Resolve o contexto numa consulta por criação (sem cache: a configuração pode
+ * mudar a qualquer momento). Sem linha — job/serviço, membro removido — vale o
+ * comportamento antigo (`vende: true`), nunca um vendedor inventado.
+ */
+export async function contextoDoVendedor(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string | null,
+): Promise<ContextoDoVendedor> {
+  if (!userId) return { userId: null, vende: true, vendedorPadraoUserId: null };
+
+  // Sem `.is("revoked_at", null)`: o filtro de vínculo revogado entra em JS,
+  // na mesma linha. É uma consulta por criação e mantém o builder compatível
+  // com os clientes de teste, sem afrouxar a regra.
+  const { data } = await supabase
+    .from("user_organizations")
+    .select("vende, vendedor_padrao_user_id, revoked_at")
+    .eq("organization_id", orgId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const linha = data as {
+    vende: boolean;
+    vendedor_padrao_user_id: string | null;
+    revoked_at: string | null;
+  } | null;
+  if (!linha || linha.revoked_at !== null) {
+    return { userId, vende: true, vendedorPadraoUserId: null };
+  }
+  return {
+    userId,
+    vende: linha.vende,
+    vendedorPadraoUserId: linha.vendedor_padrao_user_id,
+  };
+}
+
+/**
  * @returns o `vendedor_user_id` a gravar, ou `null` para pedido sem dono.
+ *
+ * Ordem: vendedor explícito > vendedor padrão da conta > a própria conta (se
+ * ela vende) > null. Conta de sistema sem padrão NÃO cai no próprio usuário:
+ * `vende=false` é a decisão explícita de não vender.
  */
 export function vendedorDoPedido(
   entrada: EntradaDaRegraDeVendedor,
-  userId: string | null,
+  contexto: ContextoDoVendedor,
 ): string | null {
   // Vendedor explícito manda: quem ATRIBUI é a informação, não o palpite. Vale
   // em qualquer origem, inclusive nas de sistema — há caso em que a IA registra
   // o pedido em nome de um vendedor e isso é verdade.
   if (entrada.vendedor_user_id) return entrada.vendedor_user_id;
-  // Pedido feito na mão é do vendedor que fez.
-  if (entrada.origem === "vendedor") return userId;
   // `ia`, `whatsapp`, `b2b` e o resto são de sistema: sem dono.
-  return null;
+  if (entrada.origem !== "vendedor") return null;
+  // Pedido feito na mão: a conta de sistema delega ao vendedor padrão.
+  if (contexto.vendedorPadraoUserId) return contexto.vendedorPadraoUserId;
+  return contexto.vende ? contexto.userId : null;
 }

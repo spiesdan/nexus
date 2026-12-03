@@ -23,17 +23,29 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
+import {
+  contextoDoVendedor,
+  type ContextoDoVendedor,
+  vendedorDoPedido,
+} from "@/lib/comercial/vendedor-do-pedido";
 
 const QUEM = "user-do-vendedor";
+const PADRAO = "user-edith";
+
+/** Contexto padrão: a conta vende e não delega. */
+function contexto(extra: Partial<ContextoDoVendedor> = {}): ContextoDoVendedor {
+  return { userId: QUEM, vende: true, vendedorPadraoUserId: null, ...extra };
+}
 
 describe("vendedor do pedido na criação", () => {
   it("pedido feito na mão é de quem criou", () => {
-    expect(vendedorDoPedido({ origem: "vendedor" }, QUEM)).toBe(QUEM);
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto())).toBe(QUEM);
   });
 
   it("vendedor enviado pelo chamador vence — o campo da tela manda", () => {
-    expect(vendedorDoPedido({ origem: "vendedor", vendedor_user_id: "outro" }, QUEM)).toBe("outro");
+    expect(vendedorDoPedido({ origem: "vendedor", vendedor_user_id: "outro" }, contexto())).toBe(
+      "outro",
+    );
   });
 
   it.each(["ia", "whatsapp", "b2b"])(
@@ -41,21 +53,93 @@ describe("vendedor do pedido na criação", () => {
     (origem) => {
       // Pedido de sistema é de sistema. Atribuir a uma pessoa aqui inventa dono
       // de venda, e nome errado em comissão não se percebe.
-      expect(vendedorDoPedido({ origem }, QUEM)).toBeNull();
+      expect(vendedorDoPedido({ origem }, contexto())).toBeNull();
     },
   );
 
   it("origem de sistema com vendedor explícito respeita o vendedor explícito", () => {
     // Se o chamador DISSE qual é o vendedor, isso vale em qualquer origem: quem
     // atribui é a informação, não o palpite.
-    expect(vendedorDoPedido({ origem: "ia", vendedor_user_id: "outro" }, QUEM)).toBe("outro");
+    expect(vendedorDoPedido({ origem: "ia", vendedor_user_id: "outro" }, contexto())).toBe("outro");
   });
 
   it("sem pessoa criando (job/rotina), não há vendedor a inventar", () => {
     // `created_by` é `string | null`. Um job que cria pedido na origem
     // `vendedor` não tem ninguém para ser dono — e inventar seria o nome errado
     // em comissão que este módulo existe para evitar.
-    expect(vendedorDoPedido({ origem: "vendedor" }, null)).toBeNull();
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto({ userId: null }))).toBeNull();
+  });
+
+  it("conta de sistema com vendedor padrão grava o padrão", () => {
+    expect(
+      vendedorDoPedido(
+        { origem: "vendedor" },
+        contexto({ vende: false, vendedorPadraoUserId: PADRAO }),
+      ),
+    ).toBe(PADRAO);
+  });
+
+  it("conta de sistema SEM padrão nasce sem vendedor", () => {
+    expect(vendedorDoPedido({ origem: "vendedor" }, contexto({ vende: false }))).toBeNull();
+  });
+
+  it("origem de sistema não usa o padrão da conta", () => {
+    expect(
+      vendedorDoPedido(
+        { origem: "ia" },
+        contexto({ vende: false, vendedorPadraoUserId: PADRAO }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("contextoDoVendedor", () => {
+  function supabaseCom(linha: Record<string, unknown> | null) {
+    const consultas: string[] = [];
+    const cadeia: Record<string, unknown> = {
+      select: () => cadeia,
+      eq: () => cadeia,
+      is: () => cadeia,
+      maybeSingle: async () => ({ data: linha, error: null }),
+    };
+    return {
+      consultas,
+      client: {
+        from(tabela: string) {
+          consultas.push(tabela);
+          return cadeia;
+        },
+      },
+    };
+  }
+
+  it("lê vende e o padrão da linha do usuário na org", async () => {
+    const { client, consultas } = supabaseCom({ vende: false, vendedor_padrao_user_id: PADRAO, revoked_at: null });
+    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: false,
+      vendedorPadraoUserId: PADRAO,
+    });
+    expect(consultas).toEqual(["user_organizations"]);
+  });
+
+  it("sem linha (job/membro removido) mantém o comportamento antigo", async () => {
+    const { client } = supabaseCom(null);
+    await expect(contextoDoVendedor(client as never, "org", QUEM)).resolves.toEqual({
+      userId: QUEM,
+      vende: true,
+      vendedorPadraoUserId: null,
+    });
+  });
+
+  it("sem usuário não consulta o banco", async () => {
+    const { client, consultas } = supabaseCom(null);
+    await expect(contextoDoVendedor(client as never, "org", null)).resolves.toEqual({
+      userId: null,
+      vende: true,
+      vendedorPadraoUserId: null,
+    });
+    expect(consultas).toEqual([]);
   });
 });
 

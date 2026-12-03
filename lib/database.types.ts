@@ -11034,6 +11034,8 @@ export type Database = {
           setor: string | null;
           updated_at: string;
           user_id: string;
+          vende: boolean;
+          vendedor_padrao_user_id: string | null;
         };
         Insert: {
           accepted_at?: string | null;
@@ -11048,6 +11050,8 @@ export type Database = {
           setor?: string | null;
           updated_at?: string;
           user_id: string;
+          vende?: boolean;
+          vendedor_padrao_user_id?: string | null;
         };
         Update: {
           accepted_at?: string | null;
@@ -11062,6 +11066,8 @@ export type Database = {
           setor?: string | null;
           updated_at?: string;
           user_id?: string;
+          vende?: boolean;
+          vendedor_padrao_user_id?: string | null;
         };
         Relationships: [
           {
