@@ -1,7 +1,7 @@
 ---
 impacto: capacidade_nova
 secao: adicionado
-titulo: Indicadores ganha o painel no molde do Mercos, com filtros e widgets
+titulo: Indicadores ganha o painel com filtros e widgets
 ---
 
 A tela Indicadores passa a abrir no painel: abas PAINÉIS/RELATÓRIOS, cabeçalho

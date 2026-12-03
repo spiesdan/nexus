@@ -684,7 +684,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             </TableBody>
           </Table>
           <p className="text-xs text-muted-foreground">
-            {t("A tabela mês a mês do Mercos dependia da IA dele; aqui a comparação usa a janela de 14 meses já carregada pelo Nexus.")}
+            {t("A comparação usa a janela de 14 meses já carregada pela plataforma.")}
           </p>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setCompararAberto(false)}>
