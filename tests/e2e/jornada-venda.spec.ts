@@ -88,7 +88,10 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   await expect(page.getByRole("spinbutton", { name: "Quantidade" })).toBeVisible();
 
   // 3. Seção Detalhes — pagamento (condição) + desconto dentro do teto.
-  await page.locator("#condicao").fill("30/60 dias");
+  // A condição agora é uma lista fechada: só o que está cadastrado. A 0334
+  // semeia "À vista", "Agendado — 30 dias" e "Agendado — 45 dias" em toda org;
+  // a primeira opção depois do placeholder é uma delas.
+  await page.locator("#condicao").selectOption({ index: 1 });
   await page.locator("#desconto-pct").fill("3");
   // A ESCOLHA DE NF MORA EM DETALHES (não na barra): o pedido criado leva
   // `exige_nf: true` e a ficha já nasce com o toggle marcado.
