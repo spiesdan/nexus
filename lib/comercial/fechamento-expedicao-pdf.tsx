@@ -93,8 +93,13 @@ export function classificarCondicao(condicao: string | null): string {
   if (t.includes("pix")) return "PIX";
   if (/(cartao|debito|credito|maquininha)/.test(t)) return "Cartão";
   if (t.includes("boleto")) return "Boleto";
+  // "PAGO"/"ANTECIPADO" é dinheiro que JÁ entrou; "À VISTA" é o que se cobra
+  // NA ENTREGA. Eram o mesmo balde, e a fita de troco somava os dois como
+  // "Pago antecipado" — o total fechava, o rótulo mentia. A ordem importa:
+  // "PAGO A VISTA" é pagamento feito, então "pago" vence.
+  if (/(antecipado|pago)/.test(t)) return "Pago antecipado";
+  if (/(^|\W)(a\s*vista|avista)($|\W)/.test(t)) return "À vista (na entrega)";
   if (/(prazo|faturado|\d+\s*dias|30|60|90|28)/.test(t)) return "A prazo";
-  if (/(antecipado|a vista|avista|pago)/.test(t)) return "Pago antecipado";
   return "Outros";
 }
 
