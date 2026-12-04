@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.5.2] — 2026-12-04
+
+### Alterado
+
+- **Avisos de WhatsApp caído e de fila saem do topo e do menu; ficam só na Central** Decisão do dono: sem faixa no topo, sem contador no rodapé do menu. A conexão caída já entra em `agent_inbox_items` — a mesma fonte que a Central (o sino) lê —, então nada se perde: o alerta aparece lá, com o texto que diz o que fazer. A faixa sticky comia ~40 px de toda tela e o "N na fila" do rodapé repetia um número que já tem filtro próprio no inbox. O invariante `channel-health-aviso` mudou junto: em vez de exigir a faixa no layout, exige que o aviso chegue à fonte da Central — a garantia que importa quando a superfície muda.
+
 ## [3.5.1] — 2026-12-04
 
 ### Corrigido
@@ -10001,7 +10007,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.5.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.5.2...HEAD
+[3.5.2]: https://github.com/spiesdan/nexus/compare/v3.5.1...v3.5.2
 [3.5.1]: https://github.com/spiesdan/nexus/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/spiesdan/nexus/compare/v3.4.2...v3.5.0
 [3.4.2]: https://github.com/spiesdan/nexus/compare/v3.4.1...v3.4.2
