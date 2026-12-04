@@ -48,6 +48,8 @@ const FORA_DE_UMA_ORGANIZACAO: Readonly<Record<string, string>> = {
   "app/api/v1/cron/automatic-sales/route.ts": "cron: varre todas as organizações por desenho",
   "app/api/v1/cron/data-retention/route.ts": "cron: poda por política, em todas as organizações",
   "app/api/v1/cron/event-log-drain/route.ts": "cron: drena a fila global de event_log",
+  "app/api/v1/cron/geocode/route.ts":
+    "cron: drena a fila global de geocodificação; cada evento carrega organization_id e os updates filtram por ele",
   "app/api/v1/cron/expedition-notices/route.ts": "cron: varre todas as organizações por desenho",
   "app/api/v1/cron/prospecting-drain/route.ts": "cron: varre todas as organizações por desenho",
   "app/api/v1/cron/prospecting-send/route.ts": "cron: varre todas as organizações por desenho",

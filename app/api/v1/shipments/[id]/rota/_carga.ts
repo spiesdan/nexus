@@ -7,6 +7,11 @@
  */
 import { enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
+import {
+  camposFaltandoDoEndereco,
+  motivoDaGeocodificacao,
+  partesEfetivas,
+} from "@/lib/rotas/geocodificacao-automatica";
 import { agruparParadas, type ItemDaCargaParaParada, type ParadaDaRota } from "@/lib/rotas/paradas";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -54,6 +59,11 @@ interface DestinoDaCarga {
   id: string;
   endereco: string | null;
   numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null;
   latitude: number | null;
   longitude: number | null;
   geo_status: string | null;
@@ -227,7 +237,7 @@ export async function carregarCargaComParadas(
     const { data: destinos } = await supabase
       .from("shipment_destinations")
       .select(
-        "id, endereco, numero, latitude, longitude, geo_status, geo_fonte, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
+        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
       )
       .eq("organization_id", orgId)
       .in("id", idsDestinos);
@@ -307,6 +317,38 @@ export async function carregarCargaComParadas(
     const p = porPedido.get(i.order_id);
     const c = p?.contact_id ? porContato.get(p.contact_id) : undefined;
     const destino = i.destination_id ? porDestino.get(i.destination_id) : undefined;
+    const enderecoDaParada =
+      // `??` com destino VAZIO sombreava o snapshot recém-corrigido: o
+      // motorista salvava o endereço na cabine e a rota continuava dizendo
+      // "Sem endereço". Um destino sem rua não é escolha de ponto (linhaComRua
+      // devolve null) — deixa o snapshot/cadastro responder (auditoria 72).
+      linhaComRua(destino?.endereco) ?? linhaComRua(p?.endereco_entrega) ?? (enderecoEmLinha(c) || null);
+    // O que falta para o endereço virar consulta — derivado, sem coluna nova.
+    // A tela mostra o campo, em vez de "sem coordenada" para um cadastro que
+    // só está incompleto.
+    const camposFaltando = camposFaltandoDoEndereco(
+      partesEfetivas(
+        destino
+          ? {
+              logradouro: null,
+              numero_end: destino.numero,
+              bairro: destino.bairro,
+              cidade: destino.cidade,
+              uf: destino.uf,
+              cep: destino.cep,
+            }
+          : {
+              logradouro: c?.logradouro ?? null,
+              numero_end: c?.numero_end ?? null,
+              bairro: c?.bairro ?? null,
+              cidade: c?.cidade ?? null,
+              uf: c?.uf ?? null,
+              cep: c?.cep ?? null,
+            },
+        enderecoDaParada,
+      ),
+    );
+    const geoStatus = destino ? (destino.geo_status ?? "pendente") : (c?.geo_status ?? "pendente");
     return {
       shipment_order_id: i.id,
       order_id: i.order_id,
@@ -338,16 +380,13 @@ export async function carregarCargaComParadas(
       // Com destino persistido, o snapshot VENCE: é o endereço que o pedido
       // tinha quando entrou na carga, e mexer no cadastro do cliente depois
       // disso não move a entrega planejada (prompt §2).
-      endereco_entrega:
-        // `??` com destino VAZIO sombreava o snapshot recém-corrigido: o
-        // motorista salvava o endereço na cabine e a rota continuava dizendo
-        // "Sem endereço". Um destino sem rua não é escolha de ponto (linhaComRua
-        // devolve null) — deixa o snapshot/cadastro responder (auditoria 72).
-        linhaComRua(destino?.endereco) ?? linhaComRua(p?.endereco_entrega) ?? (enderecoEmLinha(c) || null),
+      endereco_entrega: enderecoDaParada,
       latitude: destino ? destino.latitude : (c?.latitude ?? null),
       longitude: destino ? destino.longitude : (c?.longitude ?? null),
-      geo_status: destino ? (destino.geo_status ?? "pendente") : (c?.geo_status ?? "pendente"),
+      geo_status: geoStatus,
       geo_fonte: destino ? destino.geo_fonte : (c?.geo_fonte ?? null),
+      campos_faltando: camposFaltando,
+      geo_motivo: motivoDaGeocodificacao({ geo_status: geoStatus }, camposFaltando),
       numero_endereco: destino?.numero ?? c?.numero_end ?? null,
       entrada: entradaDaParada(destino, porEntrada),
       total_cents: p?.total_cents ?? 0,

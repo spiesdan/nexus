@@ -25,6 +25,10 @@ import {
   nomeDaEntrega,
 } from "@/lib/expedicao/endereco-da-entrega";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
+import {
+  enfileirarGeocodificacaoDeDestinos,
+  type ClienteDaFila,
+} from "@/lib/rotas/geocodificacao-fila";
 import { STATUS_EMBARCAVEIS } from "@/lib/schemas/expedicao";
 import { termosDeBusca } from "@/lib/api/busca";
 import { createClient } from "@/lib/supabase/server";
@@ -301,6 +305,14 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
       .eq("order_id", orderId)
       .eq("organization_id", authz.org.orgId);
   }
+  // Mesma fila da criação da carga: destino recém-criado não fica sem pino só
+  // porque o pedido entrou depois do romaneio.
+  await enfileirarGeocodificacaoDeDestinos(
+    supabase as unknown as ClienteDaFila,
+    authz.org.orgId,
+    [...destinos.values()],
+    requestId,
+  );
 
   // Mesma regra da criação da carga: quem embarcou sai da fila de embarque.
   // Só avança (`in` com os status embarcáveis), nunca regride.

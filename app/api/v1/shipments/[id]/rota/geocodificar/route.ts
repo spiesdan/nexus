@@ -14,6 +14,11 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { geocodificarComFallback } from "@/lib/rotas/geocodificacao";
+import {
+  camposFaltandoDoEndereco,
+  motivoDoEnderecoIncompleto,
+  partesEfetivas,
+} from "@/lib/rotas/geocodificacao-automatica";
 import { patchDeGeocodificacao } from "@/lib/rotas/geocodificacao-patch";
 import { FONTE_ENTRADA } from "@/lib/rotas/entradas";
 import { createClient } from "@/lib/supabase/server";
@@ -102,6 +107,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   );
 
   const estados: { destination_id: string | null; contact_id: string | null; estado: string }[] = [];
+  // Endereço incompleto não vira consulta: a tela recebe o campo que falta e o
+  // operador corrige o cadastro. É a diferença entre "não localizado" (o
+  // provedor não achou) e "não dá para localizar" (falta dado).
+  const incompletos: { destination_id: string | null; contact_id: string | null; campos_faltando: string[]; motivo: string }[] = [];
   for (const alvo of alvos.slice(0, MAXIMO_POR_CHAMADA)) {
     // Sem contato (avulso) a cadeia trabalha só com a linha do endereço — as
     // partes viram null, e `geocodificarComFallback` extrai da própria linha.
@@ -110,7 +119,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Cadeia de fallback (rua+número → expandida → sem número): cada fase
     // existe por um envenenamento medido — número com "sala03", "65, 65"
     // colado, "R CEL" abreviado, "LOJA" no bairro.
-    const r = await geocodificarComFallback(
+    const partes = partesEfetivas(
       {
         logradouro: s("logradouro"),
         numero_end: s("numero_end"),
@@ -121,6 +130,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
       alvo.endereco as string,
     );
+    const faltando = camposFaltandoDoEndereco(partes);
+    if (faltando.length > 0) {
+      incompletos.push({
+        destination_id: alvo.destination_id ?? null,
+        contact_id: alvo.contact_id,
+        campos_faltando: faltando,
+        motivo: motivoDoEnderecoIncompleto(faltando) ?? "",
+      });
+      continue;
+    }
+    const r = await geocodificarComFallback(partes, alvo.endereco as string);
     // Erro do provedor não apaga pino válido (P1-22): só o aviso é gravado.
     const patch = patchDeGeocodificacao(r, new Date().toISOString());
     // Grava no DESTINO. O cadastro do contato só é tocado em carga legada
@@ -151,5 +171,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     requestId,
   });
 
-  return ok({ estados, restantes: Math.max(0, alvos.length - estados.length) }, { requestId });
+  return ok({ estados, incompletos, restantes: Math.max(0, alvos.length - estados.length - incompletos.length) }, { requestId });
 }

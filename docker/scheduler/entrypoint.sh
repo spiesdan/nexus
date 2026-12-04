@@ -66,6 +66,10 @@ CRONS="
 * * * * *|25|api/v1/cron/agent-dispatcher
 * * * * *|25|api/v1/cron/followup-flow-worker
 * * * * *|45|api/v1/cron/event-log-drain
+# Geocodificação automática (0308/frente): lote pequeno porque cada endereço
+# custa a cadeia do Nominatim. O dreno tem orçamento próprio e não divide o
+# tick com o event_log genérico.
+* * * * *|90|api/v1/cron/geocode
 * * * * *|25|api/v1/cron/routing-worker
 * * * * *|25|api/v1/cron/recover-stuck-messages
 * * * * *|45|api/v1/cron/prospecting-drain

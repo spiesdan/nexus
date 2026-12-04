@@ -16,6 +16,10 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
+import {
+  enfileirarGeocodificacaoDeDestinos,
+  type ClienteDaFila,
+} from "@/lib/rotas/geocodificacao-fila";
 import { COLUNAS_DO_ITEM, COLUNAS_DO_PEDIDO, pedidoPatchSchema } from "@/lib/schemas/pedidos";
 import { cabeNoCredito, situacaoDeCredito } from "@/lib/comercial/credito";
 import { gerarRecebiveis } from "@/lib/comercial/financeiro";
@@ -329,6 +333,14 @@ export async function PATCH(
           .update({ destination_id: destinoId })
           .eq("order_id", id)
           .eq("organization_id", authz.org.orgId);
+        // O destino novo nasce sem pino de propósito (snapshot ≠ cadastro).
+        // A fila o geocodifica sem segurar o PATCH.
+        await enfileirarGeocodificacaoDeDestinos(
+          supabase as unknown as ClienteDaFila,
+          authz.org.orgId,
+          [destinoId],
+          requestId,
+        );
       }
     }
   }
