@@ -41,12 +41,26 @@ export interface PagamentoLinha {
   pago_em: string;
 }
 
-/** Prazos em dias a partir da condição ("30/60/90", "28 dias"). null = à vista. */
+/**
+ * Prazos em dias a partir da condição ("30/60/90", "BOLETO 30 DIAS").
+ * null = à vista.
+ *
+ * O caso que faltava: a condição do pedido é TEXTO e o boleto/agendado costuma
+ * vir com UM número só. A regra antiga (`length <= 1 → null`) lia "BOLETO 30
+ * DIAS" como à vista e o título vencia na emissão. Agora, um número ÚNICO só
+ * vira prazo quando o texto é de boleto/prazo/agendado E o número vem seguido
+ * de "dias" — "BOLETO 3X" não é 3 dias, e "28 dias" sozinho continua à vista.
+ */
 export function prazosDaCondicao(condicao: string | null | undefined): number[] | null {
   if (!condicao) return null;
   const nums = [...condicao.matchAll(/(\d+)\s*(?:dias?)?/gi)].map((m) => Number(m[1]));
   const prazos = nums.filter((n) => n >= 0 && n <= 720);
-  return prazos.length <= 1 ? null : prazos;
+  if (prazos.length > 1) return prazos;
+  if (prazos.length === 0) return null;
+
+  const palavraDePrazo = /boleto|prazo|agendado/i.test(condicao);
+  const numeroSeguidoDeDias = /\d+\s*dias?\b/i.test(condicao);
+  return palavraDePrazo && numeroSeguidoDeDias ? [prazos[0]!] : null;
 }
 
 export interface ParcelaCalculada {

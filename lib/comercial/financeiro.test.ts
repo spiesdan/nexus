@@ -21,6 +21,56 @@ describe("prazosDaCondicao", () => {
   });
 });
 
+describe("prazosDaCondicao — prazo único de boleto/agendado", () => {
+  it("BOLETO 30 DIAS e BOLETO 14 DIAS viram um prazo", () => {
+    expect(prazosDaCondicao("BOLETO 30 DIAS")).toEqual([30]);
+    expect(prazosDaCondicao("BOLETO 14 DIAS")).toEqual([14]);
+    expect(prazosDaCondicao("BOLETO 21 DIAS")).toEqual([21]);
+    expect(prazosDaCondicao("BOLETO 7 DIAS")).toEqual([7]);
+    expect(prazosDaCondicao("BOLETO 28 DIAS")).toEqual([28]);
+    expect(prazosDaCondicao("PRAZO 45 DIAS")).toEqual([45]);
+    expect(prazosDaCondicao("AGENDADO 10 DIAS")).toEqual([10]);
+  });
+
+  it("dividirParcelas soma o prazo à data-base", () => {
+    expect(dividirParcelas(100000, "BOLETO 30 DIAS", "2026-12-01")).toEqual([
+      { n: 1, valor_cents: 100000, vencimento: "2026-12-31" },
+    ]);
+    expect(dividirParcelas(100000, "BOLETO 14 DIAS", "2026-12-01")).toEqual([
+      { n: 1, valor_cents: 100000, vencimento: "2026-12-15" },
+    ]);
+  });
+
+  it("BOLETO 3X não vira 3 dias", () => {
+    expect(prazosDaCondicao("BOLETO 3X")).toBeNull();
+    expect(dividirParcelas(90000, "BOLETO 3X", "2026-12-01")).toEqual([
+      { n: 1, valor_cents: 90000, vencimento: "2026-12-01" },
+    ]);
+  });
+
+  it("o que estava fora do escopo continua à vista", () => {
+    for (const texto of [
+      "AVISTA",
+      "PIX",
+      "CARTÃO",
+      "PAGO",
+      "PAGAMENTO EM DINHEIRO",
+      "COMODATO",
+      "28 dias",
+      "PRAZO",
+      "PIX AGENDADO",
+      "BOLETO AVISTA",
+      null,
+    ]) {
+      expect(prazosDaCondicao(texto), String(texto)).toBeNull();
+    }
+  });
+
+  it("30/60 dias continua dois prazos", () => {
+    expect(prazosDaCondicao("30/60 dias")).toEqual([30, 60]);
+  });
+});
+
 describe("dividirParcelas", () => {
   it("1000 em 3x: 333,33 + 333,33 + 333,34 com vencimentos", () => {
     const ps = dividirParcelas(100000, "30/60/90", "2026-09-01");
