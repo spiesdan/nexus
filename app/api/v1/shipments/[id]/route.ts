@@ -309,8 +309,18 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
       campos: Object.keys(parsed.data),
       // O QUÊ mudou, com valor: a equipe da carga concluída é o caso em que a
       // auditoria precisa dizer mais que "motorista_nome".
+      // `{ de, para }` com o valor ANTIGO que já está em memória (`antes`): a
+      // auditoria precisa dizer o que mudou, não só o valor final.
       alteracoes: Object.fromEntries(
-        Object.entries(parsed.data).filter(([campo]) => CAMPOS_DA_EQUIPE.has(campo)),
+        Object.entries(parsed.data)
+          .filter(([campo]) => CAMPOS_DA_EQUIPE.has(campo))
+          .map(([campo, para]) => [
+            campo,
+            {
+              de: (antes.carga as unknown as Record<string, unknown>)[campo] ?? null,
+              para,
+            },
+          ]),
       ),
     },
   });

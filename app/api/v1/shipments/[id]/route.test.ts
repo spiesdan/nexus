@@ -348,9 +348,10 @@ describe("PATCH /api/v1/shipments/[id] — carga concluída", () => {
       ["placa", "veiculo_tipo", "motorista_nome"].sort(),
     );
     expect(registro.metadata.alteracoes).toEqual({
-      motorista_nome: "Edith Carreiro",
-      placa: "XYZ9K88",
-      veiculo_tipo: "Van",
+      motorista_nome: { de: "João", para: "Edith Carreiro" },
+      placa: { de: "ABC1D23", para: "XYZ9K88" },
+      // O fake não traz `veiculo_tipo` na carga anterior → null.
+      veiculo_tipo: { de: null, para: "Van" },
     });
   });
 
