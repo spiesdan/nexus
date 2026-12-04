@@ -77,7 +77,7 @@ function banco(mapa: Record<string, Resposta>) {
     };
     return b;
   };
-  return { client: { from: construtor }, chamadas };
+  return { client: { from: construtor, rpc: () => Promise.resolve({ data: [], error: null }) }, chamadas };
 }
 
 let papel: Role = "manager";
@@ -118,6 +118,7 @@ describe("GET /api/v1/fleet", () => {
     const fake = banco({
       fleet_vehicles: { data: [{ id: VEICULO, placa: "ABC1D23" }], error: null },
       fleet_drivers: { data: [{ id: "m1", nome: "João" }], error: null },
+      fleet_driver_aliases: { data: [], error: null },
     });
     vi.mocked(createClient).mockReturnValue(fake.client as never);
 
