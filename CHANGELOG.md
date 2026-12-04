@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.8.0] — 2026-12-04
+
+### Adicionado
+
+- **Frota revisa as grafias de motorista das cargas antigas** A aba Motoristas da Frota passa a mostrar as formas diferentes de escrever o nome de um motorista nas cargas antigas, com quantas cargas usam cada grafia e quando foi a última. O gerente pode vincular a grafia a um motorista cadastrado, criar um motorista a partir dela ou ignorar. Vincular não reescreve nenhuma carga: o filtro da Expedição passa a agrupar as cargas antigas sob o nome canônico, e o detalhe continua mostrando a grafia original como legado. Quem não é gerente vê a lista, mas não altera o vínculo.
+
 ## [3.7.1] — 2026-12-04
 
 ### Corrigido
@@ -10080,7 +10086,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.7.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.8.0...HEAD
+[3.8.0]: https://github.com/spiesdan/nexus/compare/v3.7.1...v3.8.0
 [3.7.1]: https://github.com/spiesdan/nexus/compare/v3.7.0...v3.7.1
 [3.7.0]: https://github.com/spiesdan/nexus/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/spiesdan/nexus/compare/v3.5.1...v3.6.0
