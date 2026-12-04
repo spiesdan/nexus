@@ -6,6 +6,7 @@
 import type { PartesEndereco } from "./geocodificacao";
 import {
   camposFaltandoDoEndereco,
+  enderecoGeocodificavel,
   motivoDoEnderecoIncompleto,
   partesEfetivas,
   pinoTravado,
@@ -69,6 +70,72 @@ export function classificarItem(item: ItemDoBackfill): ItemClassificado {
     };
   }
   return { item, situacao: "geocodificar", campos_faltando: [], motivo: null };
+}
+
+/**
+ * Contagem do UNIVERSO de destinos de cargas abertas — a régua do aceite.
+ *
+ * Não é o mesmo que "geocodificáveis": o aceite do dono é "endereço completo
+ * nunca fica sem coordenada", então a contagem precisa mostrar quantos estão
+ * sem pino, quantos têm endereço preenchido e quantos são completos pela régua.
+ */
+export interface ContagemDeDestinos {
+  total: number;
+  sem_coordenada: number;
+  com_endereco: number;
+  completos: number;
+  incompletos: number;
+  pendentes: number;
+  travados: number;
+  geocodificaveis: number;
+  sem_coordenada_completos: number;
+  sem_coordenada_incompletos: number;
+  sem_coordenada_geocodificaveis: number;
+  sem_coordenada_travados: number;
+}
+
+export function contarDestinos(itens: ItemDoBackfill[]): ContagemDeDestinos {
+  const contagem: ContagemDeDestinos = {
+    total: 0,
+    sem_coordenada: 0,
+    com_endereco: 0,
+    completos: 0,
+    incompletos: 0,
+    pendentes: 0,
+    travados: 0,
+    geocodificaveis: 0,
+    sem_coordenada_completos: 0,
+    sem_coordenada_incompletos: 0,
+    sem_coordenada_geocodificaveis: 0,
+    sem_coordenada_travados: 0,
+  };
+  for (const item of itens) {
+    if (item.tipo !== "destino") continue;
+    contagem.total += 1;
+    const semCoord = item.latitude == null || item.longitude == null;
+    if (semCoord) contagem.sem_coordenada += 1;
+    if ((item.endereco ?? "").trim() || (item.partes.logradouro ?? "").trim()) {
+      contagem.com_endereco += 1;
+    }
+    const completo = enderecoGeocodificavel(partesEfetivas(item.partes, item.endereco));
+    if (completo) contagem.completos += 1;
+    else contagem.incompletos += 1;
+    if ((item.geo_status ?? "pendente") === "pendente") contagem.pendentes += 1;
+    const travado = pinoTravado({
+      geo_fonte: item.geo_fonte,
+      entrada: item.entrada_id ? { id: item.entrada_id } : null,
+    });
+    if (travado) contagem.travados += 1;
+    const geocodificavel = classificarItem(item).situacao === "geocodificar";
+    if (geocodificavel) contagem.geocodificaveis += 1;
+    if (semCoord) {
+      if (completo) contagem.sem_coordenada_completos += 1;
+      else contagem.sem_coordenada_incompletos += 1;
+      if (travado) contagem.sem_coordenada_travados += 1;
+      if (geocodificavel) contagem.sem_coordenada_geocodificaveis += 1;
+    }
+  }
+  return contagem;
 }
 
 export function resumoDoBackfill(itens: ItemDoBackfill[]): ResumoDoBackfill {

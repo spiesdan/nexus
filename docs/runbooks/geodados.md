@@ -202,21 +202,31 @@ ou logradouro + CEP) não fica "sem coordenada" por falta de tentativa:
 - o cron `api/v1/cron/geocode` (1×/min, lote pequeno) consome, com backoff de 2/4/8/16 min e
   teto de 5 tentativas de provedor. Pino `manual`/`entrada` não é tocado.
 
-O backfill das bases já existentes tem **dry-run por padrão** e roda a ~1 endereço/s:
+O backfill das bases já existentes tem **dry-run por padrão**, roda a ~1 endereço/s e é
+**por destino primeiro** — o pino da entrega é o aceite; o contato é cache e vem depois:
 
 ```bash
-# 1) ensaio: não escreve, não consulta o Nominatim; imprime contagem e o campo que falta
+# 1) ensaio dos DESTINOS: não escreve, não consulta o Nominatim; conta antes/depois
 pnpm exec tsx --env-file=.env --env-file=.env.local \
   scripts/backfill-geocodificacao.ts --org <organization_id> --dry-run
 
-# 2) execução (o DevOps roda na VPS)
+# 2) geocodifica os destinos das cargas abertas
 pnpm exec tsx --env-file=.env --env-file=.env.local \
   scripts/backfill-geocodificacao.ts --org <organization_id> --executar
+
+# 3) prova de um destino (aceita prefixo do id): lat/lng, status, fonte, PASS/FAIL
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/backfill-geocodificacao.ts --org <organization_id> --provar 9ee370a7
+
+# 4) contatos (3.938) só depois, como cache/prefill
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/backfill-geocodificacao.ts --org <organization_id> --alvo contatos --executar
 ```
 
-Flags: `--limite <n>`, `--desde <uuid>` (retoma contatos), `--intervalo-ms <n>`,
-`--revisar` (refaz também `nao_encontrado`/`ambiguo`) e `--todas` (explícito, todas as orgs).
-O script atualiza `contacts` (contatos) e `shipment_destinations` (destinos de cargas abertas);
+Flags: `--alvo destinos|contatos|todos` (default `destinos`), `--limite <n>`, `--desde <uuid>`
+(retoma o alvo pelo id), `--intervalo-ms <n>`, `--revisar` (contatos: refaz também
+`nao_encontrado`/`ambiguo`), `--provar <id|prefixo>` e `--todas` (explícito, todas as orgs).
+O script atualiza `shipment_destinations` (destinos de cargas abertas) e `contacts` (contatos);
 nunca grava em destino a partir do contato. Rodar de novo pula o que já está `ok` — é retomável
 sem checkpoint.
 
