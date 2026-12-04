@@ -17,25 +17,11 @@ export const COLUNAS_DO_VEICULO =
 export const COLUNAS_DO_MOTORISTA =
   "id, nome, telefone, capacidade_jornada_min, user_id, ativo, criados_em, atualizados_em";
 
-/**
- * Placa normalizada: maiúscula e sem espaço. "abc 1d23" e "ABC1D23" são o mesmo
- * veículo — o índice único do banco compara a forma normalizada, então a API
- * precisa comparar a mesma coisa antes de deixar gravar.
- *
- * Não valida o formato antigo/Mercosul linha a linha: placa de máquina, reboque
- * e veículo de outra região não podem ser recusados por um regex do sudeste.
- */
-export function normalizarPlaca(placa: string): string {
-  return placa.toUpperCase().replace(/\s+/g, "");
-}
+// A régua da placa saiu daqui para `./placa.ts`: a Expedição usava outra e
+// recusava o que a Frota aceita. Reexportado para não quebrar quem importa.
+import { normalizarPlaca, placaSchema as placa } from "./placa";
 
-const placa = z
-  .string()
-  .trim()
-  .min(5, "Placa curta demais")
-  .max(12, "Placa longa demais")
-  .transform(normalizarPlaca)
-  .refine((v) => /^[A-Z0-9-]{5,10}$/.test(v), "Placa deve ter letras e números (ex.: ABC1D23)");
+export { normalizarPlaca };
 
 const capacidade = z.coerce.number().min(0).max(1_000_000);
 
