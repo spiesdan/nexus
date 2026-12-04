@@ -29,6 +29,8 @@ import { MensagensPorCategoria } from "./_mensagens-por-categoria";
 interface Config {
   configurado: boolean;
   tem_chave?: boolean;
+  /** De quem é a chave resolvida: organização, instalação ou nenhuma. */
+  chave_origem?: "tenant" | "instalacao" | "nenhuma";
   provider_ativo?: string;
   limite_por_busca?: number;
   limite_diario?: number;
@@ -215,6 +217,15 @@ export function ConfigTab({
   // outro para salvar.
   const opcoesDeProvider = METADADOS_PROVIDERS.filter((p) => p.nome !== "maps_browser");
 
+  const origemChave =
+    cfg.chave_origem === "tenant"
+      ? t("chave da organização")
+      : cfg.chave_origem === "instalacao"
+        ? t("chave da instalação")
+        : cfg.chave_origem === "nenhuma"
+          ? t("nenhuma chave")
+          : null;
+
   return (
     <div className="space-y-4">
       <MensagensPorCategoria categorias={categorias} podeEditar={podeGerenciar} />
@@ -243,7 +254,8 @@ export function ConfigTab({
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="cfg-chave">
-              {t("Chave do Google")} {cfg.tem_chave ? `(${t("cadastrada")})` : `(${t("ausente")})`}
+              {t("Chave do Google")}{" "}
+              {`(${origemChave ?? (cfg.tem_chave ? t("cadastrada") : t("ausente"))})`}
             </Label>
             <Input
               id="cfg-chave"
