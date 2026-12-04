@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.9.0] — 2026-12-04
+
+### Adicionado
+
+- **Pedido sem endereço não entra na carga e o mapa tenta o Photon** Pedido novo sem logradouro e cidade ou CEP não entra mais na carga: a tela recebe o campo que falta e o pedido não vira destino vazio. O mesmo vale na criação de pedido comprometido (rascunho e retirada ficam de fora) e na importação do Mercos, sem reescrever pedido antigo. Quando o Nominatim não acha a rua, o servidor tenta o Photon antes de cair para cidade ou bairro, e o resultado grava a fonte (photon:rua, bairro ou cidade). Cidade e bairro continuam aproximados, nunca exatos. Para as cargas antigas sem pino preciso, um script offline usa a base CNEFE do IBGE e grava cnefe:numero_aproximado ou cnefe:logradouro; quando o CNEFE não acha, o destino fica para marcação manual.
+
+- **Nova carga escolhe veículo e motorista da frota** O passo 2 da Nova carga deixa os três campos livres e passa a oferecer
+  combobox com busca para veículo e motorista da frota. Selecionar grava a placa
+  normalizada e o nome canônico; cadastro rápido cria a entidade pela API da
+  Frota e já a seleciona. Texto livre fica no disclosure "Usar texto legado (sem
+  cadastro)", com aviso. Alias/grafias e o agrupamento do filtro ficam para o
+  follow-up com o contrato do Backend.
+
 ## [3.8.0] — 2026-12-04
 
 ### Adicionado
@@ -10086,7 +10099,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.8.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.9.0...HEAD
+[3.9.0]: https://github.com/spiesdan/nexus/compare/v3.8.0...v3.9.0
 [3.8.0]: https://github.com/spiesdan/nexus/compare/v3.7.1...v3.8.0
 [3.7.1]: https://github.com/spiesdan/nexus/compare/v3.7.0...v3.7.1
 [3.7.0]: https://github.com/spiesdan/nexus/compare/v3.6.0...v3.7.0
