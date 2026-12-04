@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BancadaRota, type ParadaDaBancada } from "@/app/app/expedicao/[id]/_bancada-rota";
+import {
+  BancadaRota,
+  nomeDoClienteSemRepeticao,
+  type ParadaDaBancada,
+} from "@/app/app/expedicao/[id]/_bancada-rota";
 
 /**
  * BANCADA DE ROTA — LISTA E MAPA NA MESMA SELEÇÃO.
@@ -90,6 +94,15 @@ function montar(selecionada: string | null = "p2") {
 afterEach(cleanup);
 
 describe("BancadaRota", () => {
+  it("deduplica o nome repetido e preserva o original no title", () => {
+    expect(
+      nomeDoClienteSemRepeticao("COMPENSADOS FUCK LTDA - COMPENSADOS FUCK LTDA."),
+    ).toBe("COMPENSADOS FUCK LTDA");
+    expect(nomeDoClienteSemRepeticao("Mercado Central - Filial Centro")).toBe(
+      "Mercado Central - Filial Centro",
+    );
+  });
+
   it("mostra parada, pedidos, valor, ETA e distância no mesmo item", () => {
     montar();
     expect(screen.getByTestId("bancada-resumo")).toHaveTextContent(

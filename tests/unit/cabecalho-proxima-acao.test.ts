@@ -17,8 +17,16 @@ describe("cabeçalho com próxima ação", () => {
 
   it("contagem e estado no cabeçalho", () => {
     expect(client).toContain("${itens.length} ${t(\"pedidos\")}");
-    expect(client).toContain("${concluidas.length} ${t(\"conferidos\")}");
+    expect(client).toContain("${concluidas.length} ${t(\"com desfecho\")}");
     expect(client).toContain("${pendentes.length} ${t(\"pendentes\")}");
+  });
+
+  it("sem equipe o banner não diz que a carga está pronta", () => {
+    expect(client).toContain("pendenciasDaEquipe({");
+    expect(client).toContain('t("Informe motorista e veículo para liberar a carga.")');
+    expect(client.indexOf("pendenciasDaEquipe({")).toBeLessThan(
+      client.indexOf('titulo: t("Pronta para sair")'),
+    );
   });
 
   it("Resumo é rota própria e vem primeiro na navegação", () => {
