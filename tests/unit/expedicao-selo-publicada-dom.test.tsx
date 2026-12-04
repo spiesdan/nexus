@@ -45,10 +45,6 @@ vi.mock("@/app/app/expedicao/[id]/_mapa-rota", () => ({
   MapaRota: () => <div data-testid="mapa" />,
 }));
 
-vi.mock("@/app/app/expedicao/[id]/_recuperacao", () => ({
-  PainelRecuperacao: () => null,
-}));
-
 const CARGA_ID = "11111111-1111-4111-8111-111111111111";
 const SALVA_EM = "2026-11-20T10:00:00.000Z";
 const SAIU_EM = "2026-11-28T17:45:00.000Z";
