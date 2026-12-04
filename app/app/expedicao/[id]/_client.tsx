@@ -989,16 +989,10 @@ export function CargaClient({
                       <PencilSimple size={14} aria-hidden /> {t("Veículo")}
                     </DropdownMenuItem>
                   )}
-                  {carga.status === "concluida" ? (
-                    podeEditarEquipe ? (
-                      <DropdownMenuItem onSelect={abrirVeiculo}>
-                        <PencilSimple size={14} aria-hidden /> {t("Motorista/Veículo")}
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem disabled>
-                        {t("Motorista/Veículo — só gerente edita carga concluída")}
-                      </DropdownMenuItem>
-                    )
+                  {carga.status === "concluida" && podeEditarEquipe ? (
+                    <DropdownMenuItem onSelect={abrirVeiculo}>
+                      <PencilSimple size={14} aria-hidden /> {t("Motorista/Veículo")}
+                    </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuItem asChild>
                     <Link href={`/api/v1/shipments/${carga.id}/romaneio`} target="_blank" rel="noopener noreferrer">
