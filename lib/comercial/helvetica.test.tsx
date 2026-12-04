@@ -148,6 +148,12 @@ describe("quebrarEmLinhas", () => {
   it("texto vazio devolve uma linha vazia — quem chama decide o traço", () => {
     expect(quebrarEmLinhas("   ", { primeira: 260, seguintes: 260 }, 8.5)).toEqual([""]);
   });
+
+  it("preserva quebra explícita de parágrafo", () => {
+    expect(
+      quebrarEmLinhas("Primeiro.\n\nSegundo.\n\nTerceiro.", { primeira: 260, seguintes: 260 }, 8.5),
+    ).toEqual(["Primeiro.", "", "Segundo.", "", "Terceiro."]);
+  });
 });
 
 /**

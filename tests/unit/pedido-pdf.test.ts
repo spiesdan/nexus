@@ -322,6 +322,19 @@ describe("renderPedidoPdf", () => {
     expect(t).toContain("compras simone");
   });
 
+  it("Observação preserva os parágrafos no PDF", () => {
+    const p = pedido(7);
+    p.observacoes = "Primeiro.\n\nSegundo.\n\nTerceiro.";
+    const c = montarCabecalho(EMITENTE, p);
+    expect(c.linhas[8]!.celulas[0]!.linhas).toEqual([
+      "Primeiro.",
+      "",
+      "Segundo.",
+      "",
+      "Terceiro.",
+    ]);
+  });
+
   it("sem observação, o bloco de Observação não é impresso", async () => {
     const t = await texto(await renderPedidoPdf(EMITENTE, pedido(7)));
     expect(t).not.toContain("Observação");

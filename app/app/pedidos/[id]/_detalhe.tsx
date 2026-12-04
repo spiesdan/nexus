@@ -1854,7 +1854,7 @@ export function DetalheDoPedido({
               </p>
             )}
             {pedido.observacoes && (
-              <p>
+              <p className="whitespace-pre-line">
                 <span className="text-muted-foreground">{t("Observação")}: </span>
                 {pedido.observacoes}
               </p>
