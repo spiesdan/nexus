@@ -28,7 +28,11 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function detalhe(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string, id: string) {
+async function detalhe(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  id: string,
+) {
   const { data: carga, error: erroCarga } = await supabase
     .from("shipments")
     .select(COLUNAS_DA_CARGA)
@@ -46,16 +50,44 @@ async function detalhe(supabase: Awaited<ReturnType<typeof createClient>>, orgId
   if (erroItens) return { erro: true as const };
 
   const ids = (itens ?? []).map((i) => (i as unknown as { order_id: string }).order_id);
+
+  /**
+   * TRÊS ONDAS, NÃO SEIS ROUND-TRIPS.
+   *
+   * `commercial_orders`, `shipment_proofs` e `financial_receivables` dependem
+   * só do que já está em memória (ids e o id da carga), então saem juntas. Os
+   * contatos vêm depois porque dependem dos pedidos. O número de queries é o
+   * mesmo; o que cai é a soma sequencial entre elas — medido na ficha, que é
+   * a tela que o dono viu em "Carregando a carga…".
+   */
+  const [{ data: pedidosDb }, { data: provas }, { data: recebiveis }] = await Promise.all([
+    ids.length > 0
+      ? supabase
+          .from("commercial_orders")
+          .select(
+            "id, numero, cliente_nome, endereco_entrega, contact_id, cliente_documento, total_cents, status",
+          )
+          .eq("organization_id", orgId)
+          .in("id", ids)
+      : Promise.resolve({ data: [] as unknown[] }),
+    supabase
+      .from("shipment_proofs")
+      .select("order_id")
+      .eq("shipment_id", id)
+      .eq("organization_id", orgId),
+    ids.length > 0
+      ? supabase
+          .from("financial_receivables")
+          .select("order_id, valor_original_cents")
+          .eq("organization_id", orgId)
+          .in("order_id", ids)
+          .eq("status", "pago")
+      : Promise.resolve({ data: [] as unknown[] }),
+  ]);
+
   let pedidos: Record<string, unknown> = {};
   if (ids.length > 0) {
-    const { data } = await supabase
-      .from("commercial_orders")
-      .select(
-        "id, numero, cliente_nome, endereco_entrega, contact_id, cliente_documento, total_cents, status",
-      )
-      .eq("organization_id", orgId)
-      .in("id", ids);
-    const linhas = (data ?? []) as unknown as (Record<string, unknown> & {
+    const linhas = (pedidosDb ?? []) as unknown as (Record<string, unknown> & {
       id: string;
       endereco_entrega: string | null;
       contact_id: string | null;
@@ -81,26 +113,18 @@ async function detalhe(supabase: Awaited<ReturnType<typeof createClient>>, orgId
       ]),
     );
   }
-  const { data: provas } = await supabase
-    .from("shipment_proofs")
-    .select("order_id")
-    .eq("shipment_id", id)
-    .eq("organization_id", orgId);
-  const comProva = new Set(((provas ?? []) as unknown as { order_id: string }[]).map((p) => p.order_id));
+  const comProva = new Set(
+    ((provas ?? []) as unknown as { order_id: string }[]).map((p) => p.order_id),
+  );
 
   // Pago antecipado por pedido (recebível quitado antes da rota): alimenta o
   // "a cobrar" dos cards e do fechamento — uma busca para a carga inteira.
   const pagoPorPedido: Record<string, number> = {};
-  if (ids.length > 0) {
-    const { data: recebiveis } = await supabase
-      .from("financial_receivables")
-      .select("order_id, valor_original_cents")
-      .eq("organization_id", orgId)
-      .in("order_id", ids)
-      .eq("status", "pago");
-    for (const r of ((recebiveis ?? []) as unknown as { order_id: string; valor_original_cents: number }[])) {
-      pagoPorPedido[r.order_id] = (pagoPorPedido[r.order_id] ?? 0) + r.valor_original_cents;
-    }
+  for (const r of (recebiveis ?? []) as unknown as {
+    order_id: string;
+    valor_original_cents: number;
+  }[]) {
+    pagoPorPedido[r.order_id] = (pagoPorPedido[r.order_id] ?? 0) + r.valor_original_cents;
   }
 
   return {
@@ -159,6 +183,31 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
   const antes = await detalhe(supabase, authz.org.orgId, id);
   if ("erro" in antes) return fail("not_found", "Carga não encontrada.", 404, { requestId });
   const statusAtual = (antes.carga as unknown as { status: string }).status;
+
+  /**
+   * CARGA CONCLUÍDA ACEITA SÓ A EQUIPE — motorista, veículo e placa.
+   *
+   * O dono precisa corrigir quem dirigiu/qual veículo DEPOIS de concluir; hoje
+   * a ficha é somente leitura. A porta é estreita de propósito: nada de status,
+   * pedidos, valores ou estoque. Exige o mesmo nível do fechamento (manager+),
+   * porque a carga concluída é o histórico que o romaneio e o financeiro leem.
+   */
+  const CAMPOS_DA_EQUIPE = new Set(["placa", "veiculo_tipo", "motorista_nome"]);
+  if (statusAtual === "concluida") {
+    const ehGerente = authz.user.is_platform_admin || roleAtLeast(authz.org.role, "manager");
+    if (!ehGerente) {
+      return fail("forbidden_role", "Editar carga concluída exige gerente.", 403, { requestId });
+    }
+    const foraDaEquipe = Object.keys(parsed.data).filter((campo) => !CAMPOS_DA_EQUIPE.has(campo));
+    if (foraDaEquipe.length > 0) {
+      return fail(
+        "validation_failed",
+        "Carga concluída só aceita motorista, veículo e placa.",
+        422,
+        { requestId, details: { campos: foraDaEquipe } },
+      );
+    }
+  }
 
   // Regras de transição (a máquina é pequena e mora aqui, legível):
   // - sair de montando para em_rota: exige tudo separado e vira os itens junto;
@@ -258,6 +307,11 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
       status_antes: statusAtual,
       status_depois: (parsed.data.status as string | undefined) ?? statusAtual,
       campos: Object.keys(parsed.data),
+      // O QUÊ mudou, com valor: a equipe da carga concluída é o caso em que a
+      // auditoria precisa dizer mais que "motorista_nome".
+      alteracoes: Object.fromEntries(
+        Object.entries(parsed.data).filter(([campo]) => CAMPOS_DA_EQUIPE.has(campo)),
+      ),
     },
   });
 

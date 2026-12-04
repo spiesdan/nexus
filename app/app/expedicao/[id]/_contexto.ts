@@ -37,25 +37,31 @@ export async function contextoDaCarga(id: string) {
    * dizer o que estava carregando. O servidor já tem a linha; agora ela vai
    * junto para a moldura pintar de primeira.
    */
-  const { data: carga } = await supabase
-    .from("shipments")
-    .select("id, numero, placa, veiculo_tipo, motorista_nome, status, created_at")
-    .eq("organization_id", activeOrg.orgId)
-    .eq("id", id)
-    .maybeSingle();
+  // As duas consultas só dependem da organização e do id: vão JUNTAS. A
+  // sugestão de veículo não precisa esperar a carga para começar.
+  const [{ data: carga }, { data: recentes }] = await Promise.all([
+    supabase
+      .from("shipments")
+      .select("id, numero, placa, veiculo_tipo, motorista_nome, status, created_at")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("id", id)
+      .maybeSingle(),
+    // Sugestões: as últimas combinações já usadas nesta organização.
+    // É `distinct` no que existe — nenhuma tabela de frota foi criada.
+    supabase
+      .from("shipments")
+      .select("placa, motorista_nome")
+      .eq("organization_id", activeOrg.orgId)
+      .order("created_at", { ascending: false })
+      .limit(40),
+  ]);
   if (!carga) notFound();
-
-  // Sugestões: as últimas 5 combinações já usadas nesta organização.
-  // É `distinct` no que existe — nenhuma tabela de frota foi criada.
-  const { data: recentes } = await supabase
-    .from("shipments")
-    .select("placa, motorista_nome")
-    .eq("organization_id", activeOrg.orgId)
-    .order("created_at", { ascending: false })
-    .limit(40);
   const vistas = new Set<string>();
   const veiculosRecentes: Array<{ placa: string; motorista: string }> = [];
-  for (const linha of (recentes ?? []) as Array<{ placa: string | null; motorista_nome: string | null }>) {
+  for (const linha of (recentes ?? []) as Array<{
+    placa: string | null;
+    motorista_nome: string | null;
+  }>) {
     if (!linha.placa?.trim() && !linha.motorista_nome?.trim()) continue;
     const chave = `${linha.placa ?? ""}|${linha.motorista_nome ?? ""}`;
     if (vistas.has(chave)) continue;
