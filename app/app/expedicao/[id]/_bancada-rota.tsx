@@ -57,10 +57,8 @@ export interface ParadaDaBancada extends PontoParadaMapa {
   campos_faltando?: string[];
   /** Por que o endereço completo ainda não virou pino. */
   geo_motivo?: string | null;
-  /** Fonte do pino: nominatim/cnefe/entrada/manual. */
+  /** Fonte do pino: nominatim, entrada ou manual. */
   geo_fonte?: string | null;
-  /** Desvio do pino aproximado, quando o servidor mede. */
-  geo_precisao_m?: number | null;
 }
 
 /** De onde veio a distância/duração — o rótulo não pode fingir precisão. */
@@ -83,8 +81,8 @@ export function nomeDoClienteSemRepeticao(nome: string): string {
 }
 
 /**
- * O rótulo da fonte do pino. `porta` é o resultado final (entrada/cnefe ou
- * manual); os nominatim/cnefe de logradouro são aproximações e precisam dizer
+ * O rótulo da fonte do pino. "Porta" é o resultado final (entrada ou pino
+ * manual); os nominatim de rua/bairro/cidade são aproximações e precisam dizer
  * isso — o operador não pode achar que a porta foi localizada.
  */
 export function rotuloDaFonte(fonte: string | null | undefined): string | null {
@@ -92,9 +90,7 @@ export function rotuloDaFonte(fonte: string | null | undefined): string | null {
   if (fonte === "nominatim:rua") return "Pino de rua";
   if (fonte === "nominatim:bairro") return "Pino de bairro";
   if (fonte === "nominatim:cidade") return "Pino de cidade";
-  if (fonte === "cnefe:numero_aproximado") return "Número aproximado";
-  if (fonte === "cnefe:logradouro") return "Logradouro (sem número)";
-  if (fonte === "cnefe:numero" || fonte === "entrada" || fonte === "manual") return "Porta";
+  if (fonte === "entrada" || fonte === "manual") return "Porta";
   return null;
 }
 
@@ -265,11 +261,6 @@ export function BancadaRota({
                   ) : null}
                   {parada.geo_motivo ? (
                     <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
-                  ) : null}
-                  {parada.geo_precisao_m != null ? (
-                    <p className="text-[11px] opacity-80">
-                      {t("desvio de")} {Math.round(parada.geo_precisao_m)} m
-                    </p>
                   ) : null}
                 </div>
                 {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
