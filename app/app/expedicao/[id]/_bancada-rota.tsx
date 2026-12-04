@@ -64,7 +64,8 @@ export type FonteDoCalculo = "ruas" | "aproximada" | "nao_calculada";
 export function nomeDoClienteSemRepeticao(nome: string): string {
   const partes = nome.split(" - ");
   if (partes.length === 2) {
-    const [a, b] = partes.map((p) => p.trim());
+    const a = partes[0]?.trim() ?? "";
+    const b = partes[1]?.trim() ?? "";
     const primeiro = a.replace(/\.$/, "").toLocaleLowerCase();
     const segundo = b.replace(/\.$/, "").toLocaleLowerCase();
     if (primeiro && primeiro === segundo) return a;
