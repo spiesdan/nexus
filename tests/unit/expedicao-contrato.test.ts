@@ -70,10 +70,13 @@ describe("cargaCreateSchema", () => {
     expect(r.success).toBe(true);
   });
 
-  it("normaliza placa (minúscula + hífen)", () => {
+  it("normaliza placa igual à Frota (minúscula; hífen é preservado)", () => {
+    // A normalização é a MESMA dos dois lados: maiúscula e sem espaço. O
+    // hífen fica — era a carga que o removia, e com isso "ABC-1D23" virava
+    // outro valor no banco do que a Frota grava.
     const r = cargaCreateSchema.safeParse({ placa: "abc-1d23" });
     expect(r.success).toBe(true);
-    if (r.success) expect(r.data.placa).toBe("ABC1D23");
+    if (r.success) expect(r.data.placa).toBe("ABC-1D23");
   });
 
   it("recusa placa fora do padrão", () => {
@@ -101,7 +104,7 @@ describe("embarque", () => {
   });
 
   it("cheguei não é entregue, e devolvido tem motivo com rótulo", () => {
-    expect((STATUS_NA_CARGA as readonly string[])).toContain("em_atendimento");
+    expect(STATUS_NA_CARGA as readonly string[]).toContain("em_atendimento");
     for (const m of MOTIVOS_DEVOLUCAO) expect(ROTULO_MOTIVO_DEVOLUCAO[m]).toBeTruthy();
   });
 
@@ -114,7 +117,9 @@ describe("embarque", () => {
       total_cents: 100,
       status: "na_carga",
     });
-    const ordem = ordenarParadasDoRomaneio([mk(3, 30), mk(1, 10), mk(2, 20), mk(2, 15)]).map((p) => p.numero);
+    const ordem = ordenarParadasDoRomaneio([mk(3, 30), mk(1, 10), mk(2, 20), mk(2, 15)]).map(
+      (p) => p.numero,
+    );
     expect(ordem).toEqual([10, 15, 20, 30]);
   });
 
@@ -138,7 +143,11 @@ describe("embarque", () => {
     ]);
     // 114 em dois pedidos (1+1) + sem-código que é a mesma estopa (3).
     expect(grupos).toHaveLength(1);
-    expect(grupos[0]).toMatchObject({ codigo: "114", quantidade_total: 5, pedidos: [101, 102, 103] });
+    expect(grupos[0]).toMatchObject({
+      codigo: "114",
+      quantidade_total: 5,
+      pedidos: [101, 102, 103],
+    });
     // Item de um pedido só não entra.
     expect(grupos.some((g) => g.nome === "DETERGENTE 5L")).toBe(false);
   });
@@ -184,7 +193,10 @@ describe("agruparParadasPorCidade", () => {
   });
 
   it("cidade é comparada sem acento e sem caixa; o rótulo é o primeiro visto", () => {
-    const grupos = agruparParadasPorCidade([parada(1, "São Bento do Sul/SC"), parada(2, "SAO BENTO DO SUL/SC")]);
+    const grupos = agruparParadasPorCidade([
+      parada(1, "São Bento do Sul/SC"),
+      parada(2, "SAO BENTO DO SUL/SC"),
+    ]);
     expect(grupos).toHaveLength(1);
     expect(grupos[0]!.rotulo).toBe("São Bento do Sul/SC");
   });

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { placaOuVaziaSchema, placaSchema } from "./placa";
+
 /**
  * O CONTRATO DA EXPEDIÇÃO — um só, lido pela tela E pela rota.
  */
@@ -7,7 +9,13 @@ import { z } from "zod";
 export const STATUS_DA_CARGA = ["montando", "em_rota", "concluida", "cancelada"] as const;
 export type StatusDaCarga = (typeof STATUS_DA_CARGA)[number];
 
-export const STATUS_NA_CARGA = ["na_carga", "em_rota", "em_atendimento", "entregue", "devolvido"] as const;
+export const STATUS_NA_CARGA = [
+  "na_carga",
+  "em_rota",
+  "em_atendimento",
+  "entregue",
+  "devolvido",
+] as const;
 export type StatusNaCarga = (typeof STATUS_NA_CARGA)[number];
 
 export const ROTULO_DA_CARGA: Record<StatusDaCarga, string> = {
@@ -25,16 +33,10 @@ export const ROTULO_NA_CARGA: Record<StatusNaCarga, string> = {
   devolvido: "Devolvido",
 };
 
-const PLACA_REGEX = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
-
 export const cargaCreateSchema = z.object({
-  placa: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .transform((v) => v.replace(/[^A-Z0-9]/g, ""))
-    .refine((v) => v === "" || PLACA_REGEX.test(v), "placa inválida (padrão Mercosul: ABC1D23)")
-    .optional(),
+  // A MESMA régua da Frota (`./placa.ts`): placa antiga/hífen passa nos dois.
+  // Vazio continua valendo — a carga pode ser criada sem veículo.
+  placa: placaOuVaziaSchema.optional(),
   veiculo_tipo: z.string().trim().max(60).optional(),
   motorista_nome: z.string().trim().max(120).optional(),
   /** Pedidos que abrem a carga (só embarcável — a rota confere). */
@@ -43,7 +45,7 @@ export const cargaCreateSchema = z.object({
 
 export const cargaPatchSchema = z.object({
   status: z.enum(STATUS_DA_CARGA).optional(),
-  placa: z.string().trim().max(10).nullable().optional(),
+  placa: placaSchema.nullable().optional(),
   veiculo_tipo: z.string().trim().max(60).nullable().optional(),
   motorista_nome: z.string().trim().max(120).nullable().optional(),
 });
