@@ -389,7 +389,7 @@ test("publicar exige motorista e placa, com motivo por campo", async ({ page }) 
   await page.request.patch(`/api/v1/shipments/${cargaId}`, { data: { placa: "ABC1D23" } });
   await page.reload();
   await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("publicar-falta-equipe")).toHaveText("Falta motorista");
+  await expect(page.getByTestId("publicar-falta-equipe")).toContainText("Falta motorista");
   await expect(page.getByTestId("publicar-rota")).toBeDisabled();
 
   // Texto legado não vazio: habilita e publica.

@@ -105,6 +105,7 @@ export function BancadaRota({
   mapa,
   acoes,
   vazio,
+  aoResolver,
 }: {
   paradas: ParadaDaBancada[];
   selecionada: string | null;
@@ -116,6 +117,8 @@ export function BancadaRota({
   acoes?: React.ReactNode;
   /** Estado vazio próprio, quando a carga não tem parada. */
   vazio?: React.ReactNode;
+  /** Ação por parada sem coordenada: geocodifica ou leva ao pino manual. */
+  aoResolver?: (chave: string) => void;
 }) {
   const t = useT();
   /** No celular só uma das duas aparece por vez; o mapa continua montado. */
@@ -148,6 +151,7 @@ export function BancadaRota({
   }, [selecionada]);
 
   const selecionadaNaLista = paradas.find((p) => p.chave === selecionada) ?? null;
+  const foraDoMapa = paradas.filter((p) => p.lat == null || p.lng == null);
 
   return (
     <section aria-label={t("Bancada da rota")} className="min-w-0">
@@ -167,7 +171,7 @@ export function BancadaRota({
               <p className="mt-0.5 text-xs text-muted-foreground" data-testid="bancada-resumo">
                 {resumo.total} {resumo.total === 1 ? t("parada") : t("paradas")}
                 {resumo.semCoordenada > 0
-                  ? ` · ${resumo.semCoordenada} ${t("sem coordenada")}`
+                  ? ` · ${resumo.semCoordenada} ${t("fora do mapa")}`
                   : ""}
                 {resumo.aproximadas > 0
                   ? ` · ${resumo.aproximadas} ${t("com pino aproximado")}`
@@ -341,6 +345,52 @@ export function BancadaRota({
         {/* ── MAPA ──────────────────────────────────────────────────────── */}
         <div className={cn("min-w-0", vista === "lista" && "hidden lg:block")}>{mapa}</div>
       </div>
+
+      {/* Fora do mapa: o mapa só desenha quem tem pino; as demais precisam de
+          um lugar próprio e de uma saída por parada, sem exigir seleção antes. */}
+      {foraDoMapa.length > 0 ? (
+        <section
+          aria-label={t("Fora do mapa")}
+          className="mt-3 rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium">
+              {t("Fora do mapa")} ({foraDoMapa.length})
+            </p>
+            <p className="text-[11px] opacity-80">
+              {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
+            </p>
+          </div>
+          <ul className="mt-2 divide-y divide-warning/20">
+            {foraDoMapa.map((parada) => (
+              <li
+                key={parada.chave}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{parada.cliente}</p>
+                  <p className="min-w-0 truncate text-[11px] opacity-80">
+                    {parada.endereco?.trim() || t("Endereço não informado")}
+                    {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
+                  </p>
+                </div>
+                {aoResolver ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    data-testid={`resolver-fora-do-mapa-${parada.chave}`}
+                    onClick={() => aoResolver(parada.chave)}
+                  >
+                    {t("Resolver")}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* Seletor do celular: o mapa fica montado o tempo todo. */}
       <div className="mt-3 flex items-center gap-2 lg:hidden" role="group" aria-label={t("Ver")}>

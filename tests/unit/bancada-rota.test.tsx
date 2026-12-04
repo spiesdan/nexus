@@ -65,13 +65,14 @@ const PARADAS: ParadaDaBancada[] = [
   }),
 ];
 
-function montar(selecionada: string | null = "p2") {
+function montar(selecionada: string | null = "p2", aoResolver = vi.fn()) {
   const aoSelecionar = vi.fn();
   render(
     <BancadaRota
       paradas={PARADAS}
       selecionada={selecionada}
       aoSelecionar={aoSelecionar}
+      aoResolver={aoResolver}
       resumo={{
         total: 4,
         semCoordenada: 1,
@@ -93,7 +94,7 @@ describe("BancadaRota", () => {
   it("mostra parada, pedidos, valor, ETA e distância no mesmo item", () => {
     montar();
     expect(screen.getByTestId("bancada-resumo")).toHaveTextContent(
-      "4 paradas · 1 sem coordenada · 1 com pino aproximado",
+      "4 paradas · 1 fora do mapa · 1 com pino aproximado",
     );
     expect(screen.getByText("Padaria do Bairro")).toBeInTheDocument();
     expect(screen.getByText("Rua das Flores, 120")).toBeInTheDocument();
@@ -109,9 +110,20 @@ describe("BancadaRota", () => {
     expect(screen.getByText("Pino aproximado")).toBeInTheDocument();
     expect(screen.getByText("Sem coordenada")).toBeInTheDocument();
     expect(screen.getByText("Pino confirmado")).toBeInTheDocument();
-    expect(screen.getByText(/Endereço não informado/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Endereço não informado/).length).toBeGreaterThan(0);
     // A frase que a spec `entrada-do-endereco` cobra: o selo é do CADASTRO.
-    expect(screen.getByText(/sem número no cadastro/)).toBeInTheDocument();
+    expect(screen.getAllByText(/sem número no cadastro/).length).toBeGreaterThan(0);
+  });
+
+  it("lista 'Fora do mapa' com N e uma saída por parada", () => {
+    const aoResolver = vi.fn();
+    montar("p2", aoResolver);
+    const bloco = screen.getByRole("region", { name: "Fora do mapa" });
+    expect(within(bloco).getByText("Fora do mapa (1)")).toBeInTheDocument();
+    expect(within(bloco).getByText("Oficina Silva")).toBeInTheDocument();
+    expect(within(bloco).getByText(/sem número no cadastro/)).toBeInTheDocument();
+    fireEvent.click(within(bloco).getByRole("button", { name: "Resolver" }));
+    expect(aoResolver).toHaveBeenCalledWith("p3");
   });
 
   it("precisão ausente não vira \"Pino confirmado\"", () => {
