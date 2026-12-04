@@ -68,9 +68,16 @@ describe("classificarCondicao", () => {
     expect(classificarCondicao("Cartão de crédito")).toBe("Cartão");
     expect(classificarCondicao("boleto 14 dias")).toBe("Boleto");
     expect(classificarCondicao("30/60")).toBe("A prazo");
-    expect(classificarCondicao("A VISTA")).toBe("Pago antecipado");
+    expect(classificarCondicao("A VISTA")).toBe("À vista (na entrega)");
     expect(classificarCondicao(null)).toBe("Outros");
     expect(classificarCondicao("combinar depois")).toBe("Outros");
+  });
+
+  it("número solto no texto não vira prazo quando a condição já tem palavra", () => {
+    // Armadilha do regex `30|60|90|28`: a classificação é por PALAVRA, e
+    // "PAGO"/"A VISTA" vêm antes do número.
+    expect(classificarCondicao("PAGO 28")).toBe("Pago antecipado");
+    expect(classificarCondicao("A VISTA 30")).toBe("À vista (na entrega)");
   });
 });
 
