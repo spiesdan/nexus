@@ -93,7 +93,6 @@ export async function contextoDaCarga(id: string) {
       devolvido: t("Devolvido"),
       semEndereco: t("Endereço não informado"),
       verComprovante: t("Ver comprovante"),
-      escolherFoto: t("Escolher foto da entrega"),
       excluirCarga: t("Excluir romaneio"),
       confirmarExcluir: t("Excluir este romaneio? Os pedidos voltam para a fila de embarque."),
       tirarDaCarga: t("Tirar da carga"),
