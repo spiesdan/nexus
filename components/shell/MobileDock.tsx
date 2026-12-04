@@ -9,15 +9,21 @@ import { searchable, type NavDestination } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
 /**
- * OS QUATRO DO MERCOS — a ordem importa.
+ * AS QUATRO PORTAS DO CELULAR — a ordem é do dono.
  *
- * O painel mobile do Mercos abre em Indicadores, Pedidos, Clientes e Produtos
- * (medido no menu dele em 2026-12-03). Radar, Inteligência e Inbox não são
- * portas principais de celular: continuam na gaveta (`MobileSidebar`), que
- * carrega o sidebar inteiro. O `+` central de criar pedido fica entre as duas
- * duplas, então a ordem visual é a mesma do Mercos.
+ * Indicadores, Pedidos, Expedição e Inbox, nessa ordem. O `+` central de criar
+ * pedido fica entre as duas duplas, então a leitura visual é Indicadores,
+ * Pedidos, [+], Expedição, Inbox. Clientes, Produtos, Radar e Inteligência
+ * continuam na gaveta (`MobileSidebar`), que carrega o sidebar inteiro.
  */
-const DESTINOS = ["/app", "/app/pedidos", "/app/contacts", "/app/products"];
+const DESTINOS = ["/app/indicadores", "/app/pedidos", "/app/expedicao", "/app/inbox"];
+
+/** O registry chama a tela de "Painel de Indicadores"; no dock ela é curta. */
+const ROTULOS_DO_DOCK: Record<string, string> = { "/app/indicadores": "Indicadores" };
+
+export function rotuloDoDock(destino: NavDestination): string {
+  return ROTULOS_DO_DOCK[destino.href] ?? destino.label;
+}
 const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**
@@ -129,7 +135,7 @@ function ItemDock({
       )}
     >
       <Icon size={20} weight={ativo ? "fill" : "regular"} aria-hidden />
-      <span className="max-w-full truncate text-[10px] font-medium">{t(destino.label)}</span>
+      <span className="max-w-full truncate text-[10px] font-medium">{t(rotuloDoDock(destino))}</span>
     </Link>
   );
 }
