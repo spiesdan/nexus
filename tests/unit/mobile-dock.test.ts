@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { destinosDoDock, dockAtivo } from "@/components/shell/MobileDock";
+import { destinosDoDock, dockAtivo, rotuloDoDock } from "@/components/shell/MobileDock";
 
 /**
  * O DOCK MOBILE É A PORTA PRINCIPAL — a ordem é decisão do dono.
@@ -18,6 +18,14 @@ describe("dock mobile — prioridade do Mercos", () => {
       "/app/expedicao",
       "/app/inbox",
     ]);
+  });
+
+  it('o dock usa o rótulo curto "Indicadores", não o título da tela', () => {
+    const indicadores = destinosDoDock(true, "admin").find(
+      (d) => d.href === "/app/indicadores",
+    )!;
+    expect(indicadores.label).toBe("Painel de Indicadores");
+    expect(rotuloDoDock(indicadores)).toBe("Indicadores");
   });
 
   it("Radar e Inteligência continuam fora do dock", () => {

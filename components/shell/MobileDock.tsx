@@ -17,6 +17,13 @@ import { cn } from "@/lib/utils";
  * continuam na gaveta (`MobileSidebar`), que carrega o sidebar inteiro.
  */
 const DESTINOS = ["/app/indicadores", "/app/pedidos", "/app/expedicao", "/app/inbox"];
+
+/** O registry chama a tela de "Painel de Indicadores"; no dock ela é curta. */
+const ROTULOS_DO_DOCK: Record<string, string> = { "/app/indicadores": "Indicadores" };
+
+export function rotuloDoDock(destino: NavDestination): string {
+  return ROTULOS_DO_DOCK[destino.href] ?? destino.label;
+}
 const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 
 /**
@@ -128,7 +135,7 @@ function ItemDock({
       )}
     >
       <Icon size={20} weight={ativo ? "fill" : "regular"} aria-hidden />
-      <span className="max-w-full truncate text-[10px] font-medium">{t(destino.label)}</span>
+      <span className="max-w-full truncate text-[10px] font-medium">{t(rotuloDoDock(destino))}</span>
     </Link>
   );
 }
