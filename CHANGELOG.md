@@ -8,6 +8,44 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.7.0] — 2026-12-04
+
+### Adicionado
+
+- **Carga concluída aceita corrigir motorista, veículo e placa** Depois de concluir a carga, o gerente pode corrigir quem dirigiu, qual veículo
+  e a placa — sem reabrir a carga, mexer em status, pedidos, valores ou estoque.
+  A edição exige o mesmo nível do fechamento (gerente), fica registrada na
+  auditoria com o valor anterior/novo dos campos e o romaneio/PDF já reflete o
+  cadastro corrigido. Quem não é gerente recebe 403.
+
+- **Destino da entrega é geocodificado sozinho e o gate nomeia o campo que falta** O pino da entrega agora é resolvido no servidor a partir do destino da carga, e não do cadastro do cliente: pedido com endereço completo não fica mais "sem coordenada" por falta de tentativa. Ao montar a carga, adicionar um pedido ou mudar o endereço de entrega, o destino entra numa fila que roda sozinha, com nova tentativa quando o provedor falha. Quando o endereço está incompleto, a tela diz qual campo falta (rua ou cidade/CEP) em vez de um aviso genérico. Pino marcado à mão ou confirmado por entrada nunca é sobrescrito. Para as cargas já abertas, o backfill geocodifica os destinos primeiro, a cerca de um endereço por segundo, e permite provar um destino específico com coordenada e fonte; os contatos são atualizados depois, só como cache para as próximas cargas.
+
+### Corrigido
+
+- **Ficha da carga diz o que falta e separa conferidos de desfecho** O banner da carga montando deixa de dizer "Pronta para sair" quando falta
+  motorista ou placa: mostra o motivo (mesma régua da publicação). O cabeçalho
+  rotula as paradas concluídas como "com desfecho", separando-as dos
+  "conferidos" da separação. O nome do cliente na bancada ocupa até duas linhas
+  e não repete a razão social quando o cadastro vem "X - X.".
+
+- **"À vista" deixa de aparecer como "Pago antecipado" no fechamento** A fita de fechamento da carga separa o que já foi pago do que se cobra na
+  entrega. A condição "à vista" estava caindo no rótulo "Pago antecipado", então
+  quem separava troco via R$ 0 de antecipado e o valor todo debaixo de um rótulo
+  que dizia o contrário. Agora "à vista" tem o próprio balde ("À vista (na
+  entrega)"); "pago" e "antecipado" continuam juntos, e nenhum total muda — só o
+  rótulo.
+
+- **Observação do pedido vira campo grande e mantém o mesmo nome na impressão** O campo antes chamado "Informações adicionais" na criação do pedido passa a
+  ser "Observação", numa textarea que cresce com o texto e salva no mesmo campo
+  `observacoes`. A impressão do pedido usa o mesmo rótulo "Observação"; sem
+  texto, a seção continua não aparecendo. A observação interna da equipe fica
+  como estava.
+
+- **A mesma placa passa na Frota e na carga** A Frota aceitava placa antiga, de reboque e com hífen; a carga exigia o padrão
+  Mercosul e recusava o mesmo veículo que já estava no cadastro. Agora os dois
+  caminhos usam a mesma régua e a mesma normalização (maiúscula, sem espaço), e a
+  recusa sai com a mesma mensagem. Nenhum dado existente é reescrito.
+
 ## [3.6.0] — 2026-12-04
 
 ### Adicionado
@@ -10022,7 +10060,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.6.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/spiesdan/nexus/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/spiesdan/nexus/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/spiesdan/nexus/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/spiesdan/nexus/compare/v3.4.2...v3.5.0
