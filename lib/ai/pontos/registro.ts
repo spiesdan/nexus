@@ -477,6 +477,18 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "indicadores",
+    rotulo: "Indicador IA",
+    oQueFaz:
+      "Responde uma pergunta sobre os números do mês e monta um gráfico com os recortes já calculados pelo painel.",
+    papel: "perceber",
+    exige: {},
+    emissor: "app/api/v1/indicadores/perguntar/route.ts",
+    sintomaDeFalha:
+      "O cartão do indicador devolve uma mensagem de falha e a pergunta fica sem resposta.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "connection_test",
     rotulo: "Testar a conexão com o provedor",
     oQueFaz:

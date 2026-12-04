@@ -31,6 +31,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { OPENROUTER_BASE_URL, resolveLanguageModel, type ModelId } from "./gateway";
+import { OPENCODE_BASE_URL, cabecalhosDoOpenCode } from "./opencode";
 
 export interface ModeloResolvido {
   model: LanguageModel;
@@ -174,6 +175,14 @@ function instanciar(
       return createGoogleGenerativeAI({ apiKey })(modelId);
     case "openrouter":
       return createOpenAI({ apiKey, baseURL: baseUrl ?? OPENROUTER_BASE_URL })(modelId);
+    case "opencode":
+      // `.chat()` de propósito: a Go expõe `/chat/completions`, e o default do
+      // SDK v6 é a API de Responses (`/responses`), que ela não serve.
+      return createOpenAI({
+        apiKey,
+        baseURL: baseUrl ?? OPENCODE_BASE_URL,
+        headers: cabecalhosDoOpenCode(apiKey),
+      }).chat(modelId);
     default:
       return null;
   }

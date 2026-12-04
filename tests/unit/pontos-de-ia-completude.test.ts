@@ -112,6 +112,10 @@ const FORA_DO_SEAM: Record<string, { arquivo: string; marcador: string }> = {
     arquivo: "app/api/v1/commercial-orders/importar-ia/route.ts",
     marcador: 'resolverModeloDoPonto(\n    "pedido_por_ia"',
   },
+  indicadores: {
+    arquivo: "app/api/v1/indicadores/perguntar/route.ts",
+    marcador: 'resolverModeloDoPonto(\n    "indicadores"',
+  },
 };
 
 describe("registro de pontos de IA × código", () => {

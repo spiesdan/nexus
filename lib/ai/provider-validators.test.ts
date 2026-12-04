@@ -82,3 +82,43 @@ describe("validateOpenRouterKey", () => {
     expect(chamadas[0]).toContain("/api/v1/key");
   });
 });
+
+describe("validateOpenCodeKey — a Go exige credencial no /models", () => {
+  it("bate no endpoint autenticado com Bearer e a sessão estável", async () => {
+    const chamadas: { url: string; headers: Headers }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        chamadas.push({ url, headers: new Headers(init?.headers) });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: "deepseek-v4.1-flash" }, { id: "glm-5.3" }] }),
+        } as unknown as Response;
+      }),
+    );
+
+    const { validateOpenCodeKey } = await import("@/lib/ai/provider-validators");
+    await expect(validateOpenCodeKey("sk-fake-da-go")).resolves.toEqual({
+      ok: true,
+      models: ["deepseek-v4.1-flash", "glm-5.3"],
+    });
+
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]!.url).toBe("https://opencode.ai/zen/go/v1/models");
+    expect(chamadas[0]!.headers.get("authorization")).toBe("Bearer sk-fake-da-go");
+    expect(chamadas[0]!.headers.get("x-opencode-session")).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("401 vira auth_failed_401 — chave inválida não grava como validada", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 401 }) as unknown as Response),
+    );
+    const { validateOpenCodeKey } = await import("@/lib/ai/provider-validators");
+    await expect(validateOpenCodeKey("chave-errada")).resolves.toEqual({
+      ok: false,
+      error: "auth_failed_401",
+    });
+  });
+});

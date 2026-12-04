@@ -67,6 +67,20 @@ describe("sem binding, nada muda", () => {
 });
 
 describe("com binding, o painel manda", () => {
+  it("binding opencode resolve pelo provider novo", async () => {
+    bindings.linha = {
+      provider: "opencode",
+      credential_id: "cred-1",
+      model_id: "deepseek-v4.1-flash",
+      base_url: null,
+    };
+    credenciais.linha = { api_key_encrypted: "x", api_key_iv: "y", api_key_tag: "z" };
+
+    const r = await resolverModeloDoPonto("sentiment_classify", ORG, "anthropic/claude-haiku-4-5");
+    expect(r?.origem).toBe("binding");
+    expect(r?.modelId).toBe("deepseek-v4.1-flash");
+  });
+
   it("usa o modelo e o provedor escolhidos na tela", async () => {
     bindings.linha = {
       provider: "openrouter",
