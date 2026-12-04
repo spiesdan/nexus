@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.4.3] — 2026-12-04
+
+### Corrigido
+
+- **Boleto com um prazo só passa a vencer no prazo, não na emissão** Condições como "BOLETO 30 DIAS" e "BOLETO 14 DIAS" têm um número só, e o
+  gerador de contas a receber lia isso como à vista: o título nascia com
+  vencimento na data do pedido, sem somar o prazo. Agora boleto, prazo e agendado
+  com um número seguido de "dias" viram uma parcela no prazo combinado. O que não
+  é prazo (à vista, PIX, cartão, "BOLETO 3X", "28 dias" solto) continua igual.
+  Vale só para títulos gerados daqui para frente: nada é reescrito.
+
+  Os títulos corrigidos manualmente em 04/12 usam a saída da carga + N dias. Os títulos novos, enquanto o A2 não entra, usam a data do pedido + N dias. A diferença é consciente e não é bug.
+
 ## [3.4.2] — 2026-12-03
 
 ### Corrigido
@@ -9970,7 +9983,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.4.3...HEAD
+[3.4.3]: https://github.com/spiesdan/nexus/compare/v3.4.2...v3.4.3
 [3.4.2]: https://github.com/spiesdan/nexus/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/spiesdan/nexus/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/spiesdan/nexus/compare/v3.3.2...v3.4.0
