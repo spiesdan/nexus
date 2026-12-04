@@ -350,7 +350,7 @@ export function NovaCargaClient({
 
       {/* ── 1. Quem leva ─────────────────────────────────────────────────── */}
       {passo === 2 && (
-      <Card className="p-4">
+      <Card className="p-4 pb-28 sm:pb-4">
         <fieldset className="space-y-3">
           <legend className="w-full">
             <span className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
