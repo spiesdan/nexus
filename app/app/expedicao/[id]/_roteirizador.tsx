@@ -41,6 +41,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { ArrowRight, CaretDown, CaretUp, MapPin, PaperPlaneTilt } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
+import { rolarPara } from "@/lib/ui/movimento";
 
 import { BancadaRota, type ParadaDaBancada } from "./_bancada-rota";
 import { MapaRota } from "./_mapa-rota";
@@ -1019,7 +1020,7 @@ export function Roteirizador({
     }
     // Endereço incompleto: o bloco já diz o campo que falta; leva ao pino
     // manual / correção que a própria tela oferece para a parada selecionada.
-    document.getElementById("etapa-mapa")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    rolarPara(document.getElementById("etapa-mapa"), { block: "start" });
   }
 
   async function publicarRota() {
@@ -1688,17 +1689,6 @@ export function Roteirizador({
         paradas={pontosMapa}
         selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
-        aoResolver={resolverForaDoMapa}
-        resumo={{
-          total: paradasOrdenadas.length,
-          semCoordenada: semCoord.length,
-          aproximadas: pontosMapa.filter(
-            (p) => p.lat != null && p.lng != null && p.precisao === "aproximada",
-          ).length,
-          fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
-          distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
-          duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
-        }}
         mapa={
           <div id="etapa-mapa" className="min-w-0 scroll-mt-44">
         <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
@@ -1803,6 +1793,15 @@ export function Roteirizador({
         )}
           </div>
         }
+        aoResolver={resolverForaDoMapa}
+        resumo={{
+          total: paradasOrdenadas.length,
+          semCoordenada: semCoord.length,
+          aproximadas: pontosMapa.filter((p) => p.lat != null && p.lng != null && p.precisao === "aproximada").length,
+          fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
+          distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
+          duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
+        }}
         acoes={
           <div className="flex flex-wrap items-center gap-2" data-testid="acoes-da-parada">
             {paradaDaVez ? (
