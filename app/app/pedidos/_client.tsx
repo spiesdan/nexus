@@ -1270,10 +1270,11 @@ export function PedidosClient({
                   {/*
                     LEGÍVEL, não "informação de rodapé". A linha era 11px cinza e
                     o dono pediu maior: é o número que responde "quanto vendi
-                    hoje" — o resto da tela existe para ele. O primário (venda)
-                    sobe para 15/16px com peso; as parcelas menores ficam em 12px,
-                    ainda legíveis, para não competir com o número principal.
-                    `flex-wrap` porque em 390px três parcelas não cabem numa linha.
+                    hoje" — o resto da tela existe para ele. Vendas e orçamentos
+                    sobem para 15/16px com peso e a mesma cor de texto; cancelados
+                    seguem em 12px com `text-error-fg`, para não se confundirem
+                    com venda. `flex-wrap` porque em 390px as parcelas não cabem
+                    todas numa linha.
                   */}
                   <p className="flex w-full min-w-0 flex-wrap items-baseline justify-start gap-x-2 gap-y-0.5 text-left text-xs text-text-subtle tabular-nums sm:w-auto sm:flex-none sm:shrink-0 sm:justify-end sm:text-right sm:whitespace-nowrap">
                     <span className="text-[15px] font-semibold text-text sm:text-base">
@@ -1282,7 +1283,7 @@ export function PedidosClient({
                       {comoMoeda(partes.vendas.total, moeda)}
                     </span>
                     {partes.orcamentos.n > 0 && (
-                      <span className="text-text-subtle">
+                      <span className="text-[15px] font-semibold text-text sm:text-base">
                         · {partes.orcamentos.n}{" "}
                         {partes.orcamentos.n === 1 ? t("orçamento") : t("orçamentos")} ·{" "}
                         {comoMoeda(partes.orcamentos.total, moeda)}
