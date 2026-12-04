@@ -19,6 +19,7 @@ import { diaDeReferencia, filtrarEmbarcaveisPor, temCidade } from "@/lib/expedic
 import { alcanceDaSelecao, alternarNaSelecao, resumoDaPagina } from "@/lib/expedicao/fila-da-expedicao";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import { prontidaoDaCarga } from "@/lib/expedicao/prontidao";
+import { EquipeDaCarga } from "./_equipe";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
 import { type MudancaDoMercos, type PedidoComercial } from "@/lib/schemas/pedidos";
 import {
@@ -58,6 +59,7 @@ export function NovaCargaClient({
   q = "",
   enderecoResolvido,
   cidadePorContato,
+  podeGerenciarFrota = false,
   textos,
 }: {
   embarcaveis: PedidoComercial[];
@@ -73,6 +75,8 @@ export function NovaCargaClient({
   enderecoResolvido?: Record<string, string | null>;
   /** `contact_id` → "CIDADE/UF". A cidade do cadastro, para o filtro achar quem não tem endereço no pedido. */
   cidadePorContato: Record<string, string>;
+  /** Cadastro rápido de veículo/motorista: manager+. */
+  podeGerenciarFrota?: boolean;
   textos: { titulo: string; subtitulo: string; voltar: string };
 }) {
   const t = useT();
@@ -353,49 +357,20 @@ export function NovaCargaClient({
               {t("2 · Quem leva")}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              {t("Veículo e motorista são opcionais, mas é o que sai no romaneio.")}
+              {t("Escolha da frota. É o que sai no romaneio e no filtro da Expedição.")}
             </span>
           </legend>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="placa" className="text-xs">
-                {t("Placa")}
-              </Label>
-              <Input
-                id="placa"
-                value={placa}
-                onChange={(e) => setPlaca(e.target.value)}
-                placeholder="ABC1D23"
-                autoComplete="off"
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="veiculo" className="text-xs">
-                {t("Veículo")}
-              </Label>
-              <Input
-                id="veiculo"
-                value={veiculo}
-                onChange={(e) => setVeiculo(e.target.value)}
-                placeholder={t("Ex.: HR")}
-                autoComplete="off"
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="motorista" className="text-xs">
-                {t("Motorista")}
-              </Label>
-              <Input
-                id="motorista"
-                value={motorista}
-                onChange={(e) => setMotorista(e.target.value)}
-                autoComplete="off"
-                className="h-10"
-              />
-            </div>
-          </div>
+          <EquipeDaCarga
+            placa={placa}
+            veiculoTipo={veiculo}
+            motorista={motorista}
+            aoMudarVeiculo={(novaPlaca, novoTipo) => {
+              setPlaca(novaPlaca);
+              setVeiculo(novoTipo);
+            }}
+            aoMudarMotorista={setMotorista}
+            podeGerenciar={podeGerenciarFrota}
+          />
         </fieldset>
       </Card>
       )}

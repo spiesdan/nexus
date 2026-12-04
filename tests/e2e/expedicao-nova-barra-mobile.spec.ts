@@ -58,6 +58,7 @@ test("barra fica acima do dock, dentro da viewport curta e sobe com o teclado", 
   // Passo 1 → 2, onde vivem a placa e o motorista (o teclado abre ali).
   await expect(barra).toHaveAttribute("data-dock", "presente");
   await avancar.click();
+  await page.getByText("Usar texto legado (sem cadastro)").click();
   await expect(page.locator("#placa")).toBeVisible({ timeout: 20_000 });
 
   // a) A barra encosta no topo do dock, não flutua.

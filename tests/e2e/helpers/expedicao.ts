@@ -35,6 +35,8 @@ export async function preencherEquipeNaNovaCarga(
   // 1 → 2. O botão só diz "equipe e veículo" quando há pedido marcado; se a
   // seleção sumir, este passo falha aqui — que é o lugar certo para falhar.
   await page.getByRole("button", { name: "Continuar: equipe e veículo" }).click();
+  // O texto livre agora vive no disclosure legado; o caminho normal é a frota.
+  await page.getByText("Usar texto legado (sem cadastro)").click();
   await expect(page.locator("#placa")).toBeVisible({ timeout: 20_000 });
   await page.locator("#placa").fill(dados.placa);
   await page.locator("#veiculo").fill(dados.veiculo ?? "HR");

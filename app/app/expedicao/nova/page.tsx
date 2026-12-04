@@ -46,6 +46,8 @@ export default async function NovaCargaPage({
     !activeOrg.motorista &&
     (user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent);
   if (!podeCriar) redirect("/app/expedicao");
+  const podeGerenciarFrota =
+    user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
   /**
    * A FILA NÃO PODE SER UM RECORTE DE 200.
@@ -202,6 +204,7 @@ export default async function NovaCargaPage({
       q={seguro}
       enderecoResolvido={enderecoResolvido}
       cidadePorContato={cidadePorContato}
+      podeGerenciarFrota={podeGerenciarFrota}
       textos={{
         titulo: t("Nova carga"),
         subtitulo: t("Escolha os pedidos, informe o veículo e confirme o que sai."),
