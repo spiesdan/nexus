@@ -41,6 +41,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { ArrowRight, CaretDown, CaretUp, MapPin, PaperPlaneTilt } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
+import { rolarPara } from "@/lib/ui/movimento";
 
 import { BancadaRota, type ParadaDaBancada } from "./_bancada-rota";
 import { MapaRota } from "./_mapa-rota";
@@ -1006,6 +1007,24 @@ export function Roteirizador({
     motorista: rota.carga.motorista_nome,
     placa: rota.carga.placa,
   });
+  const bloqueadoPublicar =
+    trabalhando !== null || separacaoPendente || pendenciasEquipe.length > 0;
+
+  function resolverForaDoMapa(chave: string) {
+    const parada = paradasOrdenadas.find((p) => p.chave === chave);
+    if (!parada) return;
+    setParadaSelecionada(chave);
+    const semNumero = situacaoDoNumero(parada.numero) === "sem_numero";
+    const alvo = (parada.destination_id ?? parada.contact_id) as string | null;
+    if (parada.endereco?.trim() && !semNumero && alvo) {
+      // Endereço localizável: usa o fluxo de geocodificação que já existe.
+      void geocodificarTudo("geo", [alvo]);
+      return;
+    }
+    // Endereço incompleto: o bloco já diz o campo que falta; leva ao pino
+    // manual / correção que a própria tela oferece para a parada selecionada.
+    rolarPara(document.getElementById("etapa-mapa"), { block: "start" });
+  }
 
   async function publicarRota() {
     if (publicacao.tipo !== "publicar") return;
@@ -1504,28 +1523,42 @@ export function Roteirizador({
           controle decorativo que esta base já pagou caro.
         */}
         {publicacao.tipo === "publicar" && podeOperar && (
-          <>
-          <Button
-            size="sm"
-            className="gap-1.5"
-            onClick={() => void publicarRota()}
-            disabled={trabalhando !== null || separacaoPendente || pendenciasEquipe.length > 0}
-            data-testid="publicar-rota"
-          >
-            <PaperPlaneTilt className="h-3.5 w-3.5" aria-hidden />
-            {trabalhando === "publicar" ? t("Publicando…") : t("Publicar rota")}
-          </Button>
-          {pendenciasEquipe.length > 0 ? (
-            <p data-testid="publicar-falta-equipe" className="text-xs text-warning-fg">
-              {pendenciasEquipe.map((p) => t(ROTULO_DA_PENDENCIA[p])).join(" · ")}
-            </p>
-          ) : null}
-          {separacaoPendente ? (
-            <p data-testid="publicar-bloqueado" className="text-xs text-warning-fg">
-              {naoSeparados} {t("pedido(s) ainda sem separação/conferência — publique após separar.")}
-            </p>
-          ) : null}
-          </>
+          <div className="flex max-w-full flex-col items-start gap-1 sm:items-end">
+            <Button
+              size="sm"
+              variant={bloqueadoPublicar ? "outline" : "default"}
+              className="gap-1.5"
+              onClick={() => void publicarRota()}
+              disabled={bloqueadoPublicar}
+              data-testid="publicar-rota"
+            >
+              <PaperPlaneTilt className="h-3.5 w-3.5" aria-hidden />
+              {trabalhando === "publicar" ? t("Publicando…") : t("Publicar rota")}
+            </Button>
+            {pendenciasEquipe.length > 0 ? (
+              <p data-testid="publicar-falta-equipe" className="max-w-xs text-xs text-warning-fg">
+                {pendenciasEquipe.map((p) => t(ROTULO_DA_PENDENCIA[p])).join(" · ")}
+                {aoTrocarVeiculo ? (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="underline underline-offset-2 hover:text-text"
+                      onClick={aoTrocarVeiculo}
+                    >
+                      {t("Trocar motorista ou veículo")}
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {separacaoPendente ? (
+              <p data-testid="publicar-bloqueado" className="max-w-xs text-xs text-warning-fg">
+                {naoSeparados}{" "}
+                {t("pedido(s) ainda sem separação/conferência — publique após separar.")}
+              </p>
+            ) : null}
+          </div>
         )}
         {publicacao.tipo === "publicada" && rota.carga.started_at ? (
           <p className="text-xs text-text-muted tabular-nums">
@@ -1593,8 +1626,8 @@ export function Roteirizador({
           <p className="mt-1 truncate text-[11px] text-muted-foreground">
             {semCoord.length > 0
               ? semCoord.length === 1
-                ? t("1 sem coordenada")
-                : `${semCoord.length} ${t("sem coordenada")}`
+                ? t("1 fora do mapa")
+                : `${semCoord.length} ${t("fora do mapa")}`
               : t("todas localizadas")}
           </p>
         </div>
@@ -1659,16 +1692,8 @@ export function Roteirizador({
         paradas={pontosMapa}
         selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
-        resumo={{
-          total: paradasOrdenadas.length,
-          semCoordenada: semCoord.length,
-          aproximadas: pontosMapa.filter((p) => p.precisao === "aproximada").length,
-          fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
-          distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
-          duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
-        }}
         mapa={
-          <div id="etapa-mapa" className="min-w-0 scroll-mt-44">
+          <div id="etapa-mapa" className="flex h-full min-h-0 min-w-0 flex-col scroll-mt-44">
         <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
           {estadoDoGps(
             ultimaPosicaoEm,
@@ -1680,6 +1705,7 @@ export function Roteirizador({
         </p>
         <MapaRota
           altura="min(50vh, 520px)"
+          esticar
           paradas={pontosMapa}
           geometria={geometria}
           rotas={rotasMapa}
@@ -1770,6 +1796,15 @@ export function Roteirizador({
         )}
           </div>
         }
+        aoResolver={resolverForaDoMapa}
+        resumo={{
+          total: paradasOrdenadas.length,
+          semCoordenada: semCoord.length,
+          aproximadas: pontosMapa.filter((p) => p.lat != null && p.lng != null && p.precisao === "aproximada").length,
+          fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
+          distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
+          duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
+        }}
         acoes={
           <div className="flex flex-wrap items-center gap-2" data-testid="acoes-da-parada">
             {paradaDaVez ? (
@@ -1970,7 +2005,7 @@ export function Roteirizador({
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
                   {semCoord.length > 0 && (
                     <Badge variant="warning">
-                      {`${semCoord.length} ${t("sem coordenada")}`}
+                      {`${semCoord.length} ${t("fora do mapa")}`}
                     </Badge>
                   )}
                   <Badge variant={proposta || propostaMulti ? "info" : "neutral"}>

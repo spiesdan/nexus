@@ -86,7 +86,6 @@ interface Textos {
   devolvido: string;
   semEndereco: string;
   verComprovante: string;
-  escolherFoto: string;
   excluirCarga: string;
   confirmarExcluir: string;
   tirarDaCarga: string;
@@ -1596,29 +1595,20 @@ export function CargaClient({
                                     {textos.verComprovante}
                                   </Link>
                                 ) : podeOperar ? (
-                                  <>
-                                  <p className="text-[11px] text-text-muted">
-                                    {t("Foto exige conexão; o desfecho funciona offline.")}
-                                  </p>
                                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text hover:bg-muted">
                                     <UploadSimple className="h-3.5 w-3.5" aria-hidden />
-                                    {textos.escolherFoto}
+                                    {t("Anexar comprovante (opcional)")}
                                     <input
                                       type="file"
                                       accept="image/jpeg,image/png,image/webp"
                                       className="sr-only"
-                                      aria-label={textos.escolherFoto}
+                                      aria-label={t("Anexar comprovante (opcional)")}
                                       onChange={(e) =>
                                         void anexarFoto(i.order_id, e.target.files?.[0])
                                       }
                                     />
                                   </label>
-                                  </>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">
-                                    {t("Sem comprovante anexado.")}
-                                  </span>
-                                )}
+                                ) : null}
                               </div>
                             )}
                           </li>

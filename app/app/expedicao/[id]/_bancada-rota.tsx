@@ -121,6 +121,7 @@ export function BancadaRota({
   mapa,
   acoes,
   vazio,
+  aoResolver,
 }: {
   paradas: ParadaDaBancada[];
   selecionada: string | null;
@@ -132,6 +133,8 @@ export function BancadaRota({
   acoes?: React.ReactNode;
   /** Estado vazio próprio, quando a carga não tem parada. */
   vazio?: React.ReactNode;
+  /** Ação por parada sem coordenada: geocodifica ou leva ao pino manual. */
+  aoResolver?: (chave: string) => void;
 }) {
   const t = useT();
   /** No celular só uma das duas aparece por vez; o mapa continua montado. */
@@ -139,6 +142,8 @@ export function BancadaRota({
   /** No desktop a lista pode sair de cena e devolver a largura ao mapa. */
   const [recolhida, setRecolhida] = React.useState(false);
   const listaRef = React.useRef<HTMLUListElement>(null);
+  const mapaRef = React.useRef<HTMLDivElement>(null);
+  const [alturaDoMapa, setAlturaDoMapa] = React.useState<number | null>(null);
   /**
    * O PRIMEIRO DISPARO NÃO ROLA. A página abre com a primeira parada já
    * selecionada (as ações moram na seleção); rolar a linha para "nearest"
@@ -163,7 +168,38 @@ export function BancadaRota({
     if (typeof linha?.scrollIntoView === "function") linha.scrollIntoView({ block: "nearest" });
   }, [selecionada]);
 
+  // A coluna do mapa termina onde a lista termina. O grid estica a célula até
+  // a linha, mas a lista pode parar antes (padding/margem da ul), deixando um
+  // vão de ~20 px. Medir a ul e fixar a altura da coluna em lg fecha os dois
+  // fundos sem depender de conta de padding.
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const medir = () => {
+      if (window.innerWidth < 1024) {
+        setAlturaDoMapa(null);
+        return;
+      }
+      const lista = listaRef.current;
+      const coluna = mapaRef.current;
+      if (!lista || !coluna) return;
+      const fimDaLista = lista.getBoundingClientRect().bottom;
+      const topoDaColuna = coluna.getBoundingClientRect().top;
+      setAlturaDoMapa(Math.max(0, Math.round(fimDaLista - topoDaColuna)));
+    };
+    medir();
+    const observador =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
+    if (listaRef.current) observador?.observe(listaRef.current);
+    if (mapaRef.current) observador?.observe(mapaRef.current);
+    window.addEventListener("resize", medir);
+    return () => {
+      observador?.disconnect();
+      window.removeEventListener("resize", medir);
+    };
+  }, [paradas, recolhida, vista]);
+
   const selecionadaNaLista = paradas.find((p) => p.chave === selecionada) ?? null;
+  const foraDoMapa = paradas.filter((p) => p.lat == null || p.lng == null);
 
   return (
     <section aria-label={t("Bancada da rota")} className="min-w-0">
@@ -183,7 +219,7 @@ export function BancadaRota({
               <p className="mt-0.5 text-xs text-muted-foreground" data-testid="bancada-resumo">
                 {resumo.total} {resumo.total === 1 ? t("parada") : t("paradas")}
                 {resumo.semCoordenada > 0
-                  ? ` · ${resumo.semCoordenada} ${t("sem coordenada")}`
+                  ? ` · ${resumo.semCoordenada} ${t("fora do mapa")}`
                   : ""}
                 {resumo.aproximadas > 0
                   ? ` · ${resumo.aproximadas} ${t("com pino aproximado")}`
@@ -358,8 +394,60 @@ export function BancadaRota({
         </div>
 
         {/* ── MAPA ──────────────────────────────────────────────────────── */}
-        <div className={cn("min-w-0", vista === "lista" && "hidden lg:block")}>{mapa}</div>
+        <div
+          ref={mapaRef}
+          className={cn("min-w-0 h-full", vista === "lista" && "hidden lg:block")}
+          style={alturaDoMapa != null ? { height: `${alturaDoMapa}px` } : undefined}
+        >
+          {mapa}
+        </div>
       </div>
+
+      {/* Fora do mapa: o mapa só desenha quem tem pino; as demais precisam de
+          um lugar próprio e de uma saída por parada, sem exigir seleção antes. */}
+      {foraDoMapa.length > 0 ? (
+        <section
+          aria-label={t("Fora do mapa")}
+          className="mt-3 rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium">
+              {t("Fora do mapa")} ({foraDoMapa.length})
+            </p>
+            <p className="text-[11px] opacity-80">
+              {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
+            </p>
+          </div>
+          <ul className="mt-2 divide-y divide-warning/20">
+            {foraDoMapa.map((parada) => (
+              <li
+                key={parada.chave}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{parada.cliente}</p>
+                  <p className="min-w-0 truncate text-[11px] opacity-80">
+                    {parada.endereco?.trim() || t("Endereço não informado")}
+                    {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
+                  </p>
+                </div>
+                {aoResolver ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    data-testid={`resolver-fora-do-mapa-${parada.chave}`}
+                    onClick={() => aoResolver(parada.chave)}
+                  >
+                    {t("Resolver")}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* Seletor do celular: o mapa fica montado o tempo todo. */}
       <div className="mt-3 flex items-center gap-2 lg:hidden" role="group" aria-label={t("Ver")}>

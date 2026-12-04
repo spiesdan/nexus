@@ -61,9 +61,17 @@ describe("P0-2 — geocodificação em lote no painel de despacho", () => {
     expect(roteirizador).toContain('t("Geocodificação em lote")');
   });
 
+  it("o contador de pinos aproximados ignora parada sem coordenada", () => {
+    // A carga 062 dizia "3 com pino aproximado" com 2 paradas fora do mapa:
+    // `precisao` sozinha não prova pino; o pino exige lat/lng.
+    expect(roteirizador).toContain(
+      'p.lat != null && p.lng != null && p.precisao === "aproximada"',
+    );
+  });
+
   it("o painel mostra pendentes por carga, não só o total da família", () => {
     expect(ler("app/app/expedicao/page.tsx")).toContain("semCoordenada");
     expect(despacho).toContain("semCoordenada");
-    expect(roteirizador).toContain('`${semCoord.length} ${t("sem coordenada")}`');
+    expect(roteirizador).toContain('`${semCoord.length} ${t("fora do mapa")}`');
   });
 });
