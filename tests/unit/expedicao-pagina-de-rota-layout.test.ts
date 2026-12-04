@@ -104,6 +104,10 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     const mapa = readFileSync(join(RAIZ, "app/app/expedicao/[id]/_mapa-rota.tsx"), "utf8");
     const trecho = FONTE.slice(onde("<MapaRota"), onde("<MapaRota") + 300);
     expect(trecho).toContain("esticar");
+    expect(FONTE).toContain(
+      'id="etapa-mapa" className="flex h-full min-h-0 min-w-0 flex-col',
+    );
+    expect(mapa).toContain("flex min-h-0 flex-1 flex-col");
     expect(mapa).toContain("min-h-[50vh] flex-1");
     expect(mapa).toContain("lg:max-h-[720px]");
   });

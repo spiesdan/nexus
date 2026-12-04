@@ -739,7 +739,7 @@ export function MapaRota({
     // que não depende de `height: 100%` resolver contra `auto`.
     <div
       className={
-        imersivo ? "relative h-full w-full" : esticar ? "flex h-full min-h-0 flex-col gap-2" : "space-y-2"
+        imersivo ? "relative h-full w-full" : esticar ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"
       }
     >
       {/* STACKING CONTEXT PRÓPRIO PARA O MAPA.

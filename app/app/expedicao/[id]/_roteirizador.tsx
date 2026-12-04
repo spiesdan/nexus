@@ -1690,7 +1690,7 @@ export function Roteirizador({
         selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
         mapa={
-          <div id="etapa-mapa" className="min-w-0 scroll-mt-44">
+          <div id="etapa-mapa" className="flex h-full min-h-0 min-w-0 flex-col scroll-mt-44">
         <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
           {estadoDoGps(
             ultimaPosicaoEm,
