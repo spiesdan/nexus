@@ -41,14 +41,12 @@ import { createClient } from "@/lib/supabase/browser";
 import { ArrowRight, CaretDown, CaretUp, MapPin, PaperPlaneTilt } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { numeroDaCarga } from "@/lib/schemas/expedicao";
-import { rolarPara } from "@/lib/ui/movimento";
 
 import { BancadaRota, type ParadaDaBancada } from "./_bancada-rota";
 import { MapaRota } from "./_mapa-rota";
 import { estadoDoGps } from "@/lib/rotas/gps-estado";
 import { paradasSemCoordenada } from "@/lib/rotas/paradas-sem-coordenada";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
-import { PainelRecuperacao } from "./_recuperacao";
 
 export interface ParadaRotaApi {
   chave: string;
@@ -67,6 +65,8 @@ export interface ParadaRotaApi {
   /** O que falta no endereço / por que não há pino — vindo do servidor. */
   campos_faltando?: string[];
   geo_motivo?: string | null;
+  /** Desvio medido do pino aproximado, em metros. */
+  geo_precisao_m?: number | null;
   /** Entrada marcada (0311) — presente = o pino é a porta. */
   entrada?: {
     id: string;
@@ -725,6 +725,10 @@ export function Roteirizador({
       etaTexto: horaDeChegada(p.chave) ?? "—",
       pedidos: p.pedidos,
       veiculoRotulo: rotuloDoVeiculo(atribuicao[p.chave]),
+      campos_faltando: p.campos_faltando ?? [],
+      geo_motivo: p.geo_motivo ?? null,
+      geo_fonte: p.geo_fonte,
+      geo_precisao_m: p.geo_precisao_m ?? null,
       precisao:
         p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
       entrada: entradaMarcada(p)
@@ -1028,20 +1032,12 @@ export function Roteirizador({
   const bloqueadoPublicar =
     trabalhando !== null || separacaoPendente || pendenciasEquipe.length > 0;
 
-  function resolverForaDoMapa(chave: string) {
+  function marcarEntradaForaDoMapa(chave: string) {
     const parada = paradasOrdenadas.find((p) => p.chave === chave);
     if (!parada) return;
     setParadaSelecionada(chave);
-    const semNumero = situacaoDoNumero(parada.numero) === "sem_numero";
     const alvo = (parada.destination_id ?? parada.contact_id) as string | null;
-    if (parada.endereco?.trim() && !semNumero && alvo) {
-      // Endereço localizável: usa o fluxo de geocodificação que já existe.
-      void geocodificarTudo("geo", [alvo]);
-      return;
-    }
-    // Endereço incompleto: o bloco já diz o campo que falta; leva ao pino
-    // manual / correção que a própria tela oferece para a parada selecionada.
-    rolarPara(document.getElementById("etapa-mapa"), { block: "start" });
+    if (alvo) alternarMarcar(alvo);
   }
 
   async function publicarRota() {
@@ -1814,7 +1810,7 @@ export function Roteirizador({
         )}
           </div>
         }
-        aoResolver={resolverForaDoMapa}
+        aoMarcarEntrada={marcarEntradaForaDoMapa}
         resumo={{
           total: paradasOrdenadas.length,
           semCoordenada: semCoord.length,
@@ -2301,11 +2297,6 @@ export function Roteirizador({
 
         {editavel && (
           <div className="min-w-0 space-y-4">
-            {/* Recuperação de endereços (Address Recovery Engine, 0309) — logo
-              acima da distribuição porque é pré-requisito dela: com endereço
-              sem confirmação o servidor recusa otimizar. */}
-            <PainelRecuperacao cargaId={cargaId} podeOperar={podeOperar} aoAtualizar={recarregar} />
-
             {/* ── Distribuição por veículo (F5 / VRPTW) ──────────────────────
               O passo que faltava: sem esta tela, a distribuição do OR-Tools
               morria na resposta HTTP. Aqui o operador escolhe QUEM participa,

@@ -56,6 +56,7 @@ const PARADAS: ParadaDaBancada[] = [
     lng: null,
     endereco: null,
     semNumero: true,
+    campos_faltando: ["numero"],
     estado: "problema",
     // A origem não garante precisão; a tela não pode supor.
     precisao: undefined,
@@ -69,17 +70,21 @@ const PARADAS: ParadaDaBancada[] = [
   }),
 ];
 
-function montar(selecionada: string | null = "p2", aoResolver = vi.fn()) {
+function montar(
+  selecionada: string | null = "p2",
+  aoMarcarEntrada = vi.fn(),
+  paradas = PARADAS,
+) {
   const aoSelecionar = vi.fn();
   render(
     <BancadaRota
-      paradas={PARADAS}
+      paradas={paradas}
       selecionada={selecionada}
       aoSelecionar={aoSelecionar}
-      aoResolver={aoResolver}
+      aoMarcarEntrada={aoMarcarEntrada}
       resumo={{
-        total: 4,
-        semCoordenada: 1,
+        total: paradas.length,
+        semCoordenada: paradas.filter((p) => p.lat == null || p.lng == null).length,
         aproximadas: 1,
         fonte: "aproximada",
         distanciaTexto: "34,7 km",
@@ -128,15 +133,37 @@ describe("BancadaRota", () => {
     expect(screen.getAllByText(/sem número no cadastro/).length).toBeGreaterThan(0);
   });
 
-  it("lista 'Fora do mapa' com N e uma saída por parada", () => {
-    const aoResolver = vi.fn();
-    montar("p2", aoResolver);
+  it("endereço incompleto no 'Fora do mapa' leva ao pedido, sem Resolver", () => {
+    const aoMarcar = vi.fn();
+    montar("p2", aoMarcar);
     const bloco = screen.getByRole("region", { name: "Fora do mapa" });
     expect(within(bloco).getByText("Fora do mapa (1)")).toBeInTheDocument();
     expect(within(bloco).getByText("Oficina Silva")).toBeInTheDocument();
-    expect(within(bloco).getByText(/sem número no cadastro/)).toBeInTheDocument();
-    fireEvent.click(within(bloco).getByRole("button", { name: "Resolver" }));
-    expect(aoResolver).toHaveBeenCalledWith("p3");
+    expect(within(bloco).getByText(/Falta no endereço/)).toHaveTextContent("numero");
+    const link = within(bloco).getByRole("link", { name: "Corrigir no pedido" });
+    expect(link).toHaveAttribute("href", "/app/pedidos/o1");
+    expect(within(bloco).queryByRole("button", { name: "Resolver" })).toBeNull();
+    expect(aoMarcar).not.toHaveBeenCalled();
+  });
+
+  it("endereço completo sem pino mostra motivo e Marcar no mapa", () => {
+    const aoMarcar = vi.fn();
+    const semPino = parada({
+      chave: "p5",
+      ordem: 5,
+      cliente: "Sem pino",
+      lat: null,
+      lng: null,
+      endereco: "Rua das Flores, 120",
+      campos_faltando: [],
+      geo_motivo: "imóvel não localizado",
+      precisao: undefined,
+    });
+    montar("p2", aoMarcar, [...PARADAS, semPino]);
+    const bloco = screen.getByRole("region", { name: "Fora do mapa" });
+    expect(within(bloco).getByText("imóvel não localizado")).toBeInTheDocument();
+    fireEvent.click(within(bloco).getByRole("button", { name: "Marcar no mapa" }));
+    expect(aoMarcar).toHaveBeenCalledWith("p5");
   });
 
   it("precisão ausente não vira \"Pino confirmado\"", () => {

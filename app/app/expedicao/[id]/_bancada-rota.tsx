@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,14 @@ export interface ParadaDaBancada extends PontoParadaMapa {
   etaMotivo?: "sem_saida" | "nao_calculada" | null;
   /** Distância até esta parada, já formatada ("12,4 km"). */
   distanciaTexto?: string | null;
+  /** Campos que faltam no endereço (servidor) — sem eles não há pino. */
+  campos_faltando?: string[];
+  /** Por que o endereço completo ainda não virou pino. */
+  geo_motivo?: string | null;
+  /** Fonte do pino: nominatim/cnefe/entrada/manual. */
+  geo_fonte?: string | null;
+  /** Desvio do pino aproximado, quando o servidor mede. */
+  geo_precisao_m?: number | null;
 }
 
 /** De onde veio a distância/duração — o rótulo não pode fingir precisão. */
@@ -71,6 +80,22 @@ export function nomeDoClienteSemRepeticao(nome: string): string {
     if (primeiro && primeiro === segundo) return a;
   }
   return nome;
+}
+
+/**
+ * O rótulo da fonte do pino. `porta` é o resultado final (entrada/cnefe ou
+ * manual); os nominatim/cnefe de logradouro são aproximações e precisam dizer
+ * isso — o operador não pode achar que a porta foi localizada.
+ */
+export function rotuloDaFonte(fonte: string | null | undefined): string | null {
+  if (!fonte) return null;
+  if (fonte === "nominatim:rua") return "Pino de rua";
+  if (fonte === "nominatim:bairro") return "Pino de bairro";
+  if (fonte === "nominatim:cidade") return "Pino de cidade";
+  if (fonte === "cnefe:numero_aproximado") return "Número aproximado";
+  if (fonte === "cnefe:logradouro") return "Logradouro (sem número)";
+  if (fonte === "cnefe:numero" || fonte === "entrada" || fonte === "manual") return "Porta";
+  return null;
 }
 
 export interface ResumoDaBancada {
@@ -121,7 +146,7 @@ export function BancadaRota({
   mapa,
   acoes,
   vazio,
-  aoResolver,
+  aoMarcarEntrada,
 }: {
   paradas: ParadaDaBancada[];
   selecionada: string | null;
@@ -133,8 +158,8 @@ export function BancadaRota({
   acoes?: React.ReactNode;
   /** Estado vazio próprio, quando a carga não tem parada. */
   vazio?: React.ReactNode;
-  /** Ação por parada sem coordenada: geocodifica ou leva ao pino manual. */
-  aoResolver?: (chave: string) => void;
+  /** Ação por parada completa sem pino: seleciona e entra no modo de marcação. */
+  aoMarcarEntrada?: (chave: string) => void;
 }) {
   const t = useT();
   /** No celular só uma das duas aparece por vez; o mapa continua montado. */
@@ -430,17 +455,45 @@ export function BancadaRota({
                     {parada.endereco?.trim() || t("Endereço não informado")}
                     {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
                   </p>
+                  {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
+                    <p className="text-[11px] font-medium">
+                      {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
+                    </p>
+                  ) : null}
+                  {rotuloDaFonte(parada.geo_fonte) ? (
+                    <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
+                  ) : null}
+                  {parada.geo_motivo ? (
+                    <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
+                  ) : null}
+                  {parada.geo_precisao_m != null ? (
+                    <p className="text-[11px] opacity-80">
+                      {t("desvio de")} {Math.round(parada.geo_precisao_m)} m
+                    </p>
+                  ) : null}
                 </div>
-                {aoResolver ? (
+                {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {[...new Set(parada.pedidos.map((p) => p.order_id))].map((orderId) => (
+                      <Link
+                        key={orderId}
+                        href={`/app/pedidos/${orderId}`}
+                        className="text-xs font-medium underline underline-offset-2"
+                      >
+                        {t("Corrigir no pedido")}
+                      </Link>
+                    ))}
+                  </div>
+                ) : aoMarcarEntrada ? (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     className="shrink-0"
-                    data-testid={`resolver-fora-do-mapa-${parada.chave}`}
-                    onClick={() => aoResolver(parada.chave)}
+                    data-testid={`marcar-no-mapa-${parada.chave}`}
+                    onClick={() => aoMarcarEntrada(parada.chave)}
                   >
-                    {t("Resolver")}
+                    {t("Marcar no mapa")}
                   </Button>
                 ) : null}
               </li>
