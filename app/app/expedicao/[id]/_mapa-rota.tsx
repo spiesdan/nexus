@@ -164,6 +164,7 @@ export function MapaRota({
   imersivo = false,
   seguir = false,
   aoArrastar,
+  esticar = false,
 }: {
   paradas: PontoParadaMapa[];
   /** GeoJSON [lng,lat] da rota planejada (caminho único/legado). */
@@ -181,6 +182,8 @@ export function MapaRota({
   /** Traçado da navegação até a próxima parada (GeoJSON [lng,lat]), se houver. */
   navegacao?: number[][];
   altura?: string;
+  /** No painel: estica até a altura da lista (piso 50vh, teto 720px). */
+  esticar?: boolean;
   modoMarcar: boolean;
   /** Pino pendente (aguardando confirmação — ainda NÃO salvo). */
   pinoPendente: { lat: number; lng: number } | null;
@@ -734,7 +737,11 @@ export function MapaRota({
     //
     // Em tela cheia o mapa herda a altura por `absolute inset-0` — o caminho
     // que não depende de `height: 100%` resolver contra `auto`.
-    <div className={imersivo ? "relative h-full w-full" : "space-y-2"}>
+    <div
+      className={
+        imersivo ? "relative h-full w-full" : esticar ? "flex h-full min-h-0 flex-col gap-2" : "space-y-2"
+      }
+    >
       {/* STACKING CONTEXT PRÓPRIO PARA O MAPA.
 
           O MapLibre posiciona canvas, controles e marcadores DENTRO do
@@ -808,10 +815,14 @@ export function MapaRota({
         <div
           ref={refCaixa}
           className={`relative isolate z-0 overflow-hidden bg-muted ${
-            imersivo ? "h-full w-full" : "rounded-2xl border"
+            imersivo
+              ? "h-full w-full"
+              : esticar
+                ? "min-h-[50vh] flex-1 rounded-2xl border lg:max-h-[720px]"
+                : "rounded-2xl border"
           }`}
           style={
-            imersivo
+            imersivo || esticar
               ? { cursor: modoMarcar ? "crosshair" : undefined }
               : { height: altura ?? "50vh", cursor: modoMarcar ? "crosshair" : undefined }
           }

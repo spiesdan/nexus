@@ -1712,6 +1712,7 @@ export function Roteirizador({
         </p>
         <MapaRota
           altura="min(50vh, 520px)"
+          esticar
           paradas={pontosMapa}
           geometria={geometria}
           rotas={rotasMapa}

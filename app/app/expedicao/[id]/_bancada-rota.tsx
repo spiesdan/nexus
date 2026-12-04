@@ -343,7 +343,7 @@ export function BancadaRota({
         </div>
 
         {/* ── MAPA ──────────────────────────────────────────────────────── */}
-        <div className={cn("min-w-0", vista === "lista" && "hidden lg:block")}>{mapa}</div>
+        <div className={cn("min-w-0 h-full", vista === "lista" && "hidden lg:block")}>{mapa}</div>
       </div>
 
       {/* Fora do mapa: o mapa só desenha quem tem pino; as demais precisam de
