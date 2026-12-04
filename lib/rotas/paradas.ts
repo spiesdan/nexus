@@ -50,6 +50,13 @@ export interface ParadaDaRota {
    */
   geo_fonte: string | null;
   /**
+   * O que falta para o endereço virar consulta (ex.: ["cidade"]). Vazio =
+   * completo; a tela nomeia o campo em vez de dizer "sem coordenada".
+   */
+  campos_faltando?: string[];
+  /** Motivo legível da ausência de pino — derivado do estado + endereço. */
+  geo_motivo?: string | null;
+  /**
    * A entrada marcada de onde este pino veio. Presente = alguém já disse onde
    * é a porta, e a tela mostra a referência ("portão azul") ao motorista.
    */
@@ -108,6 +115,8 @@ export interface ItemDaCargaParaParada {
   longitude: number | null;
   geo_status: string | null;
   geo_fonte: string | null;
+  campos_faltando?: string[];
+  geo_motivo?: string | null;
   total_cents: number;
   itens?: ItemDaParada[];
   /** Janela combinada para O PEDIDO (migration 0307), hora do dia. */
@@ -162,6 +171,8 @@ export function agruparParadas(itens: ItemDaCargaParaParada[]): ParadaDaRota[] {
         longitude: i.longitude,
         geo_status: i.geo_status ?? "pendente",
         geo_fonte: i.geo_fonte ?? null,
+        campos_faltando: i.campos_faltando ?? [],
+        geo_motivo: i.geo_motivo ?? null,
         entrada: i.entrada ?? null,
         pedidos: [],
         itens: [],

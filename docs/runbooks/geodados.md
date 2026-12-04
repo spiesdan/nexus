@@ -190,7 +190,37 @@ Recrie `app` e `rota`. Nenhum dado é perdido: o cache em `contacts` e as versõ
 | Otimização responde 503 | `ROTA_SOLVER_URL`/`OSRM_URL` errados ou serviço fora | `docker compose ps`, `curl /healthz` do solver e `/route/v1/...` do OSRM |
 | Rota em linha reta | OSRM fora do ar — o app cai no cálculo aproximado e **declara** `ruas=false` | logs do app + `curl` do OSRM |
 
-## 8. O que este runbook não cobre
+## 8. Geocodificação automática e backfill (a frente 3.6+)
+
+Desde a fila automática, pedido/destino com **endereço completo** (logradouro + cidade,
+ou logradouro + CEP) não fica "sem coordenada" por falta de tentativa:
+
+- ao montar/adicionar pedido à carga, o destino criado entra em `event_log`
+  (`shipment.geocode_requested`);
+- contato criado/editado com endereço entra como `contact.geocode_requested` (cache/prefill —
+  nunca sobrescreve destino);
+- o cron `api/v1/cron/geocode` (1×/min, lote pequeno) consome, com backoff de 2/4/8/16 min e
+  teto de 5 tentativas de provedor. Pino `manual`/`entrada` não é tocado.
+
+O backfill das bases já existentes tem **dry-run por padrão** e roda a ~1 endereço/s:
+
+```bash
+# 1) ensaio: não escreve, não consulta o Nominatim; imprime contagem e o campo que falta
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/backfill-geocodificacao.ts --org <organization_id> --dry-run
+
+# 2) execução (o DevOps roda na VPS)
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/backfill-geocodificacao.ts --org <organization_id> --executar
+```
+
+Flags: `--limite <n>`, `--desde <uuid>` (retoma contatos), `--intervalo-ms <n>`,
+`--revisar` (refaz também `nao_encontrado`/`ambiguo`) e `--todas` (explícito, todas as orgs).
+O script atualiza `contacts` (contatos) e `shipment_destinations` (destinos de cargas abertas);
+nunca grava em destino a partir do contato. Rodar de novo pula o que já está `ok` — é retomável
+sem checkpoint.
+
+## 9. O que este runbook não cobre
 
 - **Coordenada por destino**: implementada na migration 0308. O que este runbook não cobre é
   invalidar coordenada de destino em massa por mudança de malha — o comando acima é por

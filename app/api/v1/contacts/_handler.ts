@@ -14,6 +14,11 @@ import { audit } from "@/lib/audit";
 import { roleAtLeast } from "@/lib/auth/types";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { hashCpf, encryptCpfSql } from "@/lib/contacts/cpf";
+import { pinoTravado } from "@/lib/rotas/geocodificacao-automatica";
+import {
+  enfileirarGeocodificacaoDeContato,
+  type ClienteDaFila,
+} from "@/lib/rotas/geocodificacao-fila";
 import type { Contact } from "@/lib/types/contacts";
 import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
 import type {
@@ -467,6 +472,18 @@ export async function createContactHandler(
     metadata: { ...a.metadataActor, source: contact.source },
   });
 
+  // CACHE, não pino: contato com endereço completo entra na fila e o cron
+  // preenche lat/lng/geo_* para a PRÓXIMA carga usar como prefill. Destino já
+  // existente nunca é tocado por este caminho.
+  if (contact.logradouro || contact.cidade || contact.cep) {
+    await enfileirarGeocodificacaoDeContato(
+      supabase as unknown as ClienteDaFila,
+      contact.organization_id,
+      contact.id,
+      ctx.requestId,
+    );
+  }
+
   return { contact, action: "created" };
 }
 
@@ -489,7 +506,9 @@ export async function patchContactHandler(
     // e-mail foi substituído não tinha onde olhar. `consent` vem junto porque o
     // patch dele passou a ser MERGE (ver abaixo), e merge precisa do estado
     // anterior.
-    .select("id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent")
+    .select(
+      "id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte",
+    )
     // ⚠️ A ORGANIZAÇÃO ENTRA NO FILTRO, não só no SELECT. Esta função é genérica
     // e roda também com service role (que bypassa RLS): sem o `eq`, o contato de
     // OUTRA organização era buscado por id — e o update abaixo, também sem
@@ -574,6 +593,30 @@ export async function patchContactHandler(
     "cep",
   ] as const) {
     if (input[campo] !== undefined) patch[campo] = input[campo];
+  }
+
+  // Endereço mudou ⇒ o pino antigo é de OUTRO lugar. O cache volta a
+  // "pendente" e a fila refaz. Pino `manual`/`entrada` fica: é decisão humana
+  // e a régua automática não a desfaz. Destino nenhum é tocado aqui.
+  const CAMPOS_DE_ENDERECO = [
+    "logradouro",
+    "numero_end",
+    "complemento",
+    "bairro",
+    "cidade",
+    "uf",
+    "cep",
+  ] as const;
+  const anterior = existing as unknown as Record<string, unknown>;
+  const enderecoMudou = CAMPOS_DE_ENDERECO.some(
+    (campo) => input[campo] !== undefined && input[campo] !== anterior[campo],
+  );
+  if (enderecoMudou && !pinoTravado({ geo_fonte: (anterior.geo_fonte as string | null) ?? null })) {
+    patch.latitude = null;
+    patch.longitude = null;
+    patch.geo_status = "pendente";
+    patch.geo_fonte = null;
+    patch.geo_em = new Date().toISOString();
   }
 
   if (Object.keys(patch).length === 0) {
@@ -697,6 +740,22 @@ export async function patchContactHandler(
     requestId: ctx.requestId,
     metadata: { ...a.metadataActor, fields, ...sensiveis },
   });
+
+  // O cache geográfico do contato é refeito fora do request. A fila só grava
+  // em `contacts`; o pino da entrega continua sendo o do destino.
+  if (
+    enderecoMudou ||
+    input.logradouro !== undefined ||
+    input.cidade !== undefined ||
+    input.cep !== undefined
+  ) {
+    await enfileirarGeocodificacaoDeContato(
+      supabase as unknown as ClienteDaFila,
+      contact.organization_id,
+      contact.id,
+      ctx.requestId,
+    );
+  }
 
   return contact;
 }

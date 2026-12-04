@@ -16,6 +16,10 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import {
+  enfileirarGeocodificacaoDeDestinos,
+  type ClienteDaFila,
+} from "@/lib/rotas/geocodificacao-fila";
+import {
   cargaCreateSchema,
   COLUNAS_DA_CARGA,
   STATUS_DA_CARGA,
@@ -245,6 +249,14 @@ export async function POST(req: NextRequest): Promise<Response> {
         .eq("order_id", orderId)
         .eq("organization_id", authz.org.orgId);
     }
+    // A FILA (assíncrona): endereço completo e pino refazível entram no dreno
+    // do cron; a tela não espera o Nominatim para a carga abrir.
+    await enfileirarGeocodificacaoDeDestinos(
+      supabase as unknown as ClienteDaFila,
+      authz.org.orgId,
+      [...destinos.values()],
+      requestId,
+    );
     // Quem embarcou sai da fila: avança para `expedido`, e a lista de
     // "aguardando embarque" (só aprovado/concluído/faturado) deixa de mostrá-lo.
     // Só avança — nunca regride: se o pedido mudou de status na concorrência,

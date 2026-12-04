@@ -63,6 +63,9 @@ export interface ParadaRotaApi {
   longitude: number | null;
   geo_status: string;
   geo_fonte: string | null;
+  /** O que falta no endereço / por que não há pino — vindo do servidor. */
+  campos_faltando?: string[];
+  geo_motivo?: string | null;
   /** Entrada marcada (0311) — presente = o pino é a porta. */
   entrada?: {
     id: string;
@@ -1778,6 +1781,9 @@ export function Roteirizador({
                 {paradaDaVez.geo_status === "ok" &&
                 APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""]
                   ? ` ${t(APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""] as string)}`
+                  : ""}
+                {paradaDaVez.geo_status !== "ok" && paradaDaVez.geo_motivo
+                  ? ` · ${t(paradaDaVez.geo_motivo)}`
                   : ""}
               </p>
             ) : null}

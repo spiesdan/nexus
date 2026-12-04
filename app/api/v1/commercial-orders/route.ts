@@ -17,6 +17,10 @@ import { requireRole } from "@/lib/auth/require-role";
 import { COLUNAS_DO_PEDIDO, STATUS_DO_PEDIDO, pedidoCreateSchema } from "@/lib/schemas/pedidos";
 import { filtrosOrDeBuscaDePedido } from "@/lib/comercial/busca-de-pedido";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
+import {
+  enfileirarGeocodificacaoDeContato,
+  type ClienteDaFila,
+} from "@/lib/rotas/geocodificacao-fila";
 import { comNomeDoEmitente } from "@/lib/comercial/emitente";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -228,6 +232,20 @@ export async function POST(req: NextRequest): Promise<Response> {
       requestId,
       metadata: { ignorados, motivo: motivoOverride },
     });
+  }
+
+  // O rastro do PEDIDO criado/importado: o contato dono do pedido entra na
+  // fila para o cache de geocodificação (prefill da próxima carga). É evento
+  // no `event_log`, não consulta no request — o vendedor não espera o mapa.
+  const contatoDoPedido =
+    ((resultado.pedido as { contact_id?: string | null }).contact_id ?? entrada.contact_id) || null;
+  if (contatoDoPedido) {
+    await enfileirarGeocodificacaoDeContato(
+      supabase as unknown as ClienteDaFila,
+      authz.org.orgId,
+      contatoDoPedido,
+      requestId,
+    );
   }
 
   return ok(
