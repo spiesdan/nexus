@@ -6388,6 +6388,54 @@ export type Database = {
           },
         ];
       };
+      fleet_driver_aliases: {
+        Row: {
+          chave_normalizada: string;
+          created_at: string;
+          created_by: string | null;
+          driver_id: string | null;
+          grafia: string;
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          chave_normalizada: string;
+          created_at?: string;
+          created_by?: string | null;
+          driver_id?: string | null;
+          grafia: string;
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          chave_normalizada?: string;
+          created_at?: string;
+          created_by?: string | null;
+          driver_id?: string | null;
+          grafia?: string;
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fleet_driver_aliases_driver_fkey";
+            columns: ["organization_id", "driver_id"];
+            isOneToOne: false;
+            referencedRelation: "fleet_drivers";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "fleet_driver_aliases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fleet_drivers: {
         Row: {
           ativo: boolean;
@@ -11805,6 +11853,16 @@ export type Database = {
         Returns: string;
       };
       fn_user_org_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      fn_frota_chave_grafia: { Args: { p_grafia: string }; Returns: string };
+      fn_frota_grafias_nao_vinculadas: {
+        Args: { p_org: string; p_limite?: number };
+        Returns: {
+          grafia: string;
+          chave_normalizada: string;
+          contagem: number;
+          ultima_vez: string;
+        }[];
+      };
       fn_user_role_in: { Args: { p_org: string }; Returns: number };
       fn_user_role_in_org: { Args: { p_org: string }; Returns: string };
       midpoint: { Args: { p_next: number; p_prev: number }; Returns: number };

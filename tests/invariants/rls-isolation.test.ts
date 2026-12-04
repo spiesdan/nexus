@@ -535,6 +535,19 @@ beforeAll(() => {
             values (v_org, 'Motorista RLS Invariant', 480);
         end if;
 
+        -- migration 0374 (P1-4) — alias de motorista. A linha da própria org é
+        -- o controle positivo; a chave é única por organização.
+        if not exists (select 1 from public.fleet_driver_aliases where organization_id = v_org) then
+          insert into public.fleet_driver_aliases
+            (organization_id, driver_id, grafia, chave_normalizada)
+            values (
+              v_org,
+              (select id from public.fleet_drivers where organization_id = v_org limit 1),
+              'Motorista RLS ' || v_tag,
+              'motorista rls ' || v_tag
+            );
+        end if;
+
         -- migration 0307 — versões da rota (histórico da distribuição). O seed
         -- aproveita a carga já criada acima: o snapshot referencia shipment_id
         -- e é lido só pela organização dona.
@@ -750,6 +763,9 @@ export const TABLES = [
   // API/worker de frota (service role).
   "fleet_vehicles",
   "fleet_drivers",
+  // migration 0374 (P1-4) — de-para humano das grafias de motorista. Leitura
+  // org-scoped; a escrita é manager+ (a rota e a policy aplicam o mesmo papel).
+  "fleet_driver_aliases",
   // migration 0307 — histórico de rotas por veículo. Leitura org-scoped; a
   // escrita é agent+ (confirmar distribuição) e não há delete por papel:
   // histórico de rota é snapshot, não rascunho.

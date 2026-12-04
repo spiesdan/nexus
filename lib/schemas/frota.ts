@@ -78,3 +78,52 @@ export type MotoristaDaFrota = {
   criados_em: string;
   atualizados_em: string;
 };
+
+// ─── P1-4 · alias de motorista ────────────────────────────────────────────────
+//
+// A grafia é texto livre legado; a chave normalizada (`lib/frota/grafia.ts`) só
+// agrupa. `driver_id` nulo em uma linha persistida significa "grafia ignorada"
+// (mantém legado) — não é alias sem motorista por acidente.
+
+export const COLUNAS_DO_ALIAS =
+  "id, driver_id, grafia, chave_normalizada, created_by, created_at, updated_at";
+
+const grafia = z.string().trim().min(1, "Informe a grafia").max(120);
+
+export const aliasCreateSchema = z.discriminatedUnion("acao", [
+  z.object({
+    acao: z.literal("vincular"),
+    grafia,
+    driver_id: z.string().uuid(),
+  }),
+  z.object({
+    acao: z.literal("criar_motorista"),
+    grafia,
+    nome: z.string().trim().min(2).max(120).optional(),
+    telefone: z.string().trim().max(30).nullable().optional(),
+    capacidade_jornada_min: z.coerce.number().int().min(30).max(24 * 60).default(480),
+  }),
+  z.object({
+    acao: z.literal("ignorar"),
+    grafia,
+  }),
+]);
+
+export type AliasDeMotorista = {
+  id: string;
+  driver_id: string | null;
+  grafia: string;
+  chave_normalizada: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Derivado de `driver_id === null`: a decisão foi ignorar (mantém legado). */
+  ignorado: boolean;
+};
+
+export type GrafiaNaoVinculada = {
+  grafia: string;
+  chave_normalizada: string;
+  contagem: number;
+  ultima_vez: string | null;
+};

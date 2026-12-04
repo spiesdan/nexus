@@ -795,7 +795,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 469)
+## Delta de handlers desde o baseline de 17/11 (419 → 470)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -827,6 +827,8 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Comercial — número do orçamento | 1 | Escolhe a sessão de WhatsApp que envia o PDF do orçamento (`settings.orcamento_pdf`), com validação de organização/arquivamento e merge não destrutivo; leitura e escrita manager+. | `/api/v1/settings/orcamento-pdf` |
 | Contatos — duplicados | 3 | 0355: a fila de revisão humana — listar grupos candidatos, fundir o vencedor confirmado e descartar "não é a mesma pessoa". Nenhuma fusão automática. | `/api/v1/contacts/duplicados`<br>`/api/v1/contacts/duplicados/fundir`<br>`/api/v1/contacts/duplicados/descartar` |
 | Expedição — geocodificação automática | 1 | Dreno da fila `shipment.geocode_requested`/`contact.geocode_requested` do event_log: endereço completo nunca fica sem tentativa, com retry e backoff próprios. | `/api/v1/cron/geocode` |
+
+| Frota — alias de motorista | 1 | P1-4: revisão humana das grafias de `shipments.motorista_nome`; vincula, cria motorista ou ignora, sem reescrever carga. | `/api/v1/fleet/driver-aliases` |
 
 Nenhuma rota removida no período — o delta é só acréscimo.
 

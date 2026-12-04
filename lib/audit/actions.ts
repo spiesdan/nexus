@@ -516,6 +516,11 @@ export const AUDIT_ACTIONS = [
   "fleet.driver.created",
   "fleet.driver.updated",
   "fleet.driver.deleted",
+  // P1-4: a revisão das grafias é decisão humana sobre dados legados. Fica no
+  // audit para o filtro da Expedição poder ser explicado depois.
+  "fleet.driver_alias.linked",
+  "fleet.driver_alias.driver_created",
+  "fleet.driver_alias.ignored",
   // Compras e estoque (migrations 0242/0243, NEXUS §46–§47). Mercadoria e
   // dinheiro de compra com rastro de quem, quando e por quê.
   "supplier.created",

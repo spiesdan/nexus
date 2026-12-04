@@ -34375,80 +34375,6 @@ create trigger trg_user_organizations_vendedor_padrao
   on public.user_organizations
   for each row execute function public.fn_user_organizations_vendedor_padrao_valido();
 
--- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
---
--- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES
--- dele — quem o empurrar para o meio desarma a cura para tudo que vier depois.
--- Vigiado por `tests/unit/varredura-anon-e-o-ultimo-bloco.test.ts`.
---
--- A 0108 revogou anon numa LISTA de 8 funções, medida num banco instalado do
--- ZERO. Quem ATUALIZA tem outro estado: o `ALTER DEFAULT PRIVILEGES ... GRANT
--- ALL ON FUNCTIONS TO anon` do corpo deste arquivo grava uma entrada em
--- `pg_default_acl` que fica no catálogo PARA SEMPRE, e a partir daí toda função
--- criada em `public` nasce com EXECUTE para anon — inclusive as deste apêndice.
---
--- Medido numa VPS real (2026-08-07), comparando com o que um install fresco
--- produz: 6 definer expostas a anon e 5 a authenticated, entre elas
--- `fn_decrypt_oauth` — alcançável pela anon key, que vai para o browser.
---
--- Lista conserta o estoque e reabre no próximo `create function`. Esta varredura
--- é auto-curativa e roda DEPOIS de tudo que cria função, então cura no mesmo run
--- em que o defeito nasceria. Desfazer o ALTER DEFAULT PRIVILEGES não serve: ele
--- vem do `pg_dump` do Supabase e é reescrito a cada re-aplicação.
---
--- As duas origens de EXECUTE (a mesma lição da 0108): grant DIRETO a anon, que
--- `revoke from public` não remove; e grant a PUBLIC, do qual anon HERDA, que
--- `revoke from anon` não remove. O privilégio EFETIVO de authenticated e
--- service_role é medido ANTES e devolvido depois — tira anon sem tirar leitura.
-do $$
-declare
-  f record;
-  tinha_auth boolean;
-  tinha_service boolean;
-begin
-  if to_regrole('anon') is null then
-    return;
-  end if;
-
-  for f in
-    select p.oid, p.oid::regprocedure as assinatura
-      from pg_proc p
-      join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public'
-       and p.prosecdef
-  loop
-    tinha_auth := to_regrole('authenticated') is not null
-                  and has_function_privilege('authenticated', f.oid, 'EXECUTE');
-    tinha_service := to_regrole('service_role') is not null
-                     and has_function_privilege('service_role', f.oid, 'EXECUTE');
-
-    execute format('revoke execute on function %s from public, anon', f.assinatura);
-
-    if tinha_auth then
-      execute format('grant execute on function %s to authenticated', f.assinatura);
-    end if;
-    if tinha_service then
-      execute format('grant execute on function %s to service_role', f.assinatura);
-    end if;
-  end loop;
-end $$;
-
--- regra 2 (authenticated): as 5 que o update abriu e o install não abre. Aqui não
--- cabe varredura — `authenticated` PRECISA de EXECUTE nos helpers de RLS e em
--- `retrieve_top_k_chunks` (num install fresco ele tem). É julgamento por função,
--- e o alvo de cada linha é o valor que um install fresco produz, medido.
-revoke execute on function public.fn_audit_log_row() from authenticated;
-revoke execute on function public.fn_decrypt_oauth(bytea) from authenticated;
-revoke execute on function public.fn_encrypt_oauth(text) from authenticated;
-revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) from authenticated;
-revoke execute on function public.fn_update_budget_consumption() from authenticated;
-
-grant execute on function public.fn_audit_log_row() to service_role;
-grant execute on function public.fn_decrypt_oauth(bytea) to service_role;
-grant execute on function public.fn_encrypt_oauth(text) to service_role;
-grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
-grant execute on function public.fn_update_budget_consumption() to service_role;
-
 -- ─── F5 — FROTA / VEÍCULOS / MOTORISTAS (VRPTW multi-veículo) ────────────────
 -- Apêndice idempotente do migration 20261114120000_0306_frota_veiculos_motoristas.
 -- Idempotente (create ... if not exists / drop policy if exists + create), portável
@@ -35774,3 +35700,262 @@ grant select on public.sentinel_contatos_cnpj_duplicados to service_role;
 
 comment on view public.sentinel_contatos_cnpj_duplicados is
   'Clientes com o mesmo CNPJ (14 dígitos) na organização, com quantas IEs e UFs distintas aparecem entre as fichas. Agregado para o detector; não funde nada.';
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 0374 — Alias de motorista da Frota (P1-4)
+--
+-- De-para humano entre shipments.motorista_nome e fleet_drivers. Chave
+-- normalizada só agrupa; driver_id NULL = grafia ignorada. Nenhuma carga ou
+-- motorista é reescrita. Índice de agrupamento em shipments e RPC limitada.
+-- Idempotente (install e update).
+-- ─────────────────────────────────────────────────────────────────────────────
+create or replace function public.fn_frota_chave_grafia(p_grafia text)
+returns text
+language sql
+immutable
+as $$
+  select btrim(
+    regexp_replace(
+      regexp_replace(
+        lower(
+          translate(
+            btrim(coalesce(p_grafia, '')),
+            'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
+            'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC'
+          )
+        ),
+        '[^a-z0-9]+', ' ', 'g'
+      ),
+      '[[:space:]]+', ' ', 'g'
+    )
+  )
+$$;
+
+create table if not exists public.fleet_driver_aliases (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  driver_id uuid,
+  grafia text not null,
+  chave_normalizada text not null,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists fleet_drivers_org_id_uidx
+  on public.fleet_drivers (organization_id, id);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'fleet_driver_aliases_driver_fkey'
+  ) then
+    alter table public.fleet_driver_aliases
+      add constraint fleet_driver_aliases_driver_fkey
+      foreign key (organization_id, driver_id)
+      references public.fleet_drivers (organization_id, id)
+      on delete cascade;
+  end if;
+end $$;
+
+create unique index if not exists fleet_driver_aliases_org_chave_key
+  on public.fleet_driver_aliases (organization_id, chave_normalizada);
+
+create index if not exists fleet_driver_aliases_org_driver_idx
+  on public.fleet_driver_aliases (organization_id, driver_id);
+
+create index if not exists shipments_org_motorista_nome_idx
+  on public.shipments (organization_id, motorista_nome) include (created_at)
+  where motorista_nome is not null;
+
+alter table public.fleet_driver_aliases enable row level security;
+
+drop policy if exists "fleet_driver_aliases_select" on public.fleet_driver_aliases;
+create policy "fleet_driver_aliases_select" on public.fleet_driver_aliases
+  for select using (
+    public.fn_is_platform_admin()
+    or organization_id in (select public.fn_user_org_ids())
+  );
+
+drop policy if exists "fleet_driver_aliases_insert" on public.fleet_driver_aliases;
+create policy "fleet_driver_aliases_insert" on public.fleet_driver_aliases
+  for insert with check (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  );
+
+drop policy if exists "fleet_driver_aliases_update" on public.fleet_driver_aliases;
+create policy "fleet_driver_aliases_update" on public.fleet_driver_aliases
+  for update using (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  )
+  with check (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  );
+
+drop policy if exists "fleet_driver_aliases_delete" on public.fleet_driver_aliases;
+create policy "fleet_driver_aliases_delete" on public.fleet_driver_aliases
+  for delete using (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  );
+
+revoke all on public.fleet_driver_aliases from anon;
+revoke all on public.fleet_driver_aliases from authenticated;
+grant select, insert, update, delete on public.fleet_driver_aliases to authenticated;
+grant all on public.fleet_driver_aliases to service_role;
+
+create or replace function public.fn_frota_grafias_nao_vinculadas(
+  p_org uuid,
+  p_limite int default 50
+)
+returns table (
+  grafia text,
+  chave_normalizada text,
+  contagem bigint,
+  ultima_vez timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  -- SECURITY DEFINER de propósito: a policy de `shipments` chama
+  -- `fn_role_at_least` por linha e transformava 10 mil cargas em ~800 ms. A
+  -- guarda abaixo faz a MESMA pergunta uma vez por chamada; `p_org` continua
+  -- estreitando o que o chamador já poderia ler. service_role é o cron.
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role'
+     and not public.fn_is_platform_admin()
+     and not public.fn_role_at_least(p_org, 'viewer') then
+    raise exception 'sem_acesso' using errcode = '42501';
+  end if;
+
+  return query
+    with g as (
+      -- Agrupa o texto CRU primeiro: a normalização roda 14 vezes (uma por
+      -- grafia), não uma por carga. O índice (org, motorista_nome) INCLUDE
+      -- (created_at) serve a contagem/max como Index Only Scan.
+      select s.motorista_nome as grafia,
+             count(*)::bigint as contagem,
+             max(s.created_at) as ultima_vez
+        from public.shipments s
+       where s.organization_id = p_org
+         and s.motorista_nome is not null
+         and btrim(s.motorista_nome) <> ''
+       group by s.motorista_nome
+    )
+    select g.grafia,
+           public.fn_frota_chave_grafia(g.grafia) as chave_normalizada,
+           g.contagem,
+           g.ultima_vez
+      from g
+     where not exists (
+             select 1
+               from public.fleet_driver_aliases a
+              where a.organization_id = p_org
+                and a.chave_normalizada = public.fn_frota_chave_grafia(g.grafia)
+           )
+       and not exists (
+             select 1
+               from public.fleet_drivers d
+              where d.organization_id = p_org
+                and public.fn_frota_chave_grafia(d.nome) = public.fn_frota_chave_grafia(g.grafia)
+           )
+     order by g.contagem desc, g.ultima_vez desc, g.grafia
+     limit least(greatest(coalesce(p_limite, 50), 1), 200);
+end
+$$;
+
+revoke all on function public.fn_frota_grafias_nao_vinculadas(uuid, int) from public;
+revoke all on function public.fn_frota_grafias_nao_vinculadas(uuid, int) from anon;
+grant execute on function public.fn_frota_grafias_nao_vinculadas(uuid, int) to authenticated;
+grant execute on function public.fn_frota_grafias_nao_vinculadas(uuid, int) to service_role;
+
+-- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
+--
+-- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES
+-- dele — quem o empurrar para o meio desarma a cura para tudo que vier depois.
+-- Vigiado por `tests/unit/varredura-anon-e-o-ultimo-bloco.test.ts`.
+--
+-- A 0108 revogou anon numa LISTA de 8 funções, medida num banco instalado do
+-- ZERO. Quem ATUALIZA tem outro estado: o `ALTER DEFAULT PRIVILEGES ... GRANT
+-- ALL ON FUNCTIONS TO anon` do corpo deste arquivo grava uma entrada em
+-- `pg_default_acl` que fica no catálogo PARA SEMPRE, e a partir daí toda função
+-- criada em `public` nasce com EXECUTE para anon — inclusive as deste apêndice.
+--
+-- Medido numa VPS real (2026-08-07), comparando com o que um install fresco
+-- produz: 6 definer expostas a anon e 5 a authenticated, entre elas
+-- `fn_decrypt_oauth` — alcançável pela anon key, que vai para o browser.
+--
+-- Lista conserta o estoque e reabre no próximo `create function`. Esta varredura
+-- é auto-curativa e roda DEPOIS de tudo que cria função, então cura no mesmo run
+-- em que o defeito nasceria. Desfazer o ALTER DEFAULT PRIVILEGES não serve: ele
+-- vem do `pg_dump` do Supabase e é reescrito a cada re-aplicação.
+--
+-- As duas origens de EXECUTE (a mesma lição da 0108): grant DIRETO a anon, que
+-- `revoke from public` não remove; e grant a PUBLIC, do qual anon HERDA, que
+-- `revoke from anon` não remove. O privilégio EFETIVO de authenticated e
+-- service_role é medido ANTES e devolvido depois — tira anon sem tirar leitura.
+do $$
+declare
+  f record;
+  tinha_auth boolean;
+  tinha_service boolean;
+begin
+  if to_regrole('anon') is null then
+    return;
+  end if;
+
+  for f in
+    select p.oid, p.oid::regprocedure as assinatura
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.prosecdef
+  loop
+    tinha_auth := to_regrole('authenticated') is not null
+                  and has_function_privilege('authenticated', f.oid, 'EXECUTE');
+    tinha_service := to_regrole('service_role') is not null
+                     and has_function_privilege('service_role', f.oid, 'EXECUTE');
+
+    execute format('revoke execute on function %s from public, anon', f.assinatura);
+
+    if tinha_auth then
+      execute format('grant execute on function %s to authenticated', f.assinatura);
+    end if;
+    if tinha_service then
+      execute format('grant execute on function %s to service_role', f.assinatura);
+    end if;
+  end loop;
+end $$;
+
+-- regra 2 (authenticated): as 5 que o update abriu e o install não abre. Aqui não
+-- cabe varredura — `authenticated` PRECISA de EXECUTE nos helpers de RLS e em
+-- `retrieve_top_k_chunks` (num install fresco ele tem). É julgamento por função,
+-- e o alvo de cada linha é o valor que um install fresco produz, medido.
+revoke execute on function public.fn_audit_log_row() from authenticated;
+revoke execute on function public.fn_decrypt_oauth(bytea) from authenticated;
+revoke execute on function public.fn_encrypt_oauth(text) from authenticated;
+revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) from authenticated;
+revoke execute on function public.fn_update_budget_consumption() from authenticated;
+
+grant execute on function public.fn_audit_log_row() to service_role;
+grant execute on function public.fn_decrypt_oauth(bytea) to service_role;
+grant execute on function public.fn_encrypt_oauth(text) to service_role;
+grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
+grant execute on function public.fn_update_budget_consumption() to service_role;
