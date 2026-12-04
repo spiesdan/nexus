@@ -21,7 +21,9 @@ test.setTimeout(300_000);
 test("captura 0 de N no mapa em 1440 e 390", async ({ page }) => {
   await loginComoAdmin(page, lerCreds());
 
-  // Duas paradas SEM endereço: continuam na lista e ficam fora do mapa.
+  // Duas paradas com endereço (default do semearPedido) mas SEM coordenada:
+  // continuam na lista e ficam fora do mapa. O gate de endereço impede que a
+  // captura use pedido sem endereço, que é justamente o PED-19831.
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   const produtoId = await semearProduto(page, `Produto Sem Coord ${sufixo}`);

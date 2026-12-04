@@ -269,6 +269,26 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     .maybeSingle();
   const base = (ultimo as unknown as { sequencia: number } | null)?.sequencia ?? 0;
 
+  // O GATE antes de qualquer escrita: destino incompleto não entra na carga.
+  // Chamar `garantirDestinos` aqui também evita inserir `shipment_orders` e
+  // depois descobrir que o pedido não tem endereço.
+  const { destinos, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
+    supabase,
+    authz.org.orgId,
+    ids,
+  );
+  if (erroDestinos) {
+    return fail("internal_error", erroDestinos, 500, { requestId });
+  }
+  if (incompletos.length > 0) {
+    return fail(
+      "validation_failed",
+      "Pedido sem endereço de entrega completo — corrija o campo indicado antes de incluir na carga.",
+      422,
+      { requestId, details: { pedidos: incompletos } },
+    );
+  }
+
   const { data: inseridos, error: erroItens } = await supabase
     .from("shipment_orders")
     .insert(
@@ -288,15 +308,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     return fail("internal_error", "Erro ao pôr os pedidos na carga.", 500, { requestId });
   }
 
-  // Destino com snapshot, igual à criação da carga (prompt §2).
-  const { destinos, erro: erroDestinos } = await garantirDestinosDosPedidos(
-    supabase,
-    authz.org.orgId,
-    ids,
-  );
-  if (erroDestinos) {
-    return fail("internal_error", erroDestinos, 500, { requestId });
-  }
+  // Destino já garantido acima; aqui só liga cada pedido ao seu snapshot.
   for (const [orderId, destinoId] of destinos) {
     await supabase
       .from("shipment_orders")

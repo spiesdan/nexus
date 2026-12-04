@@ -57,13 +57,13 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   });
   expect(patch.status(), "não deu para gravar o endereço sem número").toBe(200);
 
-  const pedido = await semearPedido(page, cliente, { produtoId, contactId });
+  const pedido = await semearPedido(page, cliente, { produtoId, contactId, enderecoEntrega: null });
   // SEGUNDO pedido no MESMO endereço. Em 0308 o destino é um por ENDEREÇO, então
   // esta carga tem UMA parada e DUAS linhas em `shipment_orders`. É o caso comum
   // da operação (o cliente compra duas vezes e o caminhão leva tudo junto) e o
   // que expunha o `maybeSingle()` do pertencimento: o motorista tocava "é aqui"
   // e recebia "Destino não pertence a esta carga" — estando parado na porta.
-  const pedidoIrmao = await semearPedido(page, cliente, { produtoId, contactId });
+  const pedidoIrmao = await semearPedido(page, cliente, { produtoId, contactId, enderecoEntrega: null });
 
   // Carga pela tela — o caminho real, sem atalho de API.
   await page.goto("/app/expedicao");
@@ -206,6 +206,7 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   const pedido2 = await semearPedido(page, `Padaria Sem Numero 2 ${carimbo}`, {
     produtoId,
     contactId: contato2,
+    enderecoEntrega: null,
   });
 
   const criouCarga2 = await page.request.post("/api/v1/shipments", {

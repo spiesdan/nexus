@@ -61,6 +61,11 @@ function fake() {
         chamadas.push({ tabela, op, args: [v] });
         return q;
       };
+      q.delete = () => {
+        op = "delete";
+        chamadas.push({ tabela, op, args: [] });
+        return q;
+      };
       q.single = () =>
         Promise.resolve(
           tabela === "shipments"
@@ -89,10 +94,44 @@ beforeEach(() => {
   vi.mocked(garantirDestinosDosPedidos).mockResolvedValue({
     destinos: new Map([[PEDIDO, "d1"]]),
     erro: null,
+    incompletos: [],
   });
 });
 
 describe("POST /api/v1/shipments", () => {
+  it("pedido sem endereço é 422, nomeia o campo e desfaz a carga", async () => {
+    vi.mocked(garantirDestinosDosPedidos).mockResolvedValue({
+      destinos: new Map(),
+      erro: null,
+      incompletos: [
+        {
+          order_id: PEDIDO,
+          numero: 10,
+          campos_faltando: ["logradouro"],
+          motivo: "Endereço incompleto: falta logradouro (rua).",
+        },
+      ],
+    });
+    const { cliente, chamadas } = fake();
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+
+    const { POST } = await import("./route");
+    const res = await POST(
+      new NextRequest("http://localhost/api/v1/shipments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ order_ids: [PEDIDO] }),
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as {
+      error: { details?: { pedidos?: { campos_faltando?: string[] }[] } };
+    };
+    expect(corpo.error.details?.pedidos?.[0]?.campos_faltando).toContain("logradouro");
+    expect(chamadas.some((c) => c.tabela === "shipments" && c.op === "delete")).toBe(true);
+  });
+
   it("grava o status comercial do pedido no item da carga", async () => {
     const { cliente, chamadas } = fake();
     vi.mocked(createClient).mockResolvedValue(cliente as never);

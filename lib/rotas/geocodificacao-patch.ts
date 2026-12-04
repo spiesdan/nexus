@@ -26,13 +26,14 @@ export function patchDeGeocodificacao(
   resultado: ResultadoGeocodificacao,
   agoraIso: string,
 ): PatchGeocodificacao {
+  const provedor = resultado.provedor ?? "nominatim";
   if (resultado.estado === "ok") {
     return {
       latitude: resultado.latitude,
       longitude: resultado.longitude,
       geo_status: "ok",
       geo_em: agoraIso,
-      geo_fonte: `nominatim:${resultado.precisao ?? "rua"}`,
+      geo_fonte: `${provedor}:${resultado.precisao ?? "rua"}`,
     };
   }
   // Falha do provedor NÃO é coordenada nova — é só aviso. Sem `latitude`/
@@ -40,6 +41,6 @@ export function patchDeGeocodificacao(
   return {
     geo_status: resultado.estado,
     geo_em: agoraIso,
-    geo_fonte: "nominatim",
+    geo_fonte: provedor,
   };
 }

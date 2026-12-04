@@ -50,6 +50,12 @@ interface OpcoesDePedido {
   status?: "rascunho" | "em_analise" | "aprovado";
   precoCents?: number;
   condicao?: string;
+  /**
+   * Endereço de entrega do pedido. Default: um endereço completo de e2e.
+   * `null` usa o endereço do contato (necessário nas specs que medem o
+   * cadastro como fonte da parada).
+   */
+  enderecoEntrega?: string | null;
 }
 
 export async function semearPedido(page: Page, clienteNome: string, opcoes: OpcoesDePedido) {
@@ -57,6 +63,12 @@ export async function semearPedido(page: Page, clienteNome: string, opcoes: Opco
     data: {
       ...(opcoes.contactId ? { contact_id: opcoes.contactId } : {}),
       cliente_nome: clienteNome,
+      ...(opcoes.enderecoEntrega === null
+        ? {}
+        : {
+            endereco_entrega:
+              opcoes.enderecoEntrega ?? "Rua E2E, 100 — Centro, Mafra/SC, 89300-000",
+          }),
       status: opcoes.status ?? "aprovado",
       origem: "vendedor",
       desconto_cents: 0,

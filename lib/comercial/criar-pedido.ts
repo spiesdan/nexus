@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cabeNoCredito, situacaoDeCredito } from "@/lib/comercial/credito";
 import { contextoDoVendedor, vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
+import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 import {
   calcularParcelas,
   COLUNAS_DO_PEDIDO,
@@ -294,6 +296,43 @@ export async function criarPedidoComercial(
   ) {
     statusFinal = "em_analise";
     aprovacaoNecessaria = true;
+  }
+
+  // Endereço de entrega é requisito do pedido COMPROMETIDO (rascunho e
+  // retirada ficam de fora; retirada não tem entrega). A resposta nomeia o
+  // campo que falta — a mesma régua da montagem da carga.
+  if (statusFinal !== "rascunho" && entrada.modalidade_frete !== "retirada") {
+    let partesDoContato: {
+      logradouro: string | null;
+      numero_end: string | null;
+      complemento: string | null;
+      bairro: string | null;
+      cidade: string | null;
+      uf: string | null;
+      cep: string | null;
+    } | null = null;
+    if (entrada.contact_id) {
+      const { data: contatoEndereco } = await supabase
+        .from("contacts")
+        .select("logradouro, numero_end, complemento, bairro, cidade, uf, cep")
+        .eq("id", entrada.contact_id)
+        .eq("organization_id", ctx.orgId)
+        .maybeSingle();
+      partesDoContato = (contatoEndereco as typeof partesDoContato) ?? null;
+    }
+    const linha = linhaComRua(entrada.endereco_entrega) ?? null;
+    const validacao = validarEnderecoDeEntrega({
+      partes: partesDoContato ?? {},
+      linha,
+    });
+    if (!validacao.ok) {
+      return {
+        ok: false,
+        code: "validation_failed",
+        message: `Endereço de entrega incompleto — ${validacao.motivo}`,
+        details: { endereco_entrega: [validacao.motivo] },
+      };
+    }
   }
 
   // Crédito: rascunho nunca barra; compromisso acima do limite sim.

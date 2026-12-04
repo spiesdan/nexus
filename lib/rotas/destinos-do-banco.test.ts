@@ -205,6 +205,25 @@ describe("aplicarEntradasConhecidas — a memória do endereço (0311)", () => {
     expect(updates(sb)).toHaveLength(0);
   });
 
+
+  it("pedido sem logradouro NÃO cria destino — volta com o campo que falta", async () => {
+    const semRua = { ...CONTATO, logradouro: null, numero_end: null };
+    const sb = fakeSupabase({
+      pedidos: [PEDIDO],
+      contatos: [semRua],
+      gravados: [],
+      entradas: [],
+    });
+
+    const r = await garantirDestinosDosPedidos(sb, "org-1", [PEDIDO.id]);
+
+    expect(r.incompletos).toHaveLength(1);
+    expect(r.incompletos[0]!.campos_faltando).toContain("logradouro");
+    expect(sb.chamadas.some((c) => c.tabela === "shipment_destinations" && c.op === "upsert")).toBe(
+      false,
+    );
+  });
+
   it("endereço vazio não consulta a memória — não há chave do nada", async () => {
     const semEndereco = { ...CONTATO, logradouro: null, bairro: null, cidade: null, uf: null };
     const snapshot = snapshotDoDestino(semEndereco, "Padaria", null);

@@ -10,6 +10,7 @@ import {
   chaveCache,
   lerEnderecoDaFicha,
   salvarCache,
+  faltandoNoEnderecoDeEntrega,
   selecionarParaEnriquecer,
   temEndereco,
 } from "../../workers/mercos/endereco-cliente.mjs";
@@ -121,5 +122,31 @@ describe("cartão da ficha sem rótulo (formato real medido em 24/11)", () => {
     expect(e.logradouro).toBeNull();
     expect(e.numero_end).toBeNull();
     expect(e.bairro).toBeNull();
+  });
+});
+
+describe("endereço de entrega do pedido importado", () => {
+  it("logradouro + cidade passa", () => {
+    expect(
+      faltandoNoEnderecoDeEntrega({ logradouro: "Rodovia SC-477", cidade: "Canoinhas", cep: null }),
+    ).toEqual([]);
+  });
+
+  it("logradouro + CEP sem cidade passa", () => {
+    expect(
+      faltandoNoEnderecoDeEntrega({ logradouro: "Rodovia SC-477", cidade: null, cep: "89466-552" }),
+    ).toEqual([]);
+  });
+
+  it("sem logradouro nomeia a rua", () => {
+    expect(
+      faltandoNoEnderecoDeEntrega({ logradouro: null, cidade: "Canoinhas", cep: null }),
+    ).toContain("logradouro");
+  });
+
+  it("sem cidade e sem CEP nomeia o município", () => {
+    expect(
+      faltandoNoEnderecoDeEntrega({ logradouro: "Rodovia SC-477", cidade: null, cep: null }),
+    ).toContain("cidade ou CEP");
   });
 });
