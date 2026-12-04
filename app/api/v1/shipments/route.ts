@@ -232,7 +232,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     // O DESTINO NASCE AQUI (prompt §2): snapshot do endereço efetivo de cada
     // pedido neste instante. Depois disto, mexer no cadastro do cliente não
     // move a entrega já planejada.
-    const { destinos, erro: erroDestinos } = await garantirDestinosDosPedidos(
+    const { destinos, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
       supabase,
       authz.org.orgId,
       ids,
@@ -240,6 +240,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (erroDestinos) {
       await supabase.from("shipments").delete().eq("id", cargaId);
       return fail("internal_error", erroDestinos, 500, { requestId });
+    }
+    if (incompletos.length > 0) {
+      // Pedido sem logradouro + cidade/CEP não entra na carga: a resposta nomeia
+      // o campo que falta e a carga inteira é desfeita (sem carga parcial).
+      await supabase.from("shipments").delete().eq("id", cargaId);
+      return fail(
+        "validation_failed",
+        "Pedido sem endereço de entrega completo — corrija o campo indicado antes de incluir na carga.",
+        422,
+        { requestId, details: { pedidos: incompletos } },
+      );
     }
     for (const [orderId, destinoId] of destinos) {
       await supabase

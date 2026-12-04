@@ -161,3 +161,20 @@ export function selecionarParaEnriquecer(documentos, cache, limite = 20) {
     .slice(0, Math.max(0, limite))
     .filter((chave) => (vistos.add(chave), true));
 }
+
+/**
+ * O PEDIDO NOVO SÓ ENTRA COM ENDEREÇO DE ENTREGA.
+ *
+ * O PED-19831 entrou na carga com logradouro/cidade/UF/CEP vazios e só virou
+ * `nao_encontrado` depois. A importação do Mercos agora recusa o pedido novo
+ * antes do RPC e devolve o campo que falta; pedido que já existe continua
+ * sincronizando como antes (não se reescreve histórico).
+ */
+export function faltandoNoEnderecoDeEntrega(endereco) {
+  const faltando = [];
+  if (!String(endereco?.logradouro ?? "").trim()) faltando.push("logradouro");
+  const cidade = String(endereco?.cidade ?? "").trim();
+  const cep = String(endereco?.cep ?? "").replace(/\D/g, "");
+  if (!cidade && cep.length !== 8) faltando.push("cidade ou CEP");
+  return faltando;
+}

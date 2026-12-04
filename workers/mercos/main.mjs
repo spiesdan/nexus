@@ -359,6 +359,23 @@ async function processar(admin, run) {
   const revisao = [];
 
   async function importar(pedido) {
+    // Pedido NOVO sem logradouro + cidade/CEP não entra. Pedido existente não
+    // passa por aqui (o ramo de sincronização é outro), então histórico não é
+    // reescrito. O campo que falta volta para o relatório da execução.
+    const enderecoDoPedido = {
+      logradouro: pedido.endereco_cliente?.logradouro ?? pedido.cliente?.logradouro ?? null,
+      cidade: pedido.endereco_cliente?.cidade ?? pedido.cliente?.cidade ?? null,
+      cep: pedido.endereco_cliente?.cep ?? pedido.cliente?.cep ?? null,
+    };
+    const faltandoEndereco = faltandoNoEnderecoDeEntrega(enderecoDoPedido);
+    if (faltandoEndereco.length > 0) {
+      erros.push({
+        numero: pedido.numero,
+        motivo: `pedido sem endereço de entrega: falta ${faltandoEndereco.join(", ")}`,
+      });
+      return;
+    }
+
     // Endereço da ficha do cliente é ENRIQUECIMENTO: falha aqui nunca impede
     // o pedido de entrar. A RPC só preenche campo vazio (0348).
     try {

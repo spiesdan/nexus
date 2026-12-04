@@ -10,6 +10,8 @@
  * para um ponto inventado.
  */
 
+import { buscarPhoton, photonDisponivel, type CandidatoPhoton } from "./recuperacao/photon";
+
 export type EstadoGeo = "ok" | "nao_encontrado" | "ambiguo" | "erro";
 
 /** O quanto o ponto vale: número certo, rua aproximada, bairro ou só cidade. */
@@ -20,6 +22,12 @@ export interface ResultadoGeo {
   latitude: number | null;
   longitude: number | null;
   precisao: PrecisaoGeo | null;
+  /**
+   * Quem respondeu o ponto. Ausente = Nominatim (o primário, por compatibilidade
+   * com todo resultado histórico). O Photon só entra como fallback de VIA e
+   * grava `geo_fonte: "photon:rua"` — nunca `numero`, porque casa é manual.
+   */
+  provedor?: "nominatim" | "photon";
   /**
    * Componentes do endereço do CANDIDATO, como o provedor devolveu.
    *
@@ -604,7 +612,91 @@ export function pertenceAoMunicipio(r: ResultadoGeo, p: PartesEndereco): boolean
   return Boolean(cepPedido && cepCandidato && cepPedido === cepCandidato);
 }
 
-export async function geocodificarComFallback(p: PartesEndereco, linhaPedido?: string | null): Promise<ResultadoGeo> {
+/**
+ * O PHOTON VIRA PONTO DE VIA — e só de via.
+ *
+ * A resposta do Photon para a Associação (medida em 2026-12-04):
+ * "Rodovia SC-477, 892, Canoinhas, SC" → "Rodovia Aroldo Carneiro de Carvalho",
+ * tipo `street`, Canoinhas, 89466-500, -26.1900006/-50.3752773. O nome da via
+ * mudou no OSM; exigir `mesmoLogradouro` recusaria exatamente o acerto. O veto
+ * que fica é o de município/UF (`pertenceAoMunicipio`) — pino em outra cidade
+ * continua proibido.
+ *
+ * `numero` nunca sai daqui: casa é marcação manual. A via é aproximada e a
+ * `geo_fonte` (`photon:rua`) diz isso à tela.
+ */
+export function classificarPhoton(c: CandidatoPhoton): ResultadoGeo {
+  const lat = Number(c.lat);
+  const lng = Number(c.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return { estado: "erro", latitude: null, longitude: null, precisao: null, provedor: "photon" };
+  }
+  const tipo = (c.tipo ?? "").toLowerCase();
+  const componentes = {
+    rua: c.rua ?? (tipo === "street" ? c.nome : null),
+    numero: c.numero,
+    bairro: c.bairro,
+    municipio: c.cidade,
+    uf: c.uf,
+    cep: c.cep,
+  };
+  // Via: o Photon achou o logradouro (mesmo com outro nome no OSM). Nunca
+  // promove a `numero` — o provedor pode devolver um nó de casa aproximado, e
+  // a regra do produto é que casa só entra por marcação humana.
+  if (componentes.rua && componentes.rua.trim() !== "") {
+    return { estado: "ok", latitude: lat, longitude: lng, precisao: "rua", componentes, provedor: "photon" };
+  }
+  if (["district", "locality", "suburb", "neighbourhood", "quarter"].includes(tipo)) {
+    return { estado: "ok", latitude: lat, longitude: lng, precisao: "bairro", componentes, provedor: "photon" };
+  }
+  return { estado: "ok", latitude: lat, longitude: lng, precisao: "cidade", componentes, provedor: "photon" };
+}
+
+/**
+ * A fase Photon: só devolve VIA aprovada no município. Cidade/bairro do Photon
+ * não fecham a parada — quem decide isso é a fase de emergência do Nominatim,
+ * que já grava `precisao: bairro|cidade` e a tela mostra como aproximado.
+ */
+async function tentarPhotonComoRua(
+  alvo: PartesEndereco,
+  consultas: (string | ConsultaEstruturada)[],
+): Promise<ResultadoGeo | null> {
+  if (!photonDisponivel()) return null;
+  const textos: string[] = [];
+  for (const consulta of consultas) {
+    const texto =
+      typeof consulta === "string"
+        ? consulta
+        : [consulta.street, consulta.city, consulta.state, consulta.country].filter(Boolean).join(", ");
+    if (texto && !textos.includes(texto)) textos.push(texto);
+    if (textos.length >= 3) break;
+  }
+  for (const texto of textos) {
+    // O MESMO ritmo do Nominatim: o Photon público tem política de uso; sem
+    // isso, 12 destinos viram rajada.
+    await reservarVez();
+    const candidatos = await buscarPhoton(texto);
+    for (const candidato of candidatos) {
+      const r = classificarPhoton(candidato);
+      if (r.estado === "ok" && r.precisao === "rua" && pertenceAoMunicipio(r, alvo)) return r;
+    }
+  }
+  return null;
+}
+
+export interface OpcoesGeocodificacao {
+  /**
+   * Reprocessamento de destino já com pino aproximado: só aceita VIA. Cidade e
+   * bairro não fecham — viram `nao_encontrado` e entram na lista de pino manual.
+   */
+  exigirVia?: boolean;
+}
+
+export async function geocodificarComFallback(
+  p: PartesEndereco,
+  linhaPedido?: string | null,
+  opcoes: OpcoesGeocodificacao = {},
+): Promise<ResultadoGeo> {
   let alvo = p;
   let cadeia = montarConsultas(alvo);
   let temNumero = Boolean(numeroDa(alvo));
@@ -651,6 +743,15 @@ export async function geocodificarComFallback(p: PartesEndereco, linhaPedido?: s
     // nao_encontrado/ambiguo/bairro/cidade: próxima fase (mais solta) pode resolver.
   }
   if (ruaAproximada) return ruaAproximada;
+  // Segundo provedor ANTES de cidade/bairro: o Nominatim não achou a via, o
+  // Photon tenta a mesma cadeia e só aceita VIA no município certo.
+  const viaPhoton = await tentarPhotonComoRua(alvo, consultas);
+  if (viaPhoton) return viaPhoton;
+  if (opcoes.exigirVia) {
+    // Reprocessamento de pino aproximado: sem via, não inventa cidade. O
+    // destino fica "não localizado" e entra na lista de pino manual.
+    return { estado: "nao_encontrado", latitude: null, longitude: null, precisao: null };
+  }
   for (const consulta of emergencia) {
     const r = await buscar(consulta);
     if (r.estado === "erro") viuErro = true;

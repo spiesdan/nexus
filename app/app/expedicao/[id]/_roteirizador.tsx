@@ -270,19 +270,37 @@ const ROTULO_GEO: Record<string, string> = {
  * que localizar a porteira — por isso o rótulo é explícito.
  */
 const APROXIMADO_POR_FONTE: Record<string, string> = {
+  // `nominatim` sem sufixo é o estado legado (12 destinos do backfill): a
+  // precisão não foi declarada, então a tela NUNCA pode tratá-lo como exato.
+  nominatim: "(aproximado — precisão não declarada)",
   "nominatim:rua": "(rua aproximada)",
   "nominatim:bairro": "(aproximado — bairro)",
   "nominatim:cidade": "(aproximado — cidade)",
+  "photon:rua": "(via aproximada — Photon)",
+  "photon:bairro": "(aproximado — bairro)",
+  "photon:cidade": "(aproximado — cidade)",
+  "cnefe:numero_aproximado": "(número aproximado — CNEFE)",
+  "cnefe:logradouro": "(via aproximada — CNEFE)",
 };
 
 /**
- * Pino que NÃO é a porta: rua, bairro ou cidade. Todos os três merecem "Tentar
- * de novo" e correção à mão — antes o "Marcar no mapa" só aparecia para
- * `nominatim:cidade`, então o pino de bairro (o mais comum no interior, e o que
- * fica a quilômetros da rua) não tinha como ser corrigido pelo operador.
+ * Pino que NÃO é a porta: rua, bairro, cidade e o legado sem sufixo. Todos
+ * merecem "Tentar de novo" e correção à mão — antes o "Marcar no mapa" só
+ * aparecia para `nominatim:cidade`, então o pino de bairro (o mais comum no
+ * interior, e o que fica a quilômetros da rua) não tinha como ser corrigido
+ * pelo operador.
  */
 function pinoAproximado(fonte: string | null | undefined): boolean {
-  return fonte === "nominatim:rua" || fonte === "nominatim:bairro" || fonte === "nominatim:cidade";
+  if (!fonte) return false;
+  return (
+    fonte === "nominatim" ||
+    fonte === "nominatim:rua" ||
+    fonte === "nominatim:bairro" ||
+    fonte === "nominatim:cidade" ||
+    fonte.startsWith("photon:") ||
+    fonte === "cnefe:numero_aproximado" ||
+    fonte === "cnefe:logradouro"
+  );
 }
 
 /**

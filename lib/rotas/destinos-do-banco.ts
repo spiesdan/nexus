@@ -11,6 +11,8 @@
  * continua apontando para o destino antigo — que é o que o prompt §2 pede.
  */
 import { type SnapshotDoDestino, snapshotDoDestino, type ContatoParaDestino } from "./destinos";
+import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
+import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 import { FONTE_ENTRADA, chaveDoEndereco, pinoEhDaPorta } from "./entradas";
 
 type ClienteMinimo = {
@@ -46,14 +48,21 @@ interface PedidoParaDestino {
  * Falha de escrita é devolvida como erro (nunca engolida): quem chama decide
  * se aborta a carga — e aborta, porque carga sem destino é mapa mentiroso.
  */
+export interface PedidoSemEndereco {
+  order_id: string;
+  numero: number;
+  campos_faltando: string[];
+  motivo: string;
+}
+
 export async function garantirDestinosDosPedidos(
   supabase: unknown,
   orgId: string,
   orderIds: string[],
-): Promise<{ destinos: Map<string, string>; erro: string | null }> {
+): Promise<{ destinos: Map<string, string>; erro: string | null; incompletos: PedidoSemEndereco[] }> {
   const sb = supabase as ClienteMinimo;
   const destinos = new Map<string, string>();
-  if (orderIds.length === 0) return { destinos, erro: null };
+  if (orderIds.length === 0) return { destinos, erro: null, incompletos: [] };
 
   const { data: pedidos, error: erroPedidos } = await sb
     .from("commercial_orders")
@@ -61,7 +70,7 @@ export async function garantirDestinosDosPedidos(
     .eq("organization_id", orgId)
     .in("id", orderIds);
   if (erroPedidos || !pedidos) {
-    return { destinos, erro: "Não foi possível ler os pedidos para montar o destino." };
+    return { destinos, erro: "Não foi possível ler os pedidos para montar o destino.", incompletos: [] };
   }
   const lista = pedidos as unknown as PedidoParaDestino[];
 
@@ -85,6 +94,40 @@ export async function garantirDestinosDosPedidos(
       snapshotDoDestino(p.contact_id ? (porContato.get(p.contact_id) ?? null) : null, p.cliente_nome, p.endereco_entrega),
     );
   }
+
+  // O GATE: pedido sem logradouro + cidade/CEP não entra na carga. O nome do
+  // campo volta para a tela; nada é reescrito e nada é gravado a partir dele.
+  const incompletos: PedidoSemEndereco[] = [];
+  for (const p of lista) {
+    const s = snapshots.get(p.id);
+    if (!s) continue;
+    const contato = p.contact_id ? (porContato.get(p.contact_id) ?? null) : null;
+    // A LINHA SÓ ENTRA COMO RUA QUANDO TEM RUA DE VERDADE. `enderecoEmLinha`
+    // de um cadastro sem logradouro devolve "Centro, Mafra/SC"; usá-lo como
+    // linha faria o parser achar uma "rua" chamada Centro. Ordem do pedido com
+    // rua vence; senão, o logradouro do cadastro é o que autoriza a linha.
+    const linhaDoPedido = linhaComRua(p.endereco_entrega);
+    const validacao = validarEnderecoDeEntrega({
+      partes: {
+        logradouro: contato?.logradouro ?? null,
+        numero_end: s.numero ?? contato?.numero_end ?? null,
+        bairro: s.bairro ?? contato?.bairro ?? null,
+        cidade: s.cidade ?? contato?.cidade ?? null,
+        uf: s.uf ?? contato?.uf ?? null,
+        cep: s.cep ?? contato?.cep ?? null,
+      },
+      linha: linhaDoPedido ?? (contato?.logradouro ? s.endereco : null),
+    });
+    if (!validacao.ok) {
+      incompletos.push({
+        order_id: p.id,
+        numero: p.numero,
+        campos_faltando: validacao.campos_faltando,
+        motivo: validacao.motivo,
+      });
+    }
+  }
+  if (incompletos.length > 0) return { destinos, erro: null, incompletos };
 
   // Uma linha por CHAVE, não por pedido: dois pedidos ao mesmo endereço são o
   // mesmo destino (uma parada só) — mesma regra de `agruparParadas`.
@@ -111,7 +154,7 @@ export async function garantirDestinosDosPedidos(
     })),
     { onConflict: "organization_id,chave", ignoreDuplicates: true },
   );
-  if (erroUpsert) return { destinos, erro: "Não foi possível gravar os destinos da carga." };
+  if (erroUpsert) return { destinos, erro: "Não foi possível gravar os destinos da carga.", incompletos };
 
   // Reler: `ignoreDuplicates` não devolve a linha que já existia.
   const { data: gravados, error: erroLeitura } = await sb
@@ -119,7 +162,7 @@ export async function garantirDestinosDosPedidos(
     .select("id, chave, geo_status, geo_fonte")
     .eq("organization_id", orgId)
     .in("chave", [...porChave.keys()]);
-  if (erroLeitura || !gravados) return { destinos, erro: "Não foi possível reler os destinos da carga." };
+  if (erroLeitura || !gravados) return { destinos, erro: "Não foi possível reler os destinos da carga.", incompletos };
 
   const idPorChave = new Map(
     (gravados as unknown as { id: string; chave: string }[]).map((d) => [d.chave, d.id]),
@@ -139,7 +182,7 @@ export async function garantirDestinosDosPedidos(
     const id = idPorChave.get(s.chave);
     if (id) destinos.set(orderId, id);
   }
-  return { destinos, erro: null };
+  return { destinos, erro: null, incompletos };
 }
 
 /**

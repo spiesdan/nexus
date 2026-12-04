@@ -183,7 +183,17 @@ function cenario(): Record<string, Record<string, unknown>[]> {
   return {
     shipments: [{ id: CARGA, numero: 7, status: "montando" }],
     commercial_orders: [
-      { id: PEDIDO, numero: 19341, cliente_nome: "WANDERLEI MACHADO", status: "aprovado", total_cents: 19500, contact_id: null },
+      {
+        id: PEDIDO,
+        numero: 19341,
+        cliente_nome: "WANDERLEI MACHADO",
+        status: "aprovado",
+        total_cents: 19500,
+        contact_id: null,
+        // Pedido válido: tem endereço de entrega próprio. Sem isto o gate
+        // novo recusa — e o caso não é de retirada/rascunho.
+        endereco_entrega: "RUA JOÃO FRANCISCO DE ASSIS, 27 — CENTRO, MAFRA/SC, 89303-092",
+      },
       { id: OUTRO, numero: 19342, cliente_nome: "OUTRO CLIENTE", status: "entregue", total_cents: 5000, contact_id: null },
     ],
     shipment_orders: [{ id: "so-1", order_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", sequencia: 2, status: "na_carga" }],
@@ -253,9 +263,9 @@ describe("POST /api/v1/shipments/[id]/orders", () => {
     expect(destino?.carga).toEqual([
       expect.objectContaining({
         organization_id: ORG,
-        chave: "avulso:wanderlei machado",
+        chave: "avulso:wanderlei machado::RUA JOÃO FRANCISCO DE ASSIS, 27 — CENTRO, MAFRA/SC, 89303-092",
         latitude: null,
-        geo_status: "nao_encontrado",
+        geo_status: "pendente",
       }),
     ]);
     const ligacao = gravados.find((g) => g.tabela === "shipment_orders" && g.operacao === "update");

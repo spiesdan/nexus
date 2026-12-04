@@ -29,10 +29,11 @@ export const FONTE_ENTRADA = "entrada";
 export const FONTE_MANUAL = "manual";
 
 /**
- * O pino de um nó de casa do OpenStreetMap: o único geocode que já é a porta.
- * `nominatim:rua` para no meio da rua, `bairro`/`cidade` no centroide.
+ * O pino de um nó de casa do OpenStreetMap: o único geocode do Nominatim que já
+ * é a porta. `nominatim:rua` para no meio da rua, `bairro`/`cidade` no centroide.
  */
 export const FONTE_NUMERO = "nominatim:numero";
+export const FONTE_NUMERO_CNEFE = "cnefe:numero";
 
 export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
 
@@ -132,7 +133,10 @@ export interface ParadaParaAviso {
 export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte">): boolean {
   if (p.geo_status !== "ok") return false;
   return (
-    p.geo_fonte === FONTE_ENTRADA || p.geo_fonte === FONTE_MANUAL || p.geo_fonte === FONTE_NUMERO
+    p.geo_fonte === FONTE_ENTRADA ||
+    p.geo_fonte === FONTE_MANUAL ||
+    p.geo_fonte === FONTE_NUMERO ||
+    p.geo_fonte === FONTE_NUMERO_CNEFE
   );
 }
 

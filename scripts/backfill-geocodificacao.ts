@@ -34,6 +34,12 @@
  *   --intervalo-ms <n>  espera entre endereços (default 1100 = 1 req/s)
  *   --revisar           contatos: refaz também nao_encontrado/ambiguo
  *   --provar <id>       imprime o estado do destino antes/depois (prefixo ok)
+ *   --regeocodificar <ids>
+ *                       força um destino (prefixo, lista por vírgula) mesmo se
+ *                       já tem pino; só aceita VIA, cidade/bairro vira manual
+ *   --sem-fonte         força os destinos com geo_fonte 'nominatim' sem sufixo
+ *   --exigir-via        no forçado, cidade/bairro não fecha (default no -regeocodificar)
+ *   --permitir-aproximado  no forçado, aceita cidade/bairro (não use no aceite)
  *
  * Retomável de duas formas: rodar de novo pula o que já está `ok`; e `--desde`
  * continua a partir do último id impresso. O destino prova o aceite; o contato
@@ -209,6 +215,14 @@ async function main(): Promise<void> {
   const limite = Number(argumento("--limite") ?? "0") || 0;
   const desde = argumento("--desde")?.trim() || null;
   const provar = argumento("--provar")?.trim() || null;
+  const prefixesForcados = (argumento("--regeocodificar") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const semFonte = process.argv.includes("--sem-fonte");
+  const exigirVia =
+    process.argv.includes("--exigir-via") ||
+    (prefixesForcados.length > 0 && !process.argv.includes("--permitir-aproximado"));
   const intervaloMs = Number(argumento("--intervalo-ms") ?? "1100");
   const alvo = alvoDosArgumentos();
   const statusesContato = revisar
@@ -303,9 +317,27 @@ async function main(): Promise<void> {
   }
 
   const resumo = resumoDoBackfill(itens);
-  const executaveis = itens
-    .filter((i) => classificarItem(i).situacao === "geocodificar")
-    .slice(0, limite > 0 ? limite : undefined);
+  const forcado = (i: ItemDoBackfill): boolean => {
+    if (i.tipo !== "destino") return false;
+    if (semFonte && i.geo_fonte === "nominatim") return true;
+    return prefixesForcados.some((prefixo) => i.id === prefixo || i.id.startsWith(prefixo));
+  };
+  const forcados = itens.filter(forcado);
+  if (prefixesForcados.length > 0 && forcados.length === 0) {
+    console.error(
+      `--regeocodificar não encontrou destino de carga aberta com os prefixos: ${prefixesForcados.join(", ")}`,
+    );
+    process.exitCode = 2;
+    return;
+  }
+  if (forcados.length > 0) {
+    console.log(`\nforçados para regeocodificar: ${forcados.length} (exigir via: ${exigirVia ? "sim" : "não"})`);
+  }
+  const executaveis = (
+    forcados.length > 0
+      ? forcados
+      : itens.filter((i) => classificarItem(i).situacao === "geocodificar")
+  ).slice(0, limite > 0 ? limite : undefined);
   const destinosExecutaveis = executaveis.filter((i) => i.tipo === "destino").length;
 
   console.log("\n── plano da rodada ───────────────────────────────────────");
@@ -353,17 +385,44 @@ async function main(): Promise<void> {
   let pulados = 0;
   let ultimoDestino: string | null = null;
   let ultimoContato: string | null = null;
+  let resolvidosPhoton = 0;
+  let resolvidosNominatim = 0;
+  let aproximados = 0;
+  let manuais = 0;
 
   for (const item of executaveis) {
+    const forcadoItem = forcado(item);
     const classificacao = classificarItem(item);
-    if (classificacao.situacao !== "geocodificar") {
+    if (!forcadoItem && classificacao.situacao !== "geocodificar") {
       pulados += 1;
       continue;
     }
     await dormir(intervaloMs);
     const partes: PartesEndereco = item.partes;
-    const resultado = await geocodificarComFallback(partes, item.endereco);
-    const patch = patchDeGeocodificacao(resultado, new Date().toISOString());
+    const resultado = await geocodificarComFallback(partes, item.endereco, {
+      exigirVia: forcadoItem && exigirVia,
+    });
+    let patch = patchDeGeocodificacao(resultado, new Date().toISOString());
+    if (
+      forcadoItem &&
+      exigirVia &&
+      (resultado.estado !== "ok" || resultado.precisao === "bairro" || resultado.precisao === "cidade")
+    ) {
+      // O pino antigo era cidade/bairro (ou não havia): sem VIA, não se
+      // inventa coordenada. O destino fica na lista de pino manual.
+      patch = {
+        latitude: null,
+        longitude: null,
+        geo_status: "nao_encontrado",
+        geo_em: new Date().toISOString(),
+        geo_fonte: resultado.provedor ?? "nominatim",
+      };
+      manuais += 1;
+    } else if (resultado.estado === "ok") {
+      if (resultado.provedor === "photon") resolvidosPhoton += 1;
+      else resolvidosNominatim += 1;
+      if (resultado.precisao === "bairro" || resultado.precisao === "cidade") aproximados += 1;
+    }
     const { error } =
       item.tipo === "contato"
         ? await admin
@@ -396,6 +455,11 @@ async function main(): Promise<void> {
 
   console.log("\n── resultado ──────────────────────────────────────────────");
   console.log(`processados: ${feitos + falhas} (${feitos} gravados, ${falhas} falhas, ${pulados} pulados)`);
+  console.log(
+    `resolvidos: ${resolvidosPhoton + resolvidosNominatim} ` +
+      `(${resolvidosPhoton} por Photon, ${resolvidosNominatim} por Nominatim); ` +
+      `aproximados: ${aproximados}; pino manual: ${manuais}`,
+  );
   if (ultimoDestino) {
     console.log(`retomar destinos a partir do próximo id: --desde ${ultimoDestino}`);
   }

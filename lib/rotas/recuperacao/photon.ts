@@ -59,19 +59,28 @@ export async function buscarPhoton(
     const json = (await res.json()) as unknown;
     const features = (json as { features?: unknown[] })?.features ?? [];
     return features.map((f) => {
-      const p = (f as { properties?: unknown })?.properties as
-        | { name?: string; street?: string; housenumber?: string; postcode?: string; city?: string; state?: string; country?: string; lat?: number | string; lon?: number | string; type?: string }
+      const feature = f as {
+        properties?: unknown;
+        geometry?: { coordinates?: [number, number] };
+      };
+      const p = feature.properties as
+        | { name?: string; street?: string; housenumber?: string; postcode?: string; city?: string; district?: string; state?: string; country?: string; lat?: number | string; lon?: number | string; type?: string }
         | undefined;
+      // O Photon devolve a coordenada em `geometry.coordinates` (lon, lat). O
+      // `properties.lat/lon` só existe em algumas versões/instâncias; ler só
+      // ele devolvia lat/lng nulos e a via era descartada em silêncio.
+      const lon = p?.lon != null ? Number(p.lon) : feature.geometry?.coordinates?.[0];
+      const lat = p?.lat != null ? Number(p.lat) : feature.geometry?.coordinates?.[1];
       return {
         nome: p?.name ?? "",
         rua: p?.street ?? null,
         numero: p?.housenumber ?? null,
-        bairro: null, // Photon não expõe bairro de forma confiável
+        bairro: p?.district ?? null,
         cidade: p?.city ?? null,
         uf: p?.state ?? null,
         cep: p?.postcode ?? null,
-        lat: p?.lat != null ? Number(p.lat) : null,
-        lng: p?.lon != null ? Number(p.lon) : null,
+        lat: lat != null && Number.isFinite(lat) ? lat : null,
+        lng: lon != null && Number.isFinite(lon) ? lon : null,
         tipo: p?.type ?? null,
         fonte: "photon" as const,
         bruto: p,
