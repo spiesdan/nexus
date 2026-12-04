@@ -70,6 +70,7 @@ import { ModoMotorista } from "./_motorista";
 import { Roteirizador } from "./_roteirizador";
 
 import { rolarPara } from "@/lib/ui/movimento";
+import { pendenciasDaEquipe, ROTULO_DA_PENDENCIA } from "@/lib/rotas/publicacao";
 interface Textos {
   voltar: string;
   /** Rótulo curto da subtela — o título longo vive dentro dela. */
@@ -687,6 +688,17 @@ export function CargaClient({
         detalhe: t("A rota só sai com tudo conferido."),
       };
     }
+    const pendenciasEquipe = pendenciasDaEquipe({
+      motorista: carga.motorista_nome,
+      placa: carga.placa,
+    });
+    if (pendenciasEquipe.length > 0) {
+      return {
+        tom: "aviso" as const,
+        titulo: pendenciasEquipe.map((p) => t(ROTULO_DA_PENDENCIA[p])).join(" · "),
+        detalhe: t("Informe motorista e veículo para liberar a carga."),
+      };
+    }
     return {
       tom: "sucesso" as const,
       titulo: t("Pronta para sair"),
@@ -948,7 +960,7 @@ export function CargaClient({
                   carga.motorista_nome ?? t("Sem motorista"),
                   carga.placa ?? t("Sem veículo"),
                   `${itens.length} ${t("pedidos")}`,
-                  `${concluidas.length} ${t("conferidos")}`,
+                  `${concluidas.length} ${t("com desfecho")}`,
                   `${pendentes.length} ${t("pendentes")}`,
                 ].join(" · ")}
               </p>

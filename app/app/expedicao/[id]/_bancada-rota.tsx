@@ -57,6 +57,21 @@ export interface ParadaDaBancada extends PontoParadaMapa {
 /** De onde veio a distância/duração — o rótulo não pode fingir precisão. */
 export type FonteDoCalculo = "ruas" | "aproximada" | "nao_calculada";
 
+/**
+ * O nome vem do cadastro e pode repetir a razão social depois do hífen
+ * ("X - X."). A lista mostra uma vez; o `title` guarda o original.
+ */
+export function nomeDoClienteSemRepeticao(nome: string): string {
+  const partes = nome.split(" - ");
+  if (partes.length === 2) {
+    const [a, b] = partes.map((p) => p.trim());
+    const primeiro = a.replace(/\.$/, "").toLocaleLowerCase();
+    const segundo = b.replace(/\.$/, "").toLocaleLowerCase();
+    if (primeiro && primeiro === segundo) return a;
+  }
+  return nome;
+}
+
 export interface ResumoDaBancada {
   total: number;
   /** Paradas sem latitude/longitude: continuam na lista e fora do mapa. */
@@ -262,8 +277,11 @@ export function BancadaRota({
                         </span>
                         <span className="min-w-0 flex-1 space-y-1">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="min-w-0 truncate text-sm font-medium text-text">
-                              {parada.cliente}
+                            <span
+                              className="line-clamp-2 min-w-0 break-words text-sm font-medium text-text"
+                              title={parada.cliente}
+                            >
+                              {nomeDoClienteSemRepeticao(parada.cliente)}
                             </span>
                             <Badge variant={estado.variante}>{t(estado.rotulo)}</Badge>
                             {semCoord ? (
