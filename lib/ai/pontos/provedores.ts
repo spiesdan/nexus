@@ -83,6 +83,19 @@ export const PROVEDORES = [
     ondePegarAChave: "https://openrouter.ai/keys",
     prefixoDaChave: "sk-or-…",
   },
+  {
+    id: "opencode",
+    rotulo: "OpenCode (Go)",
+    quandoUsar:
+      "Usa a assinatura da OpenCode Go com modelos como DeepSeek, GLM e Kimi. A chave é a da sua conta Go, e a chamada vai para o endpoint da Go.",
+    aceitaEndpointProprio: true,
+    // O catálogo da Go é AUTENTICADO e por credencial — não entra no cron
+    // público da OpenRouter. A lista vem do `/v1/models` na validação da chave
+    // e é lida da credencial pela rota de modelos.
+    catalogoSincronizavel: false,
+    ondePegarAChave: "https://opencode.ai/auth",
+    prefixoDaChave: "chave da conta Go",
+  },
 ] as const satisfies readonly ProvedorSuportado[];
 // `as const satisfies` e não anotação de tipo: a anotação apagaria os literais
 // e `Provider` viraria `string`, deixando o compilador aceitar qualquer texto

@@ -23,6 +23,7 @@ import {
   cabecalhosDeAtribuicaoOpenRouter,
   OPENROUTER_ENDPOINT,
 } from "@/lib/agent-engine/edge/llm/providers";
+import { OPENCODE_BASE_URL, cabecalhosDoOpenCode } from "@/lib/ai/opencode";
 
 export type ResultadoDaProva =
   | { ok: true }
@@ -80,6 +81,16 @@ export function montarRequisicaoDeProva(
           authorization: `Bearer ${apiKey}`,
           "content-type": "application/json",
           ...cabecalhosDeAtribuicaoOpenRouter(),
+        },
+        body: { model: modelo, max_tokens: 1, messages: msg },
+      };
+    case "opencode":
+      return {
+        url: `${baseUrl ?? OPENCODE_BASE_URL}/chat/completions`,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+          ...cabecalhosDoOpenCode(apiKey),
         },
         body: { model: modelo, max_tokens: 1, messages: msg },
       };
@@ -151,7 +162,12 @@ export async function provarSaldo(
     // Rede fora, DNS, timeout: NÃO é chave ruim, e dizer que é mandaria o
     // operador trocar uma chave que está certa.
     const n = normalizarErro(err);
-    return { ok: false, codigo: n.error_code, mensagem: n.error_message, httpStatus: n.http_status };
+    return {
+      ok: false,
+      codigo: n.error_code,
+      mensagem: n.error_message,
+      httpStatus: n.http_status,
+    };
   } finally {
     clearTimeout(timer);
   }

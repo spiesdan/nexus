@@ -25,7 +25,13 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, stepCountIs, type LanguageModel, type StopCondition, type ToolSet } from "ai";
+import {
+  generateText,
+  stepCountIs,
+  type LanguageModel,
+  type StopCondition,
+  type ToolSet,
+} from "ai";
 
 // Fonte única do endpoint — a mesma constante que o registry de produção usa.
 // Repetir a URL aqui criaria dois lugares para consertar quando ela mudar.
@@ -33,6 +39,7 @@ import {
   cabecalhosDeAtribuicaoOpenRouter,
   OPENROUTER_ENDPOINT,
 } from "@/lib/agent-engine/edge/llm/providers";
+import { OPENCODE_BASE_URL, cabecalhosDoOpenCode } from "@/lib/ai/opencode";
 import { CredentialUnavailableError, loadCredential } from "@/lib/ai/credentials";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
@@ -41,10 +48,7 @@ import type { McpContext } from "@/lib/mcp/types";
 import { computeCostCents } from "./cost";
 import { finalizeRun } from "./finalize";
 import { validarCitacaoCatalogo } from "@/lib/agent-engine/guardrails/catalog-identity";
-import {
-  extrairItensDoTurnoLegado,
-  FALLBACK_IDENTIDADE_LEGADO,
-} from "./extrair-itens-do-turno";
+import { extrairItensDoTurnoLegado, FALLBACK_IDENTIDADE_LEGADO } from "./extrair-itens-do-turno";
 import { sendFinalResponse } from "./finalize";
 import { finalizeHandoff } from "./handoff";
 import { loadHistoryWithBudget } from "./history";
@@ -181,9 +185,11 @@ function buildSentinelRegex(keywords: string[]): RegExp | null {
  * lá não existe faria o ensaio passar e a mensagem real falhar.
  */
 export function chaveDePlataforma(provider: string): string | null {
-  const nome = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", openrouter: "OPENROUTER_API_KEY" }[
-    provider
-  ];
+  const nome = {
+    anthropic: "ANTHROPIC_API_KEY",
+    openai: "OPENAI_API_KEY",
+    openrouter: "OPENROUTER_API_KEY",
+  }[provider];
   if (!nome) return null;
   const v = (process.env[nome] ?? "").trim();
   return v === "" ? null : v;
@@ -208,12 +214,20 @@ export function buildModel(provider: string, apiKey: string, modelId: string): L
         baseURL: OPENROUTER_ENDPOINT,
         headers: cabecalhosDeAtribuicaoOpenRouter(),
       })(modelId);
+    case "opencode":
+      return createOpenAI({
+        apiKey,
+        baseURL: OPENCODE_BASE_URL,
+        headers: cabecalhosDoOpenCode(apiKey),
+      }).chat(modelId);
     default:
       throw new Error(`unsupported_provider: ${provider}`);
   }
 }
 
-function totalUsage(steps: ReadonlyArray<{ usage?: { inputTokens?: number; outputTokens?: number } }>) {
+function totalUsage(
+  steps: ReadonlyArray<{ usage?: { inputTokens?: number; outputTokens?: number } }>,
+) {
   let inputTokens = 0;
   let outputTokens = 0;
   for (const s of steps) {
@@ -271,16 +285,23 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     organizationId: run.organization_id,
     resourceType: "ai_agent_run",
     resourceId: run.id,
-    metadata: { agent_id: run.agent_id, agent_version_id: run.agent_version_id, is_dry_run: run.is_dry_run },
+    metadata: {
+      agent_id: run.agent_id,
+      agent_version_id: run.agent_version_id,
+      is_dry_run: run.is_dry_run,
+    },
   });
-  await admin.rpc("emit_event" as never, {
-    p_event_type: "ai_agent.run_started",
-    p_entity_kind: "ai_agent_run",
-    p_entity_id: run.id,
-    p_payload: { run_id: run.id, agent_id: run.agent_id, is_dry_run: run.is_dry_run },
-    p_metadata: { source: "agent-runtime" },
-    p_organization_id: run.organization_id,
-  } as never);
+  await admin.rpc(
+    "emit_event" as never,
+    {
+      p_event_type: "ai_agent.run_started",
+      p_entity_kind: "ai_agent_run",
+      p_entity_id: run.id,
+      p_payload: { run_id: run.id, agent_id: run.agent_id, is_dry_run: run.is_dry_run },
+      p_metadata: { source: "agent-runtime" },
+      p_organization_id: run.organization_id,
+    } as never,
+  );
 
   let ephemeralTokenId: string | null = null;
 
@@ -382,14 +403,20 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         id: string;
         group_chat_id: string | null;
         is_group: boolean;
-        contacts: { phone_number: string | null; wa_identity: string | null; wa_lid: string | null } | null;
+        contacts: {
+          phone_number: string | null;
+          wa_identity: string | null;
+          wa_lid: string | null;
+        } | null;
         channel_sessions: ChannelSessionRef | null;
       } | null;
       if (conv) {
         // Mesmo seam do handler de envio: quem sabe de que coluna sai o ref da
         // sessão, e como o telefone vira endereço, é `lib/channels/`.
         waSessionName = conv.channel_sessions ? resolveSessionRef(conv.channel_sessions) : null;
-        chatId = getAdapter(conv.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER).resolveRecipient({
+        chatId = getAdapter(
+          conv.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER,
+        ).resolveRecipient({
           isGroup: conv.is_group,
           groupChatId: conv.group_chat_id,
           phoneNumber: conv.contacts?.phone_number,
@@ -494,15 +521,17 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       run.is_dry_run && input.override?.historico?.length
         ? mapearHistoricoDeEnsaio(input.override.historico)
         : null;
-    const history = historicoDeEnsaio ?? (run.conversation_id
-      ? await loadHistoryWithBudget(admin, {
-          conversationId: run.conversation_id,
-          organizationId: run.organization_id,
-          messageWindow: version.history_message_window,
-          tokenWindow: version.history_token_window,
-          excludeMessageId: run.inbound_message_id ?? undefined,
-        })
-      : []);
+    const history =
+      historicoDeEnsaio ??
+      (run.conversation_id
+        ? await loadHistoryWithBudget(admin, {
+            conversationId: run.conversation_id,
+            organizationId: run.organization_id,
+            messageWindow: version.history_message_window,
+            tokenWindow: version.history_token_window,
+            excludeMessageId: run.inbound_message_id ?? undefined,
+          })
+        : []);
 
     // 9) Build LM directly against the provider (BYOK credential — see buildModel doc).
     const model = buildModel(version.provider, credentialApiKey, version.model);
@@ -514,7 +543,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         abortReason = "handoff_tool";
         return true;
       }
-      const usage = totalUsage(steps as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }>);
+      const usage = totalUsage(
+        steps as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }>,
+      );
       const totalTokens = usage.inputTokens + usage.outputTokens;
       if (totalTokens > version.token_budget) {
         abortReason = "token_budget_exceeded";
@@ -548,7 +579,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     });
 
     // 12) Aggregate metrics.
-    const usage = totalUsage(result.steps as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }>);
+    const usage = totalUsage(
+      result.steps as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }>,
+    );
     const cost = await computeCostCents({
       provider: version.provider,
       model: version.model,
@@ -739,12 +772,7 @@ async function failRun(
   };
 }
 
-function failFast(
-  run: RunRow,
-  code: string,
-  message: string,
-  startedAt: number,
-): RunAgentResult {
+function failFast(run: RunRow, code: string, message: string, startedAt: number): RunAgentResult {
   // Used when we couldn't even promote to running — no row mutation here.
   return {
     run_id: run.id,

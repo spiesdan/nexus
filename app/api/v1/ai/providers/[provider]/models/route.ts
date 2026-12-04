@@ -53,5 +53,44 @@ export async function GET(
     return fail("internal_error", "Erro ao listar modelos.", 500, { requestId });
   }
 
+  // Provedor SEM catálogo curado (ex.: OpenCode Go): a lista vem da própria
+  // credencial, que guardou `/v1/models` na validação. Sem isso o seletor
+  // abriria vazio para uma chave que provou funcionar.
+  if ((data ?? []).length === 0) {
+    const { data: cred } = await supabase
+      .from("ai_provider_credentials")
+      .select("models_available")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("provider", provider)
+      .eq("is_active", true)
+      .not("validated_at", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const modelos = (cred as unknown as { models_available?: string[] | null } | null)
+      ?.models_available;
+    if (Array.isArray(modelos) && modelos.length > 0) {
+      return ok(
+        {
+          models: modelos.map((id) => ({
+            id: null,
+            provider,
+            model_id: id,
+            display_name: id,
+            description: null,
+            context_window: null,
+            input_price_per_million_cents: null,
+            output_price_per_million_cents: null,
+            supports_tools: null,
+            is_default_for_provider: false,
+            deprecated_at: null,
+            released_at: null,
+          })),
+        },
+        { requestId },
+      );
+    }
+  }
+
   return ok({ models: data ?? [] }, { requestId });
 }

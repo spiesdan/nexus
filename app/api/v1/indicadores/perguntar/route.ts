@@ -16,7 +16,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { FUSO_PADRAO } from "@/lib/comercial/inteligencia";
 import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
-import { DEFAULT_BOT_MODEL, gatewayHeaders, resolveLanguageModel } from "@/lib/ai/gateway";
+import { DEFAULT_BOT_MODEL, gatewayHeaders } from "@/lib/ai/gateway";
+import { resolverModeloDoPonto } from "@/lib/ai/gateway-binding";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -58,8 +59,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
 
-  const model = resolveLanguageModel(DEFAULT_BOT_MODEL);
-  if (!model) {
+  // O ponto honra o painel de provedores; sem binding, cai no mesmo padrão de
+  // antes (`DEFAULT_BOT_MODEL`), então instalação sem configuração não muda.
+  const resolvido = await resolverModeloDoPonto(
+    "indicadores",
+    authz.org.orgId,
+    DEFAULT_BOT_MODEL,
+  );
+  if (!resolvido) {
     return fail("service_unavailable", "IA não configurada nesta instalação — fale com o administrador.", 503, {
       requestId,
     });
@@ -121,7 +128,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   try {
     const { object } = await generateObject({
-      model,
+      model: resolvido.model,
       headers: gatewayHeaders({ organizationId: authz.org.orgId }),
       schema: respostaSchema,
       prompt:

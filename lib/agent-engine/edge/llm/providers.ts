@@ -9,6 +9,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 import { MockLanguageModelV3 } from 'ai/test';
 
+import { OPENCODE_BASE_URL, cabecalhosDoOpenCode } from '@/lib/ai/opencode';
 import { allowlistedFetch, buildAllowlist } from '../egress';
 
 /**
@@ -103,6 +104,17 @@ export function createDefaultRegistry(opts?: { allowedHosts?: string[] }): Provi
      * endpoint canônico faria o egress bloquear a própria configuração que a
      * tela ofereceu, com erro de rede que ninguém liga ao painel.
      */
+    opencode: (apiKey, modelId, baseUrl) => {
+      const endpoint = baseUrl ?? OPENCODE_BASE_URL;
+      // `.chat()` porque a Go serve `/chat/completions`; o default do SDK v6 é
+      // a API de Responses.
+      return createOpenAI({
+        apiKey,
+        baseURL: endpoint,
+        headers: cabecalhosDoOpenCode(apiKey),
+        fetch: contain(endpoint),
+      }).chat(modelId);
+    },
     openrouter: (apiKey, modelId, baseUrl) => {
       const endpoint = baseUrl ?? OPENROUTER_ENDPOINT;
       return createOpenAI({
