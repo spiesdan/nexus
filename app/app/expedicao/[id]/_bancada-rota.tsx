@@ -209,7 +209,11 @@ export function BancadaRota({
       if (!lista || !coluna) return;
       const fimDaLista = lista.getBoundingClientRect().bottom;
       const topoDaColuna = coluna.getBoundingClientRect().top;
-      setAlturaDoMapa(Math.max(0, Math.round(fimDaLista - topoDaColuna)));
+      const alturaDaLista = Math.max(0, Math.round(fimDaLista - topoDaColuna));
+      // Em lg o mapa é sticky abaixo do TopBar (56 px) e nunca maior que a
+      // lista; sem piso de 50vh para lista curta encolher junto.
+      const alturaVisivel = Math.max(0, window.innerHeight - 56);
+      setAlturaDoMapa(Math.min(alturaDaLista, alturaVisivel));
     };
     medir();
     const observador =
@@ -225,6 +229,79 @@ export function BancadaRota({
 
   const selecionadaNaLista = paradas.find((p) => p.chave === selecionada) ?? null;
   const foraDoMapa = paradas.filter((p) => p.lat == null || p.lng == null);
+  const blocoForaDoMapa = (
+        foraDoMapa.length > 0 ? (
+        <section
+          aria-label={t("Fora do mapa")}
+          className="mt-3 rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium">
+              {t("Fora do mapa")} ({foraDoMapa.length})
+            </p>
+            <p className="text-[11px] opacity-80">
+              {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
+            </p>
+          </div>
+          <ul className="mt-2 divide-y divide-warning/20">
+            {foraDoMapa.map((parada) => (
+              <li
+                key={parada.chave}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{parada.cliente}</p>
+                  <p className="min-w-0 truncate text-[11px] opacity-80">
+                    {parada.endereco?.trim() || t("Endereço não informado")}
+                    {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
+                  </p>
+                  {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
+                    <p className="text-[11px] font-medium">
+                      {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
+                    </p>
+                  ) : null}
+                  {rotuloDaFonte(parada.geo_fonte) ? (
+                    <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
+                  ) : null}
+                  {parada.geo_motivo ? (
+                    <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
+                  ) : null}
+                  {parada.geo_precisao_m != null ? (
+                    <p className="text-[11px] opacity-80">
+                      {t("desvio de")} {Math.round(parada.geo_precisao_m)} m
+                    </p>
+                  ) : null}
+                </div>
+                {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {[...new Set(parada.pedidos.map((p) => p.order_id))].map((orderId) => (
+                      <Link
+                        key={orderId}
+                        href={`/app/pedidos/${orderId}`}
+                        className="text-xs font-medium underline underline-offset-2"
+                      >
+                        {t("Corrigir no pedido")}
+                      </Link>
+                    ))}
+                  </div>
+                ) : aoMarcarEntrada ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    data-testid={`marcar-no-mapa-${parada.chave}`}
+                    onClick={() => aoMarcarEntrada(parada.chave)}
+                  >
+                    {t("Marcar no mapa")}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+        ) : null
+  );
 
   return (
     <section aria-label={t("Bancada da rota")} className="min-w-0">
@@ -421,86 +498,16 @@ export function BancadaRota({
         {/* ── MAPA ──────────────────────────────────────────────────────── */}
         <div
           ref={mapaRef}
-          className={cn("min-w-0 h-full", vista === "lista" && "hidden lg:block")}
+          className={cn(
+            "flex min-w-0 flex-col lg:sticky lg:top-0 lg:self-start",
+            vista === "lista" && "hidden lg:block",
+          )}
           style={alturaDoMapa != null ? { height: `${alturaDoMapa}px` } : undefined}
         >
           {mapa}
+          {blocoForaDoMapa}
         </div>
       </div>
-
-      {/* Fora do mapa: o mapa só desenha quem tem pino; as demais precisam de
-          um lugar próprio e de uma saída por parada, sem exigir seleção antes. */}
-      {foraDoMapa.length > 0 ? (
-        <section
-          aria-label={t("Fora do mapa")}
-          className="mt-3 rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-medium">
-              {t("Fora do mapa")} ({foraDoMapa.length})
-            </p>
-            <p className="text-[11px] opacity-80">
-              {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
-            </p>
-          </div>
-          <ul className="mt-2 divide-y divide-warning/20">
-            {foraDoMapa.map((parada) => (
-              <li
-                key={parada.chave}
-                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{parada.cliente}</p>
-                  <p className="min-w-0 truncate text-[11px] opacity-80">
-                    {parada.endereco?.trim() || t("Endereço não informado")}
-                    {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
-                  </p>
-                  {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
-                    <p className="text-[11px] font-medium">
-                      {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
-                    </p>
-                  ) : null}
-                  {rotuloDaFonte(parada.geo_fonte) ? (
-                    <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
-                  ) : null}
-                  {parada.geo_motivo ? (
-                    <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
-                  ) : null}
-                  {parada.geo_precisao_m != null ? (
-                    <p className="text-[11px] opacity-80">
-                      {t("desvio de")} {Math.round(parada.geo_precisao_m)} m
-                    </p>
-                  ) : null}
-                </div>
-                {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    {[...new Set(parada.pedidos.map((p) => p.order_id))].map((orderId) => (
-                      <Link
-                        key={orderId}
-                        href={`/app/pedidos/${orderId}`}
-                        className="text-xs font-medium underline underline-offset-2"
-                      >
-                        {t("Corrigir no pedido")}
-                      </Link>
-                    ))}
-                  </div>
-                ) : aoMarcarEntrada ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0"
-                    data-testid={`marcar-no-mapa-${parada.chave}`}
-                    onClick={() => aoMarcarEntrada(parada.chave)}
-                  >
-                    {t("Marcar no mapa")}
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
 
       {/* Seletor do celular: o mapa fica montado o tempo todo. */}
       <div className="mt-3 flex items-center gap-2 lg:hidden" role="group" aria-label={t("Ver")}>
