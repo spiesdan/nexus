@@ -19,7 +19,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 
 type Registro = { data?: unknown; error?: unknown };
-type Chamada = { tabela: string; op: string; args: unknown[] };
+type Chamada = { tabela: string; op: string; metodo?: string; args: unknown[] };
 
 let chamadas: Chamada[] = [];
 
@@ -32,19 +32,19 @@ function fake(porTabela: Record<string, (op: string) => Registro>) {
     const empilha = (..._args: unknown[]) => q;
     const registra = (nome: string) => {
       q[nome] = (...args: unknown[]) => {
-        chamadas.push({ tabela, op, args });
+        chamadas.push({ tabela, op, metodo: nome, args });
         return empilha(...args);
       };
     };
     for (const nome of ["select", "eq", "in", "order", "limit"]) registra(nome);
     q.update = (v: unknown) => {
       op = "update";
-      chamadas.push({ tabela, op, args: [v] });
+      chamadas.push({ tabela, op, metodo: "update", args: [v] });
       return q;
     };
     q.delete = () => {
       op = "delete";
-      chamadas.push({ tabela, op, args: [] });
+      chamadas.push({ tabela, op, metodo: "delete", args: [] });
       return q;
     };
     q.single = () => Promise.resolve(porTabela[tabela]?.("select") ?? { data: null, error: null });
@@ -274,7 +274,9 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
 
     const res = await patch("s1", { status: "em_rota" });
     expect(res.status).toBe(422);
-    const corpo = (await res.json()) as { error: { message: string; details: { campos: string[] } } };
+    const corpo = (await res.json()) as {
+      error: { message: string; details: { campos: string[] } };
+    };
     expect(corpo.error.message).toContain("motorista");
     expect(corpo.error.details.campos).toEqual(["motorista_nome", "placa"]);
   });
@@ -288,5 +290,128 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
     vi.mocked(createClient).mockResolvedValue({ from: fake(tabelas("em_rota")) } as never);
     const res = await patch("s1", { status: "cancelada" });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("PATCH /api/v1/shipments/[id] — carga concluída", () => {
+  function editar(corpo: Record<string, unknown>): Promise<Response> {
+    return import("./route").then(({ PATCH }) =>
+      PATCH(
+        new NextRequest("http://localhost/api/v1/shipments/s1", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(corpo),
+        }),
+        { params: Promise.resolve({ id: "s1" }) },
+      ),
+    );
+  }
+
+  function papel(role: string) {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1", is_platform_admin: false },
+      org: { orgId: ORG_ID, role },
+    } as never);
+    vi.mocked(createClient).mockResolvedValue({ from: fake(tabelas("concluida")) } as never);
+  }
+
+  it("manager corrige motorista/veículo/placa e a auditoria guarda o quê", async () => {
+    papel("manager");
+    const res = await editar({
+      motorista_nome: "Edith Carreiro",
+      placa: "XYZ9K88",
+      veiculo_tipo: "Van",
+    });
+    expect(res.status).toBe(200);
+
+    // O fake registra `.eq()` com `op` ainda "update"; o valor do UPDATE é o
+    // argumento objeto.
+    const atualizacoes = chamadas
+      .filter((c) => c.tabela === "shipments" && c.op === "update" && typeof c.args[0] === "object")
+      .map((c) => c.args[0]);
+    expect(atualizacoes).toContainEqual({
+      motorista_nome: "Edith Carreiro",
+      placa: "XYZ9K88",
+      veiculo_tipo: "Van",
+    });
+
+    const { audit } = await import("@/lib/audit");
+    const registro = vi.mocked(audit).mock.calls.at(-1)?.[0] as {
+      action: string;
+      resourceId: string;
+      metadata: { campos: string[]; alteracoes: Record<string, unknown> };
+    };
+    expect(registro.action).toBe("shipment.updated");
+    expect(registro.resourceId).toBe("s1");
+    expect([...registro.metadata.campos].sort()).toEqual(
+      ["placa", "veiculo_tipo", "motorista_nome"].sort(),
+    );
+    expect(registro.metadata.alteracoes).toEqual({
+      motorista_nome: { de: "João", para: "Edith Carreiro" },
+      placa: { de: "ABC1D23", para: "XYZ9K88" },
+      // O fake não traz `veiculo_tipo` na carga anterior → null.
+      veiculo_tipo: { de: null, para: "Van" },
+    });
+  });
+
+  it("não-manager recebe 403 e nada é gravado", async () => {
+    papel("agent");
+    const res = await editar({ motorista_nome: "Edith" });
+    expect(res.status).toBe(403);
+    expect(
+      chamadas.some(
+        (c) => c.tabela === "shipments" && c.op === "update" && typeof c.args[0] === "object",
+      ),
+    ).toBe(false);
+  });
+
+  it("status e demais campos são recusados na carga concluída", async () => {
+    papel("manager");
+    const res = await editar({ motorista_nome: "Edith", status: "montando" });
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { details?: { campos?: string[] } } };
+    expect(corpo.error.details?.campos).toEqual(["status"]);
+    expect(
+      chamadas.some(
+        (c) => c.tabela === "shipments" && c.op === "update" && typeof c.args[0] === "object",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("GET /api/v1/shipments/[id] — sem N+1", () => {
+  it("20 pedidos na carga fazem UMA consulta por tabela, não uma por pedido", async () => {
+    const itens = Array.from({ length: 20 }, (_, i) => ({
+      ...ITEM_PADRAO,
+      id: `i${i}`,
+      order_id: `o${i}`,
+      sequencia: i + 1,
+      status: "entregue",
+    }));
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1", is_platform_admin: false },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(tabelas("em_rota", null, itens)),
+    } as never);
+
+    const { GET } = await import("./route");
+    const res = await GET(new NextRequest("http://localhost/api/v1/shipments/s1"), {
+      params: Promise.resolve({ id: "s1" }),
+    });
+    expect(res.status).toBe(200);
+
+    // Conta QUERIES (o `.select` de cada cadeia), não cada `.eq`.
+    const contar = (tabela: string) =>
+      chamadas.filter((c) => c.tabela === tabela && c.metodo === "select").length;
+    // Uma carga, uma lista de itens, uma busca de pedidos, no máximo duas de
+    // contatos (por id e por documento), uma de provas e uma de recebíveis.
+    expect(contar("commercial_orders")).toBe(1);
+    expect(contar("shipment_proofs")).toBe(1);
+    expect(contar("financial_receivables")).toBe(1);
+    expect(contar("contacts")).toBeLessThanOrEqual(2);
   });
 });

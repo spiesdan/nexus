@@ -195,6 +195,7 @@ export function CargaClient({
   motorista = false,
   podeOperar,
   podeExcluir,
+  podeEditarEquipe,
   podeFechar,
   veiculosRecentes = [],
   geocodificarAoAbrir = false,
@@ -217,6 +218,8 @@ export function CargaClient({
   motorista?: boolean;
   podeOperar: boolean;
   podeExcluir: boolean;
+  /** Editar equipe de carga concluída: `manager`+ (mesmo guard do PATCH). */
+  podeEditarEquipe: boolean;
   /** Fechar caixa é mexer em dinheiro: o mesmo nível do PUT, `manager`+. */
   podeFechar: boolean;
   veiculosRecentes?: Array<{ placa: string; motorista: string }>;
@@ -986,6 +989,11 @@ export function CargaClient({
                       <PencilSimple size={14} aria-hidden /> {t("Veículo")}
                     </DropdownMenuItem>
                   )}
+                  {carga.status === "concluida" && podeEditarEquipe ? (
+                    <DropdownMenuItem onSelect={abrirVeiculo}>
+                      <PencilSimple size={14} aria-hidden /> {t("Motorista/Veículo")}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem asChild>
                     <Link href={`/api/v1/shipments/${carga.id}/romaneio`} target="_blank" rel="noopener noreferrer">
                       <FileText size={14} aria-hidden /> {textos.romaneio}
