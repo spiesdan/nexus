@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CaretDown, Eye, Sparkle } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -230,6 +231,16 @@ export function OrderEditor({
   const [formaPagamento, setFormaPagamento] = React.useState<FormaDePagamento | "">("");
   const [exigeNf, setExigeNf] = React.useState(false);
   const [observacoes, setObservacoes] = React.useState("");
+  const obsRef = React.useRef<HTMLTextAreaElement>(null);
+
+  // Auto-crescimento: o campo acompanha o texto (inclusive ao restaurar o
+  // rascunho), sem barra de rolagem interna e sem limite de linhas na UI.
+  React.useEffect(() => {
+    const el = obsRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [observacoes]);
   const [informacoesFiscais, setInformacoesFiscais] = React.useState("");
   const [obsInterna, setObsInterna] = React.useState("");
   const [endereco, setEndereco] = React.useState("");
@@ -1372,8 +1383,11 @@ export function OrderEditor({
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="obs">{textos.observacoes}</Label>
-                <Input
+                <Textarea
                   id="obs"
+                  ref={obsRef}
+                  rows={3}
+                  className="min-h-20 resize-none"
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                 />

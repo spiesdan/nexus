@@ -182,7 +182,7 @@ export default async function NovoPedidoPage({
         ),
         exigeNf: t("Com NF"),
         exigeNfOpcao: t("Este pedido é com NF"),
-        observacoes: t("Informações adicionais"),
+        observacoes: t("Observação"),
         informacoesFiscais: t("Informações fiscais (NF-e)"),
         informacoesFiscaisDica: t(
           "Vai no infCpl da nota. Se ficar vazio, a emissão usa as informações adicionais.",

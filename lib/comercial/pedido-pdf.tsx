@@ -750,7 +750,7 @@ function linhasDoCabecalho(
               {
                 x: GEO.esquerda,
                 largura: COLUNA.cheia,
-                rotulo: "Informações adicionais",
+                rotulo: "Observação",
                 valor: observacoes,
                 rotuloNaPropriaLinha: true,
               },
