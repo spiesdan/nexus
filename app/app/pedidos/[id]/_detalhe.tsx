@@ -1854,8 +1854,8 @@ export function DetalheDoPedido({
               </p>
             )}
             {pedido.observacoes && (
-              <p>
-                <span className="text-muted-foreground">{t("Informações adicionais")}: </span>
+              <p className="whitespace-pre-line">
+                <span className="text-muted-foreground">{t("Observação")}: </span>
                 {pedido.observacoes}
               </p>
             )}
@@ -1931,7 +1931,7 @@ export function DetalheDoPedido({
               <Input
                 value={obs}
                 onChange={(e) => setObs(e.target.value)}
-                placeholder={t("Informações adicionais")}
+                placeholder={t("Observação")}
                 className="sm:col-span-2"
               />
               <div className="flex gap-2 sm:col-span-2">

@@ -305,7 +305,7 @@ describe("renderPedidoPdf", () => {
     expect(t).not.toContain("Bill Higiene e Limpeza / ");
   });
 
-  it("Informações adicionais: rótulo numa linha, texto na de baixo, grade desce", async () => {
+  it("Observação: rótulo numa linha, texto na de baixo, grade desce", async () => {
     const p = pedido(7);
     p.observacoes = "compras simone";
     const c = montarCabecalho(EMITENTE, p);
@@ -318,13 +318,26 @@ describe("renderPedidoPdf", () => {
     expect(c.reguas.some((r) => Math.abs(r.y - 606.9) < 1e-6)).toBe(true);
 
     const t = await texto(await renderPedidoPdf(EMITENTE, p));
-    expect(t).toContain("Informações adicionais:");
+    expect(t).toContain("Observação:");
     expect(t).toContain("compras simone");
   });
 
-  it("sem observação, o bloco de Informações adicionais não é impresso", async () => {
+  it("Observação preserva os parágrafos no PDF", () => {
+    const p = pedido(7);
+    p.observacoes = "Primeiro.\n\nSegundo.\n\nTerceiro.";
+    const c = montarCabecalho(EMITENTE, p);
+    expect(c.linhas[8]!.celulas[0]!.linhas).toEqual([
+      "Primeiro.",
+      "",
+      "Segundo.",
+      "",
+      "Terceiro.",
+    ]);
+  });
+
+  it("sem observação, o bloco de Observação não é impresso", async () => {
     const t = await texto(await renderPedidoPdf(EMITENTE, pedido(7)));
-    expect(t).not.toContain("Informações adicionais");
+    expect(t).not.toContain("Observação");
   });
 
   it("Nome Fantasia e Inscrição Estadual aparecem só quando preenchidos", async () => {

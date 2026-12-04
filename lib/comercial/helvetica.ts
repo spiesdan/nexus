@@ -124,29 +124,47 @@ export function quebrarEmLinhas(
   tamanho: number,
   negrito = false,
 ): string[] {
-  const palavras = texto.trim().split(/\s+/).filter((p) => p !== "");
-  if (palavras.length === 0) return [""];
-
+  // Quebra explícita de parágrafo é conteúdo, não espaço: a observação do
+  // pedido chega com `\n` e precisa sair em linhas separadas no PDF.
+  const limpo = texto.replace(/\r\n?/g, "\n").trim();
+  const paragrafos = limpo ? limpo.split("\n") : [""];
   const larguraDoEspaco = larguraDoTexto(" ", tamanho, negrito);
   const linhas: string[] = [];
   let atual = "";
   let larguraAtual = 0;
 
-  for (const palavra of palavras) {
-    const larguraPalavra = larguraDoTexto(palavra, tamanho, negrito);
-    const limite = linhas.length === 0 ? coluna.primeira : coluna.seguintes;
-    const acrescimo = atual === "" ? larguraPalavra : larguraDoEspaco + larguraPalavra;
-
-    if (atual !== "" && larguraAtual + acrescimo > limite) {
+  const fecharLinha = () => {
+    if (atual !== "") {
       linhas.push(atual);
-      atual = palavra;
-      larguraAtual = larguraPalavra;
+      atual = "";
+      larguraAtual = 0;
+    }
+  };
+
+  for (const paragrafo of paragrafos) {
+    const palavras = paragrafo.trim().split(/\s+/).filter((p) => p !== "");
+    if (palavras.length === 0) {
+      fecharLinha();
+      linhas.push("");
       continue;
     }
-    atual = atual === "" ? palavra : `${atual} ${palavra}`;
-    larguraAtual += acrescimo;
-  }
-  if (atual !== "") linhas.push(atual);
 
-  return linhas;
+    for (const palavra of palavras) {
+      const larguraPalavra = larguraDoTexto(palavra, tamanho, negrito);
+      const limite = linhas.length === 0 ? coluna.primeira : coluna.seguintes;
+      const acrescimo = atual === "" ? larguraPalavra : larguraDoEspaco + larguraPalavra;
+
+      if (atual !== "" && larguraAtual + acrescimo > limite) {
+        linhas.push(atual);
+        atual = palavra;
+        larguraAtual = larguraPalavra;
+        continue;
+      }
+      atual = atual === "" ? palavra : `${atual} ${palavra}`;
+      larguraAtual += acrescimo;
+    }
+    fecharLinha();
+  }
+
+  return linhas.length > 0 ? linhas : [""];
 }

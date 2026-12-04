@@ -245,8 +245,8 @@ export function ImprimirLoteClient({
               </p>
             </div>
             {p.observacoes?.trim() && (
-              <p className="mt-1 text-[13px]">
-                <span className="text-muted-foreground">{t("Informações adicionais")}: </span>
+              <p className="mt-1 whitespace-pre-line text-[13px]">
+                <span className="text-muted-foreground">{t("Observação")}: </span>
                 {p.observacoes.trim()}
               </p>
             )}
