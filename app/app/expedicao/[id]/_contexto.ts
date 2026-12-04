@@ -21,6 +21,8 @@ export async function contextoDaCarga(id: string) {
 
   const podeOperar = user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent;
   const podeExcluir = user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  // Equipe da carga concluída: mesma régua do PATCH do #1103 (manager+).
+  const podeEditarEquipe = user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
   // Fechar caixa é mexer em dinheiro: o mesmo nível do PUT do fechamento e do
   // POST /conciliar. Nível próprio em vez de reaproveitar `podeExcluir` —
   // excluir carga e fechar caixa são permissões diferentes que hoje coincidem.
@@ -80,6 +82,7 @@ export async function contextoDaCarga(id: string) {
     motorista: activeOrg.motorista === true,
     podeOperar,
     podeExcluir,
+    podeEditarEquipe,
     podeFechar,
     textos: {
       voltar: t("Voltar para expedição"),
