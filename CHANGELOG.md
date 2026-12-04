@@ -8,6 +8,15 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.5.1] — 2026-12-04
+
+### Corrigido
+
+- **Cabeçalho do dia mostra orçamentos com o mesmo destaque dos pedidos** No topo de Pedidos, a parcela de orçamentos do dia passa a usar o mesmo
+  tamanho, peso e cor do número de pedidos. A ordem e o separador continuam
+  iguais — "N pedidos · R$ X · N orçamentos · R$ Y" — e cancelados seguem em
+  vermelho. Dia sem orçamento continua mostrando só a parte de pedidos.
+
 ## [3.5.0] — 2026-12-04
 
 ### Adicionado
@@ -9992,7 +10001,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.5.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.5.1...HEAD
+[3.5.1]: https://github.com/spiesdan/nexus/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/spiesdan/nexus/compare/v3.4.2...v3.5.0
 [3.4.2]: https://github.com/spiesdan/nexus/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/spiesdan/nexus/compare/v3.4.0...v3.4.1
