@@ -371,6 +371,8 @@ export function NovaCargaClient({
             aoMudarMotorista={setMotorista}
             podeGerenciar={podeGerenciarFrota}
           />
+          {/* Folga real para o disclosure não terminar sob a barra fixa. */}
+          <div aria-hidden className="h-28 sm:hidden" />
         </fieldset>
       </Card>
       )}
