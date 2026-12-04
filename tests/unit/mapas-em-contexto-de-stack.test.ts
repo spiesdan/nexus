@@ -220,17 +220,17 @@ describe("envoltório do mapa da expedição", () => {
   it("fecha o contexto de pilha do vazio e da sobreposição", () => {
     // O nível que contém `textoVazioDoMapa` e `sobreposicao`.
     expect(semComentario).toMatch(
-      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0"\}>/,
+      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"\}>/,
     );
   });
 
   it("MUTAÇÃO: sem `isolate`/`z-0` o gate reprova", () => {
     const antes = semComentario.replace(
-      '<div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0"}>',
+      '<div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"}>',
       '<div className={imersivo ? "absolute inset-0" : "relative"}>',
     );
     expect(antes).not.toMatch(
-      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0"\}>/,
+      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"\}>/,
     );
   });
 });

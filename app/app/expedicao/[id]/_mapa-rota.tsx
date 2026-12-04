@@ -811,7 +811,7 @@ export function MapaRota({
         garantia (posicionado com z-index diferente de auto), como no
         contêiner do mapa logo abaixo.
       */}
-      <div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0"}>
+      <div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"}>
         <div
           ref={refCaixa}
           className={`relative isolate z-0 overflow-hidden bg-muted ${
