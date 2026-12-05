@@ -5,6 +5,10 @@ import { semearPedido, semearProduto } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
+/** O caso de 28 paradas semeia 28 pedidos: smoke fica com 1 e vazia. */
+const SUITE = process.env.SUITE ?? "smoke";
+const RODA_PESADO = SUITE === "critical" || SUITE === "full";
+
 /**
  * A COLUNA DO MAPA NÃO PODE COBRIR A LISTA.
  *
@@ -168,6 +172,10 @@ test.beforeEach(async ({ page }) => {
 
 for (const quantidade of [28, 1, 0]) {
   test(`sem sobreposição — ${quantidade} parada(s), desktop e celular`, async ({ page }) => {
+    test.skip(
+      quantidade === 28 && !RODA_PESADO,
+      "28 paradas semeiam 28 pedidos; smoke roda 1 e vazia",
+    );
     const cargaId = await criarCarga(page, quantidade);
 
     for (const [largura, altura] of [
