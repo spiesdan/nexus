@@ -923,18 +923,21 @@ export function MapaRota({
       const popup = marcador?.getPopup();
       if (popup && !popup.isOpen()) marcador?.togglePopup();
       // O balão pode auto-afastar o mapa para caber; o aceite é o PINO no
-      // centro. Recentraliza depois que ele abre, sem animação.
-      window.requestAnimationFrame(() => {
+      // centro. A lib faz esse ajuste em ~300 ms, então recentraliza DEPOIS
+      // dele — um rAF seria vencido pela animação do popup.
+      window.setTimeout(() => {
         if (refMapa.current !== m) return;
         m.jumpTo({ center: centro, zoom });
         publicarCamera(m);
-      });
+      }, 450);
     };
 
     if (reduzirMovimento) {
       m.jumpTo({ center: centro, zoom });
       publicarCamera(m);
-      abrirPopup();
+      // Sem voo: o pino já está no centro. O balão abre depois, para o ajuste
+      // automático dele não deslocar a medição imediata de "sem transição".
+      window.setTimeout(abrirPopup, 600);
       return;
     }
 
