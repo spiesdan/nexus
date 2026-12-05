@@ -50,20 +50,35 @@ async function camera(page: Page): Promise<{ centro: string; zoom: number }> {
   }));
 }
 
-async function esperarCamera(page: Page, chave: string): Promise<{ centro: string; zoom: number }> {
+async function esperarCamera(
+  page: Page,
+  parada: ParadaComPino,
+  timeout = 10_000,
+): Promise<{ centro: string; zoom: number }> {
   // O zoom inicial pode já ser 15 (fit de carga curta); o que prova o clique é
-  // o PINO chegar ao centro, não só o nível.
+  // o PINO chegar ao centro. E o `data-centro` é escrito no `move`: ler antes
+  // dele estabilizar é corrida de leitura, não defeito do produto.
   await expect
-    .poll(async () => (await distanciaAoCentro(page, chave)) ?? Number.POSITIVE_INFINITY, {
-      timeout: 10_000,
+    .poll(async () => (await distanciaAoCentro(page, parada.chave)) ?? Number.POSITIVE_INFINITY, {
+      timeout,
     })
     .toBeLessThanOrEqual(40);
   await expect
-    .poll(async () => (await camera(page)).zoom, { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(15);
+    .poll(
+      async () => {
+        const cur = await camera(page);
+        const [lng, lat] = cur.centro.split(",").map(Number);
+        return Math.max(
+          Math.abs((lng ?? 0) - (parada.longitude ?? 0)),
+          Math.abs((lat ?? 0) - (parada.latitude ?? 0)),
+        );
+      },
+      { timeout },
+    )
+    .toBeLessThan(0.0005);
+  await expect.poll(async () => (await camera(page)).zoom, { timeout }).toBeGreaterThanOrEqual(15);
   return camera(page);
 }
-
 function assertCentro(cur: { centro: string; zoom: number }, parada: ParadaComPino): void {
   expect(cur.zoom, "zoom do mapa abaixo de 15").toBeGreaterThanOrEqual(15);
   const [lng, lat] = cur.centro.split(",").map(Number);
@@ -97,7 +112,7 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
 
   // (a) clique centraliza em zoom de rua e abre o balão.
   await item(page, comPino.cliente).click();
-  const depoisDoClique = await esperarCamera(page, comPino.chave);
+  const depoisDoClique = await esperarCamera(page, comPino);
   assertCentro(depoisDoClique, comPino);
   expect(await distanciaAoCentro(page, comPino.chave)).toBeLessThanOrEqual(40);
   await expect(page.locator(".maplibregl-popup-content")).toContainText(comPino.cliente);
@@ -106,13 +121,13 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
   const segundo = item(page, segundoPino.cliente);
   await segundo.focus();
   await page.keyboard.press("Enter");
-  const porEnter = await esperarCamera(page, segundoPino.chave);
+  const porEnter = await esperarCamera(page, segundoPino);
   assertCentro(porEnter, segundoPino);
   expect(await paginaAtivaTemChave(page)).toBe(segundoPino.chave);
 
   await item(page, comPino.cliente).focus();
   await page.keyboard.press("Space");
-  const porEspaco = await esperarCamera(page, comPino.chave);
+  const porEspaco = await esperarCamera(page, comPino);
   assertCentro(porEspaco, comPino);
   expect(await paginaAtivaTemChave(page)).toBe(comPino.chave);
 
@@ -120,10 +135,10 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const outroItem = item(page, segundoPino.cliente);
   await outroItem.click();
-  await page.waitForTimeout(120);
-  const reduzido = await camera(page);
+  // Sem transição: o salto tem de estar aplicado quase imediatamente. Um voo
+  // de 700 ms estouraria este teto.
+  const reduzido = await esperarCamera(page, segundoPino, 300);
   expect(reduzido.zoom, "reduce não saltou para o zoom de rua").toBeGreaterThanOrEqual(15);
-  assertCentro(reduzido, segundoPino);
   expect(await distanciaAoCentro(page, segundoPino.chave)).toBeLessThanOrEqual(40);
 
   // (e) re-render não move a câmera: recolher a lista muda estado, não seleção.
@@ -153,6 +168,20 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
   expect(depoisDoSemPino.centro, "parada sem coordenada moveu o mapa").toBe(antesDoSemPino.centro);
   expect(depoisDoSemPino.zoom).toBe(antesDoSemPino.zoom);
   expect(await paginaAtivaTemChaveFora(page)).toBe(semPino.chave);
+});
+
+test("390: clique centraliza o pino com a lista fechada", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id, paradas } = await criarCargaComPinos(page, 1, 0);
+  const parada = paradas[0]!;
+  await abrir(page, id, 1);
+
+  await item(page, parada.cliente).click();
+  await page.getByTestId("alternar-mapa").click();
+  const cur = await esperarCamera(page, parada);
+  expect(cur.zoom).toBeGreaterThanOrEqual(15);
+  expect(await distanciaAoCentro(page, parada.chave)).toBeLessThanOrEqual(40);
+  await expect(page.locator(".maplibregl-popup-content")).toContainText(parada.cliente);
 });
 
 async function paginaAtivaTemChave(page: Page): Promise<string | null> {
