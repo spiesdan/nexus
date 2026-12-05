@@ -1,0 +1,150 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { criarCargaComPinos, type ParadaComPino } from "./helpers/carga-com-pinos";
+import { lerCreds } from "./helpers/login-admin";
+
+test.setTimeout(300_000);
+
+/**
+ * CLICAR NA PARADA LEVA O MAPA AO PINO — medido, não olhado.
+ *
+ * O gate lê `data-centro`/`data-zoom` do container do mapa e o retângulo do
+ * marcador no DOM: não usa API interna da biblioteca. Cobre clique, Enter,
+ * Espaço, foco, `prefers-reduced-motion`, parada sem coordenada e re-render.
+ * A carga de 28 paradas fica no spec `-28`, que roda em critical/full.
+ */
+
+async function abrir(page: Page, cargaId: string, total: number): Promise<void> {
+  await page.goto(`/app/expedicao/${cargaId}/rota`);
+  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator("#bancada-lista [data-chave]")).toHaveCount(total, {
+    timeout: 120_000,
+  });
+}
+
+function item(page: Page, cliente: string): Locator {
+  return page.locator("#bancada-lista [data-chave]").filter({ hasText: cliente }).first();
+}
+
+/** Distância da ponta do pino ao centro do CANVAS do mapa (px). */
+async function distanciaAoCentro(page: Page, chave: string): Promise<number | null> {
+  return page.evaluate((chaveParada) => {
+    const canvas = document.querySelector<HTMLElement>("#etapa-mapa .maplibregl-canvas");
+    const alvo = document.querySelector<HTMLElement>(
+      `.maplibregl-marker:has([data-chave="${CSS.escape(chaveParada)}"])`,
+    );
+    if (!canvas || !alvo) return null;
+    const c = canvas.getBoundingClientRect();
+    const m = alvo.getBoundingClientRect();
+    return Math.hypot(
+      c.x + c.width / 2 - (m.x + m.width / 2),
+      c.y + c.height / 2 - (m.y + m.height),
+    );
+  }, chave);
+}
+
+async function camera(page: Page): Promise<{ centro: string; zoom: number }> {
+  return page.locator("#etapa-mapa .maplibregl-map").evaluate((el) => ({
+    centro: (el as HTMLElement).dataset.centro ?? "",
+    zoom: Number((el as HTMLElement).dataset.zoom ?? 0),
+  }));
+}
+
+async function esperarCamera(page: Page, chave: string): Promise<{ centro: string; zoom: number }> {
+  await expect
+    .poll(async () => (await camera(page)).zoom, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(15);
+  await expect.poll(async () => distanciaAoCentro(page, chave), { timeout: 10_000 }).not.toBeNull();
+  return camera(page);
+}
+
+function assertCentro(cur: { centro: string; zoom: number }, parada: ParadaComPino): void {
+  expect(cur.zoom, "zoom do mapa abaixo de 15").toBeGreaterThanOrEqual(15);
+  const [lng, lat] = cur.centro.split(",").map(Number);
+  expect(Math.abs((lng ?? 0) - (parada.longitude ?? 0)), "centro lng longe do pino").toBeLessThan(
+    0.0005,
+  );
+  expect(Math.abs((lat ?? 0) - (parada.latitude ?? 0)), "centro lat longe do pino").toBeLessThan(
+    0.0005,
+  );
+}
+
+test.beforeEach(async ({ page }) => {
+  const creds = lerCreds();
+  await page.goto("/login");
+  await page.locator("#email").fill(creds.users.manager!.email);
+  await page.locator("#password").fill(creds.password);
+  await page.getByRole("button", { name: /entrar/i }).click();
+  await page.waitForURL(/\/app\//, { timeout: 60_000 });
+});
+
+test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { id, paradas } = await criarCargaComPinos(page, 2, 1);
+  expect(paradas).toHaveLength(3);
+  const comPino = paradas.find((p) => p.comCoordenada)!;
+  const segundoPino = paradas.filter((p) => p.comCoordenada)[1]!;
+  const semPino = paradas.find((p) => !p.comCoordenada)!;
+  expect(comPino && segundoPino && semPino).toBeTruthy();
+
+  await abrir(page, id, 3);
+
+  // (a) clique centraliza em zoom de rua e abre o balão.
+  await item(page, comPino.cliente).click();
+  const depoisDoClique = await esperarCamera(page, comPino.chave);
+  assertCentro(depoisDoClique, comPino);
+  expect(await distanciaAoCentro(page, comPino.chave)).toBeLessThanOrEqual(40);
+  await expect(page.locator(".maplibregl-popup-content")).toContainText(comPino.cliente);
+
+  // (b) Enter e Espaço no item fazem o mesmo e o foco NÃO vai para o balão.
+  const segundo = item(page, segundoPino.cliente);
+  await segundo.focus();
+  await page.keyboard.press("Enter");
+  const porEnter = await esperarCamera(page, segundoPino.chave);
+  assertCentro(porEnter, segundoPino);
+  expect(await paginaAtivaTemChave(page)).toBe(segundoPino.chave);
+
+  await item(page, comPino.cliente).focus();
+  await page.keyboard.press("Space");
+  const porEspaco = await esperarCamera(page, comPino.chave);
+  assertCentro(porEspaco, comPino);
+  expect(await paginaAtivaTemChave(page)).toBe(comPino.chave);
+
+  // (c) reduce: salto, sem voo; mede imediatamente.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const outroItem = item(page, segundoPino.cliente);
+  await outroItem.click();
+  await page.waitForTimeout(120);
+  const reduzido = await camera(page);
+  expect(reduzido.zoom, "reduce não saltou para o zoom de rua").toBeGreaterThanOrEqual(15);
+  assertCentro(reduzido, segundoPino);
+  expect(await distanciaAoCentro(page, segundoPino.chave)).toBeLessThanOrEqual(40);
+
+  // (e) re-render não move a câmera: recolher a lista muda estado, não seleção.
+  const antesDoRecolher = await camera(page);
+  const recolher = page.getByRole("button", { name: "Recolher lista" });
+  if (await recolher.isVisible().catch(() => false)) {
+    await recolher.click();
+    await page.waitForTimeout(500);
+    const depoisDoRecolher = await camera(page);
+    expect(depoisDoRecolher.centro, "re-render moveu o centro").toBe(antesDoRecolher.centro);
+    expect(depoisDoRecolher.zoom, "re-render mudou o zoom").toBe(antesDoRecolher.zoom);
+  }
+
+  // (d) sem coordenada: mapa não muda e o foco vai para a linha do bloco.
+  const antesDoSemPino = await camera(page);
+  await item(page, semPino.cliente).click();
+  await page.waitForTimeout(500);
+  const depoisDoSemPino = await camera(page);
+  expect(depoisDoSemPino.centro, "parada sem coordenada moveu o mapa").toBe(antesDoSemPino.centro);
+  expect(depoisDoSemPino.zoom).toBe(antesDoSemPino.zoom);
+  expect(await paginaAtivaTemChaveFora(page)).toBe(semPino.chave);
+});
+
+async function paginaAtivaTemChave(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.activeElement?.getAttribute("data-chave") ?? null);
+}
+
+async function paginaAtivaTemChaveFora(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.activeElement?.getAttribute("data-chave-fora") ?? null);
+}

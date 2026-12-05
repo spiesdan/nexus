@@ -311,6 +311,19 @@ export function MapaRota({
     };
   });
 
+  /**
+   * Centro e zoom no DOM, para o gate medir sem tocar em API interna da lib.
+   * É leitura de estado do mapa, não um controle: o atributo é reescrito no
+   * `move` (durante o voo e no salto) e serve ao e2e e à depuração.
+   */
+  function publicarCamera(m: MapaMaplibre) {
+    const caixa = refCaixa.current;
+    if (!caixa) return;
+    const centro = m.getCenter();
+    caixa.dataset.centro = `${centro.lng.toFixed(6)},${centro.lat.toFixed(6)}`;
+    caixa.dataset.zoom = m.getZoom().toFixed(3);
+  }
+
   function limparCamadas(m: MapaMaplibre) {
     const { marcadores, fontes, camadas } = refCamadas.current;
     refRedesenhando.current = true;
@@ -477,9 +490,14 @@ export function MapaRota({
      * com o endereço inteiro numa linha só.
      */
     const novoBaliao = (html: string, deslocamento: number) =>
-      new lib.Popup({ offset: [0, -deslocamento], maxWidth: "280px", closeButton: true }).setHTML(
-        html,
-      );
+      new lib.Popup({
+        offset: [0, -deslocamento],
+        maxWidth: "280px",
+        closeButton: true,
+        // O clique/teclado na lista não pode perder o foco para o balão: quem
+        // navega por teclado continua no item e pode seguir para o próximo.
+        focusAfterOpen: false,
+      }).setHTML(html);
 
     if (ori) {
       const marcador = criarMarcador(ori.lng, ori.lat, htmlDaOrigem(t("Origem")), {
@@ -755,9 +773,11 @@ export function MapaRota({
       });
       // O estilo inline ainda passa pelo pipeline do MapLibre (parse + criação
       // das fontes internas). Só a partir daqui é legal adicionar fonte.
+      mapa.on("move", () => publicarCamera(mapa));
       mapa.on("load", () => {
         refEstiloPronto.current = true;
         refRedesenhar.current(mapa);
+        publicarCamera(mapa);
       });
       // Agrupamento muda com o zoom: abaixo de 11 as células são recalculadas,
       // e ao cruzar o limiar o desenho troca entre pílula e pino numerado.
@@ -814,6 +834,7 @@ export function MapaRota({
                   const p = refProps.current.paradas.find((parada) => parada.chave === sel);
                   if (sel && p?.lat != null && p.lng != null) {
                     m.jumpTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
+                    publicarCamera(m);
                     const marcador = refMarcadores.current.get(sel);
                     const popup = marcador?.getPopup();
                     if (popup && !popup.isOpen()) marcador?.togglePopup();
@@ -897,6 +918,7 @@ export function MapaRota({
 
     if (reduzirMovimento) {
       m.jumpTo({ center: centro, zoom });
+      publicarCamera(m);
       abrirPopup();
       return;
     }

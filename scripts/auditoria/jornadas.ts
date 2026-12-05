@@ -37,23 +37,44 @@ import { join } from "node:path";
  * "não classifiquei" de "não é classificação de jornada".
  */
 export const TRANSVERSAIS: Record<string, string> = {
-  "multi-campanha-retomada": "membresia multi-campanha, retomada 48h e matching sem case (P1-28) — 1 prova real, 6 bloqueios declarados por falta de call site / WABA",
-  "gps-sem-sinal": "estado do GPS na rota (J4) — ausente/desatualizado nunca é 'online'; transversal à cabine",
-  "fila-offline-retry-conflito": "desfecho offline da cabine (J4) — retry/idempotência/conflito; bloqueio declarado onde exige aparelho real",
-  "cabine-mobile-workbench": "cabine em viewport 390 com as abas do workbench (J4) — contrato de viewport da expedição",
-  "expedicao-lacunas-qa": "contrato transversal da expedição (J4): ordem manual × recálculo, descarte de proposta e estados de erro/carregando/vazio — não é a jornada ponta a ponta",
-  "expedicao-acao-do-cabecalho": "contrato transversal da ficha da carga (J4): cada aba declara a própria ação de cabeçalho — vale para todas as abas, não para um fluxo",
-  "expedicao-nova-barra-mobile": "contrato transversal de viewport da nova carga (J4): barra de avançar compõe com dock e teclado em 390 px",
-  "expedicao-fila-205-elegiveis": "contrato transversal da fila da nova carga (J4): total real, paginação sem repetir e seleção que sobrevive a pagina/busca — mede a fila, não a jornada até a rota",
-  "expedicao-adicionar-por-item": "contrato transversal do painel de pedidos (J4): adicionar na própria linha em 390, 1 POST por item — não é jornada ponta a ponta",
-  "expedicao-rotas-390": "contrato transversal de viewport da aba de rotas (J4): abas sem corte, aviso de próxima ação sem sobreposição e folga do dock em 390 — mede layout, não o fluxo até a rota",
-  "expedicao-mapa-sem-sobreposicao": "contrato transversal de layout da rota (J4): interseção mapa × lista × Fora do mapa em 1440/390 com 28, 1 e 0 paradas — mede o layout, não o fluxo até a rota",
-  "capturas-1053-barra": "evidência visual da barra do editor (J10): item e total reais com as três ações em 1440/390 — ferramenta de captura no CI, não uma jornada nova",
-  "capturas-1054-seletor": "evidência visual do seletor de cliente (J10): escolhe e fecha a lista com cliente real — ferramenta de captura no CI, não uma jornada nova",
-  "capturas-1052-ficha": "evidência visual do envio do PDF no pós-orçamento (J11): pedido aprovado abre o diálogo direto, sem link — ferramenta de captura no CI, não um fluxo novo",
-  "captura-mapa-vazio": "evidência visual do estado sem coordenada na rota (J4): \"0 de N no mapa\" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI",
-  "pedido-em-orcamento": "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
-  "indicadores-painel-sessao": "contrato transversal do painel de indicadores (sessão): widget removido volta no reload sem storage, diálogos avisam que é só da sessão, Comparar com 3 linhas e 390 sem overflow — não é jornada ponta a ponta",
+  "multi-campanha-retomada":
+    "membresia multi-campanha, retomada 48h e matching sem case (P1-28) — 1 prova real, 6 bloqueios declarados por falta de call site / WABA",
+  "gps-sem-sinal":
+    "estado do GPS na rota (J4) — ausente/desatualizado nunca é 'online'; transversal à cabine",
+  "fila-offline-retry-conflito":
+    "desfecho offline da cabine (J4) — retry/idempotência/conflito; bloqueio declarado onde exige aparelho real",
+  "cabine-mobile-workbench":
+    "cabine em viewport 390 com as abas do workbench (J4) — contrato de viewport da expedição",
+  "expedicao-lacunas-qa":
+    "contrato transversal da expedição (J4): ordem manual × recálculo, descarte de proposta e estados de erro/carregando/vazio — não é a jornada ponta a ponta",
+  "expedicao-acao-do-cabecalho":
+    "contrato transversal da ficha da carga (J4): cada aba declara a própria ação de cabeçalho — vale para todas as abas, não para um fluxo",
+  "expedicao-nova-barra-mobile":
+    "contrato transversal de viewport da nova carga (J4): barra de avançar compõe com dock e teclado em 390 px",
+  "expedicao-fila-205-elegiveis":
+    "contrato transversal da fila da nova carga (J4): total real, paginação sem repetir e seleção que sobrevive a pagina/busca — mede a fila, não a jornada até a rota",
+  "expedicao-adicionar-por-item":
+    "contrato transversal do painel de pedidos (J4): adicionar na própria linha em 390, 1 POST por item — não é jornada ponta a ponta",
+  "expedicao-rotas-390":
+    "contrato transversal de viewport da aba de rotas (J4): abas sem corte, aviso de próxima ação sem sobreposição e folga do dock em 390 — mede layout, não o fluxo até a rota",
+  "expedicao-mapa-sem-sobreposicao":
+    "contrato transversal de layout da rota (J4): interseção mapa × lista × Fora do mapa em 1440/390 com 28, 1 e 0 paradas — mede o layout, não o fluxo até a rota",
+  "capturas-1053-barra":
+    "evidência visual da barra do editor (J10): item e total reais com as três ações em 1440/390 — ferramenta de captura no CI, não uma jornada nova",
+  "capturas-1054-seletor":
+    "evidência visual do seletor de cliente (J10): escolhe e fecha a lista com cliente real — ferramenta de captura no CI, não uma jornada nova",
+  "capturas-1052-ficha":
+    "evidência visual do envio do PDF no pós-orçamento (J11): pedido aprovado abre o diálogo direto, sem link — ferramenta de captura no CI, não um fluxo novo",
+  "captura-mapa-vazio":
+    'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
+  "pedido-em-orcamento":
+    "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
+  "indicadores-painel-sessao":
+    "contrato transversal do painel de indicadores (sessão): widget removido volta no reload sem storage, diálogos avisam que é só da sessão, Comparar com 3 linhas e 390 sem overflow — não é jornada ponta a ponta",
+  "expedicao-clique-para-pino":
+    "contrato transversal do mapa (J4): clique/teclado no item centraliza no pino em zoom de rua, reduce salta, sem coordenada não move e foca o bloco Fora do mapa — comportamento do mapa, não a jornada até a rota",
+  "expedicao-clique-para-pino-28":
+    "o mesmo contrato do clique com a carga de 28 pinos (Carga 062), medindo p95 do clique até o fim — roda em critical/full por custo de semeadura",
   "abas-canonicas-nas-telas": "contrato de abas (6 telas) — vale para todas",
   "error-pages": "404/403/500/503 + documentos legais",
   "filterbar-unica-nas-listas": "contrato de barra de filtros (compras/estoque/carteira)",
@@ -71,7 +92,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "baseline visual (login + 4 telas, desktop/celular, escuro/claro) — transversal; roda local, baselines por plataforma",
   "campanhas-tela": "contrato de subtela (Campanha/Prospecção) e persistência da escolha — F-27",
   "meu-dia-alertas": "alertas do Meu Dia (transversal ao painel)",
-  "sentinel-painel": "saúde do produto — ocorrências, plano revisável e kill switch atravessam todas as jornadas",
+  "sentinel-painel":
+    "saúde do produto — ocorrências, plano revisável e kill switch atravessam todas as jornadas",
   "inbox-tempo-real": "realtime do inbox — FORA_DO_CI (conta Google de teste)",
   "vps-fresh-onboarding": "instalação fresca — FORA_DO_CI (WAHA/Redis/Resend/Nuvemshop)",
   "mobile-offline": "shell offline — workflow próprio (apk.yml)",
