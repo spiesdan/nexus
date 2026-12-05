@@ -1,0 +1,33 @@
+{
+  "event": "message",
+  "session": "nexus",
+  "payload": {
+    "id": "false_5541999998888@c.us_3EB0A1B2C3D4E5F6",
+    "timestamp": 1795800000,
+    "from": "5541999998888@c.us",
+    "fromMe": false,
+    "hasMedia": false,
+    "ack": 1,
+    "ackName": "PENDING",
+    "_data": {
+      "notifyName": "Cliente Exemplo",
+      "pushName": "Cliente Exemplo",
+      "key": {
+        "remoteJid": "5541999998888@s.whatsapp.net",
+        "fromMe": false,
+        "id": "3EB0A1B2C3D4E5F6"
+      },
+      "message": {
+        "locationMessage": {
+          "degreesLatitude": -26.3037587,
+          "degreesLongitude": -48.8489568,
+          "name": "Casa",
+          "address": "R. das Palmeiras, 120 - Centro, Joinville - SC",
+          "url": "https://maps.google.com/?q=-26.3037587,-48.8489568",
+          "jpegThumbnail": null
+        },
+        "messageContextInfo": {}
+      }
+    }
+  }
+}

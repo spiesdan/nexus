@@ -24,6 +24,8 @@ import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId } from "@/lib/waha/message-id";
 import { logger } from "@/lib/logger";
 
+import { extrairLocalizacao, rotuloDaLocalizacao } from "@/lib/waha/localizacao";
+
 export type Admin = ReturnType<typeof createAdminClient>;
 
 /**
@@ -371,6 +373,10 @@ const NOWEB_MESSAGE_KEY_TYPE: Record<string, string> = {
   documentMessage: "document",
   documentWithCaptionMessage: "document",
   contactMessage: "contact",
+  // O pino de localização NÃO é texto: sem esta chave, `resolveMessageType`
+  // devolvia "text" e a mensagem caía na guarda de vazio (body nulo, sem
+  // mídia). Era o motivo do pedido chegar sem ponto de entrega.
+  locationMessage: "location",
 };
 
 export function resolveMessageType(p: WahaPayload): string {
@@ -619,7 +625,10 @@ async function handleInbound(
   if (!p.id) return;
   // WAHA emite eventos vazios p/ status/read-receipt/presence — não viram mensagem.
   const texto = bodyOf(p);
-  if (!texto && !mediaUrlOf(p) && !p.hasMedia) return;
+  // Pin de localização não tem corpo nem mídia: sem esta quarta condição, o
+  // único tipo de mensagem que carrega coordenada era descartado aqui.
+  const localizacao = extrairLocalizacao(p);
+  if (!texto && !mediaUrlOf(p) && !p.hasMedia && !localizacao) return;
   // Daqui para baixo era para ser uma mensagem de verdade: se o chat não é
   // endereçável, PERDEMOS uma — e isso precisa ser contável. O aviso fica depois
   // das guardas acima de propósito; antes delas, todo evento de presença viraria
@@ -680,13 +689,19 @@ async function handleInbound(
       direction: "inbound",
       status: "delivered",
       ack: p.ack ?? null,
-      body: texto,
+      body: texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
       sent_at: sentAt,
       delivered_at: now,
-      metadata: { raw_type: p.type, ack_name: p.ackName },
+      // Coordenada vai SÓ aqui, no jsonb — nunca no body, nunca em log.
+      // `localizacaoDoMetadata()` lê de volta para quem precisa do ponto.
+      metadata: {
+        raw_type: p.type,
+        ack_name: p.ackName,
+        ...(localizacao ? { localizacao } : {}),
+      },
     })
     .select("id")
     .maybeSingle();
@@ -833,7 +848,10 @@ async function handleOutboundFromUserPhone(
   const parsed = parseChatId(chatId);
   if (parsed.kind === "group") return;
   if (!p.id) return;
-  if (!p.body && !mediaUrlOf(p) && !p.hasMedia) return;
+  // Pin de localização também pode ser enviado do celular do operador; sem
+  // esta condição ele cairia na guarda de "evento vazio".
+  const localizacao = extrairLocalizacao(p);
+  if (!p.body && !mediaUrlOf(p) && !p.hasMedia && !localizacao) return;
   // Idem inbound. Aqui o caso que mais dói é o chatId vazio: é literalmente o
   // defeito do #108 — mensagem que o dono digitou no celular sem `to`, sem id
   // composto e sem `from`. Se voltar a acontecer por um formato novo, agora sai
@@ -910,12 +928,16 @@ async function handleOutboundFromUserPhone(
       direction: "outbound",
       status: "sent",
       ack: p.ack ?? null,
-      body: bodyOf(p),
+      body: bodyOf(p) ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
       sent_at: sentAt,
-      metadata: { raw_type: p.type, fromMe: true },
+      metadata: {
+        raw_type: p.type,
+        fromMe: true,
+        ...(localizacao ? { localizacao } : {}),
+      },
     })
     .select("id")
     .maybeSingle();
