@@ -448,7 +448,7 @@ export function BancadaRota({
                         aria-current={ativa ? "true" : undefined}
                         onClick={() => aoSelecionar(parada.chave)}
                         className={cn(
-                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden",
                           ativa
                             ? "border-accent bg-accent-soft/30"
                             : "border-border hover:border-accent/40",
