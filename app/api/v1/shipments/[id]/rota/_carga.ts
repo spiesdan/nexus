@@ -68,6 +68,7 @@ interface DestinoDaCarga {
   longitude: number | null;
   geo_status: string | null;
   geo_fonte: string | null;
+  geo_precisao_m: number | null;
   recuperacao_status: string | null;
   endereco_original: string | null;
   endereco_recuperado: string | null;
@@ -237,7 +238,7 @@ export async function carregarCargaComParadas(
     const { data: destinos } = await supabase
       .from("shipment_destinations")
       .select(
-        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
+        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_precisao_m, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
       )
       .eq("organization_id", orgId)
       .in("id", idsDestinos);
@@ -283,12 +284,13 @@ export async function carregarCargaComParadas(
     longitude: number | null;
     geo_status: string | null;
     geo_fonte: string | null;
+    geo_precisao_m: number | null;
   }>();
   if (idsContatos.length > 0) {
     const { data: contatos } = await supabase
       .from("contacts")
       .select(
-        "id, display_name, name, phone_number, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte",
+        "id, display_name, name, phone_number, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_precisao_m",
       )
       .eq("organization_id", orgId)
       .in("id", idsContatos);
@@ -309,6 +311,7 @@ export async function carregarCargaComParadas(
         longitude: number | null;
         geo_status: string | null;
         geo_fonte: string | null;
+        geo_precisao_m: number | null;
       }[]).map((c) => [c.id, c]),
     );
   }
@@ -385,6 +388,7 @@ export async function carregarCargaComParadas(
       longitude: destino ? destino.longitude : (c?.longitude ?? null),
       geo_status: geoStatus,
       geo_fonte: destino ? destino.geo_fonte : (c?.geo_fonte ?? null),
+      geo_precisao_m: destino ? destino.geo_precisao_m : (c?.geo_precisao_m ?? null),
       campos_faltando: camposFaltando,
       geo_motivo: motivoDaGeocodificacao({ geo_status: geoStatus }, camposFaltando),
       numero_endereco: destino?.numero ?? c?.numero_end ?? null,

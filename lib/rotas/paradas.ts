@@ -49,6 +49,8 @@ export interface ParadaDaRota {
    * `nominatim:numero|rua|bairro|cidade` = o que o geocoder conseguiu.
    */
   geo_fonte: string | null;
+  /** Desvio do pino do CNEFE em metros (null quando não medido). */
+  geo_precisao_m?: number | null;
   /**
    * O que falta para o endereço virar consulta (ex.: ["cidade"]). Vazio =
    * completo; a tela nomeia o campo em vez de dizer "sem coordenada".
@@ -115,6 +117,8 @@ export interface ItemDaCargaParaParada {
   longitude: number | null;
   geo_status: string | null;
   geo_fonte: string | null;
+  /** Desvio do pino do CNEFE em metros (a API/UI mostram "Porta · 6 m"). */
+  geo_precisao_m?: number | null;
   campos_faltando?: string[];
   geo_motivo?: string | null;
   total_cents: number;
@@ -171,6 +175,7 @@ export function agruparParadas(itens: ItemDaCargaParaParada[]): ParadaDaRota[] {
         longitude: i.longitude,
         geo_status: i.geo_status ?? "pendente",
         geo_fonte: i.geo_fonte ?? null,
+        geo_precisao_m: i.geo_precisao_m ?? null,
         campos_faltando: i.campos_faltando ?? [],
         geo_motivo: i.geo_motivo ?? null,
         entrada: i.entrada ?? null,

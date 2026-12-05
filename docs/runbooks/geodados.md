@@ -264,6 +264,9 @@ pnpm exec tsx --env-file=.env --env-file=.env.local \
   scripts/cnefe-destinos.ts --org <organization_id> --indice /dados/cnefe --provar 9ee370a7
 ```
 
+Procedimento operacional completo (índice, backup, dry-run, prova, executar e re-dry-run):
+[`docs/runbooks/cnefe.md`](cnefe.md).
+
 A régua: município + número **exatos**; a rua é comparada por tokens (tipo de via e
 conector não contam) e o CEP desempata. Score `>= 0,80` grava `geo_fonte = cnefe`; a faixa
 `0,55–0,80` vai para `cnefe-revisar-<ts>.jsonl` e **não** escreve no banco; abaixo disso o

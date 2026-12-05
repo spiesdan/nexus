@@ -6,6 +6,7 @@ import {
   canonizarLogradouro,
   canonizarMunicipio,
   cnefePodeMelhorar,
+  patchCnefe,
   numeroDePorta,
   similaridadeDeTokens,
   type LinhaCnefe,
@@ -196,6 +197,29 @@ describe("avaliarCnefe — a régua do pino", () => {
   });
 });
 
+describe("patchCnefe — a precisão medida vai para a coluna", () => {
+  it("porta grava geo_precisao_m do desvio do índice", () => {
+    const patch = patchCnefe(
+      linha({ logradouro: "RODOVIA SC-477", numero: 892, desvioM: 6 }),
+      "2026-12-05T12:00:00.000Z",
+    );
+    expect(patch).toMatchObject({
+      geo_status: "ok",
+      geo_fonte: "cnefe",
+      geo_precisao_m: 6,
+      geo_em: "2026-12-05T12:00:00.000Z",
+    });
+  });
+
+  it("sem desvio medido a coluna fica null, não zero", () => {
+    const patch = patchCnefe(
+      linha({ logradouro: "RUA X", numero: 1, desvioM: null }),
+      "2026-12-05T12:00:00.000Z",
+    );
+    expect(patch.geo_precisao_m).toBeNull();
+  });
+});
+
 describe("cnefePodeMelhorar — o que a varredura não toca", () => {
   it("manual e entrada marcada são intocáveis", () => {
     expect(cnefePodeMelhorar({ geo_fonte: "manual" })).toBe(false);
@@ -206,6 +230,10 @@ describe("cnefePodeMelhorar — o que a varredura não toca", () => {
   it("nominatim:numero e cnefe já são porta", () => {
     expect(cnefePodeMelhorar({ geo_fonte: "nominatim:numero" })).toBe(false);
     expect(cnefePodeMelhorar({ geo_fonte: "cnefe" })).toBe(false);
+  });
+
+  it("idempotência: uma segunda execução não reprocessa quem já é cnefe", () => {
+    expect(cnefePodeMelhorar({ geo_fonte: "cnefe", entrada_id: null })).toBe(false);
   });
 
   it("aproximado e vazio entram na varredura", () => {
