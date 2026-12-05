@@ -16,6 +16,18 @@ runner e do índice em `/dados/cnefe/`. Reavaliar imagem `ops` se a operação v
 
 Nada aqui escreve em produção sozinho: `--executar` é explícito e o dry-run é o padrão.
 
+## 0.1 O que foi executado em 05/12/2026 (produção, org Bill Higiene)
+
+- 33 destinos viraram `cnefe`; 0 foram para revisão; 59 ficaram sem pino pelos motivos
+  esperados (sem par, endereço incompleto, sem número). O caso do dono (`9ee370a7`) fechou em
+  `-26.1951904/-50.3686485`, desvio 6 m do CNEFE.
+- A execução usou Node + pnpm a partir de um checkout do **tag** (o runner empacotado da §3 é o
+  caminho daqui para frente), índice SC+PR em `/dados/cnefe`, backup da tabela inteira,
+  dry-run, `--executar --provar` e re-dry-run.
+- Naquele momento o script ainda **não escrevia `geo_precisao_m`**; as 33 precisões foram
+  preenchidas manualmente (32×6,0 m e 1×8,5 m). O update agora grava o desvio do índice, e o
+  teste de `patchCnefe` cobre a coluna.
+
 ## 1. Pré-requisitos
 
 - O runner empacotado (`dist/cnefe-destinos.mjs`) e o índice (§2) — o processo em si roda no

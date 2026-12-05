@@ -65,6 +65,8 @@ export interface ParadaRotaApi {
   /** O que falta no endereço / por que não há pino — vindo do servidor. */
   campos_faltando?: string[];
   geo_motivo?: string | null;
+  /** Desvio medido do pino (CNEFE): a tela mostra "Porta · 6 m". */
+  geo_precisao_m?: number | null;
   /** Entrada marcada (0311) — presente = o pino é a porta. */
   entrada?: {
     id: string;
@@ -718,6 +720,7 @@ export function Roteirizador({
       campos_faltando: p.campos_faltando ?? [],
       geo_motivo: p.geo_motivo ?? null,
       geo_fonte: p.geo_fonte,
+      geo_precisao_m: p.geo_precisao_m ?? null,
       precisao:
         p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
       entrada: entradaMarcada(p)
@@ -1906,6 +1909,17 @@ export function Roteirizador({
                     {paradaDaVez.entrada?.referencia ? (
                       <span className="truncate text-text-subtle">
                         · {paradaDaVez.entrada.referencia}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {paradaDaVez.geo_fonte === "cnefe" ? (
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-success-fg">
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                    <span className="font-medium">{t("Porta")}</span>
+                    {paradaDaVez.geo_precisao_m != null ? (
+                      <span className="text-text-subtle">
+                        · {Math.round(paradaDaVez.geo_precisao_m)} m
                       </span>
                     ) : null}
                   </span>

@@ -506,6 +506,32 @@ const FONTES_QUE_NAO_MELHORAM = new Set<string>([
  * cidade) e o vazio entram — é exatamente o universo de 100 destinos com
  * número e pino aproximado medido em produção.
  */
+/** O patch exato que grava o pino do CNEFE — um lugar só para testar. */
+export interface PatchCnefe {
+  latitude: number;
+  longitude: number;
+  geo_status: "ok";
+  geo_fonte: string;
+  geo_precisao_m: number | null;
+  geo_em: string;
+}
+
+/**
+ * Monta o UPDATE do destino a partir do candidato. `desvioM` é o desvio do
+ * centroide do setor (6 m típico; 8,5 m no caso de Santa Cecília) e vai para
+ * `geo_precisao_m`; sem desvio medido a coluna fica NULL, nunca inventada.
+ */
+export function patchCnefe(candidato: LinhaCnefe, agoraIso: string): PatchCnefe {
+  return {
+    latitude: candidato.latitude,
+    longitude: candidato.longitude,
+    geo_status: "ok",
+    geo_fonte: FONTE_CNEFE,
+    geo_precisao_m: candidato.desvioM ?? null,
+    geo_em: agoraIso,
+  };
+}
+
 export function cnefePodeMelhorar(p: {
   geo_fonte?: string | null;
   entrada_id?: string | null;

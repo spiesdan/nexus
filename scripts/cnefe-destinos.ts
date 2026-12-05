@@ -48,6 +48,7 @@ import {
   cnefePodeMelhorar,
   consultaDeDestino,
   FONTE_CNEFE,
+  patchCnefe,
   numeroDePorta,
   type ConsultaCnefe,
   type LinhaCnefe,
@@ -365,13 +366,7 @@ async function main(): Promise<void> {
     if (resultado.decisao !== "porta" || !resultado.candidato) continue;
     const { error } = await admin
       .from("shipment_destinations")
-      .update({
-        latitude: resultado.candidato.latitude,
-        longitude: resultado.candidato.longitude,
-        geo_status: "ok",
-        geo_fonte: FONTE_CNEFE,
-        geo_em: agora,
-      })
+      .update(patchCnefe(resultado.candidato, agora))
       .eq("id", destino.id)
       .eq("organization_id", destino.organization_id)
       .is("entrada_id", null)
