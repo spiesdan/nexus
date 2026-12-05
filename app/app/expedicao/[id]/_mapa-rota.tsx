@@ -838,6 +838,14 @@ export function MapaRota({
                     const marcador = refMarcadores.current.get(sel);
                     const popup = marcador?.getPopup();
                     if (popup && !popup.isOpen()) marcador?.togglePopup();
+                    window.requestAnimationFrame(() => {
+                      if (refMapa.current !== m) return;
+                      m.jumpTo({
+                        center: [p.lng as number, p.lat as number],
+                        zoom: Math.max(m.getZoom(), 15),
+                      });
+                      publicarCamera(m);
+                    });
                   }
                 }
               }
@@ -914,6 +922,13 @@ export function MapaRota({
       const marcador = refMarcadores.current.get(selecionada);
       const popup = marcador?.getPopup();
       if (popup && !popup.isOpen()) marcador?.togglePopup();
+      // O balão pode auto-afastar o mapa para caber; o aceite é o PINO no
+      // centro. Recentraliza depois que ele abre, sem animação.
+      window.requestAnimationFrame(() => {
+        if (refMapa.current !== m) return;
+        m.jumpTo({ center: centro, zoom });
+        publicarCamera(m);
+      });
     };
 
     if (reduzirMovimento) {
