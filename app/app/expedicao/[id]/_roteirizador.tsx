@@ -65,8 +65,6 @@ export interface ParadaRotaApi {
   /** O que falta no endereço / por que não há pino — vindo do servidor. */
   campos_faltando?: string[];
   geo_motivo?: string | null;
-  /** Desvio medido do pino aproximado, em metros. */
-  geo_precisao_m?: number | null;
   /** Entrada marcada (0311) — presente = o pino é a porta. */
   entrada?: {
     id: string;
@@ -279,8 +277,6 @@ const APROXIMADO_POR_FONTE: Record<string, string> = {
   "photon:rua": "(via aproximada — Photon)",
   "photon:bairro": "(aproximado — bairro)",
   "photon:cidade": "(aproximado — cidade)",
-  "cnefe:numero_aproximado": "(número aproximado — CNEFE)",
-  "cnefe:logradouro": "(via aproximada — CNEFE)",
 };
 
 /**
@@ -297,9 +293,7 @@ function pinoAproximado(fonte: string | null | undefined): boolean {
     fonte === "nominatim:rua" ||
     fonte === "nominatim:bairro" ||
     fonte === "nominatim:cidade" ||
-    fonte.startsWith("photon:") ||
-    fonte === "cnefe:numero_aproximado" ||
-    fonte === "cnefe:logradouro"
+    fonte.startsWith("photon:")
   );
 }
 
@@ -728,7 +722,6 @@ export function Roteirizador({
       campos_faltando: p.campos_faltando ?? [],
       geo_motivo: p.geo_motivo ?? null,
       geo_fonte: p.geo_fonte,
-      geo_precisao_m: p.geo_precisao_m ?? null,
       precisao:
         p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
       entrada: entradaMarcada(p)
@@ -1707,7 +1700,7 @@ export function Roteirizador({
         selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
         mapa={
-          <div id="etapa-mapa" className="flex h-full min-h-0 min-w-0 flex-col scroll-mt-44">
+          <div id="etapa-mapa" className="flex min-h-0 min-w-0 flex-1 shrink-0 flex-col scroll-mt-44">
         <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
           {estadoDoGps(
             ultimaPosicaoEm,

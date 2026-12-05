@@ -928,7 +928,10 @@ export function CargaClient({
         flush logo abaixo da TopBar; `-mx-6 -mt-6` levam o banner de ponta a
         ponta da área rolável. Fundo SÓLIDO (`bg-background`, sem /95):
         translúcido deixava as linhas da lista vazarem por trás ao rolar. */}
-      <div className="sticky -top-6 z-10 -mx-6 -mt-6 border-b bg-background">
+      <div
+        data-carga-header
+        className="sticky -top-6 z-10 -mx-6 -mt-6 border-b bg-background"
+      >
         <div className="px-4 pt-3 pb-2 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link

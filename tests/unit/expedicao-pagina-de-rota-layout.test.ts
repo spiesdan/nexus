@@ -100,16 +100,16 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     expect(Number(/(\d+)vh/.exec(altura)?.[1] ?? 0)).toBeGreaterThanOrEqual(50);
   });
 
-  it("o mapa estica até a lista em lg e tem teto de 720 px", () => {
+  it("o mapa estica até a lista em lg sem o piso de 50vh", () => {
     const mapa = readFileSync(join(RAIZ, "app/app/expedicao/[id]/_mapa-rota.tsx"), "utf8");
     const trecho = FONTE.slice(onde("<MapaRota"), onde("<MapaRota") + 300);
     expect(trecho).toContain("esticar");
     expect(FONTE).toContain(
-      'id="etapa-mapa" className="flex h-full min-h-0 min-w-0 flex-col',
+      'id="etapa-mapa" className="flex min-h-0 min-w-0 flex-1 shrink-0 flex-col',
     );
     expect(mapa).toContain("flex min-h-0 flex-1 flex-col");
     expect(mapa).toContain("min-h-[50vh] flex-1");
-    expect(mapa).toContain("lg:max-h-[720px]");
+    expect(mapa).toContain("lg:min-h-[20rem] lg:max-h-none");
   });
 
   it("os painéis vêm DEPOIS do mapa, num grid próprio", () => {

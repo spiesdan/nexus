@@ -818,7 +818,7 @@ export function MapaRota({
             imersivo
               ? "h-full w-full"
               : esticar
-                ? "min-h-[50vh] flex-1 rounded-2xl border lg:max-h-[720px]"
+                ? "min-h-[50vh] flex-1 rounded-2xl border lg:min-h-[20rem] lg:max-h-none"
                 : "rounded-2xl border"
           }`}
           style={
