@@ -24,12 +24,18 @@
 #   INSTALACAO_DIR  diretório com docker-compose.prod.yml/.traefik.yml e .env
 #   CNEFE_DIR       host do índice e do runner (default /dados/cnefe)
 #   RUNNER          caminho do cnefe-destinos.mjs (default $CNEFE_DIR/...)
-#   CNEFE_ORG       uuid de uma org; vazio = --todas
+#   CNEFE_ORG       uuid de uma organização (obrigatório, salvo opt-in abaixo)
+#   CNEFE_TODAS=1   opt-in explícito para --todas (nunca por acidente no cron)
 #   CNEFE_UF        UFs do índice (default SC,PR)
 #   DRY_RUN=1       só imprime o comando (para o teste e para o runbook)
 #
+# Contrato com o cron: `docker compose run --rm --no-deps` NUNCA recria, para
+# ou reinicia o container do app; a varredura é um processo efêmero. Se este
+# script falhar, ele não pode derrubar nada — o cron só registra o rc no log.
+#
 # Cron sugerido (ver docs/runbooks/geodados.md §8.1):
-#   15 3 * * * root INSTALACAO_DIR=/var/www/crm /var/www/crm/scripts/cnefe-varredura-diaria.sh
+#   15 3 * * * root INSTALACAO_DIR=/var/www/crm CNEFE_ORG=<uuid> \
+#     /var/www/crm/scripts/cnefe-varredura-diaria.sh
 set -euo pipefail
 
 INSTALACAO_DIR="${INSTALACAO_DIR:-/var/www/crm}"
@@ -62,18 +68,33 @@ fi
 # Gate de integridade quando o pacote foi instalado com manifesto. Sem
 # manifesto, segue (o README do pacote diz como gerar o SHA256SUMS).
 if [ -f "$CNEFE_DIR/SHA256SUMS" ]; then
-  if ! (cd "$CNEFE_DIR" && sha256sum -c SHA256SUMS >/dev/null); then
+  if command -v sha256sum >/dev/null 2>&1; then
+    checksum_ok() { (cd "$CNEFE_DIR" && sha256sum -c SHA256SUMS >/dev/null); }
+  elif command -v shasum >/dev/null 2>&1; then
+    checksum_ok() { (cd "$CNEFE_DIR" && shasum -a 256 -c SHA256SUMS >/dev/null); }
+  else
+    checksum_ok() { return 1; }
+  fi
+  if ! checksum_ok; then
     echo "cnefe: checksum do índice/runner falhou — varredura abortada" >&2
     exit 1
   fi
 fi
 
+# --todas é opt-in: um cron com CNEFE_ORG vazio não pode varrer todas as orgs
+# por acidente. Sem org e sem o opt-in explícito, sai em silêncio.
+if [ -z "$ORG" ] && [ "${CNEFE_TODAS:-0}" != "1" ]; then
+  echo "cnefe: defina CNEFE_ORG=<uuid> ou CNEFE_TODAS=1 (--todas é opt-in)."
+  exit 0
+fi
+
 mkdir -p "$CNEFE_DIR/revisar"
 
 destino_revisao="/dados/cnefe/revisar/$(date +%F).jsonl"
-args=(--todas --indice /dados/cnefe --uf "$UF" --executar --revisar-saida "$destino_revisao")
 if [ -n "$ORG" ]; then
   args=(--org "$ORG" --indice /dados/cnefe --uf "$UF" --executar --revisar-saida "$destino_revisao")
+else
+  args=(--todas --indice /dados/cnefe --uf "$UF" --executar --revisar-saida "$destino_revisao")
 fi
 
 comando=(
@@ -91,9 +112,15 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
-# Um cron por dia; se a rodada anterior ainda estiver de pé (indexação longa),
-# a nova não compete com ela.
-if command -v flock >/dev/null 2>&1; then
-  exec flock -n "$CNEFE_DIR/.cnefe-varredura.lock" "${comando[@]}"
+# Um cron por dia; se a rodada anterior ainda estiver de pé (janela longa), a
+# nova não compete com ela. `mkdir` é atômico e portátil (macOS e VPS); não
+# depende de flock. O lock é removido ao fim, mesmo com falha do runner.
+LOCK="$CNEFE_DIR/.cnefe-varredura.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "cnefe: outra varredura em andamento — saindo sem competir."
+  exit 0
 fi
-exec "${comando[@]}"
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT INT TERM
+"${comando[@]}"
+status=$?
+exit "$status"

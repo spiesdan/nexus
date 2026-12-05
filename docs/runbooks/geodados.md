@@ -293,12 +293,16 @@ DRY_RUN=1 INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe \
   /var/www/crm/scripts/cnefe-varredura-diaria.sh
 
 # 2) cron diário (root), com log
-# /etc/cron.d/nexus-cnefe
-15 3 * * * root INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe \
+# /etc/cron.d/nexus-cnefe — CNEFE_ORG é obrigatório; para TODAS as orgs use
+# CNEFE_TODAS=1 de forma consciente (o script não faz --todas por acidente).
+15 3 * * * root INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe CNEFE_ORG=<uuid> \
   /var/www/crm/scripts/cnefe-varredura-diaria.sh >> /var/log/nexus-cnefe.log 2>&1
 ```
 
 A varredura grava só `decisao = porta`; a faixa 0,55–0,80 vai para
 `/dados/cnefe/revisar/<data>.jsonl` e não escreve. Sem índice, ela sai em silêncio (o
 self-host sem a operação regional continua igual). Se `SHA256SUMS` existir, o checksum é
-conferido antes de rodar. `CNEFE_ORG` restringe a uma organização; vazio = `--todas`.
+conferido antes de rodar. `CNEFE_ORG` é obrigatório; `CNEFE_TODAS=1` é o opt-in explícito
+para todas as organizações. O script usa `docker compose run --rm --no-deps` (nunca recria
+nem para o container do app), lock por `mkdir` (não compete com rodada anterior) e a falha
+dele não derruba nada — o cron só registra o rc no log.
