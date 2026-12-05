@@ -51,10 +51,16 @@ async function camera(page: Page): Promise<{ centro: string; zoom: number }> {
 }
 
 async function esperarCamera(page: Page, chave: string): Promise<{ centro: string; zoom: number }> {
+  // O zoom inicial pode já ser 15 (fit de carga curta); o que prova o clique é
+  // o PINO chegar ao centro, não só o nível.
+  await expect
+    .poll(async () => (await distanciaAoCentro(page, chave)) ?? Number.POSITIVE_INFINITY, {
+      timeout: 10_000,
+    })
+    .toBeLessThanOrEqual(40);
   await expect
     .poll(async () => (await camera(page)).zoom, { timeout: 10_000 })
     .toBeGreaterThanOrEqual(15);
-  await expect.poll(async () => distanciaAoCentro(page, chave), { timeout: 10_000 }).not.toBeNull();
   return camera(page);
 }
 

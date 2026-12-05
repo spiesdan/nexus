@@ -54,6 +54,11 @@ test("28 pinos: clique responde e centraliza", async ({ page }) => {
     const inicio = Date.now();
     await linha.first().click();
     await expect
+      .poll(async () => (await distancia(page, parada.chave)) ?? Number.POSITIVE_INFINITY, {
+        timeout: 10_000,
+      })
+      .toBeLessThanOrEqual(40);
+    await expect
       .poll(
         async () =>
           Number(
