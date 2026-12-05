@@ -24,6 +24,7 @@ import {
   rumoEntre,
   ZOOM_MAXIMO_AGRUPAMENTO,
 } from "@/lib/rotas/pinos";
+import { rotuloDaFonte, rotuloDaPrecisao } from "@/lib/rotas/rotulo-do-pino";
 
 export interface PontoParadaMapa {
   chave: string;
@@ -50,6 +51,10 @@ export interface PontoParadaMapa {
   veiculoRotulo?: string | null;
   /** Precisão do PINO: confirmada (borda sólida) × aproximada (borda tracejada). */
   precisao?: "confirmada" | "aproximada";
+  /** Fonte do pino (entrada/manual/cnefe = Porta; nominatim:* = aproximado). */
+  geo_fonte?: string | null;
+  /** Raio de precisão em metros — sem número, a tela não inventa. */
+  geo_precisao_m?: number | null;
   pedidos: { order_id: string; numero: number; total_cents: number; status: string }[];
 }
 
@@ -501,13 +506,25 @@ export function MapaRota({
             `<button data-chave="${esc(p.chave)}" data-acao="cheguei" style="background:${PINOS.atendimento.cor};color:${CORES.branco};border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Cheguei"))}</button>` +
             `<button data-chave="${esc(p.chave)}" data-acao="entregue" style="background:${PINOS.entregue.cor};color:${CORES.branco};border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Entregue"))}</button>` +
             `</div>`;
+      // A fonte e a precisão entram no NOME ACESSÍVEL do pino, não só no
+      // popup: quem chega por leitor de tela ouve "Porta · 6 m" junto do
+      // número e do cliente.
+      const fonteRotulo = rotuloDaFonte(p.geo_fonte);
+      const precisaoRotulo = rotuloDaPrecisao(p.geo_precisao_m);
+      const titulo = [
+        `#${p.ordem} ${p.cliente}`,
+        fonteRotulo ? t(fonteRotulo) : null,
+        precisaoRotulo,
+      ]
+        .filter((parte): parte is string => Boolean(parte))
+        .join(" · ");
       const marcador = criarMarcador(
         p.lng as number,
         p.lat as number,
         htmlDoPino({
           estado: p.estado,
           numero: p.ordem,
-          titulo: `#${p.ordem} ${p.cliente}`,
+          titulo,
           chave: p.chave,
           destaque,
           selecionado,
@@ -518,6 +535,13 @@ export function MapaRota({
       const popup = novoBaliao(
         `<b>#${p.ordem} ${esc(p.cliente)}</b>` +
           (p.endereco ? `<br>${esc(p.endereco)}` : "") +
+          (fonteRotulo || precisaoRotulo
+            ? `<br><span style="color:${CORES.semCoordenadaBorda}">${esc(
+                [fonteRotulo ? t(fonteRotulo) : null, precisaoRotulo]
+                  .filter((parte): parte is string => Boolean(parte))
+                  .join(" · "),
+              )}</span>`
+            : "") +
           (p.entrada
             ? `<br><span style="color:${PINOS.entregue.cor}">${esc(t("Entrada marcada"))}${
                 p.entrada.referencia ? ` · ${esc(p.entrada.referencia)}` : ""

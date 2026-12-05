@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { agruparParadas, type ItemDaCargaParaParada } from "./paradas";
 
-function item(parcial: Partial<ItemDaCargaParaParada> & { order_id: string }): ItemDaCargaParaParada {
+function item(
+  parcial: Partial<ItemDaCargaParaParada> & { order_id: string },
+): ItemDaCargaParaParada {
   return {
     shipment_order_id: `so-${parcial.order_id}`,
     sequencia: 1,
@@ -25,8 +27,22 @@ function item(parcial: Partial<ItemDaCargaParaParada> & { order_id: string }): I
 describe("agruparParadas", () => {
   it("dois pedidos do mesmo cliente no mesmo endereço viram uma parada só", () => {
     const paradas = agruparParadas([
-      item({ order_id: "a", contact_id: "c1", cliente_nome: "Mercado A", numero: 1021, sequencia: 2, endereco_entrega: "Rua X, 10" }),
-      item({ order_id: "b", contact_id: "c1", cliente_nome: "Mercado A", numero: 1028, sequencia: 1, endereco_entrega: "Rua X, 10" }),
+      item({
+        order_id: "a",
+        contact_id: "c1",
+        cliente_nome: "Mercado A",
+        numero: 1021,
+        sequencia: 2,
+        endereco_entrega: "Rua X, 10",
+      }),
+      item({
+        order_id: "b",
+        contact_id: "c1",
+        cliente_nome: "Mercado A",
+        numero: 1028,
+        sequencia: 1,
+        endereco_entrega: "Rua X, 10",
+      }),
     ]);
     expect(paradas).toHaveLength(1);
     expect(paradas[0]?.pedidos.map((p) => p.numero).sort()).toEqual([1021, 1028]);
@@ -34,10 +50,39 @@ describe("agruparParadas", () => {
     expect(paradas[0]?.endereco).toBe("Rua X, 10");
   });
 
+  it("a fonte e a precisão do destino acompanham a parada", () => {
+    const paradas = agruparParadas([
+      item({
+        order_id: "a",
+        contact_id: "c1",
+        endereco_entrega: "Rua X, 10",
+        geo_status: "ok",
+        geo_fonte: "entrada",
+        geo_precisao_m: 6,
+      }),
+    ]);
+    expect(paradas[0]?.geo_fonte).toBe("entrada");
+    expect(paradas[0]?.geo_precisao_m).toBe(6);
+  });
+
   it("mesmo cliente com endereços diferentes vira destinos diferentes (prompt §8, teste 1)", () => {
     const paradas = agruparParadas([
-      item({ order_id: "a", contact_id: "c1", cliente_nome: "Mercado A", numero: 1021, sequencia: 1, endereco_entrega: "Rua X, 100" }),
-      item({ order_id: "b", contact_id: "c1", cliente_nome: "Mercado A", numero: 1028, sequencia: 2, endereco_entrega: "Rua X, 500" }),
+      item({
+        order_id: "a",
+        contact_id: "c1",
+        cliente_nome: "Mercado A",
+        numero: 1021,
+        sequencia: 1,
+        endereco_entrega: "Rua X, 100",
+      }),
+      item({
+        order_id: "b",
+        contact_id: "c1",
+        cliente_nome: "Mercado A",
+        numero: 1028,
+        sequencia: 2,
+        endereco_entrega: "Rua X, 500",
+      }),
     ]);
     expect(paradas).toHaveLength(2);
   });

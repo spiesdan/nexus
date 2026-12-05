@@ -17,7 +17,14 @@ import {
   Warning,
 } from "@/lib/ui/icons";
 import { comoMoeda } from "@/lib/format/moeda";
+import {
+  rotuloDaFonte,
+  rotuloDaFonteEPrecisao,
+  rotuloDaPrecisao,
+} from "@/lib/rotas/rotulo-do-pino";
 import { cn } from "@/lib/utils";
+
+export { rotuloDaFonte, rotuloDaFonteEPrecisao, rotuloDaPrecisao };
 
 import type { PontoParadaMapa } from "./_mapa-rota";
 
@@ -80,19 +87,9 @@ export function nomeDoClienteSemRepeticao(nome: string): string {
   return nome;
 }
 
-/**
- * O rótulo da fonte do pino. "Porta" é o resultado final (entrada ou pino
- * manual); os nominatim de rua/bairro/cidade são aproximações e precisam dizer
- * isso — o operador não pode achar que a porta foi localizada.
- */
-export function rotuloDaFonte(fonte: string | null | undefined): string | null {
-  if (!fonte) return null;
-  if (fonte === "nominatim:rua") return "Pino de rua";
-  if (fonte === "nominatim:bairro") return "Pino de bairro";
-  if (fonte === "nominatim:cidade") return "Pino de cidade";
-  if (fonte === "entrada" || fonte === "manual" || fonte === "cnefe") return "Porta";
-  return null;
-}
+// O rótulo da fonte e da precisão vive em `lib/rotas/rotulo-do-pino.ts`: a
+// lista, o popup e o detalhe dizem a MESMA frase. Reexportado no topo deste
+// arquivo porque a bancada era o dono histórico do nome.
 
 export interface ResumoDaBancada {
   total: number;
@@ -407,6 +404,8 @@ export function BancadaRota({
                   const estado = TOM_DO_ESTADO[parada.estado];
                   const ativa = parada.chave === selecionada;
                   const semCoord = parada.lat == null || parada.lng == null;
+                  const fonteRotulo = rotuloDaFonte(parada.geo_fonte);
+                  const precisaoRotulo = rotuloDaPrecisao(parada.geo_precisao_m);
                   return (
                     <li key={parada.chave}>
                       <button
@@ -470,6 +469,16 @@ export function BancadaRota({
                               ) : null}
                             </span>
                           </span>
+                          {fonteRotulo || precisaoRotulo ? (
+                            <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-text-subtle">
+                              {fonteRotulo ? (
+                                <span className="font-medium text-text">{t(fonteRotulo)}</span>
+                              ) : null}
+                              {precisaoRotulo ? (
+                                <span className="tabular-nums">{precisaoRotulo}</span>
+                              ) : null}
+                            </span>
+                          ) : null}
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-subtle">
                             <span>
                               {parada.pedidos.length}{" "}

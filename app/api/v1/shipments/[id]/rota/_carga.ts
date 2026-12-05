@@ -68,6 +68,7 @@ interface DestinoDaCarga {
   longitude: number | null;
   geo_status: string | null;
   geo_fonte: string | null;
+  geo_precisao_m: number | null;
   recuperacao_status: string | null;
   endereco_original: string | null;
   endereco_recuperado: string | null;
@@ -100,7 +101,15 @@ interface EntradaDaMemoria {
 function entradaDaParada(
   destino: DestinoDaCarga | undefined,
   porEntrada: Map<string, EntradaDaMemoria>,
-): ({ referencia: string | null; marcado_em: string; confirmacoes: number; confirmado_em: string | null; confirmada_em: string | null } & { id: string }) | null {
+):
+  | ({
+      referencia: string | null;
+      marcado_em: string;
+      confirmacoes: number;
+      confirmado_em: string | null;
+      confirmada_em: string | null;
+    } & { id: string })
+  | null {
   if (!destino?.entrada_id) return null;
   const memoria = porEntrada.get(destino.entrada_id);
   if (!memoria) return null;
@@ -128,7 +137,7 @@ export async function carregarCargaComParadas(
     .eq("shipment_id", shipmentId)
     .eq("organization_id", orgId)
     .order("sequencia");
-  const lista = ((itens ?? []) as unknown as {
+  const lista = (itens ?? []) as unknown as {
     id: string;
     order_id: string;
     sequencia: number;
@@ -140,7 +149,7 @@ export async function carregarCargaComParadas(
     janela_inicio: string | null;
     janela_fim: string | null;
     destination_id: string | null;
-  }[]);
+  }[];
   if (lista.length === 0) {
     return { carga: carga as unknown as CargaRota, itens: [], paradas: [] };
   }
@@ -175,7 +184,9 @@ export async function carregarCargaComParadas(
   // foi aplicada) — ausência não vira zero silencioso.
   //
   // Volume só é derivado quando as três dimensões existem: cm³ → m³.
-  const codigosProdutos = [...new Set(listaItensProdutos.map((i) => (i.produto_codigo ?? "").trim()).filter(Boolean))];
+  const codigosProdutos = [
+    ...new Set(listaItensProdutos.map((i) => (i.produto_codigo ?? "").trim()).filter(Boolean)),
+  ];
   const fisicoPorCodigo = new Map<string, { pesoKg: number | null; volumeM3: number | null }>();
   if (codigosProdutos.length > 0) {
     const { data: produtos } = await supabase
@@ -191,17 +202,22 @@ export async function carregarCargaComParadas(
       comprimento_cm: number | null;
     }[]) {
       const dimensoes = [p.altura_cm, p.largura_cm, p.comprimento_cm];
-      const volumeM3 =
-        dimensoes.every((d) => d != null && d > 0)
-          ? (Number(p.altura_cm) * Number(p.largura_cm) * Number(p.comprimento_cm)) / 1_000_000
-          : null;
+      const volumeM3 = dimensoes.every((d) => d != null && d > 0)
+        ? (Number(p.altura_cm) * Number(p.largura_cm) * Number(p.comprimento_cm)) / 1_000_000
+        : null;
       fisicoPorCodigo.set(p.codigo.trim(), { pesoKg: p.peso_bruto_kg ?? null, volumeM3 });
     }
   }
 
   const porPedidoItens = new Map<
     string,
-    { codigo: string; nome: string; quantidade: number; peso_unit_kg: number | null; volume_unit_m3: number | null }[]
+    {
+      codigo: string;
+      nome: string;
+      quantidade: number;
+      peso_unit_kg: number | null;
+      volume_unit_m3: number | null;
+    }[]
   >();
   for (const it of listaItensProdutos) {
     const listaItens = porPedidoItens.get(it.order_id) ?? [];
@@ -217,15 +233,17 @@ export async function carregarCargaComParadas(
   }
 
   const porPedido = new Map(
-    ((pedidos ?? []) as unknown as {
-      id: string;
-      numero: number;
-      cliente_nome: string;
-      contact_id: string | null;
-      endereco_entrega: string | null;
-      total_cents: number;
-      status: string;
-    }[]).map((p) => [p.id, p]),
+    (
+      (pedidos ?? []) as unknown as {
+        id: string;
+        numero: number;
+        cliente_nome: string;
+        contact_id: string | null;
+        endereco_entrega: string | null;
+        total_cents: number;
+        status: string;
+      }[]
+    ).map((p) => [p.id, p]),
   );
 
   // O DESTINO PERSISTIDO (migration 0308) — endereço e coordenada do ENDEREÇO,
@@ -237,7 +255,7 @@ export async function carregarCargaComParadas(
     const { data: destinos } = await supabase
       .from("shipment_destinations")
       .select(
-        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
+        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_precisao_m, recuperacao_status, endereco_original, endereco_recuperado, confianca, metodo, entrada_id, entrada_confirmada_em",
       )
       .eq("organization_id", orgId)
       .in("id", idsDestinos);
@@ -266,24 +284,29 @@ export async function carregarCargaComParadas(
     }
   }
 
-  const idsContatos = [...new Set([...porPedido.values()].map((p) => p.contact_id).filter(Boolean))] as string[];
-  let porContato = new Map<string, {
-    id: string;
-    display_name: string | null;
-    name: string | null;
-    phone_number: string | null;
-    logradouro: string | null;
-    numero_end: string | null;
-    complemento: string | null;
-    bairro: string | null;
-    cidade: string | null;
-    uf: string | null;
-    cep: string | null;
-    latitude: number | null;
-    longitude: number | null;
-    geo_status: string | null;
-    geo_fonte: string | null;
-  }>();
+  const idsContatos = [
+    ...new Set([...porPedido.values()].map((p) => p.contact_id).filter(Boolean)),
+  ] as string[];
+  let porContato = new Map<
+    string,
+    {
+      id: string;
+      display_name: string | null;
+      name: string | null;
+      phone_number: string | null;
+      logradouro: string | null;
+      numero_end: string | null;
+      complemento: string | null;
+      bairro: string | null;
+      cidade: string | null;
+      uf: string | null;
+      cep: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      geo_status: string | null;
+      geo_fonte: string | null;
+    }
+  >();
   if (idsContatos.length > 0) {
     const { data: contatos } = await supabase
       .from("contacts")
@@ -293,23 +316,25 @@ export async function carregarCargaComParadas(
       .eq("organization_id", orgId)
       .in("id", idsContatos);
     porContato = new Map(
-      ((contatos ?? []) as unknown as {
-        id: string;
-        display_name: string | null;
-        name: string | null;
-        phone_number: string | null;
-        logradouro: string | null;
-        numero_end: string | null;
-        complemento: string | null;
-        bairro: string | null;
-        cidade: string | null;
-        uf: string | null;
-        cep: string | null;
-        latitude: number | null;
-        longitude: number | null;
-        geo_status: string | null;
-        geo_fonte: string | null;
-      }[]).map((c) => [c.id, c]),
+      (
+        (contatos ?? []) as unknown as {
+          id: string;
+          display_name: string | null;
+          name: string | null;
+          phone_number: string | null;
+          logradouro: string | null;
+          numero_end: string | null;
+          complemento: string | null;
+          bairro: string | null;
+          cidade: string | null;
+          uf: string | null;
+          cep: string | null;
+          latitude: number | null;
+          longitude: number | null;
+          geo_status: string | null;
+          geo_fonte: string | null;
+        }[]
+      ).map((c) => [c.id, c]),
     );
   }
 
@@ -322,7 +347,9 @@ export async function carregarCargaComParadas(
       // motorista salvava o endereço na cabine e a rota continuava dizendo
       // "Sem endereço". Um destino sem rua não é escolha de ponto (linhaComRua
       // devolve null) — deixa o snapshot/cadastro responder (auditoria 72).
-      linhaComRua(destino?.endereco) ?? linhaComRua(p?.endereco_entrega) ?? (enderecoEmLinha(c) || null);
+      linhaComRua(destino?.endereco) ??
+      linhaComRua(p?.endereco_entrega) ??
+      (enderecoEmLinha(c) || null);
     // O que falta para o endereço virar consulta — derivado, sem coluna nova.
     // A tela mostra o campo, em vez de "sem coordenada" para um cadastro que
     // só está incompleto.
@@ -385,6 +412,7 @@ export async function carregarCargaComParadas(
       longitude: destino ? destino.longitude : (c?.longitude ?? null),
       geo_status: geoStatus,
       geo_fonte: destino ? destino.geo_fonte : (c?.geo_fonte ?? null),
+      geo_precisao_m: destino?.geo_precisao_m ?? null,
       campos_faltando: camposFaltando,
       geo_motivo: motivoDaGeocodificacao({ geo_status: geoStatus }, camposFaltando),
       numero_endereco: destino?.numero ?? c?.numero_end ?? null,

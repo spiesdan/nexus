@@ -70,11 +70,7 @@ const PARADAS: ParadaDaBancada[] = [
   }),
 ];
 
-function montar(
-  selecionada: string | null = "p2",
-  aoMarcarEntrada = vi.fn(),
-  paradas = PARADAS,
-) {
+function montar(selecionada: string | null = "p2", aoMarcarEntrada = vi.fn(), paradas = PARADAS) {
   const aoSelecionar = vi.fn();
   render(
     <BancadaRota
@@ -101,9 +97,9 @@ afterEach(cleanup);
 
 describe("BancadaRota", () => {
   it("deduplica o nome repetido e preserva o original no title", () => {
-    expect(
-      nomeDoClienteSemRepeticao("COMPENSADOS FUCK LTDA - COMPENSADOS FUCK LTDA."),
-    ).toBe("COMPENSADOS FUCK LTDA");
+    expect(nomeDoClienteSemRepeticao("COMPENSADOS FUCK LTDA - COMPENSADOS FUCK LTDA.")).toBe(
+      "COMPENSADOS FUCK LTDA",
+    );
     expect(nomeDoClienteSemRepeticao("Mercado Central - Filial Centro")).toBe(
       "Mercado Central - Filial Centro",
     );
@@ -166,7 +162,21 @@ describe("BancadaRota", () => {
     expect(aoMarcar).toHaveBeenCalledWith("p5");
   });
 
-  it("precisão ausente não vira \"Pino confirmado\"", () => {
+  it("mostra Porta e a precisão na linha da parada", () => {
+    const porta = parada({
+      chave: "p6",
+      ordem: 6,
+      cliente: "Carga 062 — pedido 2",
+      geo_fonte: "entrada",
+      geo_precisao_m: 6,
+    });
+    montar("p6", vi.fn(), [...PARADAS, porta]);
+    const linha = screen.getByText("Carga 062 — pedido 2").closest("button")!;
+    expect(within(linha).getByText("Porta")).toBeInTheDocument();
+    expect(within(linha).getByText("6 m")).toBeInTheDocument();
+  });
+
+  it('precisão ausente não vira "Pino confirmado"', () => {
     montar();
     // p3 não tem coordenada; some uma parada sem precisão informada.
     expect(screen.getAllByText("Pino confirmado")).toHaveLength(1);
