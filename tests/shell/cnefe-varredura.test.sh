@@ -92,6 +92,7 @@ D="$WORK/dry-todas"; instalar "$D"; limpar_docker
 SAIDA="$(rodar "$D" CNEFE_TODAS=1 DRY_RUN=1)"; RC=$?
 check "DRY_RUN com CNEFE_TODAS=1 sai 0" [ "$RC" -eq 0 ]
 check "DRY_RUN imprime --todas" contem "--todas" "$SAIDA"
+check "caddy padrão NÃO usa o compose do traefik" nao_contem "docker-compose.traefik.yml" "$SAIDA"
 check "DRY_RUN NÃO chama docker" [ ! -s "$WORK/docker.log" ]
 
 # ── 7. CNEFE_ORG gera --org e não --todas ──────────────────────────────────
@@ -102,6 +103,33 @@ check "DRY_RUN com org sai 0" [ "$RC" -eq 0 ]
 check "DRY_RUN usa --org <uuid>" contem "--org $ORG" "$SAIDA"
 check "DRY_RUN com org NÃO usa --todas" nao_contem "--todas" "$SAIDA"
 check "DRY_RUN com org NÃO chama docker" [ ! -s "$WORK/docker.log" ]
+
+# ── 7.1 caddy sem o arquivo do traefik funciona ────────────────────────────
+D="$WORK/caddy-sem-traefik"; instalar "$D"; rm -f "$D/docker-compose.traefik.yml"
+SAIDA="$(rodar "$D" CNEFE_TODAS=1 DRY_RUN=1)"; RC=$?
+check "caddy sem docker-compose.traefik.yml sai 0" [ "$RC" -eq 0 ]
+check "caddy não exige o compose do traefik" nao_contem "docker-compose.traefik.yml" "$SAIDA"
+
+# ── 7.2 traefik com o arquivo usa os dois ──────────────────────────────────
+D="$WORK/traefik"; instalar "$D"
+printf 'REVERSE_PROXY=traefik\n' >> "$D/.env"
+SAIDA="$(rodar "$D" CNEFE_TODAS=1 DRY_RUN=1)"; RC=$?
+check "traefik sai 0" [ "$RC" -eq 0 ]
+check "traefik usa prod e traefik" contem "docker-compose.traefik.yml" "$SAIDA"
+
+# ── 7.3 traefik sem o arquivo → exit 2 ─────────────────────────────────────
+D="$WORK/traefik-sem-arquivo"; instalar "$D"; rm -f "$D/docker-compose.traefik.yml"
+printf 'REVERSE_PROXY=traefik\n' >> "$D/.env"
+SAIDA="$(rodar "$D" CNEFE_TODAS=1 DRY_RUN=1)"; RC=$?
+check "traefik sem o arquivo sai 2" [ "$RC" -eq 2 ]
+check "a mensagem nomeia o compose do traefik" contem "docker-compose.traefik.yml" "$SAIDA"
+
+# ── 7.4 .env com aspas e espaço em volta do '=' ────────────────────────────
+D="$WORK/proxy-aspas"; instalar "$D"
+printf 'REVERSE_PROXY = "traefik"\n' >> "$D/.env"
+SAIDA="$(rodar "$D" CNEFE_TODAS=1 DRY_RUN=1)"; RC=$?
+check "REVERSE_PROXY com aspas/espaço é lido" [ "$RC" -eq 0 ]
+check "aspas não impedem o modo traefik" contem "docker-compose.traefik.yml" "$SAIDA"
 
 # ── 8. execução chama docker uma vez e remove o lock ───────────────────────
 D="$WORK/executa"; instalar "$D"; limpar_docker
