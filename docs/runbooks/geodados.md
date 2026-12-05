@@ -302,6 +302,23 @@ DRY_RUN=1 INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe \
   /var/www/crm/scripts/cnefe-varredura-diaria.sh >> /var/log/nexus-cnefe.log 2>&1
 ```
 
+**Nesta instalação (VPS do dono) o script não mora no repositório.** Ele fica em
+`/dados/cnefe/cnefe-varredura-diaria.sh`, ao lado do índice e do runner, e é **atualizado à
+mão** a cada mudança dele — **não** vem no `update.sh`. Quem atualiza copia o arquivo novo,
+confere o `sha256sum` e regenera o `SHA256SUMS` da pasta se o runner mudar. O host do cron
+está em UTC: 03:20 em America/Sao_Paulo é **06:20 UTC** (o Brasil não tem mais horário de
+verão). A linha instalada é esta:
+
+```cron
+# nexus:cnefe — varredura diária, 03:20 America/Sao_Paulo = 06:20 UTC (host em UTC)
+20 6 * * * { echo "== $(date -Is) =="; INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe CNEFE_ORG=<uuid> /dados/cnefe/cnefe-varredura-diaria.sh; echo "rc=$?"; } >> /dados/cnefe/log/$(date +\%F).log 2>&1
+```
+
+Cada rodada grava `/dados/cnefe/log/AAAA-MM-DD.log` com o resumo (lidos, elegíveis, porta,
+`sem_pino` por motivo, revisar, gravados, falhas) e o `rc`. **Fila de revisão vazia não cria
+arquivo**: a ausência de `/dados/cnefe/revisar/<data>.jsonl` significa "nada em revisão",
+não é falha nem rodada parada.
+
 A varredura grava só `decisao = porta`; a faixa 0,55–0,80 vai para
 `/dados/cnefe/revisar/<data>.jsonl` e não escreve. Sem índice, ela sai em silêncio (o
 self-host sem a operação regional continua igual). Se `SHA256SUMS` existir, o checksum é
