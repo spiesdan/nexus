@@ -137,6 +137,14 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
     expect(depoisDoRecolher.zoom, "re-render mudou o zoom").toBe(antesDoRecolher.zoom);
   }
 
+  // A lista pode ter sido recolhida no teste de re-render; o item sem pino
+  // precisa estar visível para o clique/foco.
+  const mostrarLista = page.getByRole("button", { name: "Mostrar lista" });
+  if (await mostrarLista.isVisible().catch(() => false)) {
+    await mostrarLista.click();
+    await page.waitForTimeout(300);
+  }
+
   // (d) sem coordenada: mapa não muda e o foco vai para a linha do bloco.
   const antesDoSemPino = await camera(page);
   await item(page, semPino.cliente).click();
