@@ -303,6 +303,9 @@ A varredura grava só `decisao = porta`; a faixa 0,55–0,80 vai para
 `/dados/cnefe/revisar/<data>.jsonl` e não escreve. Sem índice, ela sai em silêncio (o
 self-host sem a operação regional continua igual). Se `SHA256SUMS` existir, o checksum é
 conferido antes de rodar. `CNEFE_ORG` é obrigatório; `CNEFE_TODAS=1` é o opt-in explícito
-para todas as organizações. O script usa `docker compose run --rm --no-deps` (nunca recria
-nem para o container do app), lock por `mkdir` (não compete com rodada anterior) e a falha
-dele não derruba nada — o cron só registra o rc no log.
+para todas as organizações. O compose do proxy segue a regra do kit: o script lê
+`REVERSE_PROXY` do `.env` da instalação (default **caddy**) e só acrescenta
+`docker-compose.traefik.yml` quando o valor for `traefik`; no modo caddy o arquivo do traefik
+não é exigido. O script usa `docker compose run --rm --no-deps` (nunca recria nem para o
+container do app), lock por `mkdir` (não compete com rodada anterior) e a falha dele não
+derruba nada — o cron só registra o rc no log.
