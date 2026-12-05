@@ -147,6 +147,7 @@ export function MapaRota({
   imersivo = false,
   seguir = false,
   aoArrastar,
+  foco,
   esticar = false,
 }: {
   paradas: PontoParadaMapa[];
@@ -196,6 +197,12 @@ export function MapaRota({
   seguir?: boolean;
   /** O dedo arrastou o mapa: quem chamou desliga o modo "seguindo você". */
   aoArrastar?: () => void;
+  /**
+   * Pedido explícito de foco na parada, com um nonce. O clique da lista usa
+   * isto para centralizar MESMO quando a parada já era a selecionada (a carga
+   * abre com a primeira parada selecionada; sem o nonce, clicar nela não move).
+   */
+  foco?: { chave: string; nonce: number } | null;
 }) {
   const t = useT();
   const refCaixa = React.useRef<HTMLDivElement>(null);
@@ -322,6 +329,44 @@ export function MapaRota({
     const centro = m.getCenter();
     caixa.dataset.centro = `${centro.lng.toFixed(6)},${centro.lat.toFixed(6)}`;
     caixa.dataset.zoom = m.getZoom().toFixed(3);
+  }
+
+  /**
+   * Leva a câmera ao pino da parada, abre o balão e devolve o centro depois
+   * do ajuste automático do popup. Sem coordenada não há pino: não mexe.
+   */
+  function focarNaParada(chave: string) {
+    const p = refProps.current.paradas.find((parada) => parada.chave === chave);
+    const m = refMapa.current;
+    if (!p || p.lat == null || p.lng == null || !m) return;
+
+    const reduzirMovimento =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const centro: [number, number] = [p.lng, p.lat];
+    const zoom = Math.max(m.getZoom(), 15);
+
+    const abrirPopup = () => {
+      if (refMapa.current !== m) return;
+      const marcador = refMarcadores.current.get(chave);
+      const popup = marcador?.getPopup();
+      if (popup && !popup.isOpen()) marcador?.togglePopup();
+      window.setTimeout(() => {
+        if (refMapa.current !== m) return;
+        m.jumpTo({ center: centro, zoom });
+        publicarCamera(m);
+      }, 450);
+    };
+
+    if (reduzirMovimento) {
+      m.jumpTo({ center: centro, zoom });
+      publicarCamera(m);
+      window.setTimeout(abrirPopup, 600);
+      return;
+    }
+    m.flyTo({ center: centro, zoom, duration: 700, essential: true });
+    m.once("moveend", abrirPopup);
+    window.setTimeout(abrirPopup, 1200);
   }
 
   function limparCamadas(m: MapaMaplibre) {
@@ -906,50 +951,14 @@ export function MapaRota({
     const anterior = refSelecaoVista.current;
     refSelecaoVista.current = selecionada ?? null;
     if (anterior === undefined || !selecionada || selecionada === anterior) return;
-
-    const p = refProps.current.paradas.find((parada) => parada.chave === selecionada);
-    const m = refMapa.current;
-    if (!p || p.lat == null || p.lng == null || !m) return;
-
-    const reduzirMovimento =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    const centro: [number, number] = [p.lng, p.lat];
-    const zoom = Math.max(m.getZoom(), 15);
-
-    const abrirPopup = () => {
-      if (refMapa.current !== m) return;
-      const marcador = refMarcadores.current.get(selecionada);
-      const popup = marcador?.getPopup();
-      if (popup && !popup.isOpen()) marcador?.togglePopup();
-      // O balão pode auto-afastar o mapa para caber; o aceite é o PINO no
-      // centro. A lib faz esse ajuste em ~300 ms, então recentraliza DEPOIS
-      // dele — um rAF seria vencido pela animação do popup.
-      window.setTimeout(() => {
-        if (refMapa.current !== m) return;
-        m.jumpTo({ center: centro, zoom });
-        publicarCamera(m);
-      }, 450);
-    };
-
-    if (reduzirMovimento) {
-      m.jumpTo({ center: centro, zoom });
-      publicarCamera(m);
-      // Sem voo: o pino já está no centro. O balão abre depois, para o ajuste
-      // automático dele não deslocar a medição imediata de "sem transição".
-      window.setTimeout(abrirPopup, 600);
-      return;
-    }
-
-    m.flyTo({ center: centro, zoom, duration: 700, essential: true });
-    m.once("moveend", abrirPopup);
-    // Fallback para o caso de o mapa já estar no alvo e não emitir `moveend`.
-    const relogio = window.setTimeout(abrirPopup, 1200);
-    return () => {
-      window.clearTimeout(relogio);
-      m.off("moveend", abrirPopup);
-    };
+    focarNaParada(selecionada);
   }, [selecionada]);
+
+  // O clique/teclado na lista manda um foco explícito, mesmo quando a parada
+  // já era a selecionada (a primeira da carga já vem selecionada).
+  React.useEffect(() => {
+    if (foco) focarNaParada(foco.chave);
+  }, [foco?.nonce]);
 
   /**
    * O VAZIO DO MAPA NÃO É O VAZIO DA CARGA.

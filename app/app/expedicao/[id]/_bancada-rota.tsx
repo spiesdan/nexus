@@ -151,6 +151,7 @@ export function BancadaRota({
   paradas,
   selecionada,
   aoSelecionar,
+  aoFocarParada,
   resumo,
   mapa,
   acoes,
@@ -160,6 +161,8 @@ export function BancadaRota({
   paradas: ParadaDaBancada[];
   selecionada: string | null;
   aoSelecionar: (chave: string) => void;
+  /** Pede o foco no mapa mesmo quando a parada já está selecionada. */
+  aoFocarParada?: (chave: string) => void;
   resumo: ResumoDaBancada;
   /** O mapa já montado pelo chamador (MapaRota), com a mesma seleção. */
   mapa: React.ReactNode;
@@ -446,7 +449,10 @@ export function BancadaRota({
                         type="button"
                         data-chave={parada.chave}
                         aria-current={ativa ? "true" : undefined}
-                        onClick={() => aoSelecionar(parada.chave)}
+                        onClick={() => {
+                          aoSelecionar(parada.chave);
+                          aoFocarParada?.(parada.chave);
+                        }}
                         className={cn(
                           "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden",
                           ativa
