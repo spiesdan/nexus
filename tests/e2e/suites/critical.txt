@@ -37,6 +37,7 @@ vps-webhook-outbound-ssrf.spec.ts
 webhooks.spec.ts
 expedicao-lacunas-qa.spec.ts
 expedicao-rotas-390.spec.ts
+expedicao-mapa-sem-sobreposicao.spec.ts
 expedicao-acao-do-cabecalho.spec.ts
 expedicao-adicionar-por-item.spec.ts
 expedicao-nova-barra-mobile.spec.ts
