@@ -2,11 +2,10 @@
  * POST /api/v1/shipments/[id]/rota/otimizar — a sequência de entrega.
  *
  * Dois modos (`modo`):
- * - `distancia` (padrão): caminho curto entre as paradas a partir da base —
- *   base primeiro, depois sempre a parada mais próxima da anterior, com 2-opt
- *   desfazendo cruzamentos. É a ordem do romaneio ("sai e vai entregando"),
- *   em linha reta, sem depender de serviço externo (a rua é desenhada depois).
- *   EXIGE origem (sem base, "perto" não significa nada).
+ * - `distancia` (padrão): distância radial a partir da base — da parada mais
+ *   perto para a mais longe (haversine). É a ordem do romaneio ("sai e vai
+ *   entregando"), em linha reta, sem depender de serviço externo (a rua é
+ *   desenhada depois). EXIGE origem (sem base, "perto" não significa nada).
  * - `tsp`: caixeiro-viajante pelas ruas (OSRM trip) — caminho mais curto,
  *   nem sempre radial.
  * Devolve a PROPOSTA sem salvar: a tela mostra distância/tempo e o operador
@@ -26,7 +25,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { geocodificarEndereco } from "@/lib/rotas/geocodificacao";
 import { otimizarComFallback, OsmrmProvider, type Coordenada } from "@/lib/rotas/osrm";
 import { bloqueiaOtimizacao } from "@/lib/rotas/pendencia-otimizacao";
-import { haversineM, ordenarPorMenorTrajeto } from "@/lib/rotas/roteamento";
+import { haversineM, ordenarPorDistanciaDaBase } from "@/lib/rotas/roteamento";
 import { createClient } from "@/lib/supabase/server";
 
 import { carregarCargaComParadas } from "../_carga";
@@ -48,7 +47,10 @@ const corpoSchema = z.object({
   ignorar_pendentes: z.boolean().optional(),
 });
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("agent", { requestId, resource: "shipments" });
   if (!authz.ok) return authz.response;
@@ -65,7 +67,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const supabase = await createClient();
   const d = await carregarCargaComParadas(supabase, authz.org.orgId, id);
   if (!d) return fail("not_found", "Carga não encontrada.", 404, { requestId });
-  if (d.paradas.length === 0) return fail("validation_failed", "Carga sem pedidos.", 422, { requestId });
+  if (d.paradas.length === 0)
+    return fail("validation_failed", "Carga sem pedidos.", 422, { requestId });
 
   // ── Gate do pino da parada ──────────────────────────────────────────────
   // Recusa a otimização quando algum destino da carga não está resolvido: ou
@@ -100,16 +103,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 status: p.recuperacao_status,
               })),
             },
-          }
+          },
         );
       }
     }
   }
 
   const comCoord = d.paradas.filter((p) => p.latitude != null && p.longitude != null);
-  const naoRoteirizaveis = d.paradas.filter((p) => p.latitude == null || p.longitude == null).map((p) => p.chave);
+  const naoRoteirizaveis = d.paradas
+    .filter((p) => p.latitude == null || p.longitude == null)
+    .map((p) => p.chave);
   if (comCoord.length === 0) {
-    return fail("validation_failed", "Nenhuma parada geocodificada. Geocodifique antes de otimizar.", 422, { requestId });
+    return fail(
+      "validation_failed",
+      "Nenhuma parada geocodificada. Geocodifique antes de otimizar.",
+      422,
+      { requestId },
+    );
   }
 
   // Origem: coordenada direta, endereço (1 geocodificação) ou nenhuma.
@@ -120,13 +130,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (reqOrigem && "endereco" in reqOrigem) {
     const g = await geocodificarEndereco(reqOrigem.endereco);
     if (g.estado !== "ok" || g.latitude == null || g.longitude == null) {
-      return fail("validation_failed", "Origem não localizada. Ajuste o endereço ou marque no mapa.", 422, { requestId });
+      return fail(
+        "validation_failed",
+        "Origem não localizada. Ajuste o endereço ou marque no mapa.",
+        422,
+        { requestId },
+      );
     }
     origem = { lat: g.latitude, lng: g.longitude, endereco: reqOrigem.endereco };
   } else if (reqOrigem && "latitude" in reqOrigem) {
     origem = { lat: reqOrigem.latitude, lng: reqOrigem.longitude, endereco: null };
   } else if (d.carga.origem_lat != null && d.carga.origem_lng != null) {
-    origem = { lat: d.carga.origem_lat, lng: d.carga.origem_lng, endereco: d.carga.origem_endereco };
+    origem = {
+      lat: d.carga.origem_lat,
+      lng: d.carga.origem_lng,
+      endereco: d.carga.origem_endereco,
+    };
   }
 
   const pontos: Coordenada[] = [
@@ -136,14 +155,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const modo = parsed.data.modo;
   if (modo === "distancia" && !origem) {
-    return fail("validation_failed", "Ordem por distância precisa da origem (a base). Informe o endereço ou use sua posição.", 422, { requestId });
+    return fail(
+      "validation_failed",
+      "Ordem por distância precisa da origem (a base). Informe o endereço ou use sua posição.",
+      422,
+      { requestId },
+    );
   }
 
   let prop: Awaited<ReturnType<typeof otimizarComFallback>>;
   if (modo === "distancia") {
-    // Caminho curto entre as paradas, base primeiro — não "distância até a
-    // base", que mandava atravessar a cidade no meio do trajeto.
-    const ordemCalculada = ordenarPorMenorTrajeto(pontos, ret);
+    // Decisão do BOSS (05/12/2026): radial a partir da base — da parada mais
+    // perto para a mais longe. Não é o vizinho mais próximo (trajeto), que
+    // podia visitar uma parada longe da base antes de uma perto.
+    const ordemCalculada = ordenarPorDistanciaDaBase(pontos, ret);
     const naOrdem = ordemCalculada.map((i) => pontos[i]!);
     try {
       const rua = await new OsmrmProvider().rota(naOrdem);
@@ -169,7 +194,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Traduz índices de volta para chaves de parada (índice 0 = origem).
   const semOrigem = prop.ordem.filter((i) => (origem ? i !== 0 : true));
-  const ordem = semOrigem.map((i) => comCoord[(origem ? i - 1 : i) as number]?.chave).filter(Boolean) as string[];
+  const ordem = semOrigem
+    .map((i) => comCoord[(origem ? i - 1 : i) as number]?.chave)
+    .filter(Boolean) as string[];
   const duracaoDirigindoS = prop.duracaoS;
   const tempoParadasS = ordem.length * tParada * 60;
 

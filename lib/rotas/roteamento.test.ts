@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { formatarDistancia, formatarDuracao, haversineM, ordemCompleta, ordenarPorMenorTrajeto, vizinhoMaisProximo } from "./roteamento";
+import {
+  formatarDistancia,
+  formatarDuracao,
+  haversineM,
+  ordemCompleta,
+  ordenarPorDistanciaDaBase,
+  ordenarPorMenorTrajeto,
+  vizinhoMaisProximo,
+} from "./roteamento";
 
 describe("roteamento", () => {
   it("haversine mede Canoinhas–Três Barras na ordem de grandeza certa", () => {
@@ -102,5 +110,36 @@ describe("roteamento", () => {
     // parada contada duas vezes na sequência gravada.
     expect(ordemCompleta(["a", "b"], ["b"])).toEqual(["a", "b"]);
     expect(ordemCompleta([], ["a", "b"])).toEqual(["a", "b"]);
+  });
+});
+
+describe("ordem por distância a partir da base", () => {
+  const base = { lat: 0, lng: 0 };
+
+  it("sai da mais perto para a mais longe (radial, não trajeto)", () => {
+    // Contraexemplo do vizinho mais próximo: A e B ficam a leste (B mais
+    // longe) e C a oeste. O trajeto iria A→B→C (B perto de A), mas a régua
+    // radial é A→C→B? Não: C está a 1 km e B a 1,1 km, então A(1), C(1), B(1,1)
+    // com empate resolvido pela ordem original.
+    const pontos = [
+      base,
+      { lat: 0, lng: 0.01 }, // A: 1,11 km
+      { lat: 0, lng: 0.011 }, // B: 1,22 km
+      { lat: 0, lng: -0.01 }, // C: 1,11 km (empate com A, fica depois)
+    ];
+    const ordem = ordenarPorDistanciaDaBase(pontos, false);
+    expect(ordem).toEqual([1, 3, 2]);
+    const distancias = ordem.map((i) => haversineM(base, pontos[i]!));
+    for (let i = 1; i < distancias.length; i += 1) {
+      expect(distancias[i]!).toBeGreaterThanOrEqual(distancias[i - 1]!);
+    }
+  });
+
+  it("com volta à base, o índice 0 fecha a sequência", () => {
+    const ordem = ordenarPorDistanciaDaBase(
+      [base, { lat: 0, lng: 0.002 }, { lat: 0, lng: 0.001 }],
+      true,
+    );
+    expect(ordem).toEqual([2, 1, 0]);
   });
 });

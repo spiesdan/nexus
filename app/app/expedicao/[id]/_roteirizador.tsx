@@ -1796,7 +1796,7 @@ export function Roteirizador({
                       ? t("Pelas ruas (OSRM)")
                       : t("Aproximado — sem serviço de ruas")}
                     {modoEfetivo
-                      ? ` · ${modoEfetivo === "distancia" ? t("por distância entre as paradas") : t("caminho mais curto")}`
+                      ? ` · ${modoEfetivo === "distancia" ? t("por distância a partir da base") : t("caminho mais curto")}`
                       : ""}
                   </span>
                 )}
@@ -2227,7 +2227,7 @@ export function Roteirizador({
                     <Button
                       size="sm"
                       className="w-full"
-                      onClick={() => void otimizar("tsp")}
+                      onClick={() => void otimizar("distancia")}
                       disabled={trabalhando !== null || paradasOrdenadas.length === 0}
                     >
                       {trabalhando === "otimizar"
@@ -2244,10 +2244,10 @@ export function Roteirizador({
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => void otimizar("distancia")}
+                          onClick={() => void otimizar("tsp")}
                           disabled={trabalhando !== null || paradasOrdenadas.length === 0}
                         >
-                          {t("Ordenar por distância em linha reta")}
+                          {t("Caminho mais curto (TSP)")}
                         </Button>
                         <Button
                           size="sm"
