@@ -170,3 +170,25 @@ describe("o pacote e o resto do repo", () => {
     expect(achados.filter((c) => c.startsWith("app/app/expedicao/"))).toEqual([]);
   });
 });
+
+
+describe("o popup aberto sobrevive ao redesenho (regressão #1130)", () => {
+  const codigo = semComentario(fonte);
+
+  it("guarda a chave do balão e o popup atual", () => {
+    expect(codigo).toContain("refPopupAberto");
+    expect(codigo).toContain("refPopupAtual");
+  });
+
+  it("limparCamadas não apaga a intenção durante a remoção", () => {
+    expect(codigo).toMatch(/function limparCamadas[\s\S]*refRedesenhando\.current = true[\s\S]*marcador\.remove\(\)/);
+  });
+
+  it("o marcador novo reabre o balão com o conteúdo atualizado", () => {
+    expect(codigo).toContain("if (popupAberto === p.chave) marcador.togglePopup()");
+  });
+
+  it("só o popup atual fecha a intenção (close antigo não apaga o novo)", () => {
+    expect(codigo).toMatch(/refPopupAtual\.current === popup/);
+  });
+});

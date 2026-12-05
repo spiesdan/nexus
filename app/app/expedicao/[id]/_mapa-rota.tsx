@@ -203,6 +203,15 @@ export function MapaRota({
   /** O módulo já importado — o desenho é síncrono depois da primeira carga. */
   const refLib = React.useRef<typeof import("maplibre-gl") | null>(null);
   const refCamadas = React.useRef<CamadasDoMapa>({ marcadores: [], fontes: [], camadas: [] });
+  /**
+   * O balão aberto sobrevive ao redesenho. A seleção (e qualquer polling)
+   * recria os marcadores; sem isto o `Marker.remove()` fecha o popup ~600 ms
+   * depois do clique — regressão de UX medida no QA do #1130. Guardamos a
+   * chave e reabrimos o popup do marcador novo com o conteúdo atualizado.
+   */
+  const refPopupAberto = React.useRef<string | null>(null);
+  const refPopupAtual = React.useRef<InstanceType<typeof import("maplibre-gl").Popup> | null>(null);
+  const refRedesenhando = React.useRef(false);
   const refObservador = React.useRef<ResizeObserver | null>(null);
   // O desenho mora depois dos efeitos (regra do lint): os efeitos iniciais
   // despacham pelo ref, que a atribuição abaixo liga na função real.
@@ -293,7 +302,9 @@ export function MapaRota({
 
   function limparCamadas(m: MapaMaplibre) {
     const { marcadores, fontes, camadas } = refCamadas.current;
+    refRedesenhando.current = true;
     for (const marcador of marcadores) marcador.remove();
+    refRedesenhando.current = false;
     // Camada antes de fonte: o MapLibre recusa remover fonte em uso.
     for (const id of camadas) if (m.getLayer(id)) m.removeLayer(id);
     for (const id of fontes) if (m.getSource(id)) m.removeSource(id);
@@ -321,7 +332,13 @@ export function MapaRota({
       seguir: seguindo,
       ocultos: escondidos,
     } = refProps.current;
+    // A chave do balão aberto precisa ser lida ANTES da limpeza: o remove()
+    // dispara `close` em cada popup.
+    const popupAberto = refPopupAberto.current;
     limparCamadas(m);
+    // O `close` da remoção não pode apagar a intenção de manter o balão; se
+    // ele disparar depois da limpeza (ordem do MapLibre), restaura a chave.
+    if (popupAberto) refPopupAberto.current = popupAberto;
     // Acumuladores locais: o ref é um só, e cada camada nova precisa entrar
     // nele para o próximo desenho conseguir limpar.
     const fonte = (id: string) => {
@@ -545,6 +562,8 @@ export function MapaRota({
       // vez por abertura). Delegar no contêiner do mapa não serviria: o balão
       // vive em outro nó da árvore.
       popup.on("open", () => {
+        refPopupAberto.current = p.chave;
+        refPopupAtual.current = popup;
         const el = popup.getElement();
         const btn = el?.querySelector<HTMLButtonElement>("button[data-chave][data-acao]");
         if (btn && !btn.dataset.ligado) {
@@ -557,7 +576,19 @@ export function MapaRota({
           });
         }
       });
+      popup.on("close", () => {
+        // Só o popup ATUAL fecha a intenção; o close do popup antigo durante
+        // um redesenho não pode apagar o balão que acabou de reabrir.
+        if (!refRedesenhando.current && refPopupAtual.current === popup) {
+          refPopupAtual.current = null;
+          refPopupAberto.current = null;
+        }
+      });
       marcador.setPopup(popup);
+      // Reabre o balão que estava aberto antes do redesenho. `limparCamadas`
+      // marcou `refRedesenhando`, então o `close` da remoção não apagou a
+      // chave; aqui o marcador novo recebe o conteúdo atualizado.
+      if (popupAberto === p.chave) marcador.togglePopup();
     }
     if (mot) {
       // ─── O MOTORISTA É OUTRO OBJETO ──────────────────────────────────────
