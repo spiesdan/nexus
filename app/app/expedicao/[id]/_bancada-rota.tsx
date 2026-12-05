@@ -268,7 +268,7 @@ export function BancadaRota({
               tabIndex={-1}
               aria-current={parada.chave === selecionada ? "true" : undefined}
               className={cn(
-                "flex flex-wrap items-center justify-between gap-2 rounded-lg py-2 outline-none first:pt-0 last:pb-0 focus:ring-2 focus:ring-warning/60",
+                "flex flex-wrap items-center justify-between gap-2 rounded-lg py-2 outline-hidden first:pt-0 last:pb-0 focus:ring-2 focus:ring-warning/60",
                 parada.chave === selecionada && "bg-warning/10",
               )}
             >
@@ -421,7 +421,7 @@ export function BancadaRota({
                         aria-current={ativa ? "true" : undefined}
                         onClick={() => aoSelecionar(parada.chave)}
                         className={cn(
-                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden",
                           ativa
                             ? "border-accent bg-accent-soft/30"
                             : "border-border hover:border-accent/40",
