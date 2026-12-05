@@ -31,11 +31,16 @@ import sys
 
 
 def argumentos() -> argparse.Namespace:
+    # `pnpm cnefe:indexar -- --parquet ...` entrega um `--` literal ao script;
+    # o argparse o trataria como fim de opções e ignoraria as flags seguintes.
+    argv = sys.argv[1:]
+    if argv and argv[0] == "--":
+        argv = argv[1:]
     p = argparse.ArgumentParser(description="Monta o índice CNEFE por UF (JSONL gzip).")
     p.add_argument("--parquet", required=True, help="parquet do CNEFE (agregado por logradouro+número)")
     p.add_argument("--saida", required=True, help="diretório de saída")
     p.add_argument("--uf", default="SC,PR", help="UFs separadas por vírgula (default SC,PR)")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 def escapar(caminho: str) -> str:

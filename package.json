@@ -42,6 +42,7 @@
     "cnefe:indexar": "python3 scripts/cnefe-indexar.py",
     "cnefe:destinos": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/cnefe-destinos.ts",
     "cnefe:avaliar": "tsx scripts/cnefe-avaliar.ts",
+    "cnefe:empacotar": "pnpm dlx esbuild@0.25.10 scripts/cnefe-destinos.ts --bundle --platform=node --format=esm --target=node22 --tsconfig=tsconfig.json --outfile=dist/cnefe-destinos.mjs",
     "worker": "tsx --env-file=.env --env-file=.env.local workers/agent-worker/main.ts",
     "dev:crons": "tsx --env-file=.env --env-file=.env.local scripts/dev-crons.ts",
     "flywheel:judge": "tsx --env-file=.env --env-file=.env.local scripts/flywheel-judge-live.ts",
