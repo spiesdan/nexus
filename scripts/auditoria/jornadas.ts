@@ -47,6 +47,7 @@ export const TRANSVERSAIS: Record<string, string> = {
   "expedicao-fila-205-elegiveis": "contrato transversal da fila da nova carga (J4): total real, paginação sem repetir e seleção que sobrevive a pagina/busca — mede a fila, não a jornada até a rota",
   "expedicao-adicionar-por-item": "contrato transversal do painel de pedidos (J4): adicionar na própria linha em 390, 1 POST por item — não é jornada ponta a ponta",
   "expedicao-rotas-390": "contrato transversal de viewport da aba de rotas (J4): abas sem corte, aviso de próxima ação sem sobreposição e folga do dock em 390 — mede layout, não o fluxo até a rota",
+  "expedicao-mapa-sem-sobreposicao": "contrato transversal de layout da rota (J4): interseção mapa × lista × Fora do mapa em 1440/390 com 28, 1 e 0 paradas — mede o layout, não o fluxo até a rota",
   "capturas-1053-barra": "evidência visual da barra do editor (J10): item e total reais com as três ações em 1440/390 — ferramenta de captura no CI, não uma jornada nova",
   "capturas-1054-seletor": "evidência visual do seletor de cliente (J10): escolhe e fecha a lista com cliente real — ferramenta de captura no CI, não uma jornada nova",
   "capturas-1052-ficha": "evidência visual do envio do PDF no pós-orçamento (J11): pedido aprovado abre o diálogo direto, sem link — ferramenta de captura no CI, não um fluxo novo",
