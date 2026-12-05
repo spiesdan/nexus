@@ -359,11 +359,13 @@ export function MapaRota({
     };
 
     if (reduzirMovimento) {
+      if (refCaixa.current) refCaixa.current.dataset.movimento = "salto";
       m.jumpTo({ center: centro, zoom });
       publicarCamera(m);
       window.setTimeout(abrirPopup, 600);
       return;
     }
+    if (refCaixa.current) refCaixa.current.dataset.movimento = "voo";
     m.flyTo({ center: centro, zoom, duration: 700, essential: true });
     m.once("moveend", abrirPopup);
     window.setTimeout(abrirPopup, 1200);

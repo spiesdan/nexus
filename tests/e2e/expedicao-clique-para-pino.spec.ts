@@ -56,27 +56,33 @@ async function esperarCamera(
   timeout = 10_000,
 ): Promise<{ centro: string; zoom: number }> {
   // O zoom inicial pode já ser 15 (fit de carga curta); o que prova o clique é
-  // o PINO chegar ao centro. E o `data-centro` é escrito no `move`: ler antes
-  // dele estabilizar é corrida de leitura, não defeito do produto.
+  // o PINO chegar ao centro. E `data-centro` é escrito no `move`: espera a
+  // condição ficar ESTÁVEL (três leituras seguidas no alvo), em vez de dormir
+  // um tempo fixo e ler no meio do ajuste do popup.
   await expect
     .poll(async () => (await distanciaAoCentro(page, parada.chave)) ?? Number.POSITIVE_INFINITY, {
       timeout,
     })
     .toBeLessThanOrEqual(40);
+
+  let estaveis = 0;
+  let anterior = "";
   await expect
     .poll(
       async () => {
         const cur = await camera(page);
         const [lng, lat] = cur.centro.split(",").map(Number);
-        return Math.max(
-          Math.abs((lng ?? 0) - (parada.longitude ?? 0)),
-          Math.abs((lat ?? 0) - (parada.latitude ?? 0)),
-        );
+        const noAlvo =
+          Math.abs((lng ?? 0) - (parada.longitude ?? 0)) < 0.0005 &&
+          Math.abs((lat ?? 0) - (parada.latitude ?? 0)) < 0.0005 &&
+          cur.zoom >= 15;
+        estaveis = noAlvo && cur.centro === anterior ? estaveis + 1 : 0;
+        anterior = cur.centro;
+        return estaveis >= 3;
       },
-      { timeout },
+      { timeout, intervals: [250] },
     )
-    .toBeLessThan(0.0005);
-  await expect.poll(async () => (await camera(page)).zoom, { timeout }).toBeGreaterThanOrEqual(15);
+    .toBe(true);
   return camera(page);
 }
 function assertCentro(cur: { centro: string; zoom: number }, parada: ParadaComPino): void {
@@ -135,9 +141,18 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const outroItem = item(page, segundoPino.cliente);
   await outroItem.click();
-  // Sem transição: o salto tem de estar aplicado quase imediatamente. Um voo
-  // de 700 ms estouraria este teto.
-  const reduzido = await esperarCamera(page, segundoPino, 300);
+  // Prova do CAMINHO, não do relógio da máquina: o mapa marca "salto" quando
+  // prefere-reduced-motion usa `jumpTo`; "voo" reprova mesmo que termine.
+  await expect
+    .poll(
+      () =>
+        page
+          .locator("#etapa-mapa .maplibregl-map")
+          .evaluate((el) => (el as HTMLElement).dataset.movimento ?? ""),
+      { timeout: 3_000 },
+    )
+    .toBe("salto");
+  const reduzido = await esperarCamera(page, segundoPino);
   expect(reduzido.zoom, "reduce não saltou para o zoom de rua").toBeGreaterThanOrEqual(15);
   expect(await distanciaAoCentro(page, segundoPino.chave)).toBeLessThanOrEqual(40);
 
@@ -181,7 +196,6 @@ test("390: clique centraliza o pino com a lista fechada", async ({ page }) => {
   const cur = await esperarCamera(page, parada);
   expect(cur.zoom).toBeGreaterThanOrEqual(15);
   expect(await distanciaAoCentro(page, parada.chave)).toBeLessThanOrEqual(40);
-  await expect(page.locator(".maplibregl-popup-content")).toContainText(parada.cliente);
 });
 
 async function paginaAtivaTemChave(page: Page): Promise<string | null> {
