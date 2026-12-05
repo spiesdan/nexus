@@ -41,7 +41,8 @@ export function haversineM(a: Coordenada, b: Coordenada): number {
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
   const s =
-    Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * r * Math.asin(Math.sqrt(s));
 }
 
@@ -99,6 +100,27 @@ export function ordenarPorMenorTrajeto(pontos: Coordenada[], retornar: boolean):
   return ordem;
 }
 /**
+ * DISTÂNCIA A PARTIR DA BASE — a ordem que o BOSS decidiu como padrão:
+ * da parada mais perto da base para a mais longe (haversine, em linha reta).
+ *
+ * Não é o vizinho mais próximo: aquela heurística minimiza o TRAJETO e pode
+ * visitar uma parada longe da base antes de uma perto (o caso medido da
+ * Carga 060). Aqui a régua é radial e monotônica — com o empate resolvido
+ * pela ordem original, para a saída ser determinística.
+ */
+export function ordenarPorDistanciaDaBase(pontos: Coordenada[], retornar: boolean): number[] {
+  if (pontos.length <= 1) return pontos.map((_, i) => i);
+  const base = pontos[0]!;
+  const ordem = pontos
+    .slice(1)
+    .map((ponto, indice) => ({ indice: indice + 1, distancia: haversineM(base, ponto) }))
+    .sort((a, b) => a.distancia - b.distancia || a.indice - b.indice)
+    .map((x) => x.indice);
+  if (retornar) ordem.push(0);
+  return ordem;
+}
+
+/**
  * Vizinho mais próximo a partir da origem (índice 0). Sozinho não é ótimo —
  * é o ponto de partida do `ordenarPorMenorTrajeto` e o plano B documentado
  * quando o OSRM não responde (§54): melhor que a ordem de digitação, pior que
@@ -140,7 +162,10 @@ export function vizinhoMaisProximo(pontos: Coordenada[], retornar: boolean): num
  * devolveu: é onde a operação as trata — corrigir o endereço ou marcar no
  * mapa — sem contaminar a sequência calculada.
  */
-export function ordemCompleta(ordem: readonly string[], naoRoteirizaveis: readonly string[]): string[] {
+export function ordemCompleta(
+  ordem: readonly string[],
+  naoRoteirizaveis: readonly string[],
+): string[] {
   const vistas = new Set(ordem);
   return [...ordem, ...naoRoteirizaveis.filter((c) => !vistas.has(c))];
 }

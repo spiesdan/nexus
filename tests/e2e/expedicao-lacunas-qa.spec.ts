@@ -84,9 +84,11 @@ async function criarCargaComDuasParadas(page: Page, prefixo: string): Promise<Ca
 
   const rota = await page.request.get(`/api/v1/shipments/${id}/rota`);
   expect(rota.status()).toBe(200);
-  const paradas = ((await rota.json()) as {
-    data: { paradas: { chave: string; cliente: string; destination_id: string | null }[] };
-  }).data.paradas;
+  const paradas = (
+    (await rota.json()) as {
+      data: { paradas: { chave: string; cliente: string; destination_id: string | null }[] };
+    }
+  ).data.paradas;
   expect(paradas, "as duas paradas precisam ser destinos distintos").toHaveLength(2);
 
   // Pino manual: é o caminho do produto que não depende de geocodificador
@@ -110,9 +112,11 @@ async function criarCargaComDuasParadas(page: Page, prefixo: string): Promise<Ca
   }
 
   const relida = await page.request.get(`/api/v1/shipments/${id}/rota`);
-  const paradasRelidas = ((await relida.json()) as {
-    data: { paradas: { chave: string; cliente: string }[] };
-  }).data.paradas;
+  const paradasRelidas = (
+    (await relida.json()) as {
+      data: { paradas: { chave: string; cliente: string }[] };
+    }
+  ).data.paradas;
   const chaveA = paradasRelidas.find((p) => p.cliente.includes(nomes[0]!))?.chave;
   const chaveB = paradasRelidas.find((p) => p.cliente.includes(nomes[1]!))?.chave;
   expect(chaveA && chaveB, "não achei as chaves das duas paradas").toBeTruthy();
@@ -207,7 +211,9 @@ test("ordem manual sobrevive ao recálculo — inclusive depois de salva", async
   );
   await page.getByRole("button", { name: "Salvar ordem" }).click();
   await salvou;
-  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Rota salva" }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "Rota salva" }).first(),
+  ).toBeVisible({ timeout: 60_000 });
 
   await page.reload();
   await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
@@ -248,7 +254,7 @@ test("descartar proposta volta à ordem persistida, sem PATCH", async ({ page })
   );
 
   await abrirOutrasFormas(page);
-  await page.getByRole("button", { name: "Ordenar por distância em linha reta" }).click();
+  await page.getByRole("button", { name: /^(Ordenar paradas|Otimizar rota)$/ }).click();
 
   const linhas = page.locator("#bancada-lista [data-chave]");
   await expect(linhas.first()).toContainText(carga.nomes[1]);
@@ -367,10 +373,9 @@ test("publicar exige motorista e placa, com motivo por campo", async ({ page }) 
   const cargaId = ((await criou.json()) as { data: { id: string } }).data.id;
 
   // Separa a parada: o que se mede aqui é a equipe, não a separação.
-  const separou = await page.request.patch(
-    `/api/v1/shipments/${cargaId}/orders/${pedido.id}`,
-    { data: { separado: true } },
-  );
+  const separou = await page.request.patch(`/api/v1/shipments/${cargaId}/orders/${pedido.id}`, {
+    data: { separado: true },
+  });
   expect(separou.status()).toBe(200);
 
   await page.goto(`/app/expedicao/${cargaId}/rota`);
