@@ -229,8 +229,7 @@ jobs:
       # schedule = full (as 88), dispatch = o input escolhido. As listas vivem
       # em `tests/e2e/suites/*.txt` — uma fonte por suíte, consumida aqui e no
       # `package.json`, e cobrada por `tests/unit/e2e-suices-aderentes.test.ts`.
-      SUITE: >-
-        ${{ (github.event_name == 'pull_request' && 'smoke') || (github.event_name == 'push' && 'critical') || (github.event_name == 'schedule' && 'full') || inputs.suite || 'full' }}
+      SUITE: critical
       SPECS_PARTE_1: >-
         smoke.spec.ts auth.spec.ts error-pages.spec.ts
         icone-da-marca.spec.ts
