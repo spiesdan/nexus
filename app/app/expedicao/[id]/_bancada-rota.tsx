@@ -90,7 +90,7 @@ export function rotuloDaFonte(fonte: string | null | undefined): string | null {
   if (fonte === "nominatim:rua") return "Pino de rua";
   if (fonte === "nominatim:bairro") return "Pino de bairro";
   if (fonte === "nominatim:cidade") return "Pino de cidade";
-  if (fonte === "entrada" || fonte === "manual") return "Porta";
+  if (fonte === "entrada" || fonte === "manual" || fonte === "cnefe") return "Porta";
   return null;
 }
 
