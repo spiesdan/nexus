@@ -79,8 +79,11 @@ async function abrirRota(page: Page, cargaId: string, paradas: number): Promise<
 }
 
 async function medirPosicoes(page: Page, quantidade: number): Promise<void> {
-  const lista = page.locator("#bancada-lista");
-  const coluna = page.getByTestId("bancada-coluna-lista");
+  // O retângulo VISÍVEL da lista é o container que rola; o `#bancada-lista`
+  // interno tem a altura do conteúdo (maior que a janela de propósito) e
+  // compará-lo com o bloco acima daria interseção de um conteúdo recortado.
+  const lista = page.getByTestId("bancada-coluna-lista");
+  const coluna = lista;
   const mapa = page.locator("#etapa-mapa");
   const fora = page.getByTestId("fora-do-mapa");
 
@@ -148,12 +151,10 @@ async function medirPosicoes(page: Page, quantidade: number): Promise<void> {
   }
   const validos = quadros.sort((a, b) => a - b);
   const p95 = validos[Math.floor(validos.length * 0.95)] ?? 0;
-  test
-    .info()
-    .annotations.push({
-      type: "p95-rolagem",
-      description: `${p95.toFixed(1)} ms (${quantidade} paradas)`,
-    });
+  test.info().annotations.push({
+    type: "p95-rolagem",
+    description: `${p95.toFixed(1)} ms (${quantidade} paradas)`,
+  });
 }
 
 test.beforeEach(async ({ page }) => {
