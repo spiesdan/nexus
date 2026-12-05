@@ -274,3 +274,31 @@ O índice ocupa ~32 MB (SC) + ~56 MB (PR) em gzip para 4,6 milhões de pares; o 
 UF e guarda só os municípios/números dos destinos da rodada. Retomável: quem já está
 `geo_fonte = cnefe` não é reprocessado, e `--desde <uuid>` continua pelo id. `--limite <n>`
 corta a rodada; `--revisar-saida <arquivo>` escolhe o nome da fila.
+
+**Estado legado:** `geo_fonte = nominatim:numero` com latitude/longitude nulas e
+`geo_status = pendente` (ex.: `707aedc3`) **não é produzido pelo código atual** — o patch só
+grava essa fonte com estado `ok` e coordenada. É dado inconsistente antigo; a limpeza é
+manual (re-geocodificar ou limpar a fonte), com backup e dry-run, e não bloqueia a operação.
+
+### Varredura diária do CNEFE (cron)
+
+A janela resolve o passivo; o cron diário impede que ele volte. Ele roda o runner empacotado
+(o `.mjs` de ~1,6 MB do caminho operacional do CNEFE) **dentro do container `app`**, com o
+índice em `/dados/cnefe`; a VPS não precisa de node/tsx e nada é baixado no caminho do request.
+
+```bash
+# runner + índice já instalados em /dados/cnefe (o pacote traz o README e o SHA256SUMS)
+# 1) ensaio do comando (não executa)
+DRY_RUN=1 INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe \
+  /var/www/crm/scripts/cnefe-varredura-diaria.sh
+
+# 2) cron diário (root), com log
+# /etc/cron.d/nexus-cnefe
+15 3 * * * root INSTALACAO_DIR=/var/www/crm CNEFE_DIR=/dados/cnefe \
+  /var/www/crm/scripts/cnefe-varredura-diaria.sh >> /var/log/nexus-cnefe.log 2>&1
+```
+
+A varredura grava só `decisao = porta`; a faixa 0,55–0,80 vai para
+`/dados/cnefe/revisar/<data>.jsonl` e não escreve. Sem índice, ela sai em silêncio (o
+self-host sem a operação regional continua igual). Se `SHA256SUMS` existir, o checksum é
+conferido antes de rodar. `CNEFE_ORG` restringe a uma organização; vazio = `--todas`.
