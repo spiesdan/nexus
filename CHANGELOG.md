@@ -8,6 +8,43 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.10.0] — 2026-12-05
+
+### Adicionado
+
+- **CNEFE offline dá o pino de porta aos destinos sem pino** O CNEFE do IBGE passa a ser a varredura offline do pino de porta: com município e número
+  exatos e rua compatível (score >= 0,80), o destino recebe `geo_fonte = cnefe` e a
+  coordenada do par logradouro+número. A faixa 0,55–0,80 vai para uma fila de revisão e não
+  grava; abaixo disso o destino continua sem pino. Pino manual e entrada marcada são
+  intocáveis, e nada é chamado por request — o índice por UF é montado numa janela e o
+  backfill roda com dry-run antes de qualquer escrita.
+
+- **Pin de localização do WhatsApp vira ponto de entrega do pedido** Quando o cliente manda o pino do WhatsApp, o CRM passa a guardá-lo: o evento
+  deixa de ser classificado como texto vazio e de ser descartado antes do INSERT.
+  A conversa mostra "Localização compartilhada" com nome e endereço — sem
+  coordenada no texto, que vai para a tela e para o prompt da IA — e o ponto
+  exato fica em `messages.metadata`, disponível para o fluxo de pedido.
+
+  O cadastro do contato não é alterado pelo pin: quem decide mudar endereço
+  continua sendo o operador.
+
+### Corrigido
+
+- **Mapa da rota fica fixo ao rolar em telas grandes** Em lg, a coluna do mapa fica sticky abaixo do cabeçalho, com altura limitada
+  pela viewport e pela lista; o mapa acompanha a rolagem e para no fim da lista,
+  com o bloco "Fora do mapa" dentro da coluna e rolagem própria, para não
+  engolir o mapa quando há muitas paradas. Sem piso de 50vh no desktop: listas
+  curtas encolhem o mapa junto. Em 390 o mapa continua no fluxo, com piso
+  de 50vh e sem sticky.
+
+- **Endereço incompleto leva ao pedido; recuperação antiga sai da tela** A UI deixa de oferecer "Recuperar endereços". No bloco "Fora do mapa",
+  endereço com campo faltando mostra o campo e o link "Corrigir no pedido";
+  endereço completo sem pino mantém o motivo e a ação "Marcar no mapa", sem
+  regeocodificação no bloco. Pino aproximado continua rotulado e não bloqueia
+  otimizar/publicar.
+
+- **Recuperação de endereços sai; endereço e pino vêm do pedido** A recuperação automática de endereços saiu do produto. O endereço vem do pedido e o pino segue a régua do que o provedor realmente achou: com número, só um imóvel exato vira pino de porta; sem número, rua, bairro ou cidade continuam como aproximados rotulados. Quando não há imóvel nem via, a parada fica sem pino para correção do endereço ou marcação no mapa. O gate de pedido sem logradouro + cidade/CEP continua recusando com o campo.
+
 ## [3.9.0] — 2026-12-04
 
 ### Adicionado
@@ -10099,7 +10136,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.9.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.0...HEAD
+[3.10.0]: https://github.com/spiesdan/nexus/compare/v3.9.0...v3.10.0
 [3.9.0]: https://github.com/spiesdan/nexus/compare/v3.8.0...v3.9.0
 [3.8.0]: https://github.com/spiesdan/nexus/compare/v3.7.1...v3.8.0
 [3.7.1]: https://github.com/spiesdan/nexus/compare/v3.7.0...v3.7.1
