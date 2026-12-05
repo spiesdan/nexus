@@ -163,8 +163,10 @@ export function BancadaRota({
   /** No desktop a lista pode sair de cena e devolver a largura ao mapa. */
   const [recolhida, setRecolhida] = React.useState(false);
   const listaRef = React.useRef<HTMLUListElement>(null);
+  const listaColunaRef = React.useRef<HTMLDivElement>(null);
   const mapaRef = React.useRef<HTMLDivElement>(null);
   const [alturaDoMapa, setAlturaDoMapa] = React.useState<number | null>(null);
+  const [topoSticky, setTopoSticky] = React.useState(0);
   /**
    * O PRIMEIRO DISPARO NÃO ROLA. A página abre com a primeira parada já
    * selecionada (as ações moram na seleção); rolar a linha para "nearest"
@@ -200,22 +202,22 @@ export function BancadaRota({
         setAlturaDoMapa(null);
         return;
       }
-      const lista = listaRef.current;
-      const coluna = mapaRef.current;
-      if (!lista || !coluna) return;
-      const fimDaLista = lista.getBoundingClientRect().bottom;
-      const topoDaColuna = coluna.getBoundingClientRect().top;
-      const alturaDaLista = Math.max(0, Math.round(fimDaLista - topoDaColuna));
-      // Em lg o mapa é sticky abaixo do TopBar (56 px) e nunca maior que a
-      // lista; sem piso de 50vh para lista curta encolher junto.
-      const alturaVisivel = Math.max(0, window.innerHeight - 56);
+      const lista = listaColunaRef.current;
+      if (!lista) return;
+      // O cabeçalho interno é sticky; o mapa precisa parar abaixo dele, não
+      // no topo do main. Medir o header e a lista evita realimentar o próprio
+      // ResizeObserver da coluna do mapa.
+      const header = document.querySelector("[data-carga-header]");
+      const alturaHeader = Math.max(0, Math.round(header?.getBoundingClientRect().height ?? 0));
+      const alturaDaLista = Math.max(0, Math.round(lista.getBoundingClientRect().height));
+      const alturaVisivel = Math.max(0, window.innerHeight - 56 - alturaHeader);
+      setTopoSticky(alturaHeader);
       setAlturaDoMapa(Math.min(alturaDaLista, alturaVisivel));
     };
     medir();
     const observador =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
-    if (listaRef.current) observador?.observe(listaRef.current);
-    if (mapaRef.current) observador?.observe(mapaRef.current);
+    if (listaColunaRef.current) observador?.observe(listaColunaRef.current);
     window.addEventListener("resize", medir);
     return () => {
       observador?.disconnect();
@@ -305,7 +307,10 @@ export function BancadaRota({
         )}
       >
         {/* ── LISTA / CONTROLES ─────────────────────────────────────────── */}
-        <div className={cn("min-w-0 space-y-3", vista === "mapa" && "hidden lg:block")}>
+        <div
+          ref={listaColunaRef}
+          className={cn("min-w-0 space-y-3", vista === "mapa" && "hidden lg:block")}
+        >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-base font-medium text-text">{t("Paradas da rota")}</h2>
@@ -490,10 +495,13 @@ export function BancadaRota({
         <div
           ref={mapaRef}
           className={cn(
-            "flex min-w-0 flex-col lg:sticky lg:top-0 lg:self-start",
-            vista === "lista" && "hidden lg:block",
+            "flex min-w-0 flex-col lg:sticky lg:self-start",
+            vista === "lista" && "hidden lg:flex",
           )}
-          style={alturaDoMapa != null ? { height: `${alturaDoMapa}px` } : undefined}
+          style={{
+            ...(alturaDoMapa != null ? { height: `${alturaDoMapa}px` } : {}),
+            ...(topoSticky > 0 ? { top: `${topoSticky}px` } : {}),
+          }}
         >
           {mapa}
           {blocoForaDoMapa}
