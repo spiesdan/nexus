@@ -27,6 +27,10 @@
 #   CNEFE_ORG       uuid de uma organização (obrigatório, salvo opt-in abaixo)
 #   CNEFE_TODAS=1   opt-in explícito para --todas (nunca por acidente no cron)
 #   CNEFE_UF        UFs do índice (default SC,PR)
+#
+# O compose do proxy é escolhido como no kit: REVERSE_PROXY do .env da
+# instalação (default caddy). Só com REVERSE_PROXY=traefik o arquivo
+# docker-compose.traefik.yml é lido/exigido; no modo caddy ele não é preciso.
 #   DRY_RUN=1       só imprime o comando (para o teste e para o runbook)
 #
 # Contrato com o cron: `docker compose run --rm --no-deps` NUNCA recria, para
@@ -46,12 +50,32 @@ UF="${CNEFE_UF:-SC,PR}"
 DRY_RUN="${DRY_RUN:-0}"
 
 cd "$INSTALACAO_DIR"
-for arquivo in docker-compose.prod.yml docker-compose.traefik.yml .env; do
+for arquivo in docker-compose.prod.yml .env; do
   if [ ! -f "$arquivo" ]; then
     echo "cnefe: falta $arquivo em $INSTALACAO_DIR" >&2
     exit 2
   fi
 done
+
+# Mesma regra do kit (hostgator-setup-kit/_common.sh, dc()/dc_files()):
+# proxy padrão caddy; o compose do traefik só entra quando o .env manda.
+valor_env() {
+  local chave="$1"
+  sed -n "s/^[[:space:]]*${chave}[[:space:]]*=[[:space:]]*//p" .env \
+    | tail -n1 | tr -d '\r' \
+    | sed -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+REVERSE_PROXY="$(valor_env REVERSE_PROXY | tr '[:upper:]' '[:lower:]')"
+REVERSE_PROXY="${REVERSE_PROXY:-caddy}"
+COMPOSE_FILES=(-f docker-compose.prod.yml)
+if [ "$REVERSE_PROXY" = "traefik" ]; then
+  if [ ! -f docker-compose.traefik.yml ]; then
+    echo "cnefe: REVERSE_PROXY=traefik mas falta docker-compose.traefik.yml em $INSTALACAO_DIR" >&2
+    exit 2
+  fi
+  COMPOSE_FILES+=(-f docker-compose.traefik.yml)
+fi
+
 if [ ! -f "$RUNNER" ]; then
   echo "cnefe: runner ausente em $RUNNER" >&2
   exit 2
@@ -98,9 +122,7 @@ else
 fi
 
 comando=(
-  docker compose
-  -f docker-compose.prod.yml
-  -f docker-compose.traefik.yml
+  docker compose "${COMPOSE_FILES[@]}"
   run --rm --no-deps
   -v "$CNEFE_DIR:/dados/cnefe"
   app node "/dados/cnefe/$(basename "$RUNNER")" "${args[@]}"
