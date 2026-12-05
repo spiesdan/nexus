@@ -47,12 +47,17 @@ const ANA = "11111111-1111-4111-8111-111111111111";
 const CARGA = "33333333-3333-4333-8333-333333333333";
 const BASE = { lat: 0, lng: 0 };
 
-/** Base em 0,0; A/C ~1,11 km (empate), B 1,22 km, D 3,34 km. */
+/**
+ * Base em 0,0; distâncias TODAS distintas: A 1.001 m, C 1.112 m, B 1.890 m,
+ * D 3.336 m. A e B estão no mesmo eixo (B fica 0,8 km de A), e C no lado
+ * oposto. O vizinho mais próximo vai A→B→D→C (C 1.112 m por último), então a
+ * mutação reprova; mas a ordem radial não depende de empate.
+ */
 const PONTOS = [
-  { chave: "A", lat: 0, lng: 0.01 },
-  { chave: "B", lat: 0, lng: 0.011 },
-  { chave: "C", lat: 0, lng: -0.01 },
-  { chave: "D", lat: 0, lng: 0.03 },
+  { chave: "A", lat: 0.009, lng: 0 },
+  { chave: "B", lat: 0.017, lng: 0 },
+  { chave: "C", lat: -0.01, lng: 0 },
+  { chave: "D", lat: 0.03, lng: 0 },
 ];
 
 function banco() {
@@ -193,12 +198,37 @@ describe("POST /rota/otimizar — distância a partir da base", () => {
       const p = coords.get(chave)!;
       return haversineM(BASE, p);
     });
-    // Os números são a prova: A/C ~1111 m, B ~1222 m, D ~3336 m.
+    // A prova é a PROPRIEDADE, não a ordem de digitação do fixture: a
+    // distância radial não cai em nenhum passo e nenhuma parada some/duplica.
     for (let i = 1; i < distancias.length; i += 1) {
       expect(
         distancias[i]!,
         `parada ${corpo.data.ordem[i]} (${distancias[i]!.toFixed(1)} m) veio depois de ${corpo.data.ordem[i - 1]} (${distancias[i - 1]!.toFixed(1)} m)`,
       ).toBeGreaterThanOrEqual(distancias[i - 1]!);
+    }
+    expect(new Set(corpo.data.ordem)).toEqual(new Set(PONTOS.map((p) => p.chave)));
+    expect(corpo.data.ordem).toHaveLength(PONTOS.length);
+    // Com distâncias DISTINTAS, a sequência exata é determinística:
+    // A 1001 → C 1112 → B 1890 → D 3336.
+    expect(corpo.data.ordem).toEqual(["A", "C", "B", "D"]);
+  });
+
+  it("input embaralhado não muda a ordem radial", async () => {
+    // O QA mandou [B,C,A,D]; sem empate, a saída continua [A,C,B,D]. Se alguém
+    // voltar a ordenar pelo índice do input, este caso reprova.
+    const embaralhado = [PONTOS[1]!, PONTOS[2]!, PONTOS[0]!, PONTOS[3]!];
+    vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      carga: carga as never,
+      itens: [],
+      paradas: embaralhado.map(parada) as never,
+    });
+    const res = await chamar({ modo: "distancia" });
+    expect(res.status).toBe(200);
+    const corpo = (await res.json()) as { data: { ordem: string[] } };
+    const coords = new Map(PONTOS.map((p) => [p.chave, p]));
+    const distancias = corpo.data.ordem.map((chave) => haversineM(BASE, coords.get(chave)!));
+    for (let i = 1; i < distancias.length; i += 1) {
+      expect(distancias[i]!).toBeGreaterThanOrEqual(distancias[i - 1]!);
     }
     expect(corpo.data.ordem).toEqual(["A", "C", "B", "D"]);
   });
