@@ -50,6 +50,9 @@ export interface PontoParadaMapa {
   veiculoRotulo?: string | null;
   /** Precisão do PINO: confirmada (borda sólida) × aproximada (borda tracejada). */
   precisao?: "confirmada" | "aproximada";
+  /** Fonte e desvio do pino — o balão diz "Porta · 6 m" no CNEFE. */
+  geo_fonte?: string | null;
+  geo_precisao_m?: number | null;
   pedidos: { order_id: string; numero: number; total_cents: number; status: string }[];
 }
 
@@ -518,6 +521,11 @@ export function MapaRota({
       const popup = novoBaliao(
         `<b>#${p.ordem} ${esc(p.cliente)}</b>` +
           (p.endereco ? `<br>${esc(p.endereco)}` : "") +
+          (p.geo_fonte === "cnefe"
+            ? `<br><span style="color:${PINOS.entregue.cor}">${esc(t("Porta"))}${
+                p.geo_precisao_m != null ? ` · ${Math.round(p.geo_precisao_m)} m` : ""
+              }</span>`
+            : "") +
           (p.entrada
             ? `<br><span style="color:${PINOS.entregue.cor}">${esc(t("Entrada marcada"))}${
                 p.entrada.referencia ? ` · ${esc(p.entrada.referencia)}` : ""

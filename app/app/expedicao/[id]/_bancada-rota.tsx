@@ -90,7 +90,14 @@ export function rotuloDaFonte(fonte: string | null | undefined): string | null {
   if (fonte === "nominatim:rua") return "Pino de rua";
   if (fonte === "nominatim:bairro") return "Pino de bairro";
   if (fonte === "nominatim:cidade") return "Pino de cidade";
-  if (fonte === "entrada" || fonte === "manual" || fonte === "cnefe") return "Porta";
+  if (
+    fonte === "entrada" ||
+    fonte === "manual" ||
+    fonte === "cnefe" ||
+    fonte === "nominatim:numero"
+  ) {
+    return "Porta";
+  }
   return null;
 }
 
@@ -423,6 +430,13 @@ export function BancadaRota({
                               <Badge variant="warning">{t("Sem coordenada")}</Badge>
                             ) : parada.precisao === "aproximada" ? (
                               <Badge variant="neutral">{t("Pino aproximado")}</Badge>
+                            ) : rotuloDaFonte(parada.geo_fonte) ? (
+                              <Badge variant="success">
+                                {t(rotuloDaFonte(parada.geo_fonte) as string)}
+                                {parada.geo_precisao_m != null
+                                  ? ` · ${Math.round(parada.geo_precisao_m)} m`
+                                  : ""}
+                              </Badge>
                             ) : parada.precisao === "confirmada" ? (
                               <Badge variant="success">{t("Pino confirmado")}</Badge>
                             ) : (

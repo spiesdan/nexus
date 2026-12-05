@@ -166,6 +166,13 @@ describe("BancadaRota", () => {
     expect(aoMarcar).toHaveBeenCalledWith("p5");
   });
 
+  it("pino do CNEFE mostra Porta com o desvio medido", () => {
+    montar("p1", vi.fn(), [
+      parada({ chave: "p1", geo_fonte: "cnefe", geo_precisao_m: 6 }),
+    ]);
+    expect(screen.getByText("Porta · 6 m")).toBeInTheDocument();
+  });
+
   it("precisão ausente não vira \"Pino confirmado\"", () => {
     montar();
     // p3 não tem coordenada; some uma parada sem precisão informada.

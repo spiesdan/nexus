@@ -34,6 +34,20 @@ describe("agruparParadas", () => {
     expect(paradas[0]?.endereco).toBe("Rua X, 10");
   });
 
+  it("preserva geo_fonte e geo_precisao_m da parada (Porta · 6 m)", () => {
+    const paradas = agruparParadas([
+      item({
+        order_id: "a",
+        contact_id: "c1",
+        cliente_nome: "Mercado A",
+        geo_status: "ok",
+        geo_fonte: "cnefe",
+        geo_precisao_m: 6,
+      }),
+    ]);
+    expect(paradas[0]).toMatchObject({ geo_fonte: "cnefe", geo_precisao_m: 6 });
+  });
+
   it("mesmo cliente com endereços diferentes vira destinos diferentes (prompt §8, teste 1)", () => {
     const paradas = agruparParadas([
       item({ order_id: "a", contact_id: "c1", cliente_nome: "Mercado A", numero: 1021, sequencia: 1, endereco_entrega: "Rua X, 100" }),
