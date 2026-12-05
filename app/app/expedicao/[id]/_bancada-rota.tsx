@@ -217,7 +217,9 @@ export function BancadaRota({
       if (typeof linhaFora?.scrollIntoView === "function") {
         linhaFora.scrollIntoView({ block: "nearest" });
       }
-      linhaFora?.focus({ preventScroll: true });
+      // Um quadro depois: o clique no botão da lista ainda pode devolver o foco
+      // ao botão no mesmo turno; o foco no bloco é o destino final.
+      window.requestAnimationFrame(() => linhaFora?.focus({ preventScroll: true }));
       return;
     }
     if (!listaRef.current) return;
