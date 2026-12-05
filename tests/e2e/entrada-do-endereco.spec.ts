@@ -107,6 +107,10 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   // é do cartão. Sem escopo, o getByText solto resolve os dois e viola o modo
   // estrito — foi o que derrubou o critical na main.
   const listaDeParadas = page.getByRole("list", { name: "Paradas na ordem" });
+  // As AÇÕES e o chip da parada selecionada vivem no painel do roteirizador,
+  // não na lista do mapa; o bloco "Fora do mapa" tem um botão com o mesmo
+  // rótulo. O testid é o escopo estável do cartão/ações da parada.
+  const acoesDaParada = page.getByTestId("acoes-da-parada");
 
   // 1. O aviso é do CADASTRO, não do mapa: a parada diz que não há número.
   await expect(listaDeParadas.getByText("sem número no cadastro")).toBeVisible({ timeout: 30_000 });
@@ -117,7 +121,7 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   await expect(page.getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
 
   // 3. A saída que existe é marcar a entrada — e ela está na tela.
-  const marcar = listaDeParadas.getByRole("button", { name: "Marcar no mapa" });
+  const marcar = acoesDaParada.getByRole("button", { name: "Marcar no mapa" });
   await expect(marcar).toBeVisible();
 
   // 4. O resumo antes de despachar conta a parada que ainda não tem entrada.
@@ -161,8 +165,8 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
 
   // 6. A tela reflete o novo estado: o pino é a porta, com a referência.
   await page.reload();
-  await expect(listaDeParadas.getByText("Entrada marcada")).toBeVisible({ timeout: 30_000 });
-  await expect(listaDeParadas.getByText(/portão azul, entrar pelos fundos/)).toBeVisible();
+  await expect(acoesDaParada.getByText("Entrada marcada")).toBeVisible({ timeout: 30_000 });
+  await expect(acoesDaParada.getByText(/portão azul, entrar pelos fundos/)).toBeVisible();
   // E o aviso some — o endereço continua sem número, mas agora tem entrada.
   await expect(listaDeParadas.getByText("sem número no cadastro")).toHaveCount(0);
   await expect(page.getByText(/sem entrada marcada/)).toHaveCount(0);
@@ -252,6 +256,6 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
 
   // E na tela da 2ª carga o aviso também não aparece — sem clique nenhum.
   await page.goto(`/app/expedicao/${carga2}/rota`);
-  await expect(listaDeParadas.getByText("Entrada marcada")).toBeVisible({ timeout: 30_000 });
+  await expect(acoesDaParada.getByText("Entrada marcada")).toBeVisible({ timeout: 30_000 });
   await expect(listaDeParadas.getByText("sem número no cadastro")).toHaveCount(0);
 });
