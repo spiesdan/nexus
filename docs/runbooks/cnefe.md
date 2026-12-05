@@ -4,23 +4,24 @@
 > (`lib/rotas/cnefe.ts`, `scripts/cnefe-*.ts|py`, PR #1123). Isto **não** é geocodificação por
 > request: o índice é montado numa janela e o backfill roda contra ele.
 
-## 0. Decisão de imagem (por que não roda dentro do app)
+## 0. Decisão de imagem (runner empacotado, sem node/tsx na VPS)
 
-A imagem de produção é **standalone** (Next `output: standalone`): ela não leva `scripts/`,
-`tsx` nem as dependências de desenvolvimento. Por isso o CNEFE **não** tem como rodar dentro do
-container `app`, e criar um alvo Docker `ops` agora exigiria uma imagem publicada nova
-(pipeline + packaging) para uma operação de janela rara.
+A imagem de produção é **standalone** (Next `output: standalone`): não leva `scripts/`, `tsx`
+nem dependências de desenvolvimento. Mas ela roda em `node:22-alpine` e **tem o `node`**.
 
-Decisão desta frente: **executar a partir de um checkout do repositório** (na VPS ou numa
-máquina de operação com acesso à rede do banco), com Node 22 + `pnpm`, ou num container
-efêmero `node:22` com o checkout montado. Reavaliar imagem `ops` se a operação virar recorrente.
+Decisão desta frente: **não criar uma imagem `ops`**. O runner é um único `.mjs` empacotado
+(`pnpm cnefe:empacotar`, ~1,6 MB) que roda com o `node` **de dentro do container `app`**, via
+`docker compose run`. A VPS não precisa de node, pnpm ou tsx; precisa apenas do arquivo do
+runner e do índice em `/dados/cnefe/`. Reavaliar imagem `ops` se a operação virar recorrente.
 
 Nada aqui escreve em produção sozinho: `--executar` é explícito e o dry-run é o padrão.
 
 ## 1. Pré-requisitos
 
-- Checkout do repositório no **mesmo release** da instalação (`git checkout vX.Y.Z`).
-- Node ≥ 22 e `pnpm` 9 (ou container `node:22`).
+- O runner empacotado (`dist/cnefe-destinos.mjs`) e o índice (§2) — o processo em si roda no
+  container `app`, sem instalar Node/tsx na VPS.
+- Numa máquina de operação, Node ≥ 22 e `pnpm` 9 **só para empacotar o runner** (ou para montar
+  o índice); não é requisito da VPS.
 - Python 3 com `duckdb` **apenas para montar o índice** (`python3 -m pip install duckdb`).
 - Acesso à rede do banco/Supabase da instalação e o `.env` dela (nunca copie o service role
   para chat, ticket ou arquivo compartilhado).
