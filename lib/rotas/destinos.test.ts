@@ -70,6 +70,37 @@ describe("endereço efetivo e snapshot", () => {
     expect(semRua.chave).toContain("Rua A");
   });
 
+  it("pedido com outro número/cidade vence o contato e não herda o pino dele", () => {
+    const s = snapshotDoDestino(
+      contato,
+      "Mercado Central",
+      "Rua das Acacias, 900 — Centro, Mafra/SC, 89460-000",
+    );
+    expect(s).toMatchObject({
+      endereco: "Rua das Acacias, 900 — Centro, Mafra/SC, 89460-000",
+      numero: "900",
+      bairro: "Centro",
+      cidade: "Mafra",
+      uf: "SC",
+      cep: "89460-000",
+      latitude: null,
+      longitude: null,
+      geo_status: "pendente",
+      geo_fonte: null,
+    });
+  });
+
+  it("pedido no MESMO endereço do contato ainda completa com o cadastro e herda o pino", () => {
+    const s = snapshotDoDestino(contato, "Mercado Central", "Rua A, 100");
+    expect(s).toMatchObject({
+      numero: "100",
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      latitude: -26.17,
+      geo_status: "ok",
+    });
+  });
+
   it("o snapshot guarda as partes do endereço e a coordenada vigente", () => {
     const s = snapshotDoDestino(contato, "Mercado Central", "Rua A, 100");
     expect(s).toMatchObject({

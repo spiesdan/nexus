@@ -137,3 +137,75 @@ export function cidadeSemEstado(
   }
   return texto;
 }
+
+/**
+ * A LINHA DE VOLTA PARA AS PARTES — o caminho inverso de `enderecoEmLinha`.
+ *
+ * O destino guarda a linha formatada e também as partes soltas, mas as partes
+ * podem ter vindo do CONTATO quando o pedido tinha endereço próprio (defeito
+ * medido no QA do CNEFE: pedido Mafra/900, contato Canoinhas/530). Quem vai
+ * geocodificar/CNEFE precisa das partes do PEDIDO; a linha é a fonte que o
+ * pedido escreveu.
+ *
+ * Formato aceito: "Rua X, 123 — Lote 5 — Centro, Cidade/UF, 89460-000" (o
+ * complemento, quando existe, é o segmento do meio). O número é o segundo
+ * segmento antes do travessão quando é dígito; "S/N"/"SN"/"KM 12" também são
+ * número de cadastro. Bairro, cidade/UF e CEP saem da última parte.
+ */
+export function partesDoEnderecoEmLinha(linha: string | null | undefined): EnderecoEstruturado {
+  const texto = limparTextoDoEndereco(linha);
+  if (!texto) return {};
+  const segmentos = texto.split(/[—–]/).map((s) => limparTextoDoEndereco(s)).filter(Boolean);
+  const principal = segmentos[0] ?? "";
+  const complementoDoMeio = segmentos.length > 2 ? segmentos.slice(1, -1).join(" — ") : null;
+  const localidade = segmentos.length > 1 ? segmentos[segmentos.length - 1]! : "";
+
+  const pedacos = principal.split(",").map((p) => limparTextoDoEndereco(p)).filter(Boolean);
+  let logradouro = pedacos[0] ?? null;
+  let numeroEnd: string | null = null;
+  const resto: string[] = [];
+  const numeroDeCadastro = /^(\d{1,6}[A-Za-z]?|S\/?N|KM\s*\d+)$/i;
+  if (pedacos[1] && numeroDeCadastro.test(pedacos[1])) {
+    numeroEnd = pedacos[1];
+    resto.push(...pedacos.slice(2));
+  } else {
+    resto.push(...pedacos.slice(1));
+  }
+  // Sem vírgula, o número pode estar colado no fim da rua ("RUA X 123").
+  if (!numeroEnd && logradouro) {
+    const colado = logradouro.match(/^(.*?)[\s,]+(\d{1,6})\s*$/);
+    if (colado && /\p{L}/u.test(colado[1] ?? "")) {
+      logradouro = colado[1]!.trim();
+      numeroEnd = colado[2]!;
+    }
+  }
+  const complemento = [complementoDoMeio, ...resto].filter(Boolean).join(" — ") || null;
+
+  let bairro: string | null = null;
+  let cidade: string | null = null;
+  let uf: string | null = null;
+  let cep: string | null = null;
+  for (const segmento of localidade.split(",").map((s) => limparTextoDoEndereco(s)).filter(Boolean)) {
+    if (/^\d{5}-?\d{3}$/.test(segmento)) {
+      cep = segmento;
+      continue;
+    }
+    const municipio = segmento.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+    if (municipio && !cidade) {
+      cidade = municipio[1]?.trim() ?? null;
+      uf = municipio[2]?.trim().toUpperCase() ?? null;
+      continue;
+    }
+    if (!cidade) bairro = bairro ? `${bairro}, ${segmento}` : segmento;
+  }
+
+  return {
+    logradouro,
+    numero_end: numeroEnd,
+    complemento,
+    bairro,
+    cidade,
+    uf,
+    cep,
+  };
+}

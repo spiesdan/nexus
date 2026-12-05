@@ -235,3 +235,42 @@ Flags: `--alvo destinos|contatos|todos` (default `destinos`), `--limite <n>`, `-
 - **Atualização automática da malha viária** dentro do produto: não existe. É operação da máquina
   geográfica.
 - **Perfil de caminhão** com restrições de altura/peso: não implementado.
+
+### 8.1 CNEFE offline (pino de porta sem request)
+
+O CNEFE (IBGE) cobre o número da casa de forma censitária. Ele **não** é chamado por
+request: o índice é montado por UF numa janela e o backfill casa os destinos que ainda
+não têm pino de porta. A chamada online continua sendo o Nominatim.
+
+```bash
+# 0) uma vez: leitor de parquet no Python da VPS
+python3 -m pip install duckdb
+
+# 1) monta o índice por UF a partir do parquet agregado (logradouro+número)
+python3 scripts/cnefe-indexar.py \
+  --parquet /dados/cnefe.parquet --saida /dados/cnefe --uf SC,PR
+# saída: cnefe-sc.jsonl.gz, cnefe-pr.jsonl.gz e cnefe-municipios.json.gz
+
+# 2) ensaio: NÃO grava nada; imprime só contagens por decisão/motivo/faixa de score
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/cnefe-destinos.ts --org <organization_id> --indice /dados/cnefe --dry-run
+
+# 3) execução na janela: grava só score >= 0,80 (par exato de número)
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/cnefe-destinos.ts --org <organization_id> --indice /dados/cnefe --executar
+
+# 4) prova de um destino (prefixo do id; imprime estado, sem endereço)
+pnpm exec tsx --env-file=.env --env-file=.env.local \
+  scripts/cnefe-destinos.ts --org <organization_id> --indice /dados/cnefe --provar 9ee370a7
+```
+
+A régua: município + número **exatos**; a rua é comparada por tokens (tipo de via e
+conector não contam) e o CEP desempata. Score `>= 0,80` grava `geo_fonte = cnefe`; a faixa
+`0,55–0,80` vai para `cnefe-revisar-<ts>.jsonl` e **não** escreve no banco; abaixo disso o
+destino fica como estava. Pino manual e entrada marcada (`entrada_id`) nunca são tocados.
+Duas ruas diferentes com o mesmo número e score próximo viram revisão, não sorteio.
+
+O índice ocupa ~32 MB (SC) + ~56 MB (PR) em gzip para 4,6 milhões de pares; o script lê por
+UF e guarda só os municípios/números dos destinos da rodada. Retomável: quem já está
+`geo_fonte = cnefe` não é reprocessado, e `--desde <uuid>` continua pelo id. `--limite <n>`
+corta a rodada; `--revisar-saida <arquivo>` escolhe o nome da fila.

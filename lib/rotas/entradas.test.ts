@@ -93,6 +93,10 @@ describe("pinoEhDaPorta", () => {
     expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: "nominatim:numero" })).toBe(true);
   });
 
+  it("par exato do CNEFE é a porta", () => {
+    expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: "cnefe" })).toBe(true);
+  });
+
   it("pino manual anterior à 0311 também é a porta — foi um humano que marcou", () => {
     expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: FONTE_MANUAL })).toBe(true);
   });

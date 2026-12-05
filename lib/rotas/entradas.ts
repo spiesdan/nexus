@@ -13,9 +13,10 @@
  *     culpar o mapa, a tela precisa dizer que o número não existe.
  *   - "Tentar de novo" só faz sentido quando há número. Sem número, o botão é
  *     uma promessa que o código não pode cumprir.
- *   - o único caminho para a porta é alguém marcar a entrada — e essa marcação
- *     vale para as cargas seguintes do mesmo endereço, porque é o endereço que
- *     se repete, não a parada.
+ *   - os caminhos para a porta são a entrada marcada (0311), o nó de casa do
+ *     OSM e o par exato do CNEFE; a marcação de entrada vale para as cargas
+ *     seguintes do mesmo endereço, porque é o endereço que se repete, não a
+ *     parada.
  */
 
 /** O pino que veio de uma entrada marcada (0311) — a porta, não a rua. */
@@ -33,6 +34,12 @@ export const FONTE_MANUAL = "manual";
  * é a porta. `nominatim:rua` para no meio da rua, `bairro`/`cidade` no centroide.
  */
 export const FONTE_NUMERO = "nominatim:numero";
+
+/**
+ * O par logradouro+número veio do CNEFE offline: é a porta do censo, com o
+ * desvio do centroide do setor. Grava só com score >= 0,80 (ver `cnefe.ts`).
+ */
+export const FONTE_CNEFE = "cnefe";
 
 export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
 
@@ -127,14 +134,15 @@ export interface ParadaParaAviso {
 
 /**
  * O pino já é a porta: veio de uma entrada marcada, de um pino manual anterior
- * à 0311, ou de um nó de casa do OpenStreetMap.
+ * à 0311, de um nó de casa do OpenStreetMap ou do par do CNEFE.
  */
 export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte">): boolean {
   if (p.geo_status !== "ok") return false;
   return (
     p.geo_fonte === FONTE_ENTRADA ||
     p.geo_fonte === FONTE_MANUAL ||
-    p.geo_fonte === FONTE_NUMERO
+    p.geo_fonte === FONTE_NUMERO ||
+    p.geo_fonte === FONTE_CNEFE
   );
 }
 

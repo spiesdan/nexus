@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { cidadeSemEstado, enderecoDaRua, enderecoEmLinha, municipioEmLinha } from "./endereco-em-linha";
+import {
+  cidadeSemEstado,
+  enderecoDaRua,
+  enderecoEmLinha,
+  municipioEmLinha,
+  partesDoEnderecoEmLinha,
+} from "./endereco-em-linha";
 
 describe("enderecoEmLinha", () => {
   it("monta o endereço completo", () => {
@@ -145,5 +151,49 @@ describe("municipioEmLinha (cidade na busca de cliente)", () => {
     expect(municipioEmLinha(null)).toBe("");
     expect(municipioEmLinha({})).toBe("");
     expect(municipioEmLinha({ cidade: "NULL", uf: "  " })).toBe("");
+  });
+});
+
+describe("partesDoEnderecoEmLinha (o caminho inverso)", () => {
+  it("separa rua, número, bairro, cidade/UF e CEP da linha formatada", () => {
+    expect(
+      partesDoEnderecoEmLinha("Rua das Acacias, 900 — Centro, Mafra/SC, 89460-000"),
+    ).toMatchObject({
+      logradouro: "Rua das Acacias",
+      numero_end: "900",
+      bairro: "Centro",
+      cidade: "Mafra",
+      uf: "SC",
+      cep: "89460-000",
+    });
+  });
+
+  it("o complemento é o segmento do meio, não a cidade", () => {
+    expect(
+      partesDoEnderecoEmLinha("Rua X, 123 — Lote 5 — Centro, Canoinhas/SC, 89460-000"),
+    ).toMatchObject({
+      logradouro: "Rua X",
+      numero_end: "123",
+      complemento: "Lote 5",
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+  });
+
+  it("S/N e número colado no fim da rua continuam sendo número de cadastro", () => {
+    expect(partesDoEnderecoEmLinha("Rua Sem Numero, S/N — Centro, Mafra/SC").numero_end).toBe("S/N");
+    expect(partesDoEnderecoEmLinha("Rua Colada 123 — Centro, Mafra/SC")).toMatchObject({
+      logradouro: "Rua Colada",
+      numero_end: "123",
+    });
+  });
+
+  it("linha sem localidade não inventa cidade", () => {
+    expect(partesDoEnderecoEmLinha("Rua X, 10")).toMatchObject({
+      logradouro: "Rua X",
+      numero_end: "10",
+      cidade: null,
+    });
   });
 });
