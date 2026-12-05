@@ -229,7 +229,7 @@ export function BancadaRota({
         foraDoMapa.length > 0 ? (
         <section
           aria-label={t("Fora do mapa")}
-          className="mt-3 rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+          className="mt-3 max-h-64 shrink-0 overflow-y-auto rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="font-medium">

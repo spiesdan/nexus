@@ -105,11 +105,11 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     const trecho = FONTE.slice(onde("<MapaRota"), onde("<MapaRota") + 300);
     expect(trecho).toContain("esticar");
     expect(FONTE).toContain(
-      'id="etapa-mapa" className="flex min-h-0 min-w-0 flex-1 flex-col',
+      'id="etapa-mapa" className="flex min-h-0 min-w-0 flex-1 shrink-0 flex-col',
     );
     expect(mapa).toContain("flex min-h-0 flex-1 flex-col");
     expect(mapa).toContain("min-h-[50vh] flex-1");
-    expect(mapa).toContain("lg:min-h-0 lg:max-h-none");
+    expect(mapa).toContain("lg:min-h-[20rem] lg:max-h-none");
   });
 
   it("os painéis vêm DEPOIS do mapa, num grid próprio", () => {
