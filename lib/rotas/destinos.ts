@@ -17,7 +17,7 @@
  * Quem NÃO mora aqui: nome do cliente, telefone, itens (são do contato/pedido),
  * e a atribuição de veículo (é da parada, migration 0307).
  */
-import { enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
+import { enderecoEmLinha, partesDoEnderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 
 export interface ContatoParaDestino {
@@ -95,21 +95,61 @@ export function snapshotDoDestino(
   enderecoDoPedido: string | null,
 ): SnapshotDoDestino {
   const endereco = enderecoEfetivo(enderecoDoPedido, contato);
+  const linhaDoPedido = linhaComRua(enderecoDoPedido);
+  const partesDoPedido = linhaDoPedido ? partesDoEnderecoEmLinha(linhaDoPedido) : null;
+  // O pedido só pode COMPLETAR com o cadastro quando rua e número são os
+  // mesmos. Pedido em Mafra/900 com cadastro em Canoinhas/530 é outro
+  // endereço: número, cidade e CEP do contato não participam do destino (o
+  // defeito medido no QA do CNEFE). Quando a linha do pedido não tem rua, o
+  // endereço efetivo É o do cadastro e a herança continua valendo.
+  const mesmoEndereco =
+    partesDoPedido != null &&
+    contato != null &&
+    chaveDeRua(partesDoPedido.logradouro) === chaveDeRua(contato.logradouro) &&
+    chaveDeNumero(partesDoPedido.numero_end) === chaveDeNumero(contato.numero_end);
+  const doPedido = partesDoPedido != null;
+  const completa = (doPedidoValor: string | null | undefined, doContato: string | null | undefined) =>
+    doPedidoValor ?? (doPedido && !mesmoEndereco ? null : (doContato ?? null));
+  // Coordenada do contato só vale para o MESMO endereço; herdá-la para outro
+  // endereço era o defeito original ("a coordenada vinha do contact_id").
+  const herdaGeo = contato?.latitude != null && (!doPedido || mesmoEndereco);
   return {
     contact_id: contato?.id ?? null,
     chave: chaveDoDestino(contato?.id ?? null, nomeCliente, endereco),
     endereco,
-    numero: contato?.numero_end ?? null,
-    complemento: contato?.complemento ?? null,
-    bairro: contato?.bairro ?? null,
-    cidade: contato?.cidade ?? null,
-    uf: contato?.uf ?? null,
-    cep: contato?.cep ?? null,
-    latitude: contato?.latitude ?? null,
-    longitude: contato?.longitude ?? null,
+    numero: doPedido
+      ? (partesDoPedido?.numero_end ?? (mesmoEndereco ? contato?.numero_end ?? null : null))
+      : (contato?.numero_end ?? null),
+    complemento: completa(partesDoPedido?.complemento, contato?.complemento),
+    bairro: completa(partesDoPedido?.bairro, contato?.bairro),
+    cidade: completa(partesDoPedido?.cidade, contato?.cidade),
+    uf: completa(partesDoPedido?.uf, contato?.uf),
+    cep: completa(partesDoPedido?.cep, contato?.cep),
+    latitude: herdaGeo ? (contato?.latitude ?? null) : null,
+    longitude: herdaGeo ? (contato?.longitude ?? null) : null,
     // Sem endereço não há o que geocodificar: já nasce "não encontrado", em
     // vez de "pendente" para sempre (pendente sem alvo é fila infinita).
-    geo_status: endereco ? (contato?.latitude != null ? "ok" : "pendente") : "nao_encontrado",
-    geo_fonte: contato?.latitude != null ? (contato.geo_fonte ?? null) : null,
+    geo_status: endereco ? (herdaGeo ? "ok" : "pendente") : "nao_encontrado",
+    geo_fonte: herdaGeo ? (contato?.geo_fonte ?? null) : null,
   };
+}
+
+/** Rua comparável para decidir se o pedido é o MESMO endereço do cadastro. */
+function chaveDeRua(valor: string | null | undefined): string {
+  return (valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Número comparável: "053" = 53; "S/N" = "SN"; vazio fica vazio. */
+function chaveDeNumero(valor: string | null | undefined): string {
+  const v = (valor ?? "").trim().toUpperCase();
+  if (!v) return "";
+  if (/^S\/?N$/.test(v)) return "SN";
+  const digitos = v.match(/\d+/);
+  return digitos ? String(Number(digitos[0])) : v;
 }

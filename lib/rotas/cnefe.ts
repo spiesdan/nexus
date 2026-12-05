@@ -19,6 +19,7 @@
  * endereço fica para a marcação manual (o aproximado continua sendo do
  * Nominatim).
  */
+import { partesDoEnderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { FONTE_CNEFE } from "./entradas";
 import {
   formatarCep,
@@ -52,6 +53,41 @@ export interface ConsultaCnefe {
   cidade?: string | null;
   uf?: string | null;
   cep?: string | null;
+}
+
+/**
+ * A consulta a partir do DESTINO PERSISTIDO.
+ *
+ * `shipment_destinations.endereco` é a linha formatada ("Rua X, 123 — Bairro,
+ * Cidade/UF, CEP") e as colunas soltas podem ter vindo do CONTATO — o pedido
+ * em Mafra/900 com cadastro em Canoinhas/530 guardava 530/Canoinhas. Por isso
+ * a linha é a fonte: quando ela tem rua, TUDO sai dela e o contato não
+ * participa. As colunas só valem quando a linha não tem rua (destino legado).
+ */
+export function consultaDeDestino(destino: {
+  endereco?: string | null;
+  numero?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
+  cep?: string | null;
+}): ConsultaCnefe {
+  const partes = partesDoEnderecoEmLinha(destino.endereco);
+  if (partes.logradouro) {
+    return {
+      logradouro: partes.logradouro,
+      numero: partes.numero_end ?? null,
+      cidade: partes.cidade ?? null,
+      uf: partes.uf ?? null,
+      cep: partes.cep ?? null,
+    };
+  }
+  return {
+    logradouro: null,
+    numero: destino.numero ?? null,
+    cidade: destino.cidade ?? null,
+    uf: destino.uf ?? null,
+    cep: destino.cep ?? null,
+  };
 }
 
 export type DecisaoCnefe = "porta" | "revisar" | "sem_pino";

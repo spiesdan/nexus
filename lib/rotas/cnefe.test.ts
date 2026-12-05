@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   avaliarCnefe,
+  consultaDeDestino,
   canonizarLogradouro,
   canonizarMunicipio,
   cnefePodeMelhorar,
@@ -60,6 +61,27 @@ describe("avaliarCnefe — a régua do pino", () => {
     expect(r.decisao).toBe("porta");
     expect(r.score).toBe(1);
     expect(r.candidato?.logradouro).toBe("RUA DAS ACACIAS");
+  });
+
+  it("a linha formatada do destino vira consulta limpa (não entra inteira como rua)", () => {
+    const consulta = consultaDeDestino({
+      endereco: "Rua das Acacias, 900 — Centro, Mafra/SC, 89460-000",
+      numero: "530",
+      cidade: "Canoinhas",
+      uf: "SC",
+      cep: "89460-000",
+    });
+    expect(consulta).toMatchObject({
+      logradouro: "Rua das Acacias",
+      numero: "900",
+      cidade: "Mafra",
+      uf: "SC",
+    });
+    const r = avaliarCnefe(consulta, [
+      linha({ municipio: "MAFRA", logradouro: "RUA DAS ACACIAS", numero: 900, cep: "89460-000" }),
+    ]);
+    expect(r.decisao).toBe("porta");
+    expect(r.score).toBeGreaterThanOrEqual(0.8);
   });
 
   it("abreviação do cadastro não perde a rua", () => {

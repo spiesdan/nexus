@@ -46,6 +46,7 @@ import {
   avaliarCnefe,
   canonizarMunicipio,
   cnefePodeMelhorar,
+  consultaDeDestino,
   FONTE_CNEFE,
   numeroDePorta,
   type ConsultaCnefe,
@@ -142,13 +143,7 @@ async function carregarDestinosAbertos(
 }
 
 function consultaDe(d: LinhaDestino): ConsultaCnefe {
-  return {
-    logradouro: d.endereco,
-    numero: d.numero,
-    cidade: d.cidade,
-    uf: d.uf,
-    cep: d.cep,
-  };
+  return consultaDeDestino(d);
 }
 
 function contagem<T extends string>(chaves: T[]): Map<string, number> {
@@ -256,10 +251,13 @@ async function main(): Promise<void> {
 
   // Só carrega do índice os municípios e números que os destinos realmente
   // precisam: SC inteiro em memória seria caro e desnecessário.
+  const consultas = new Map<string, ConsultaCnefe>();
   const necessarios = new Map<string, Set<number>>();
   for (const d of limitados) {
-    const m = canonizarMunicipio(d.cidade);
-    const n = numeroDePorta(d.numero);
+    const consulta = consultaDe(d);
+    consultas.set(d.id, consulta);
+    const m = canonizarMunicipio(consulta.cidade);
+    const n = numeroDePorta(consulta.numero);
     if (!m || n == null) continue;
     const set = necessarios.get(m);
     if (set) set.add(n);
@@ -270,15 +268,18 @@ async function main(): Promise<void> {
 
   const resultados: Array<{ destino: LinhaDestino; resultado: ResultadoCnefe }> = [];
   for (const d of limitados) {
+    const consulta = consultas.get(d.id)!;
     const resultado = avaliarCnefe(
-      consultaDe(d),
-      candidatos.get(`${canonizarMunicipio(d.cidade)}|${numeroDePorta(d.numero) ?? -1}`) ?? [],
+      consulta,
+      candidatos.get(
+        `${canonizarMunicipio(consulta.cidade)}|${numeroDePorta(consulta.numero) ?? -1}`,
+      ) ?? [],
     );
     resultados.push({
       destino: d,
       resultado:
         resultado.motivo === "sem_par_no_cnefe" &&
-        !municipiosComIndice.has(canonizarMunicipio(d.cidade))
+        !municipiosComIndice.has(canonizarMunicipio(consulta.cidade))
           ? { ...resultado, motivo: "municipio_fora_do_indice" }
           : resultado,
     });
