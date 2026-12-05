@@ -128,6 +128,12 @@ function comEta(parada: ParadaDaBancada): boolean {
   return Boolean(parada.etaTexto && parada.etaTexto.trim() !== "" && parada.etaTexto !== "—");
 }
 
+/**
+ * Piso da coluna do mapa no desktop: 20rem do mapa + a linha do GPS/estado.
+ * É a altura MÍNIMA da coluna, não um teto — lista curta não espreme o mapa.
+ */
+const ALTURA_MINIMA_DA_COLUNA = 360;
+
 const ROTULO_DA_FONTE: Record<FonteDoCalculo, string> = {
   ruas: "Rota pelas ruas",
   aproximada: "Ordem aproximada (linha reta)",
@@ -167,6 +173,7 @@ export function BancadaRota({
   const mapaRef = React.useRef<HTMLDivElement>(null);
   const [alturaDoMapa, setAlturaDoMapa] = React.useState<number | null>(null);
   const [topoSticky, setTopoSticky] = React.useState(0);
+  const [podeSticky, setPodeSticky] = React.useState(false);
   /**
    * O PRIMEIRO DISPARO NÃO ROLA. A página abre com a primeira parada já
    * selecionada (as ações moram na seleção); rolar a linha para "nearest"
@@ -200,6 +207,7 @@ export function BancadaRota({
     const medir = () => {
       if (window.innerWidth < 1024) {
         setAlturaDoMapa(null);
+        setPodeSticky(false);
         return;
       }
       const lista = listaColunaRef.current;
@@ -209,14 +217,19 @@ export function BancadaRota({
       // ResizeObserver da coluna do mapa.
       const header = document.querySelector("[data-carga-header]");
       const alturaHeader = Math.max(0, Math.round(header?.getBoundingClientRect().height ?? 0));
-      const alturaDaLista = Math.max(0, Math.round(lista.getBoundingClientRect().height));
+      const alturaDaLista = Math.max(0, Math.round(lista.scrollHeight));
       const alturaVisivel = Math.max(0, window.innerHeight - 56 - alturaHeader);
+      // O mapa nunca encolhe abaixo do mínimo. Se o conteúdo não couber no
+      // viewport, a coluna cresce e a página rola — em vez de estourar por
+      // cima da lista.
+      const altura = Math.max(ALTURA_MINIMA_DA_COLUNA, Math.min(alturaDaLista, alturaVisivel));
       setTopoSticky(alturaHeader);
-      setAlturaDoMapa(Math.min(alturaDaLista, alturaVisivel));
+      setAlturaDoMapa(altura);
+      // Sticky só quando a coluna inteira cabe abaixo do cabeçalho.
+      setPodeSticky(altura <= alturaVisivel);
     };
     medir();
-    const observador =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
+    const observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
     if (listaColunaRef.current) observador?.observe(listaColunaRef.current);
     window.addEventListener("resize", medir);
     return () => {
@@ -227,74 +240,74 @@ export function BancadaRota({
 
   const selecionadaNaLista = paradas.find((p) => p.chave === selecionada) ?? null;
   const foraDoMapa = paradas.filter((p) => p.lat == null || p.lng == null);
-  const blocoForaDoMapa = (
-        foraDoMapa.length > 0 ? (
-        <section
-          aria-label={t("Fora do mapa")}
-          className="mt-3 max-h-64 shrink-0 overflow-y-auto rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-medium">
-              {t("Fora do mapa")} ({foraDoMapa.length})
-            </p>
-            <p className="text-[11px] opacity-80">
-              {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
-            </p>
-          </div>
-          <ul className="mt-2 divide-y divide-warning/20">
-            {foraDoMapa.map((parada) => (
-              <li
-                key={parada.chave}
-                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{parada.cliente}</p>
-                  <p className="min-w-0 truncate text-[11px] opacity-80">
-                    {parada.endereco?.trim() || t("Endereço não informado")}
-                    {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
-                  </p>
-                  {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
-                    <p className="text-[11px] font-medium">
-                      {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
-                    </p>
-                  ) : null}
-                  {rotuloDaFonte(parada.geo_fonte) ? (
-                    <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
-                  ) : null}
-                  {parada.geo_motivo ? (
-                    <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
-                  ) : null}
-                </div>
+  const blocoForaDoMapa =
+    foraDoMapa.length > 0 ? (
+      <section
+        aria-label={t("Fora do mapa")}
+        data-testid="fora-do-mapa"
+        className="mt-3 max-h-64 shrink-0 overflow-y-auto rounded-xl border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="font-medium">
+            {t("Fora do mapa")} ({foraDoMapa.length})
+          </p>
+          <p className="text-[11px] opacity-80">
+            {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
+          </p>
+        </div>
+        <ul className="mt-2 divide-y divide-warning/20">
+          {foraDoMapa.map((parada) => (
+            <li
+              key={parada.chave}
+              className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+            >
+              <div className="min-w-0">
+                <p className="truncate font-medium">{parada.cliente}</p>
+                <p className="min-w-0 truncate text-[11px] opacity-80">
+                  {parada.endereco?.trim() || t("Endereço não informado")}
+                  {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
+                </p>
                 {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    {[...new Set(parada.pedidos.map((p) => p.order_id))].map((orderId) => (
-                      <Link
-                        key={orderId}
-                        href={`/app/pedidos/${orderId}`}
-                        className="text-xs font-medium underline underline-offset-2"
-                      >
-                        {t("Corrigir no pedido")}
-                      </Link>
-                    ))}
-                  </div>
-                ) : aoMarcarEntrada ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0"
-                    data-testid={`marcar-no-mapa-${parada.chave}`}
-                    onClick={() => aoMarcarEntrada(parada.chave)}
-                  >
-                    {t("Marcar no mapa")}
-                  </Button>
+                  <p className="text-[11px] font-medium">
+                    {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
+                  </p>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-        ) : null
-  );
+                {rotuloDaFonte(parada.geo_fonte) ? (
+                  <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
+                ) : null}
+                {parada.geo_motivo ? (
+                  <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
+                ) : null}
+              </div>
+              {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  {[...new Set(parada.pedidos.map((p) => p.order_id))].map((orderId) => (
+                    <Link
+                      key={orderId}
+                      href={`/app/pedidos/${orderId}`}
+                      className="text-xs font-medium underline underline-offset-2"
+                    >
+                      {t("Corrigir no pedido")}
+                    </Link>
+                  ))}
+                </div>
+              ) : aoMarcarEntrada ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  data-testid={`marcar-no-mapa-${parada.chave}`}
+                  onClick={() => aoMarcarEntrada(parada.chave)}
+                >
+                  {t("Marcar no mapa")}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   return (
     <section aria-label={t("Bancada da rota")} className="min-w-0">
@@ -309,16 +322,19 @@ export function BancadaRota({
         {/* ── LISTA / CONTROLES ─────────────────────────────────────────── */}
         <div
           ref={listaColunaRef}
-          className={cn("min-w-0 space-y-3", vista === "mapa" && "hidden lg:block")}
+          data-testid="bancada-coluna-lista"
+          className={cn(
+            "min-w-0 space-y-3 lg:overflow-y-auto lg:pr-1",
+            vista === "mapa" && "hidden lg:block",
+          )}
+          style={alturaDoMapa != null ? { maxHeight: `${alturaDoMapa}px` } : undefined}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-base font-medium text-text">{t("Paradas da rota")}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground" data-testid="bancada-resumo">
                 {resumo.total} {resumo.total === 1 ? t("parada") : t("paradas")}
-                {resumo.semCoordenada > 0
-                  ? ` · ${resumo.semCoordenada} ${t("fora do mapa")}`
-                  : ""}
+                {resumo.semCoordenada > 0 ? ` · ${resumo.semCoordenada} ${t("fora do mapa")}` : ""}
                 {resumo.aproximadas > 0
                   ? ` · ${resumo.aproximadas} ${t("com pino aproximado")}`
                   : ""}
@@ -334,7 +350,11 @@ export function BancadaRota({
                 aria-controls="bancada-lista"
                 onClick={() => setRecolhida((v) => !v)}
               >
-                {recolhida ? <CaretRight size={15} aria-hidden /> : <CaretLeft size={15} aria-hidden />}
+                {recolhida ? (
+                  <CaretRight size={15} aria-hidden />
+                ) : (
+                  <CaretLeft size={15} aria-hidden />
+                )}
                 {recolhida ? t("Mostrar lista") : t("Recolher lista")}
               </Button>
             </div>
@@ -405,7 +425,9 @@ export function BancadaRota({
                           aria-hidden
                           className={cn(
                             "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-                            ativa ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground",
+                            ativa
+                              ? "bg-accent text-accent-foreground"
+                              : "bg-muted text-muted-foreground",
                           )}
                         >
                           {parada.ordem}
@@ -413,7 +435,7 @@ export function BancadaRota({
                         <span className="min-w-0 flex-1 space-y-1">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span
-                              className="line-clamp-2 min-w-0 break-words text-sm font-medium text-text"
+                              className="line-clamp-2 min-w-0 text-sm font-medium break-words text-text"
                               title={parada.cliente}
                             >
                               {nomeDoClienteSemRepeticao(parada.cliente)}
@@ -461,8 +483,11 @@ export function BancadaRota({
                             </span>
                             {parada.veiculoRotulo ? <span>· {parada.veiculoRotulo}</span> : null}
                             {comEta(parada) ? (
-                              <span className="tabular-nums">· {t("ETA")} {parada.etaTexto}</span>
-                            ) : parada.estado === "entregue" || parada.estado === "problema" ? null : (
+                              <span className="tabular-nums">
+                                · {t("ETA")} {parada.etaTexto}
+                              </span>
+                            ) : parada.estado === "entregue" ||
+                              parada.estado === "problema" ? null : (
                               // Ausência de ETA não é ETA: o traço ("—") que a
                               // origem mandava era exibido como se fosse hora.
                               <span>
@@ -475,7 +500,11 @@ export function BancadaRota({
                             ) : null}
                           </span>
                         </span>
-                        <CaretRight size={14} aria-hidden className="mt-1.5 shrink-0 text-text-subtle" />
+                        <CaretRight
+                          size={14}
+                          aria-hidden
+                          className="mt-1.5 shrink-0 text-text-subtle"
+                        />
                       </button>
                     </li>
                   );
@@ -495,7 +524,8 @@ export function BancadaRota({
         <div
           ref={mapaRef}
           className={cn(
-            "flex min-w-0 flex-col lg:sticky lg:self-start",
+            "flex min-w-0 flex-col lg:self-start",
+            podeSticky && "lg:sticky",
             vista === "lista" && "hidden lg:flex",
           )}
           style={{
@@ -504,8 +534,18 @@ export function BancadaRota({
           }}
         >
           {mapa}
-          {blocoForaDoMapa}
         </div>
+
+        {/* FORA DO MAPA FORA DA COLUNA STICKY.
+            Dentro da coluna de altura calculada, o bloco (até 256 px) mais o
+            mapa (piso de 20rem) estouravam a altura e subiam por cima da lista
+            ao rolar. Aqui ele é um item próprio do grid: no desktop, ocupa a
+            linha inteira ACIMA de lista/mapa (`lg:order-first`); no celular,
+            segue no fluxo abaixo do mapa. Não entra na conta de altura nem no
+            sticky. */}
+        {blocoForaDoMapa ? (
+          <div className="lg:order-first lg:col-span-2">{blocoForaDoMapa}</div>
+        ) : null}
       </div>
 
       {/* Seletor do celular: o mapa fica montado o tempo todo. */}
