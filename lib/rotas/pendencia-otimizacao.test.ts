@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bloqueiaOtimizacao } from "./pendencia";
+import { bloqueiaOtimizacao } from "./pendencia-otimizacao";
 
 /**
  * A régua que o servidor aplica e a tela mostra tem de ser a MESMA.

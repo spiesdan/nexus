@@ -735,10 +735,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/api/v1/shipments` | GET/POST | requireRole, force-dynamic | 217 | `app/api/v1/shipments/route.ts` |
 | `/api/v1/shipments/:id` | GET/PATCH/DELETE | requireRole, force-dynamic | 332 | `app/api/v1/shipments/[id]/route.ts` |
 | `/api/v1/shipments/:id/conciliar` | POST | requireRole, service-role, force-dynamic | 277 | `app/api/v1/shipments/[id]/conciliar/route.ts` |
-| `/api/v1/shipments/:id/destinos/:destinationId/confirmar` | POST | requireRole, force-dynamic | 125 | `app/api/v1/shipments/[id]/destinos/[destinationId]/confirmar/route.ts` |
 | `/api/v1/shipments/:id/destinos/:destinationId/entrada/confirmar` | POST | requireRole, force-dynamic | 200 | `app/api/v1/shipments/[id]/destinos/[destinationId]/entrada/confirmar/route.ts` |
-| `/api/v1/shipments/:id/destinos/:destinationId/rejeitar` | POST | requireRole, force-dynamic | 103 | `app/api/v1/shipments/[id]/destinos/[destinationId]/rejeitar/route.ts` |
-| `/api/v1/shipments/:id/destinos/:destinationId/reverter` | POST | requireRole, force-dynamic | 113 | `app/api/v1/shipments/[id]/destinos/[destinationId]/reverter/route.ts` |
 | `/api/v1/shipments/:id/fechamento` | GET/PUT | requireRole, service-role, force-dynamic | 294 | `app/api/v1/shipments/[id]/fechamento/route.ts` |
 | `/api/v1/shipments/:id/fechamento/pdf` | GET | requireRole, service-role, force-dynamic | 84 | `app/api/v1/shipments/[id]/fechamento/pdf/route.ts` |
 | `/api/v1/shipments/:id/orders` | GET/POST | requireRole, force-dynamic | 254 | `app/api/v1/shipments/[id]/orders/route.ts` |
@@ -757,8 +754,6 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/api/v1/shipments/:id/rota/otimizar` | POST | requireRole, force-dynamic | 196 | `app/api/v1/shipments/[id]/rota/otimizar/route.ts` |
 | `/api/v1/shipments/:id/rota/otimizar/veiculos` | POST | requireRole, force-dynamic | 370 | `app/api/v1/shipments/[id]/rota/otimizar/veiculos/route.ts` |
 | `/api/v1/shipments/:id/rota/posicao` | GET/POST | requireRole, force-dynamic | 101 | `app/api/v1/shipments/[id]/rota/posicao/route.ts` |
-| `/api/v1/shipments/:id/rota/recuperacoes` | GET | requireRole, force-dynamic | 208 | `app/api/v1/shipments/[id]/rota/recuperacoes/route.ts` |
-| `/api/v1/shipments/:id/rota/recuperar` | POST | requireRole, force-dynamic | 207 | `app/api/v1/shipments/[id]/rota/recuperar/route.ts` |
 | `/api/v1/sped/arquivo` | GET | requireRole, force-dynamic | 282 | `app/api/v1/sped/arquivo/route.ts` |
 | `/api/v1/suppliers` | GET/POST | requireRole, force-dynamic | 86 | `app/api/v1/suppliers/route.ts` |
 | `/api/v1/system/agent` | POST | service-role, force-dynamic | 210 | `app/api/v1/system/agent/route.ts` |
@@ -795,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 470)
+## Delta de handlers desde o baseline de 17/11 (419 → 465)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 

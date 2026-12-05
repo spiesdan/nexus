@@ -10,7 +10,6 @@
  * para um ponto inventado.
  */
 
-import { buscarPhoton, photonDisponivel, type CandidatoPhoton } from "./recuperacao/photon";
 
 export type EstadoGeo = "ok" | "nao_encontrado" | "ambiguo" | "erro";
 
@@ -22,12 +21,8 @@ export interface ResultadoGeo {
   latitude: number | null;
   longitude: number | null;
   precisao: PrecisaoGeo | null;
-  /**
-   * Quem respondeu o ponto. Ausente = Nominatim (o primário, por compatibilidade
-   * com todo resultado histórico). O Photon só entra como fallback de VIA e
-   * grava `geo_fonte: "photon:rua"` — nunca `numero`, porque casa é manual.
-   */
-  provedor?: "nominatim" | "photon";
+  /** Quem respondeu o ponto. Ausente = Nominatim, o único provedor do request. */
+  provedor?: "nominatim";
   /**
    * Componentes do endereço do CANDIDATO, como o provedor devolveu.
    *
@@ -552,7 +547,7 @@ export function aceitaResultado(r: ResultadoGeo, temNumero: boolean): boolean {
  * Paulo, marcado como "rua aproximada", e o mapa mostrava a parada no lugar
  * errado com cara de acerto.
  *
- * A regra abaixo é a mesma dos vetos duros de `recuperacao/confianca.ts`, e é
+ * A regra abaixo é uma régua conservadora de município/UF, e é
  * conservadora de propósito: só recusa quando há PROVA de divergência.
  *   - UF divergente ⇒ recusa (não existe entrega em outro estado);
  *   - município divergente sem CEP que confirme ⇒ recusa (distrito do interior
@@ -612,78 +607,6 @@ export function pertenceAoMunicipio(r: ResultadoGeo, p: PartesEndereco): boolean
   return Boolean(cepPedido && cepCandidato && cepPedido === cepCandidato);
 }
 
-/**
- * O PHOTON VIRA PONTO DE VIA — e só de via.
- *
- * A resposta do Photon para a Associação (medida em 2026-12-04):
- * "Rodovia SC-477, 892, Canoinhas, SC" → "Rodovia Aroldo Carneiro de Carvalho",
- * tipo `street`, Canoinhas, 89466-500, -26.1900006/-50.3752773. O nome da via
- * mudou no OSM; exigir `mesmoLogradouro` recusaria exatamente o acerto. O veto
- * que fica é o de município/UF (`pertenceAoMunicipio`) — pino em outra cidade
- * continua proibido.
- *
- * `numero` nunca sai daqui: casa é marcação manual. A via é aproximada e a
- * `geo_fonte` (`photon:rua`) diz isso à tela.
- */
-export function classificarPhoton(c: CandidatoPhoton): ResultadoGeo {
-  const lat = Number(c.lat);
-  const lng = Number(c.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return { estado: "erro", latitude: null, longitude: null, precisao: null, provedor: "photon" };
-  }
-  const tipo = (c.tipo ?? "").toLowerCase();
-  const componentes = {
-    rua: c.rua ?? (tipo === "street" ? c.nome : null),
-    numero: c.numero,
-    bairro: c.bairro,
-    municipio: c.cidade,
-    uf: c.uf,
-    cep: c.cep,
-  };
-  // Via: o Photon achou o logradouro (mesmo com outro nome no OSM). Nunca
-  // promove a `numero` — o provedor pode devolver um nó de casa aproximado, e
-  // a regra do produto é que casa só entra por marcação humana.
-  if (componentes.rua && componentes.rua.trim() !== "") {
-    return { estado: "ok", latitude: lat, longitude: lng, precisao: "rua", componentes, provedor: "photon" };
-  }
-  if (["district", "locality", "suburb", "neighbourhood", "quarter"].includes(tipo)) {
-    return { estado: "ok", latitude: lat, longitude: lng, precisao: "bairro", componentes, provedor: "photon" };
-  }
-  return { estado: "ok", latitude: lat, longitude: lng, precisao: "cidade", componentes, provedor: "photon" };
-}
-
-/**
- * A fase Photon: só devolve VIA aprovada no município. Cidade/bairro do Photon
- * não fecham a parada — quem decide isso é a fase de emergência do Nominatim,
- * que já grava `precisao: bairro|cidade` e a tela mostra como aproximado.
- */
-async function tentarPhotonComoRua(
-  alvo: PartesEndereco,
-  consultas: (string | ConsultaEstruturada)[],
-): Promise<ResultadoGeo | null> {
-  if (!photonDisponivel()) return null;
-  const textos: string[] = [];
-  for (const consulta of consultas) {
-    const texto =
-      typeof consulta === "string"
-        ? consulta
-        : [consulta.street, consulta.city, consulta.state, consulta.country].filter(Boolean).join(", ");
-    if (texto && !textos.includes(texto)) textos.push(texto);
-    if (textos.length >= 3) break;
-  }
-  for (const texto of textos) {
-    // O MESMO ritmo do Nominatim: o Photon público tem política de uso; sem
-    // isso, 12 destinos viram rajada.
-    await reservarVez();
-    const candidatos = await buscarPhoton(texto);
-    for (const candidato of candidatos) {
-      const r = classificarPhoton(candidato);
-      if (r.estado === "ok" && r.precisao === "rua" && pertenceAoMunicipio(r, alvo)) return r;
-    }
-  }
-  return null;
-}
-
 export interface OpcoesGeocodificacao {
   /**
    * Reprocessamento de destino já com pino aproximado: só aceita VIA. Cidade e
@@ -731,22 +654,31 @@ export async function geocodificarComFallback(
     // Candidato de outro município/UF não é a parada: segue a cadeia em vez
     // de gravar um pino a centenas de km (ver `pertenceAoMunicipio`).
     if (!pertenceAoMunicipio(r, alvo)) continue;
-    // Imóvel exato só vale se for a rua pedida: um "house" de outra via é
-    // falso exato (medido: "Rua Leoberto Leal, 711" devolvia uma casa na Rua
-    // Nereu Ramos com precisão de número).
-    if (aceitaResultado(r, temNumero) && (r.precisao !== "numero" || mesmoLogradouro(alvo.logradouro, r.componentes?.rua))) {
-      return r;
+
+    // COM NÚMERO: só imóvel exato da rua pedida vira pino. Rua, bairro e
+    // cidade NÃO fecham — sem o número a parada fica sem coordenada e vai
+    // para marcação manual. Antes, a rua aproximada era aceita e o motorista
+    // dirigia até o trecho, não até a porta (PED 19831).
+    if (temNumero) {
+      if (r.estado === "ok" && r.precisao === "numero" && mesmoLogradouro(alvo.logradouro, r.componentes?.rua)) {
+        return r;
+      }
+      continue;
     }
+
+    // SEM NÚMERO: rua/bairro/cidade aproximado continua valendo.
+    if (aceitaResultado(r, false)) return r;
     if (r.estado === "ok" && r.precisao === "rua" && !ruaAproximada && mesmoLogradouro(alvo.logradouro, r.componentes?.rua)) {
       ruaAproximada = r;
     }
     // nao_encontrado/ambiguo/bairro/cidade: próxima fase (mais solta) pode resolver.
   }
+  if (temNumero) {
+    // Sem imóvel exato: nunca devolve rua/bairro/cidade e nunca entra na
+    // emergência do município. O chamador recebe "não localizado" sem pino.
+    return { estado: viuErro ? "erro" : "nao_encontrado", latitude: null, longitude: null, precisao: null };
+  }
   if (ruaAproximada) return ruaAproximada;
-  // Segundo provedor ANTES de cidade/bairro: o Nominatim não achou a via, o
-  // Photon tenta a mesma cadeia e só aceita VIA no município certo.
-  const viaPhoton = await tentarPhotonComoRua(alvo, consultas);
-  if (viaPhoton) return viaPhoton;
   if (opcoes.exigirVia) {
     // Reprocessamento de pino aproximado: sem via, não inventa cidade. O
     // destino fica "não localizado" e entra na lista de pino manual.

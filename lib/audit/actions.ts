@@ -498,10 +498,6 @@ export const AUDIT_ACTIONS = [
   // Address Recovery Engine (migration 0309). Recuperação de endereços com
   // histórico: confirma, rejeita e reverte são rastreáveis para não haver
   // correção silenciosa do endereço do cliente.
-  "shipment.rota.recuperada",
-  "shipment.rota.recuperacao_confirmada",
-  "shipment.rota.recuperacao_rejeitada",
-  "shipment.rota.recuperacao_revertida",
   // Entrada do endereço (migration 0311). 37% dos destinos não têm número e a
   // porta só vem de quem conhece o local: quem marcou e quem confirmou na
   // entrega precisam de rastro — é o que separa estimativa de prova.

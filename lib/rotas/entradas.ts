@@ -33,7 +33,6 @@ export const FONTE_MANUAL = "manual";
  * é a porta. `nominatim:rua` para no meio da rua, `bairro`/`cidade` no centroide.
  */
 export const FONTE_NUMERO = "nominatim:numero";
-export const FONTE_NUMERO_CNEFE = "cnefe:numero";
 
 export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
 
@@ -135,8 +134,7 @@ export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte
   return (
     p.geo_fonte === FONTE_ENTRADA ||
     p.geo_fonte === FONTE_MANUAL ||
-    p.geo_fonte === FONTE_NUMERO ||
-    p.geo_fonte === FONTE_NUMERO_CNEFE
+    p.geo_fonte === FONTE_NUMERO
   );
 }
 

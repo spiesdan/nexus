@@ -25,7 +25,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { geocodificarEndereco } from "@/lib/rotas/geocodificacao";
 import { otimizarComFallback, OsmrmProvider, type Coordenada } from "@/lib/rotas/osrm";
-import { bloqueiaOtimizacao } from "@/lib/rotas/recuperacao/pendencia";
+import { bloqueiaOtimizacao } from "@/lib/rotas/pendencia-otimizacao";
 import { haversineM, ordenarPorMenorTrajeto } from "@/lib/rotas/roteamento";
 import { createClient } from "@/lib/supabase/server";
 
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!d) return fail("not_found", "Carga não encontrada.", 404, { requestId });
   if (d.paradas.length === 0) return fail("validation_failed", "Carga sem pedidos.", 422, { requestId });
 
-  // ── Gate do Address Recovery Engine (migration 0309) ───────────────────
+  // ── Gate do pino da parada ──────────────────────────────────────────────
   // Recusa a otimização quando algum destino da carga não está resolvido: ou
   // nunca foi tentado, ou ficou ambíguo e nenhum pino válido existe. Destino
   // que já tem coordenada (`geo_status = 'ok'`) nunca bloqueia — a rota não
@@ -82,14 +82,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (idsDestinos.length > 0) {
       const { data: todosDestinos } = await supabase
         .from("shipment_destinations")
-        .select("id, chave, recuperacao_status, endereco_original, endereco_recuperado, latitude, longitude, geo_status")
+        .select("id, chave, recuperacao_status, latitude, longitude, geo_status")
         .eq("organization_id", authz.org.orgId)
         .in("id", idsDestinos);
       const pendentes = (todosDestinos ?? []).filter((p) => bloqueiaOtimizacao(p));
       if (pendentes.length > 0) {
         return fail(
           "validation_failed",
-          "Existem destinos sem endereço resolvido. Recupere os endereços antes de otimizar a rota.",
+          "Parada sem pino — corrija o endereço no pedido ou marque no mapa.",
           422,
           {
             requestId,
@@ -98,8 +98,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 destinationId: p.id,
                 chave: p.chave,
                 status: p.recuperacao_status,
-                enderecoOriginal: p.endereco_original,
-                enderecoRecuperado: p.endereco_recuperado,
               })),
             },
           }
