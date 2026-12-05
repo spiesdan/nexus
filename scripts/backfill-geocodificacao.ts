@@ -385,7 +385,6 @@ async function main(): Promise<void> {
   let pulados = 0;
   let ultimoDestino: string | null = null;
   let ultimoContato: string | null = null;
-  let resolvidosPhoton = 0;
   let resolvidosNominatim = 0;
   let aproximados = 0;
   let manuais = 0;
@@ -419,8 +418,7 @@ async function main(): Promise<void> {
       };
       manuais += 1;
     } else if (resultado.estado === "ok") {
-      if (resultado.provedor === "photon") resolvidosPhoton += 1;
-      else resolvidosNominatim += 1;
+      resolvidosNominatim += 1;
       if (resultado.precisao === "bairro" || resultado.precisao === "cidade") aproximados += 1;
     }
     const { error } =
@@ -456,8 +454,7 @@ async function main(): Promise<void> {
   console.log("\n── resultado ──────────────────────────────────────────────");
   console.log(`processados: ${feitos + falhas} (${feitos} gravados, ${falhas} falhas, ${pulados} pulados)`);
   console.log(
-    `resolvidos: ${resolvidosPhoton + resolvidosNominatim} ` +
-      `(${resolvidosPhoton} por Photon, ${resolvidosNominatim} por Nominatim); ` +
+    `resolvidos: ${resolvidosNominatim} (Nominatim); ` +
       `aproximados: ${aproximados}; pino manual: ${manuais}`,
   );
   if (ultimoDestino) {

@@ -16,6 +16,8 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
+import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
+import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 import {
   enfileirarGeocodificacaoDeDestinos,
   type ClienteDaFila,
@@ -296,6 +298,62 @@ export async function PATCH(
             em_aberto_cents: situacao.em_aberto_cents,
           },
         });
+      }
+    }
+  }
+
+  // Endereço mudou num pedido que JÁ está em carga: valida ANTES do UPDATE.
+  // Antes, o gate rodava depois e ignorava `incompletos`; o pedido ficava com
+  // endereço novo e inválido na carga, exatamente o PED-19831.
+  if (atualizacao.endereco_entrega !== undefined) {
+    const { data: ordemAtual } = await supabase
+      .from("commercial_orders")
+      .select("endereco_entrega, contact_id")
+      .eq("id", id)
+      .eq("organization_id", authz.org.orgId)
+      .maybeSingle();
+    const antes = (ordemAtual as { endereco_entrega: string | null; contact_id: string | null } | null);
+    const mudou = String(atualizacao.endereco_entrega ?? "").trim() !== String(antes?.endereco_entrega ?? "").trim();
+    if (mudou) {
+      const { data: naCarga } = await supabase
+        .from("shipment_orders")
+        .select("shipment_id")
+        .eq("order_id", id)
+        .eq("organization_id", authz.org.orgId)
+        .in("status", ["na_carga", "em_rota", "em_atendimento"])
+        .limit(1)
+        .maybeSingle();
+      if (naCarga) {
+        const contatoId = parsed.data.contact_id ?? antes?.contact_id ?? null;
+        let partes: Record<string, string | null> = {};
+        if (contatoId) {
+          const { data: contato } = await supabase
+            .from("contacts")
+            .select("logradouro, numero_end, complemento, bairro, cidade, uf, cep")
+            .eq("id", contatoId)
+            .eq("organization_id", authz.org.orgId)
+            .maybeSingle();
+          partes = (contato as Record<string, string | null> | null) ?? {};
+        }
+        const validacao = validarEnderecoDeEntrega({
+          partes,
+          linha: linhaComRua(atualizacao.endereco_entrega as string | null),
+        });
+        if (!validacao.ok) {
+          return fail(
+            "validation_failed",
+            `Endereço de entrega incompleto — ${validacao.motivo}`,
+            422,
+            {
+              requestId,
+              details: {
+                campos_faltando: validacao.campos_faltando,
+                motivo: validacao.motivo,
+                endereco_entrega: validacao.motivo,
+              },
+            },
+          );
+        }
       }
     }
   }

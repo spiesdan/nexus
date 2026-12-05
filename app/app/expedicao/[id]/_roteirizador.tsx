@@ -274,9 +274,6 @@ const APROXIMADO_POR_FONTE: Record<string, string> = {
   "nominatim:rua": "(rua aproximada)",
   "nominatim:bairro": "(aproximado — bairro)",
   "nominatim:cidade": "(aproximado — cidade)",
-  "photon:rua": "(via aproximada — Photon)",
-  "photon:bairro": "(aproximado — bairro)",
-  "photon:cidade": "(aproximado — cidade)",
 };
 
 /**
@@ -292,8 +289,7 @@ function pinoAproximado(fonte: string | null | undefined): boolean {
     fonte === "nominatim" ||
     fonte === "nominatim:rua" ||
     fonte === "nominatim:bairro" ||
-    fonte === "nominatim:cidade" ||
-    fonte.startsWith("photon:")
+    fonte === "nominatim:cidade"
   );
 }
 

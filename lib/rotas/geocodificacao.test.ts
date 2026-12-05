@@ -448,7 +448,7 @@ describe("componentes do provedor — UF em sigla", () => {
 });
 
 describe("geocodificarComFallback — o pino do PED-19566 não vai para São Paulo", () => {
-  it("descarta o candidato de Carapicuíba/SP e fica com o município certo", async () => {
+  it("com número, não consulta a emergência que ia para Carapicuíba/SP e fica sem pino", async () => {
     vi.stubEnv("GEOCODER_MIN_INTERVALO_MS", "0");
     const respostas: Record<string, unknown> = {
       "Rodovia BR 476 Km 344, 344, centro, Paula Freitas, PR, Brasil": [],
@@ -490,16 +490,15 @@ describe("geocodificarComFallback — o pino do PED-19566 não vai para São Pau
       "Rodovia BR 476 Km 344, 344, SALA: 03;, 344 — centro, Paula Freitas/PR, 84630000",
     );
 
-    expect(r.estado).toBe("ok");
-    expect(r.precisao).toBe("cidade");
-    expect(r.latitude).toBe(-26.2092739);
-    expect(r.longitude).toBe(-50.936462);
-    // O pino de Carapicuíba nunca pode sair daqui.
+    expect(r.estado).toBe("nao_encontrado");
+    expect(r.precisao).toBeNull();
+    // A emergência do bairro nem é consultada: com número, sem imóvel não há
+    // pino — e o candidato de Carapicuíba não tem como entrar.
     const consultouCarapicuiba = fetchFalso.mock.calls.some((c) =>
       decodeURIComponent(new URL(c[0] as string).searchParams.get("q") ?? "").startsWith("centro, Paula Freitas"),
     );
-    expect(consultouCarapicuiba).toBe(true);
-    expect(r.latitude).not.toBe(-23.531725);
+    expect(consultouCarapicuiba).toBe(false);
+    expect(r.latitude).toBeNull();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -609,7 +608,7 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
     vi.unstubAllEnvs();
   });
 
-  it("sem imóvel, o pino é a RUA — não o centro do bairro", async () => {
+  it("com número e sem imóvel, NÃO vira rua; fica sem pino", async () => {
     vi.stubEnv("GEOCODER_MIN_INTERVALO_MS", "0");
     const consultas: string[] = [];
     const fetchFalso = vi.fn(async (url: string) => {
@@ -645,14 +644,15 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
       cep: "89460000",
     });
 
-    expect(r).toMatchObject({ estado: "ok", precisao: "rua", latitude: -26.1867565, longitude: -50.3838562 });
-    // O centro do bairro (emergência) não foi consultado: a rua já respondeu.
+    expect(r).toMatchObject({ estado: "nao_encontrado", latitude: null, longitude: null, precisao: null });
+    // Nem a emergência do bairro foi consultada: com número, sem imóvel não
+    // existe pino — o endereço vai para marcação manual.
     expect(consultas.some((c) => c.startsWith("Centro, Canoinhas"))).toBe(false);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
-  it("casa de OUTRA rua não é 'número certo' — segue a cadeia", async () => {
+  it("casa de OUTRA rua não é 'número certo' — e não vira cidade", async () => {
     vi.stubEnv("GEOCODER_MIN_INTERVALO_MS", "0");
     const fetchFalso = vi.fn(async (url: string) => {
       const p = new URL(url).searchParams;
@@ -697,8 +697,42 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
       uf: "SC",
     });
 
-    expect(r.precisao).not.toBe("numero");
-    expect(r.precisao).toBe("cidade");
+    expect(r.estado).toBe("nao_encontrado");
+    expect(r.precisao).toBeNull();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("SEM número, a rua aproximada continua valendo", async () => {
+    vi.stubEnv("GEOCODER_MIN_INTERVALO_MS", "0");
+    const fetchFalso = vi.fn(async (url: string) => {
+      const q = new URL(url).searchParams.get("q") ?? "";
+      return {
+        ok: true,
+        json: async () =>
+          q === "Rua Marechal Deodoro, Canoinhas, SC, Brasil"
+            ? [
+                {
+                  lat: "-26.1867565",
+                  lon: "-50.3838562",
+                  addresstype: "residential",
+                  address: { road: "Rua Marechal Deodoro", city: "Canoinhas", state: "Santa Catarina", "ISO3166-2-lvl4": "BR-SC" },
+                },
+              ]
+            : [],
+      } as unknown as Response;
+    });
+    vi.stubGlobal("fetch", fetchFalso);
+
+    const r = await geocodificarComFallback({
+      logradouro: "Rua Marechal Deodoro",
+      numero_end: null,
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+
+    expect(r).toMatchObject({ estado: "ok", precisao: "rua", latitude: -26.1867565 });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });

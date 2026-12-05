@@ -283,12 +283,6 @@ const schema = z.object({
   /** User-Agent identificável — exigência da política de uso do Nominatim. */
   GEOCODER_UA: z.string().optional().default("Nexus-Rotas/1.0"),
   /**
-   * Photon (Komoot) — serviço de autocomplete de endereço usado no painel de
-   * expedição. Padrão público, sem chave; uma instalação com volume próprio
-   * aponta para o seu. Nenhum segredo viaja nesta URL.
-   */
-  PHOTON_URL: z.string().optional().default("https://photon.komoot.io"),
-  /**
    * Limiar do indicador de GPS do motorista no escritório, em minutos.
    * Acima disto a tela diz "sem sinal há N min" — nunca "online" por default:
    * posição antiga sem disclaimer é afirmação falsa de presença.

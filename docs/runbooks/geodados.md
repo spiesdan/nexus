@@ -227,35 +227,6 @@ Flags: `--alvo destinos|contatos|todos` (default `destinos`), `--limite <n>`, `-
 (retoma o alvo pelo id), `--intervalo-ms <n>`, `--revisar` (contatos: refaz também
 `nao_encontrado`/`ambiguo`), `--provar <id|prefixo>` e `--todas` (explícito, todas as orgs).
 
-### 8.1 CNEFE offline (`geocodebr`) para os destinos sem pino preciso
-
-O OSM continua sendo o provedor do request. Para a janela de manutenção, o script
-`scripts/geocodebr-destinos.py` usa a base **CNEFE 2022 do IBGE** pelo `geocodebr`
-(Ipea): gratuito, sem limite de consultas e permite armazenar. A primeira execução
-baixa ~1,2 GB de cache; depois é local.
-
-```bash
-python -m pip install geocodebr
-
-# 1) ensaio: não baixa o CNEFE, não escreve; mostra fontes e quantos vão ao CNEFE
-python scripts/geocodebr-destinos.py --org <organization_id> --dry-run
-
-# 2) execução na janela (grava lat/lon, cnefe:numero_aproximado|logradouro, geo_em e precisao_m)
-python scripts/geocodebr-destinos.py --org <organization_id> --executar
-
-# 3) prova do destino
-python scripts/geocodebr-destinos.py --org <organization_id> --provar 9ee370a7
-```
-
-Flags: `--limite`, `--lote`, `--cache` (ou `GEOCODEBR_CACHE_DIR`), `--revisar-cnefe`,
-`--todas` e `--provar`. É idempotente: quem já tem `geo_fonte` `cnefe:*` não é
-reprocessado. Se o CNEFE só devolver CEP/localidade/município, o destino **não** é
-gravado e fica para pino manual — o script nunca inventa coordenada. O caminho de
-request não chama esse script.
-O script atualiza `shipment_destinations` (destinos de cargas abertas) e `contacts` (contatos);
-nunca grava em destino a partir do contato. Rodar de novo pula o que já está `ok` — é retomável
-sem checkpoint.
-
 ## 9. O que este runbook não cobre
 
 - **Coordenada por destino**: implementada na migration 0308. O que este runbook não cobre é

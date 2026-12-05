@@ -208,7 +208,7 @@ describe("gate de destino não resolvido", () => {
     const corpo = (await res.json()) as {
       error?: { message?: string; details?: { pendentes?: Array<{ destinationId: string }> } };
     };
-    expect(corpo.error?.message).toContain("Recupere os endereços");
+    expect(corpo.error?.message).toContain("Parada sem pino");
     expect(corpo.error?.details?.pendentes?.[0]?.destinationId).toBe(DEST_A);
   });
 
