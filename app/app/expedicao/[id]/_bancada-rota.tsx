@@ -454,6 +454,17 @@ export function BancadaRota({
                         onClick={() => {
                           aoSelecionar(parada.chave);
                           aoFocarParada?.(parada.chave);
+                          if (semCoord) {
+                            // Pedido sem coordenada: o destino do foco é a
+                            // linha no bloco "Fora do mapa", não o mapa.
+                            window.requestAnimationFrame(() => {
+                              document
+                                .querySelector<HTMLElement>(
+                                  `[data-chave-fora="${CSS.escape(parada.chave)}"]`,
+                                )
+                                ?.focus({ preventScroll: true });
+                            });
+                          }
                         }}
                         className={cn(
                           "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden",
