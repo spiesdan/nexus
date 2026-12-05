@@ -147,6 +147,7 @@ export function MapaRota({
   imersivo = false,
   seguir = false,
   aoArrastar,
+  foco,
   esticar = false,
 }: {
   paradas: PontoParadaMapa[];
@@ -196,6 +197,12 @@ export function MapaRota({
   seguir?: boolean;
   /** O dedo arrastou o mapa: quem chamou desliga o modo "seguindo você". */
   aoArrastar?: () => void;
+  /**
+   * Pedido explícito de foco na parada, com um nonce. O clique da lista usa
+   * isto para centralizar MESMO quando a parada já era a selecionada (a carga
+   * abre com a primeira parada selecionada; sem o nonce, clicar nela não move).
+   */
+  foco?: { chave: string; nonce: number } | null;
 }) {
   const t = useT();
   const refCaixa = React.useRef<HTMLDivElement>(null);
@@ -212,6 +219,17 @@ export function MapaRota({
   const refPopupAberto = React.useRef<string | null>(null);
   const refPopupAtual = React.useRef<InstanceType<typeof import("maplibre-gl").Popup> | null>(null);
   const refRedesenhando = React.useRef(false);
+  /** Marcadores por chave — o clique da lista precisa achar o pino do pedido. */
+  const refMarcadores = React.useRef(new Map<string, MarcadorMaplibre>());
+  /** Só uma TROCA de seleção voa; o primeiro render (seleção de carga) não. */
+  const refSelecaoVista = React.useRef<string | null | undefined>(undefined);
+  /**
+   * O mapa nasceu escondido (celular na aba Lista)? No primeiro crescimento
+   * ele precisa centralizar na parada já escolhida — o `flyTo` feito com
+   * largura 0 não tem para onde projetar, e ao trocar para Mapa o pino
+   * aparecia fora do centro.
+   */
+  const refNasceuOculto = React.useRef(false);
   const refObservador = React.useRef<ResizeObserver | null>(null);
   // O desenho mora depois dos efeitos (regra do lint): os efeitos iniciais
   // despacham pelo ref, que a atribuição abaixo liga na função real.
@@ -300,6 +318,59 @@ export function MapaRota({
     };
   });
 
+  /**
+   * Centro e zoom no DOM, para o gate medir sem tocar em API interna da lib.
+   * É leitura de estado do mapa, não um controle: o atributo é reescrito no
+   * `move` (durante o voo e no salto) e serve ao e2e e à depuração.
+   */
+  function publicarCamera(m: MapaMaplibre) {
+    const caixa = refCaixa.current;
+    if (!caixa) return;
+    const centro = m.getCenter();
+    caixa.dataset.centro = `${centro.lng.toFixed(6)},${centro.lat.toFixed(6)}`;
+    caixa.dataset.zoom = m.getZoom().toFixed(3);
+  }
+
+  /**
+   * Leva a câmera ao pino da parada, abre o balão e devolve o centro depois
+   * do ajuste automático do popup. Sem coordenada não há pino: não mexe.
+   */
+  function focarNaParada(chave: string) {
+    const p = refProps.current.paradas.find((parada) => parada.chave === chave);
+    const m = refMapa.current;
+    if (!p || p.lat == null || p.lng == null || !m) return;
+
+    const reduzirMovimento =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const centro: [number, number] = [p.lng, p.lat];
+    const zoom = Math.max(m.getZoom(), 15);
+
+    const abrirPopup = () => {
+      if (refMapa.current !== m) return;
+      const marcador = refMarcadores.current.get(chave);
+      const popup = marcador?.getPopup();
+      if (popup && !popup.isOpen()) marcador?.togglePopup();
+      window.setTimeout(() => {
+        if (refMapa.current !== m) return;
+        m.jumpTo({ center: centro, zoom });
+        publicarCamera(m);
+      }, 450);
+    };
+
+    if (reduzirMovimento) {
+      if (refCaixa.current) refCaixa.current.dataset.movimento = "salto";
+      m.jumpTo({ center: centro, zoom });
+      publicarCamera(m);
+      window.setTimeout(abrirPopup, 600);
+      return;
+    }
+    if (refCaixa.current) refCaixa.current.dataset.movimento = "voo";
+    m.flyTo({ center: centro, zoom, duration: 700, essential: true });
+    m.once("moveend", abrirPopup);
+    window.setTimeout(abrirPopup, 1200);
+  }
+
   function limparCamadas(m: MapaMaplibre) {
     const { marcadores, fontes, camadas } = refCamadas.current;
     refRedesenhando.current = true;
@@ -309,6 +380,7 @@ export function MapaRota({
     for (const id of camadas) if (m.getLayer(id)) m.removeLayer(id);
     for (const id of fontes) if (m.getSource(id)) m.removeSource(id);
     refCamadas.current = { marcadores: [], fontes: [], camadas: [] };
+    refMarcadores.current.clear();
   }
 
   function redesenharCamadas(m: MapaMaplibre) {
@@ -465,9 +537,14 @@ export function MapaRota({
      * com o endereço inteiro numa linha só.
      */
     const novoBaliao = (html: string, deslocamento: number) =>
-      new lib.Popup({ offset: [0, -deslocamento], maxWidth: "280px", closeButton: true }).setHTML(
-        html,
-      );
+      new lib.Popup({
+        offset: [0, -deslocamento],
+        maxWidth: "280px",
+        closeButton: true,
+        // O clique/teclado na lista não pode perder o foco para o balão: quem
+        // navega por teclado continua no item e pode seguir para o próximo.
+        focusAfterOpen: false,
+      }).setHTML(html);
 
     if (ori) {
       const marcador = criarMarcador(ori.lng, ori.lat, htmlDaOrigem(t("Origem")), {
@@ -534,6 +611,7 @@ export function MapaRota({
           precisao: p.precisao,
         }),
       );
+      refMarcadores.current.set(p.chave, marcador);
       marcador.getElement()?.addEventListener("click", () => aoSel?.(p.chave));
       const popup = novoBaliao(
         `<b>#${p.ordem} ${esc(p.cliente)}</b>` +
@@ -742,9 +820,11 @@ export function MapaRota({
       });
       // O estilo inline ainda passa pelo pipeline do MapLibre (parse + criação
       // das fontes internas). Só a partir daqui é legal adicionar fonte.
+      mapa.on("move", () => publicarCamera(mapa));
       mapa.on("load", () => {
         refEstiloPronto.current = true;
         refRedesenhar.current(mapa);
+        publicarCamera(mapa);
       });
       // Agrupamento muda com o zoom: abaixo de 11 as células são recalculadas,
       // e ao cruzar o limiar o desenho troca entre pílula e pino numerado.
@@ -755,6 +835,10 @@ export function MapaRota({
         if (agrupandoAgora || refAgrupando.current) refRedesenhar.current(mapa);
       });
       refMapa.current = mapa;
+      refNasceuOculto.current =
+        !refCaixa.current ||
+        refCaixa.current.clientWidth === 0 ||
+        refCaixa.current.clientHeight === 0;
       if (refDesenhoPendente.current) refRedesenhar.current(mapa);
       /*
        * O celular MUDA de tamanho com a tela em uso: a barra do navegador
@@ -790,6 +874,27 @@ export function MapaRota({
                 // ao selecionar/filtrar" não pode congelar o zoom errado.
                 refAssinaturaDoEnquadramento.current = "";
                 refRedesenhar.current(m);
+                // Nasceu escondido (aba Lista no celular): o primeiro tamanho
+                // real centraliza na parada já escolhida e abre o balão.
+                if (refNasceuOculto.current) {
+                  const sel = refProps.current.selecionada;
+                  const p = refProps.current.paradas.find((parada) => parada.chave === sel);
+                  if (sel && p?.lat != null && p.lng != null) {
+                    m.jumpTo({ center: [p.lng, p.lat], zoom: Math.max(m.getZoom(), 15) });
+                    publicarCamera(m);
+                    const marcador = refMarcadores.current.get(sel);
+                    const popup = marcador?.getPopup();
+                    if (popup && !popup.isOpen()) marcador?.togglePopup();
+                    window.requestAnimationFrame(() => {
+                      if (refMapa.current !== m) return;
+                      m.jumpTo({
+                        center: [p.lng as number, p.lat as number],
+                        zoom: Math.max(m.getZoom(), 15),
+                      });
+                      publicarCamera(m);
+                    });
+                  }
+                }
               }
             });
       if (caixa && observador) observador.observe(caixa);
@@ -832,6 +937,30 @@ export function MapaRota({
     selecionada,
     ocultos,
   ]);
+
+  /**
+   * CLICAR NA LISTA LEVA O MAPA AO PINO.
+   *
+   * Só uma TROCA de seleção dispara o voo: o primeiro render (a parada já
+   * escolhida ao abrir a carga) não move o mapa, e re-render/polling de dados
+   * não mexe na câmera — a regra é o gesto, não o estado. Pedido sem
+   * coordenada não tem pino: quem trata é a lista (bloco "Fora do mapa").
+   *
+   * `prefers-reduced-motion` troca o voo por um salto; o popup do pino abre
+   * ao fim do movimento, com o mesmo conteúdo de hoje.
+   */
+  React.useEffect(() => {
+    const anterior = refSelecaoVista.current;
+    refSelecaoVista.current = selecionada ?? null;
+    if (anterior === undefined || !selecionada || selecionada === anterior) return;
+    focarNaParada(selecionada);
+  }, [selecionada]);
+
+  // O clique/teclado na lista manda um foco explícito, mesmo quando a parada
+  // já era a selecionada (a primeira da carga já vem selecionada).
+  React.useEffect(() => {
+    if (foco) focarNaParada(foco.chave);
+  }, [foco?.nonce]);
 
   /**
    * O VAZIO DO MAPA NÃO É O VAZIO DA CARGA.

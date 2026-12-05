@@ -151,6 +151,7 @@ export function BancadaRota({
   paradas,
   selecionada,
   aoSelecionar,
+  aoFocarParada,
   resumo,
   mapa,
   acoes,
@@ -160,6 +161,8 @@ export function BancadaRota({
   paradas: ParadaDaBancada[];
   selecionada: string | null;
   aoSelecionar: (chave: string) => void;
+  /** Pede o foco no mapa mesmo quando a parada já está selecionada. */
+  aoFocarParada?: (chave: string) => void;
   resumo: ResumoDaBancada;
   /** O mapa já montado pelo chamador (MapaRota), com a mesma seleção. */
   mapa: React.ReactNode;
@@ -173,6 +176,11 @@ export function BancadaRota({
   const t = useT();
   /** No celular só uma das duas aparece por vez; o mapa continua montado. */
   const [vista, setVista] = React.useState<"lista" | "mapa">("lista");
+  /** Paradas frescas para o efeito de seleção sem reinscrevê-lo a cada poll. */
+  const paradasRef = React.useRef(paradas);
+  React.useEffect(() => {
+    paradasRef.current = paradas;
+  });
   /** No desktop a lista pode sair de cena e devolver a largura ao mapa. */
   const [recolhida, setRecolhida] = React.useState(false);
   const listaRef = React.useRef<HTMLUListElement>(null);
@@ -197,7 +205,24 @@ export function BancadaRota({
       if (selecionada != null) primeiraSelecao.current = false;
       return;
     }
-    if (!selecionada || !listaRef.current) return;
+    if (!selecionada) return;
+    const parada = paradasRef.current.find((p) => p.chave === selecionada);
+    // Pedido sem coordenada não tem pino no mapa: o foco vai para a linha dele
+    // no bloco "Fora do mapa", que é o lugar onde o operador pode agir.
+    if (parada && (parada.lat == null || parada.lng == null)) {
+      const bloco = document.querySelector('[data-testid="fora-do-mapa"]');
+      const linhaFora = bloco?.querySelector<HTMLElement>(
+        `[data-chave-fora="${CSS.escape(selecionada)}"]`,
+      );
+      if (typeof linhaFora?.scrollIntoView === "function") {
+        linhaFora.scrollIntoView({ block: "nearest" });
+      }
+      // Um quadro depois: o clique no botão da lista ainda pode devolver o foco
+      // ao botão no mesmo turno; o foco no bloco é o destino final.
+      window.requestAnimationFrame(() => linhaFora?.focus({ preventScroll: true }));
+      return;
+    }
+    if (!listaRef.current) return;
     const linha = listaRef.current.querySelector<HTMLElement>(
       `[data-chave="${CSS.escape(selecionada)}"]`,
     );
@@ -266,7 +291,13 @@ export function BancadaRota({
           {foraDoMapa.map((parada) => (
             <li
               key={parada.chave}
-              className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+              data-chave-fora={parada.chave}
+              tabIndex={-1}
+              aria-current={parada.chave === selecionada ? "true" : undefined}
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-2 rounded-lg py-2 outline-hidden first:pt-0 last:pb-0 focus:ring-2 focus:ring-warning/60",
+                parada.chave === selecionada && "bg-warning/10",
+              )}
             >
               <div className="min-w-0">
                 <p className="truncate font-medium">{parada.cliente}</p>
@@ -420,9 +451,23 @@ export function BancadaRota({
                         type="button"
                         data-chave={parada.chave}
                         aria-current={ativa ? "true" : undefined}
-                        onClick={() => aoSelecionar(parada.chave)}
+                        onClick={() => {
+                          aoSelecionar(parada.chave);
+                          aoFocarParada?.(parada.chave);
+                          if (semCoord) {
+                            // Pedido sem coordenada: o destino do foco é a
+                            // linha no bloco "Fora do mapa", não o mapa.
+                            window.requestAnimationFrame(() => {
+                              document
+                                .querySelector<HTMLElement>(
+                                  `[data-chave-fora="${CSS.escape(parada.chave)}"]`,
+                                )
+                                ?.focus({ preventScroll: true });
+                            });
+                          }
+                        }}
                         className={cn(
-                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors",
+                          "flex w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden",
                           ativa
                             ? "border-accent bg-accent-soft/30"
                             : "border-border hover:border-accent/40",

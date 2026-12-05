@@ -361,6 +361,8 @@ export function Roteirizador({
    * — dois estados para a mesma vista divergiriam no primeiro resize.
    */
   const [paradaSelecionada, setParadaSelecionada] = React.useState<string | null>(null);
+  /** Nonce do foco no mapa: clique na MESMA parada também centraliza. */
+  const [focoNoMapa, setFocoNoMapa] = React.useState<{ chave: string; nonce: number } | null>(null);
   const [retornar, setRetornar] = React.useState(false);
   const [tempoParada, setTempoParada] = React.useState(8);
   const [trabalhando, setTrabalhando] = React.useState<string | null>(null);
@@ -721,8 +723,7 @@ export function Roteirizador({
       geo_motivo: p.geo_motivo ?? null,
       geo_fonte: p.geo_fonte,
       geo_precisao_m: p.geo_precisao_m ?? null,
-      precisao:
-        p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
+      precisao: p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
       entrada: entradaMarcada(p)
         ? { referencia: p.entrada?.referencia ?? null, confirmacoes: p.entrada?.confirmacoes ?? 0 }
         : null,
@@ -1375,7 +1376,9 @@ export function Roteirizador({
     setTempoParada(rota.carga.tempo_parada_min);
     setOrigemTexto(rota.carga.origem_endereco ?? "");
     const confirmada = rota.distribuicao?.veiculos ?? [];
-    setAtribuicao(Object.fromEntries(confirmada.flatMap((v) => v.paradas.map((c) => [c, v.veiculo_id ?? ""]))));
+    setAtribuicao(
+      Object.fromEntries(confirmada.flatMap((v) => v.paradas.map((c) => [c, v.veiculo_id ?? ""]))),
+    );
     setSelecionados(confirmada.map((v) => v.veiculo_id).filter((v): v is string => Boolean(v)));
     toast.success(t("Proposta descartada. A ordem salva voltou para a tela."));
   }
@@ -1698,115 +1701,130 @@ export function Roteirizador({
         paradas={pontosMapa}
         selecionada={paradaEfetiva}
         aoSelecionar={setParadaSelecionada}
+        aoFocarParada={(chave) => {
+          setParadaSelecionada(chave);
+          setFocoNoMapa((atual) => ({ chave, nonce: (atual?.nonce ?? 0) + 1 }));
+        }}
         mapa={
           <div id="etapa-mapa" className="flex min-h-0 min-w-0 flex-1 shrink-0 flex-col scroll-mt-44">
-        <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
-          {estadoDoGps(
-            ultimaPosicaoEm,
-            agora,
-            limiarGps,
-            (iso) => new Date(iso).toLocaleTimeString(tagDeIdioma, { hour: "2-digit", minute: "2-digit" }),
-            t,
-          ) ?? t("Sem posição recebida do motorista.")}
-        </p>
-        <MapaRota
-          altura="min(50vh, 520px)"
-          esticar
-          paradas={pontosMapa}
-          geometria={geometria}
-          rotas={rotasMapa}
-          origem={origemMapa}
-          motorista={motorista}
-          rastro={rastro}
-          modoMarcar={marcarPara !== null}
-          pinoPendente={pinoPendente}
-          aoClicarMapa={(lat, lng) => {
-            if (marcarPara) setPinoPendente({ lat, lng });
-          }}
-          aoAcaoParada={(chave, acao) => void acaoParada(chave, acao)}
-          aoSelecionar={setParadaSelecionada}
-          selecionada={paradaEfetiva}
-        />
+            <p data-testid="gps-estado" className="mb-2 text-xs text-text-muted">
+              {estadoDoGps(
+                ultimaPosicaoEm,
+                agora,
+                limiarGps,
+                (iso) =>
+                  new Date(iso).toLocaleTimeString(tagDeIdioma, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                t,
+              ) ?? t("Sem posição recebida do motorista.")}
+            </p>
+            <MapaRota
+              altura="min(50vh, 520px)"
+              esticar
+              paradas={pontosMapa}
+              geometria={geometria}
+              rotas={rotasMapa}
+              origem={origemMapa}
+              motorista={motorista}
+              rastro={rastro}
+              modoMarcar={marcarPara !== null}
+              pinoPendente={pinoPendente}
+              aoClicarMapa={(lat, lng) => {
+                if (marcarPara) setPinoPendente({ lat, lng });
+              }}
+              aoAcaoParada={(chave, acao) => void acaoParada(chave, acao)}
+              aoSelecionar={setParadaSelecionada}
+              selecionada={paradaEfetiva}
+              foco={focoNoMapa}
+            />
 
-        {marcarPara && (
-          <div className="mt-2 space-y-2 rounded-xl border border-warning/40 bg-warning-bg p-2.5 text-sm text-warning-fg">
-            <div className="flex flex-wrap items-center gap-2">
-              <MapPin className="h-4 w-4 shrink-0" aria-hidden />
-              <span>
-                {pinoPendente
-                  ? t("Alfinete no lugar? Confirme para valer.")
-                  : t("Clique no mapa onde fica a entrada.")}
-              </span>
-              <span className="ml-auto flex gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => void confirmarPino()}
-                  disabled={!pinoPendente || trabalhando !== null}
-                >
-                  {t("Confirmar entrada")}
-                </Button>
-                <Button size="sm" variant="outline" onClick={cancelarPino}>
-                  {t("Cancelar")}
-                </Button>
-              </span>
-            </div>
-            {/* O ponto sozinho para na esquina. A referência é o que atravessa
+            {marcarPara && (
+              <div className="mt-2 space-y-2 rounded-xl border border-warning/40 bg-warning-bg p-2.5 text-sm text-warning-fg">
+                <div className="flex flex-wrap items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                  <span>
+                    {pinoPendente
+                      ? t("Alfinete no lugar? Confirme para valer.")
+                      : t("Clique no mapa onde fica a entrada.")}
+                  </span>
+                  <span className="ml-auto flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => void confirmarPino()}
+                      disabled={!pinoPendente || trabalhando !== null}
+                    >
+                      {t("Confirmar entrada")}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={cancelarPino}>
+                      {t("Cancelar")}
+                    </Button>
+                  </span>
+                </div>
+                {/* O ponto sozinho para na esquina. A referência é o que atravessa
                 a última centena de metros — e é texto de quem conhece o lugar,
                 não campo do cadastro do cliente. */}
-            <Input
-              value={referenciaEntrada}
-              onChange={(e) => setReferenciaEntrada(e.target.value)}
-              maxLength={160}
-              placeholder={t("Referência para o motorista: “portão azul”, “entrada pelos fundos”")}
-              aria-label={t("Referência da entrada")}
-              className="h-9 bg-surface text-text"
-            />
-          </div>
-        )}
+                <Input
+                  value={referenciaEntrada}
+                  onChange={(e) => setReferenciaEntrada(e.target.value)}
+                  maxLength={160}
+                  placeholder={t(
+                    "Referência para o motorista: “portão azul”, “entrada pelos fundos”",
+                  )}
+                  aria-label={t("Referência da entrada")}
+                  className="h-9 bg-surface text-text"
+                />
+              </div>
+            )}
 
-        {/* Legenda do que o mapa está desenhando + planejado × realizado.
+            {/* Legenda do que o mapa está desenhando + planejado × realizado.
             Sem rota calculada a linha não aparece: o selo do cabeçalho já diz
             "Sem rota calculada" e dizia a mesma coisa duas vezes. */}
-        {(provedorRota || realizado) && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-[11px] text-muted-foreground">
-            {provedorRota && (
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className={cn(
-                    "h-1.5 w-1.5 shrink-0 rounded-full",
-                    provedorRota.ruas ? "bg-success" : "bg-warning",
-                  )}
-                />
-                {provedorRota.ruas ? t("Pelas ruas (OSRM)") : t("Aproximado — sem serviço de ruas")}
-                {modoEfetivo
-                  ? ` · ${modoEfetivo === "distancia" ? t("por distância entre as paradas") : t("caminho mais curto")}`
-                  : ""}
-              </span>
-            )}
-            {realizado && (
-              <span className={cn(provedorRota && "sm:ml-auto")}>
-                {t("Realizado")}{" "}
-                <strong className="font-medium text-text tabular-nums">
-                  {realizado.km} · {realizado.tempo}
-                </strong>
-                {distanciaM != null && (
-                  <>
-                    {" · "}
-                    {t("vs planejado")} {formatarDistancia(distanciaM)}
-                  </>
+            {(provedorRota || realizado) && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-[11px] text-muted-foreground">
+                {provedorRota && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "h-1.5 w-1.5 shrink-0 rounded-full",
+                        provedorRota.ruas ? "bg-success" : "bg-warning",
+                      )}
+                    />
+                    {provedorRota.ruas
+                      ? t("Pelas ruas (OSRM)")
+                      : t("Aproximado — sem serviço de ruas")}
+                    {modoEfetivo
+                      ? ` · ${modoEfetivo === "distancia" ? t("por distância entre as paradas") : t("caminho mais curto")}`
+                      : ""}
+                  </span>
                 )}
-              </span>
+                {realizado && (
+                  <span className={cn(provedorRota && "sm:ml-auto")}>
+                    {t("Realizado")}{" "}
+                    <strong className="font-medium text-text tabular-nums">
+                      {realizado.km} · {realizado.tempo}
+                    </strong>
+                    {distanciaM != null && (
+                      <>
+                        {" · "}
+                        {t("vs planejado")} {formatarDistancia(distanciaM)}
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
             )}
-          </div>
-        )}
           </div>
         }
         aoMarcarEntrada={marcarEntradaForaDoMapa}
         resumo={{
           total: paradasOrdenadas.length,
           semCoordenada: semCoord.length,
-          aproximadas: pontosMapa.filter((p) => p.lat != null && p.lng != null && p.precisao === "aproximada").length,
+          aproximadas: pontosMapa.filter(
+            (p) => p.lat != null && p.lng != null && p.precisao === "aproximada",
+          ).length,
           fonte: provedorRota ? (provedorRota.ruas ? "ruas" : "aproximada") : "nao_calculada",
           distanciaTexto: distanciaM != null ? formatarDistancia(distanciaM) : null,
           duracaoTexto: duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : null,
@@ -1842,7 +1860,9 @@ export function Roteirizador({
                   size="sm"
                   variant="outline"
                   onClick={() => mover(paradaDaVez.chave, 1)}
-                  disabled={paradasOrdenadas[paradasOrdenadas.length - 1]?.chave === paradaDaVez.chave}
+                  disabled={
+                    paradasOrdenadas[paradasOrdenadas.length - 1]?.chave === paradaDaVez.chave
+                  }
                 >
                   <CaretDown className="h-3.5 w-3.5" aria-hidden /> {t("Descer")}
                 </Button>
@@ -1869,7 +1889,11 @@ export function Roteirizador({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => alternarMarcar((paradaDaVez.destination_id ?? paradaDaVez.contact_id) as string)}
+                    onClick={() =>
+                      alternarMarcar(
+                        (paradaDaVez.destination_id ?? paradaDaVez.contact_id) as string,
+                      )
+                    }
                   >
                     {marcarPara === (paradaDaVez.destination_id ?? paradaDaVez.contact_id)
                       ? t("Cancelar marcação")
@@ -2021,14 +2045,16 @@ export function Roteirizador({
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
                   {semCoord.length > 0 && (
-                    <Badge variant="warning">
-                      {`${semCoord.length} ${t("fora do mapa")}`}
-                    </Badge>
+                    <Badge variant="warning">{`${semCoord.length} ${t("fora do mapa")}`}</Badge>
                   )}
                   <Badge variant={proposta || propostaMulti ? "info" : "neutral"}>
                     {proposta || propostaMulti ? t("Ordem sugerida") : t("Ordem manual")}
                   </Badge>
-                  <Badge variant={proposta || propostaMulti || ordemMudou || configMudou ? "warning" : "success"}>
+                  <Badge
+                    variant={
+                      proposta || propostaMulti || ordemMudou || configMudou ? "warning" : "success"
+                    }
+                  >
                     {proposta || propostaMulti || ordemMudou || configMudou
                       ? t("Não salva")
                       : t("Salva")}
@@ -2094,11 +2120,13 @@ export function Roteirizador({
                   </div>
                 </dl>
 
-                {propostaMulti && veiculosAtivos.some((v) => v.capacidade_kg > 0 || v.capacidade_m3 > 0) && (
-                  <p className="text-[11px] text-text-subtle">
-                    {t("Capacidade usada")}: {propostaMulti.total_kg} kg · {propostaMulti.total_m3} m³
-                  </p>
-                )}
+                {propostaMulti &&
+                  veiculosAtivos.some((v) => v.capacidade_kg > 0 || v.capacidade_m3 > 0) && (
+                    <p className="text-[11px] text-text-subtle">
+                      {t("Capacidade usada")}: {propostaMulti.total_kg} kg ·{" "}
+                      {propostaMulti.total_m3} m³
+                    </p>
+                  )}
 
                 <details className="text-[11px]">
                   <summary className="cursor-pointer text-text-muted hover:text-text">
@@ -2128,7 +2156,12 @@ export function Roteirizador({
 
                 <div className="flex flex-wrap gap-2">
                   {aoTrocarVeiculo && (
-                    <Button size="sm" variant="outline" className="min-h-11" onClick={aoTrocarVeiculo}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={aoTrocarVeiculo}
+                    >
                       {t("Trocar motorista ou veículo")}
                     </Button>
                   )}
@@ -2456,9 +2489,7 @@ export function Roteirizador({
                             paradasOrdenadas.length === 0
                           }
                         >
-                          {trabalhando === "multi"
-                            ? t("Distribuindo…")
-                            : t("Otimizar rota")}
+                          {trabalhando === "multi" ? t("Distribuindo…") : t("Otimizar rota")}
                         </Button>
                         <Button
                           size="sm"
@@ -2536,7 +2567,6 @@ export function Roteirizador({
             )}
           </div>
         )}
-
       </div>
     </div>
   );

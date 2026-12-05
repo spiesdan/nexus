@@ -38,6 +38,8 @@ webhooks.spec.ts
 expedicao-lacunas-qa.spec.ts
 expedicao-rotas-390.spec.ts
 expedicao-mapa-sem-sobreposicao.spec.ts
+expedicao-clique-para-pino.spec.ts
+expedicao-clique-para-pino-28.spec.ts
 expedicao-acao-do-cabecalho.spec.ts
 expedicao-adicionar-por-item.spec.ts
 expedicao-nova-barra-mobile.spec.ts
