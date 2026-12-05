@@ -10,6 +10,20 @@ import { comoMoeda } from "@/lib/format/moeda";
 import { limitesDe, linhaDeRota, poligonoDePrecisao } from "@/lib/mapas/geometria";
 import { CENTRO_PADRAO, estiloOsm } from "@/lib/mapas/estilo";
 import { estadoDoMapaVazio } from "@/lib/expedicao/estado-do-mapa";
+import {
+  agruparParadas,
+  CORES,
+  type EstadoDoPino,
+  htmlDaOrigem,
+  htmlDoAgrupamento,
+  htmlDoMotorista,
+  htmlDoPino,
+  instalarEstiloDosPinos,
+  ORDEM_DA_LEGENDA,
+  PINOS,
+  rumoEntre,
+  ZOOM_MAXIMO_AGRUPAMENTO,
+} from "@/lib/rotas/pinos";
 
 export interface PontoParadaMapa {
   chave: string;
@@ -21,7 +35,7 @@ export interface PontoParadaMapa {
   lng: number | null;
   /** Posição 1-based na ordem atual. */
   ordem: number;
-  estado: "pendente" | "proxima" | "atendimento" | "entregue" | "problema";
+  estado: EstadoDoPino;
   /**
    * A entrada marcada (0311). Presente = o pino é a porta, e a `referencia`
    * ("portão azul") é o que leva até ela depois da esquina.
@@ -60,53 +74,19 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-const COR_ESTADO: Record<PontoParadaMapa["estado"], string> = {
-  pendente: "#7c3aed",
-  proxima: "#2563eb",
-  atendimento: "#d97706",
-  entregue: "#16a34a",
-  problema: "#dc2626",
-};
-
 /**
- * O PINO DO MAPA — gota clássica, com o número da parada dentro.
+ * O PINO DO MAPA — gota clássica com a ponta no endereço.
  *
- * Antes era um círculo achatado com símbolos (▶ ◉ ✓ !) colados ao número: em
- * zoom de rua o símbolo virava um borrão ao lado do algarismo e o marcador
- * não apontava para o endereço — ficava por cima dele. A gota tem ponta, e a
- * ponta é o lugar. A cor continua dizendo o estado, e o número é o que o
- * roteiro e o romaneio usam.
+ * A v2 (spec `Shared/nexus-rotas/pinos-v2.md`) tirou o roxo da fila, deu à
+ * próxima o maior tamanho e o pulso, e pôs o estado também em SÍMBOLO (✓ ! ?)
+ * e em selo — cor sozinha não diz nada a quem é daltônico e some no sol. O
+ * desenho e os tokens vivem em `lib/rotas/pinos.ts`, a fonte única que o teste
+ * de contraste importa; aqui só se posiciona o nó.
  *
- * Na migração para o MapLibre o desenho foi MANTIDO igual de propósito: o
- * marcador é HTML nosso (`element` do `Marker`), então o que muda é quem
- * posiciona o nó, não o nó. Quem já lê a rota na rua não reaprende nada.
+ * O marcador continua HTML nosso (`element` do `Marker`): o MapLibre decide
+ * ONDE o nó fica, não como ele é. A gota foi mantida de propósito — em zoom de
+ * rua, círculo não aponta para o lugar.
  */
-function htmlDoPino(
-  cor: string,
-  conteudo: string,
-  destaque: boolean,
-  titulo: string,
-  chave?: string,
-  precisao?: "confirmada" | "aproximada",
-): string {
-  const tamanho = destaque ? 38 : 34;
-  const borda = precisao === "aproximada" ? "3px dashed #fff" : "3px solid #fff";
-  return (
-    `<div data-chave="${esc(chave ?? "")}" title="${titulo}" style="position:relative;width:${tamanho}px;height:${tamanho + 10}px;` +
-    `filter:drop-shadow(0 3px 4px rgba(0,0,0,0.35))">` +
-    `<div style="position:absolute;left:0;top:0;width:${tamanho}px;height:${tamanho}px;border-radius:50%;` +
-    `background:${cor};border:${borda};display:flex;align-items:center;justify-content:center;` +
-    `color:#fff;font:700 ${destaque ? 15 : 13}px/1 system-ui,sans-serif;` +
-    (destaque ? `box-shadow:0 0 0 4px rgba(37,99,235,0.35);` : "") +
-    `">${conteudo}</div>` +
-    `<div style="position:absolute;left:50%;top:${tamanho - 2}px;transform:translateX(-50%);width:0;height:0;` +
-    `border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid ${cor}"></div>` +
-    `</div>`
-  );
-}
-
-const CASA =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>';
 
 /** O que é redesenhado a cada mudança de dado — uma fonte/camada por entrada. */
 interface CamadasDoMapa {
@@ -224,6 +204,11 @@ export function MapaRota({
   // O desenho mora depois dos efeitos (regra do lint): os efeitos iniciais
   // despacham pelo ref, que a atribuição abaixo liga na função real.
   const refRedesenhar = React.useRef<(m: MapaMaplibre) => void>(() => undefined);
+  /**
+   * Estados escondidos pela legenda. Set novo a cada clique para o efeito de
+   * redesenho disparar; o desenho lê a cópia fresca pelo `refProps`.
+   */
+  const [ocultos, setOcultos] = React.useState<ReadonlySet<EstadoDoPino>>(new Set());
   const refProps = React.useRef({
     paradas,
     geometria,
@@ -241,6 +226,7 @@ export function MapaRota({
     imersivo,
     seguir,
     aoArrastar,
+    ocultos,
   });
   // Quem já arrastou o mapa não quer ser reenquadrado a cada dado novo. Vive em
   // ref porque o MapLibre (fora do React) escreve aqui.
@@ -256,6 +242,27 @@ export function MapaRota({
    */
   const refEstiloPronto = React.useRef(false);
   const refDesenhoPendente = React.useRef(false);
+  /**
+   * Rumo do motorista. A prop só traz lat/lng: o rumo é o deslocamento entre a
+   * posição anterior e a atual, guardado aqui para a seta não piscar para cima
+   * a cada redesenho sem GPS novo. Sem deslocamento, mantém o último rumo.
+   */
+  const refRumoDoMotorista = React.useRef(0);
+  const refMotoristaAnterior = React.useRef<PontoMotorista | null>(null);
+  /**
+   * Assinatura do que manda no enquadramento. Um clique na lista muda a
+   * seleção e redesenha (para o pino vir à frente), mas NÃO pode reenquadrar o
+   * mapa — a pessoa estava olhando um trecho. Sem isso, selecionar uma parada
+   * puxava o mapa de volta para a rota inteira.
+   */
+  const refAssinaturaDoEnquadramento = React.useRef("");
+  /** Estava agrupando no último desenho? Só redesenha ao cruzar o limiar. */
+  const refAgrupando = React.useRef<boolean | null>(null);
+
+  // O CSS do pulso é do marcador HTML: entra uma vez, no cliente.
+  React.useEffect(() => {
+    instalarEstiloDosPinos();
+  }, []);
 
   // Props frescas para os callbacks do mapa (ele vive fora do React).
   // Em efeito, não no render: escrever ref no render quebra a atualização.
@@ -277,6 +284,7 @@ export function MapaRota({
       imersivo,
       seguir,
       aoArrastar,
+      ocultos,
     };
   });
 
@@ -308,6 +316,7 @@ export function MapaRota({
       aoSelecionar: aoSel,
       selecionada: sel,
       seguir: seguindo,
+      ocultos: escondidos,
     } = refProps.current;
     limparCamadas(m);
     // Acumuladores locais: o ref é um só, e cada camada nova precisa entrar
@@ -342,7 +351,7 @@ export function MapaRota({
         type: "line",
         source: id,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#ffffff", "line-width": opcoes.halo, "line-opacity": 0.95 },
+        paint: { "line-color": CORES.branco, "line-width": opcoes.halo, "line-opacity": 0.95 },
       });
       m.addLayer({
         id: camada(`${id}-cor`),
@@ -365,7 +374,7 @@ export function MapaRota({
     const tracados =
       rotasVeiculo && rotasVeiculo.length > 0
         ? rotasVeiculo.map((r) => ({ cor: r.cor, geometria: r.geometria }))
-        : [{ cor: "#7c3aed", geometria: geo }];
+        : [{ cor: CORES.rotaLegado, geometria: geo }];
     tracados.forEach((tracado, i) => {
       desenharLinha(`rota-${i}`, tracado.geometria, {
         cor: tracado.cor,
@@ -373,30 +382,28 @@ export function MapaRota({
         espessura: 5,
       });
     });
-    // Rastro realizado: tracejado cinza. Vem DEPOIS da rota planejada para
-    // pintar por cima dela — é o que aconteceu, não o que foi planejado.
+    // Rastro realizado: o trecho JÁ PERCORRIDO em verde (spec v2). Vem DEPOIS
+    // da rota planejada para pintar por cima dela — é o que aconteceu, não o
+    // que foi planejado. O contorno branco é removido para o verde não clarear.
     if (ras.length > 1) {
       desenharLinha(
         "rastro",
         ras.map(([lat, lng]) => [lng, lat]),
         {
-          cor: "#6b7280",
+          cor: CORES.rastroPercorrido,
           halo: 0,
-          espessura: 3,
-          tracejado: true,
+          espessura: 4,
         },
       );
-      // O halo do rastro não deve existir: com contorno branco, o tracejado
-      // some por baixo dele. A camada branca é escondida aqui.
       const haloRastro = m.getLayer("rastro-halo");
       if (haloRastro) m.removeLayer("rastro-halo");
     }
     // ─── A ROTA DA NAVEGAÇÃO (até a próxima parada) ──────────────────────
     //
-    // Azul, por cima da rota planejada (roxa): é a linha que o motorista está
+    // Azul, por cima da rota planejada: é a linha que o motorista está
     // seguindo AGORA. O mesmo contorno branco da rota, para não sumir no mapa.
     if (nav && nav.length > 1) {
-      desenharLinha("navegacao", nav, { cor: "#2563eb", halo: 10, espessura: 6 });
+      desenharLinha("navegacao", nav, { cor: CORES.navegacao, halo: 10, espessura: 6 });
     }
 
     /** Cria um marcador HTML nosso ancorado pela PONTA do pino. */
@@ -408,6 +415,14 @@ export function MapaRota({
     ): MarcadorMaplibre => {
       const elemento = document.createElement("div");
       elemento.innerHTML = html;
+      // A ORDEM DE EMPILHAMENTO VIVE NO MARCADOR, NÃO NO DESENHO.
+      //
+      // O MapLibre põe `transform` no elemento do marcador, e transform cria
+      // stacking context: um `z-index` no nosso div interno vale só dentro
+      // dele — não sobe a próxima acima das outras. O z do desenho é copiado
+      // para o marcador, que é o irmão que disputa a pilha do mapa.
+      const desenho = elemento.firstElementChild as HTMLElement | null;
+      if (desenho?.style.zIndex) elemento.style.zIndex = desenho.style.zIndex;
       // O pino é DOM: sem isto o clique atravessa o desenho e cai no canvas.
       elemento.style.cursor = opcoes?.semEventos ? "default" : "pointer";
       if (opcoes?.semEventos) elemento.style.pointerEvents = "none";
@@ -435,21 +450,46 @@ export function MapaRota({
       );
 
     if (ori) {
-      const marcador = criarMarcador(
-        ori.lng,
-        ori.lat,
-        htmlDoPino("#16a34a", CASA, false, esc(t("Origem"))),
-      );
+      const marcador = criarMarcador(ori.lng, ori.lat, htmlDaOrigem(t("Origem")), {
+        centro: true,
+      });
       marcador.setPopup(
         novoBaliao(
           `<b>${esc(t("Origem"))}</b>${ori.endereco ? `<br>${esc(ori.endereco)}` : ""}`,
-          44,
+          26,
         ),
       );
     }
-    for (const p of comCoord) {
-      const cor = COR_ESTADO[p.estado];
-      const destaque = p.estado === "proxima" || p.chave === sel;
+
+    // ─── AGRUPAMENTO: SÓ LONGE, NUNCA A PRÓXIMA ───────────────────────────
+    //
+    // Em zoom de rua (≥ 11) cada parada mostra a sua ordem. Longe, duas ou
+    // mais paradas na mesma célula viram uma pílula com a contagem; a próxima e
+    // a selecionada ficam sempre soltas, porque são o que o olho procura.
+    // A conta é pura (`agruparParadas`) e testada sem mapa.
+    const zoomAtual = m.getZoom();
+    const agrupando = zoomAtual <= ZOOM_MAXIMO_AGRUPAMENTO;
+    refAgrupando.current = agrupando;
+    const { soltas, grupos } = agruparParadas(ps, zoomAtual, escondidos, sel);
+    for (const grupo of grupos) {
+      const cor = PINOS[grupo.piorEstado].cor;
+      const titulo = `${grupo.quantidade} ${t("paradas nesta área")}`;
+      const marcador = criarMarcador(
+        grupo.lng,
+        grupo.lat,
+        htmlDoAgrupamento(grupo.quantidade, cor, titulo),
+        { centro: true },
+      );
+      // Tocar no grupo aproxima: é o gesto que todo mapa de entrega usa.
+      marcador.getElement()?.addEventListener("click", (evento) => {
+        evento.stopPropagation();
+        m.easeTo({ center: [grupo.lng, grupo.lat], zoom: Math.min(zoomAtual + 2, 12) });
+      });
+    }
+
+    for (const p of soltas) {
+      const destaque = p.estado === "proxima";
+      const selecionado = p.chave === sel;
       const valor = p.pedidos.reduce((s, x) => s + x.total_cents, 0);
       const pedidosHtml = p.pedidos
         .map((x) => `#${x.numero} · ${esc(comoMoeda(x.total_cents, "BRL"))}`)
@@ -458,31 +498,39 @@ export function MapaRota({
         p.estado === "entregue" || p.estado === "problema"
           ? ""
           : `<div style="margin-top:6px;display:flex;gap:6px">` +
-            `<button data-chave="${esc(p.chave)}" data-acao="cheguei" style="background:#d97706;color:#fff;border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Cheguei"))}</button>` +
-            `<button data-chave="${esc(p.chave)}" data-acao="entregue" style="background:#16a34a;color:#fff;border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Entregue"))}</button>` +
+            `<button data-chave="${esc(p.chave)}" data-acao="cheguei" style="background:${PINOS.atendimento.cor};color:${CORES.branco};border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Cheguei"))}</button>` +
+            `<button data-chave="${esc(p.chave)}" data-acao="entregue" style="background:${PINOS.entregue.cor};color:${CORES.branco};border:0;border-radius:4px;padding:4px 8px;font-size:12px">${esc(t("Entregue"))}</button>` +
             `</div>`;
       const marcador = criarMarcador(
         p.lng as number,
         p.lat as number,
-        htmlDoPino(cor, String(p.ordem), destaque, `#${p.ordem} ${esc(p.cliente)}`, p.chave, p.precisao),
+        htmlDoPino({
+          estado: p.estado,
+          numero: p.ordem,
+          titulo: `#${p.ordem} ${p.cliente}`,
+          chave: p.chave,
+          destaque,
+          selecionado,
+          precisao: p.precisao,
+        }),
       );
       marcador.getElement()?.addEventListener("click", () => aoSel?.(p.chave));
       const popup = novoBaliao(
         `<b>#${p.ordem} ${esc(p.cliente)}</b>` +
           (p.endereco ? `<br>${esc(p.endereco)}` : "") +
           (p.entrada
-            ? `<br><span style="color:#15803d">${esc(t("Entrada marcada"))}${
+            ? `<br><span style="color:${PINOS.entregue.cor}">${esc(t("Entrada marcada"))}${
                 p.entrada.referencia ? ` · ${esc(p.entrada.referencia)}` : ""
               }</span>`
             : p.semNumero
-              ? `<br><span style="color:#b45309">${esc(t("Sem número no cadastro"))}</span>`
+              ? `<br><span style="color:${PINOS.atendimento.cor}">${esc(t("Sem número no cadastro"))}</span>`
               : "") +
           (p.veiculoRotulo ? `<br><b>${esc(p.veiculoRotulo)}</b>` : "") +
           (p.fone ? `<br>${esc(p.fone)}` : "") +
           `<br>${pedidosHtml}` +
           `<br><b>${esc(comoMoeda(valor, "BRL"))}</b>` +
           botoes,
-        destaque ? 48 : 44,
+        destaque || selecionado ? 58 : 50,
       );
       // O balão do MapLibre é criado no clique e destruído no fechar; o botão
       // é DOM novo a cada abertura, então o ouvinte é ligado no `open` (uma
@@ -504,13 +552,18 @@ export function MapaRota({
       marcador.setPopup(popup);
     }
     if (mot) {
-      // ─── "VOCÊ ESTÁ AQUI", COMO NUM APP DE MAPA ──────────────────────────
+      // ─── O MOTORISTA É OUTRO OBJETO ──────────────────────────────────────
       //
-      // Círculo de precisão + ponto azul com anel branco. O emoji de caminhão
-      // que estava aqui não dizia ONDE no terreno a pessoa está: o ícone tem
-      // 30px e a âncora no centro, então em zoom de rua ele cobria meia
-      // quadra. O ponto pequeno e o círculo são a convenção que o motorista
-      // já conhece do mapa que usa no dia a dia.
+      // Não é um pino da rota: é um círculo branco com seta de rumo, a
+      // convenção de mapa logístico (Mapbox/Onfleet). O rumo vem do
+      // deslocamento entre a posição anterior e esta; sem deslocamento, a seta
+      // mantém o último rumo em vez de piscar para cima.
+      const rumo = refMotoristaAnterior.current
+        ? rumoEntre(refMotoristaAnterior.current, mot)
+        : null;
+      if (rumo != null) refRumoDoMotorista.current = rumo;
+      refMotoristaAnterior.current = { lat: mot.lat, lng: mot.lng };
+
       const precisao = poligonoDePrecisao(mot.lat, mot.lng, 60);
       if (precisao) {
         m.addSource(fonte("precisao"), { type: "geojson", data: precisao });
@@ -518,19 +571,19 @@ export function MapaRota({
           id: camada("precisao-fill"),
           type: "fill",
           source: "precisao",
-          paint: { "fill-color": "#2563eb", "fill-opacity": 0.12 },
+          paint: { "fill-color": CORES.precisao, "fill-opacity": 0.12 },
         });
         m.addLayer({
           id: camada("precisao-borda"),
           type: "line",
           source: "precisao",
-          paint: { "line-color": "#2563eb", "line-width": 1, "line-opacity": 0.45 },
+          paint: { "line-color": CORES.precisao, "line-width": 1, "line-opacity": 0.45 },
         });
       }
       criarMarcador(
         mot.lng,
         mot.lat,
-        `<div title="${esc(t("Você está aqui"))}" style="width:18px;height:18px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,0.35),0 1px 4px rgba(0,0,0,0.4)"></div>`,
+        htmlDoMotorista(t("Você está aqui"), refRumoDoMotorista.current),
         { centro: true, semEventos: true },
       );
     }
@@ -541,12 +594,13 @@ export function MapaRota({
       const marcador = criarMarcador(
         pino.lng,
         pino.lat,
-        htmlDoPino(
-          "#ea580c",
-          '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:block"></span>',
-          false,
-          esc(t("Posição marcada — arraste para ajustar")),
-        ),
+        htmlDoPino({
+          estado: "pendente",
+          numero: "",
+          titulo: t("Posição marcada — arraste para ajustar"),
+          cor: CORES.pinoPendente,
+          conteudo: `<span style="width:8px;height:8px;border-radius:50%;background:${CORES.branco};display:block"></span>`,
+        }),
         { arrastavel: true },
       );
       marcador.on("dragend", () => {
@@ -569,9 +623,15 @@ export function MapaRota({
     // 3. arrastou → NÃO mexe. Antes cada atualização de GPS reenquadrava a
     //    rota e o mapa puxava o dedo de volta; quem quisesse conferir um
     //    trecho não conseguia.
+    const assinatura = todos.map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join("|");
+    const mudouOAlvo = assinatura !== refAssinaturaDoEnquadramento.current;
+    refAssinaturaDoEnquadramento.current = assinatura;
     if (seguindo && mot) {
       m.easeTo({ center: [mot.lng, mot.lat], zoom: Math.max(m.getZoom(), 15) });
-    } else if (!refArrastou.current) {
+    } else if (!refArrastou.current && mudouOAlvo) {
+      // Só reenquadra quando o ALVO mudou. Selecionar uma parada ou filtrar a
+      // legenda redesenha (para o pino vir à frente) e não pode puxar o mapa
+      // de volta para a rota inteira.
       const caixa = limitesDe(todos);
       if (caixa) m.fitBounds(caixa, { padding: 30, maxZoom: 15 });
     }
@@ -647,6 +707,14 @@ export function MapaRota({
         refEstiloPronto.current = true;
         refRedesenhar.current(mapa);
       });
+      // Agrupamento muda com o zoom: abaixo de 11 as células são recalculadas,
+      // e ao cruzar o limiar o desenho troca entre pílula e pino numerado.
+      // Redesenhar NÃO reenquadra (a assinatura do alvo não mudou), então o
+      // gesto de pinça do motorista não é desfeito.
+      mapa.on("zoomend", () => {
+        const agrupandoAgora = mapa.getZoom() <= ZOOM_MAXIMO_AGRUPAMENTO;
+        if (agrupandoAgora || refAgrupando.current) refRedesenhar.current(mapa);
+      });
       refMapa.current = mapa;
       if (refDesenhoPendente.current) refRedesenhar.current(mapa);
       /*
@@ -677,6 +745,11 @@ export function MapaRota({
               const tem = caixa ? caixa.clientWidth > 0 && caixa.clientHeight > 0 : false;
               if (!jaTinhaTamanho && tem) {
                 jaTinhaTamanho = true;
+                // O primeiro desenho pode ter enquadrado uma caixa de 0px. Aqui
+                // a caixa já tem tamanho, então a assinatura é zerada para o
+                // enquadramento acontecer de novo — a guarda de "não reenquadrar
+                // ao selecionar/filtrar" não pode congelar o zoom errado.
+                refAssinaturaDoEnquadramento.current = "";
                 refRedesenhar.current(m);
               }
             });
@@ -705,7 +778,21 @@ export function MapaRota({
   React.useEffect(() => {
     const m = refMapa.current;
     if (m) refRedesenhar.current(m);
-  }, [paradas, geometria, rotas, origem, motorista, rastro, navegacao, pinoPendente]);
+  }, [
+    paradas,
+    geometria,
+    rotas,
+    origem,
+    motorista,
+    rastro,
+    navegacao,
+    pinoPendente,
+    // A seleção muda a ORDEM DE EMPILHAMENTO (o clicado vem à frente); o
+    // filtro da legenda decide o que existe no mapa. Nenhum dos dois reenquadra
+    // — quem garante isso é a assinatura do alvo, acima.
+    selecionada,
+    ocultos,
+  ]);
 
   /**
    * O VAZIO DO MAPA NÃO É O VAZIO DA CARGA.
@@ -720,6 +807,33 @@ export function MapaRota({
     !origem && !motorista && !pinoPendente
       ? estadoDoMapaVazio({ total: paradas.length, semCoordenada: semCoordenadaNoMapa })
       : null;
+
+  // ─── A LEGENDA É O FILTRO ──────────────────────────────────────────────
+  //
+  // Padrão Samsara: a contagem por estado fica à vista e clicar nela esconde
+  // aquele estado (clicar de novo traz de volta). É `button` de verdade —
+  // chega por Tab, ativa por Enter/Espaço, e `aria-pressed` diz o estado.
+  const contagemPorEstado: Record<EstadoDoPino, number> = {
+    pendente: 0,
+    proxima: 0,
+    atendimento: 0,
+    entregue: 0,
+    problema: 0,
+  };
+  // Conta o que está NO MAPA: parada sem coordenada não vira pino, e somá-la
+  // aqui faria a legenda prometer um pino que não existe ("1 próxima" com a
+  // próxima fora do mapa). Ela tem contador próprio, ao lado.
+  for (const p of paradas) {
+    if (p.lat != null && p.lng != null) contagemPorEstado[p.estado] += 1;
+  }
+  const alternarEstado = (estado: EstadoDoPino) => {
+    setOcultos((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(estado)) novo.delete(estado);
+      else novo.add(estado);
+      return novo;
+    });
+  };
 
   return (
     // ─── A ALTURA DA CABINE: A CAUSA DO MAPA INVISÍVEL ─────────────────────
@@ -739,7 +853,11 @@ export function MapaRota({
     // que não depende de `height: 100%` resolver contra `auto`.
     <div
       className={
-        imersivo ? "relative h-full w-full" : esticar ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"
+        imersivo
+          ? "relative h-full w-full"
+          : esticar
+            ? "flex min-h-0 flex-1 flex-col gap-2"
+            : "space-y-2"
       }
     >
       {/* STACKING CONTEXT PRÓPRIO PARA O MAPA.
@@ -811,14 +929,20 @@ export function MapaRota({
         garantia (posicionado com z-index diferente de auto), como no
         contêiner do mapa logo abaixo.
       */}
-      <div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"}>
+      <div
+        className={
+          imersivo
+            ? "absolute inset-0 isolate z-0"
+            : "relative isolate z-0 flex min-h-0 flex-1 flex-col"
+        }
+      >
         <div
           ref={refCaixa}
           className={`relative isolate z-0 overflow-hidden bg-muted ${
             imersivo
               ? "h-full w-full"
               : esticar
-                ? "min-h-[50vh] flex-1 rounded-2xl border lg:min-h-[20rem] lg:max-h-none"
+                ? "min-h-[50vh] flex-1 rounded-2xl border lg:max-h-none lg:min-h-[20rem]"
                 : "rounded-2xl border"
           }`}
           style={
@@ -837,6 +961,64 @@ export function MapaRota({
             </div>
           </div>
         )}
+        {paradas.length > 0 && (
+          // Legenda fixa no canto do mapa, ACIMA da atribuição. O invólucro não
+          // intercepta o mapa; só os chips (botões) são clicáveis.
+          <div className="pointer-events-none absolute bottom-9 left-2 z-20 max-w-[calc(100%-1rem)]">
+            <div
+              role="group"
+              aria-label={t("Legenda do mapa — clique para filtrar")}
+              className="pointer-events-auto flex flex-wrap gap-1 rounded-xl border border-border/70 bg-background/90 p-1 shadow-xs backdrop-blur"
+            >
+              {ORDEM_DA_LEGENDA.map((estado) => {
+                const token = PINOS[estado];
+                const quantidade = contagemPorEstado[estado];
+                if (quantidade === 0) return null;
+                const escondido = ocultos.has(estado);
+                return (
+                  <button
+                    key={estado}
+                    type="button"
+                    aria-pressed={!escondido}
+                    aria-label={`${t(token.rotulo)}: ${quantidade}. ${
+                      escondido ? t("Clique para mostrar") : t("Clique para ocultar")
+                    }`}
+                    title={t(token.rotulo)}
+                    onClick={() => alternarEstado(estado)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-opacity ${
+                      escondido ? "opacity-40" : "opacity-100"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/80 text-[8px] leading-none font-bold text-white"
+                      style={{ background: token.cor }}
+                    >
+                      {token.simbolo ?? ""}
+                    </span>
+                    <span>{t(token.rotulo)}</span>
+                    <b className="tabular-nums">{quantidade}</b>
+                  </button>
+                );
+              })}
+              {semCoordenadaNoMapa > 0 && (
+                <span
+                  title={t("Sem coordenada no mapa")}
+                  className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-dashed border-muted-foreground text-[8px] leading-none font-bold text-muted-foreground"
+                  >
+                    ?
+                  </span>
+                  <span>{t("Sem coordenada")}</span>
+                  <b className="tabular-nums">{semCoordenadaNoMapa}</b>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {sobreposicao ? (
           // No celular a faixa fica no alto à direita: embaixo ela cobria a
           // atribuição do OpenStreetMap, que o mapa ancora no canto inferior
@@ -847,15 +1029,26 @@ export function MapaRota({
           </div>
         ) : null}
       </div>
-      {/* LEGENDA — o contorno diz onde o pino veio; a cor é só o estado. */}
+      {/* LEGENDA DE PRECISÃO — "sem coordenada" e "aproximado" NÃO são a mesma
+          coisa: a ausência de ponto é tracejado com "?", a posição estimada é
+          pino cheio com selo "~". Antes os dois usavam o mesmo tracejado. */}
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-subtle">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-full border-2 border-solid border-muted-foreground" />
           {t("Pino confirmado")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-muted-foreground" />
+          <span className="inline-block h-3 w-3 rounded-full border-2 border-solid border-muted-foreground" />
+          <span className="-ml-2 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-border bg-background px-0.5 text-[8px] font-bold text-text">
+            ~
+          </span>
           {t("Pino aproximado")}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground text-[7px] font-bold text-muted-foreground">
+            ?
+          </span>
+          {t("Sem coordenada")}
         </span>
       </p>
       {modoMarcar && (

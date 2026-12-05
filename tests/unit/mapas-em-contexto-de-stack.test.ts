@@ -108,9 +108,7 @@ function classDoContêiner(texto: string): string {
   // apagava CÓDIGO junto: em 20/11/2026 um `{/* */}` novo, depois do
   // `ref={refCaixa}`, fez a varredura comer o próprio `ref` e o gate reprovou
   // uma tela sem defeito. Aqui o casamento é só do comentário de bloco.
-  const semComentario = texto
-    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
+  const semComentario = texto.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
   const i = semComentario.indexOf("ref={refCaixa}");
   if (i === -1) return "";
   const janela = semComentario.slice(i, i + 400);
@@ -213,24 +211,25 @@ describe("todo mapa cria o próprio stacking context", () => {
  */
 describe("envoltório do mapa da expedição", () => {
   const fonte = readFileSync(join(RAIZ, "app/app/expedicao/[id]/_mapa-rota.tsx"), "utf8");
-  const semComentario = fonte
-    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
+  const semComentario = fonte.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
+
+  // O Prettier quebra a expressão em várias linhas; o gate é sobre as CLASSES,
+  // não sobre a diagramação do JSX.
+  const CONTEXTO =
+    /<div\s+className=\{[\s\S]{0,160}?imersivo[\s\S]{0,160}?absolute inset-0 isolate z-0[\s\S]{0,160}?relative isolate z-0 flex min-h-0 flex-1 flex-col[\s\S]{0,40}?\}\s*>/;
 
   it("fecha o contexto de pilha do vazio e da sobreposição", () => {
     // O nível que contém `textoVazioDoMapa` e `sobreposicao`.
-    expect(semComentario).toMatch(
-      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"\}>/,
-    );
+    expect(semComentario).toMatch(CONTEXTO);
   });
 
   it("MUTAÇÃO: sem `isolate`/`z-0` o gate reprova", () => {
-    const antes = semComentario.replace(
-      '<div className={imersivo ? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"}>',
-      '<div className={imersivo ? "absolute inset-0" : "relative"}>',
-    );
-    expect(antes).not.toMatch(
-      /<div className=\{imersivo \? "absolute inset-0 isolate z-0" : "relative isolate z-0 flex min-h-0 flex-1 flex-col"\}>/,
-    );
+    const antes = semComentario
+      .replace("absolute inset-0 isolate z-0", "absolute inset-0")
+      .replace(
+        "relative isolate z-0 flex min-h-0 flex-1 flex-col",
+        "relative flex min-h-0 flex-1 flex-col",
+      );
+    expect(antes).not.toMatch(CONTEXTO);
   });
 });

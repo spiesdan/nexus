@@ -109,7 +109,10 @@ describe("página de rota — mapa grande em cima, painéis abaixo", () => {
     );
     expect(mapa).toContain("flex min-h-0 flex-1 flex-col");
     expect(mapa).toContain("min-h-[50vh] flex-1");
-    expect(mapa).toContain("lg:min-h-[20rem] lg:max-h-none");
+    // Ordem independente: o Prettier (plugin do Tailwind) reordena utilitários
+    // e um assert preso à ordem reprovava uma mudança que não muda o CSS.
+    expect(mapa).toContain("lg:min-h-[20rem]");
+    expect(mapa).toContain("lg:max-h-none");
   });
 
   it("os painéis vêm DEPOIS do mapa, num grid próprio", () => {
