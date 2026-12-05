@@ -62,9 +62,9 @@ describe("integração da bancada na página de rota", () => {
     expect(BANCADA).toMatch(/lg:hidden/);
     expect(BANCADA).toMatch(/Lista/);
     expect(BANCADA).toMatch(/Mapa/);
-    // A vista é estado de CSS (`hidden lg:block`), não renderização condicional
+    // A vista é estado de CSS (`hidden lg:flex` no mapa), não renderização condicional
     // do slot: o mapa continua montado ao voltar para a lista.
-    expect(BANCADA).toMatch(/vista === "lista" && "hidden lg:block"/);
+    expect(BANCADA).toMatch(/vista === "lista" && "hidden lg:flex"/);
   });
 
   it("a primeira parada nasce selecionada: as ações não dependem de clique", () => {
