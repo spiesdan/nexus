@@ -8,6 +8,15 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.10.3] — 2026-12-06
+
+### Corrigido
+
+- **Release espera o canal stable em vez de falhar cedo** A verificação do canal `stable` no corte da release dava 10 minutos de espera e
+  desistia antes de a promoção fechar; na 3.10.2 o run de release ficou vermelho com o
+  canal já alinhado minutos depois. A janela passa a 30 minutos, cobrindo a promoção, e o
+  step passa a declarar no nome o que ele realmente mede.
+
 ## [3.10.2] — 2026-12-06
 
 ### Adicionado
@@ -10203,7 +10212,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.3...HEAD
+[3.10.3]: https://github.com/spiesdan/nexus/compare/v3.10.2...v3.10.3
 [3.10.2]: https://github.com/spiesdan/nexus/compare/v3.10.1...v3.10.2
 [3.10.1]: https://github.com/spiesdan/nexus/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/spiesdan/nexus/compare/v3.9.0...v3.10.0
