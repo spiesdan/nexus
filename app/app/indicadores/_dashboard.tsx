@@ -752,6 +752,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     {barra(
                       f.pct,
                       ["bg-sky-600", "bg-sky-400", "bg-slate-400"][i % 3] ?? "bg-slate-400",
+                      `${t("Curva")} ${f.faixa}`,
                     )}
                   </div>
                 </div>

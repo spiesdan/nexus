@@ -68,3 +68,12 @@ Três ajustes locais, que precisam voltar para a spec do Testes:
   existe na tabela `contacts`.
 - O filtro `sem_cidade` foi implementado na API/página de pedidos; o filtro
   equivalente em contatos foi removido (sem superfície que o use).
+
+## Verificação no head f7e2a1a7c (pós-correção de tipos)
+
+- `pnpm typecheck` (`tsconfig.typecheck.json`, cobre `tests/`): verde.
+- `pnpm lint`: 0 erros.
+- Unit dos fluxos tocados (participação + 4 specs de PedidosClient): 20/20.
+- E2E do widget (spec do Testes, #1142): 10/10.
+- axe no widget e na página de Indicadores: 0 violações critical/serious
+  (as 3 barras da Curva ABC ganharam nome acessível; eram as únicas sérias).
