@@ -288,6 +288,8 @@ export function MapaRota({
   const refAssinaturaDoEnquadramento = React.useRef("");
   /** Estava agrupando no último desenho? Só redesenha ao cruzar o limiar. */
   const refAgrupando = React.useRef<boolean | null>(null);
+  /** Foco pedido antes de o mapa existir (lista clicada no primeiro paint). */
+  const refFocoPendente = React.useRef<string | null>(null);
 
   // O CSS do pulso é do marcador HTML: entra uma vez, no cliente.
   React.useEffect(() => {
@@ -337,8 +339,20 @@ export function MapaRota({
    */
   function focarNaParada(chave: string) {
     const p = refProps.current.paradas.find((parada) => parada.chave === chave);
+    if (!p || p.lat == null || p.lng == null) return;
     const m = refMapa.current;
-    if (!p || p.lat == null || p.lng == null || !m) return;
+    if (!m) {
+      // A lista já está na tela antes de o MapLibre terminar de nascer; o
+      // clique não pode ser perdido. O `load` aplica o foco pendente.
+      refFocoPendente.current = chave;
+      return;
+    }
+
+    // O clique é intenção do usuário: a partir daqui um resize/primeiro
+    // tamanho não pode refazer `fitBounds` por cima do voo. Sem isto, o
+    // primeiro crescimento do contêiner reenquadrava a carga inteira depois
+    // do clique e deixava o pino a ~100 px do centro.
+    refArrastou.current = true;
 
     const reduzirMovimento =
       typeof window !== "undefined" &&
@@ -825,6 +839,11 @@ export function MapaRota({
         refEstiloPronto.current = true;
         refRedesenhar.current(mapa);
         publicarCamera(mapa);
+        const pendente = refFocoPendente.current;
+        if (pendente) {
+          refFocoPendente.current = null;
+          focarNaParada(pendente);
+        }
       });
       // Agrupamento muda com o zoom: abaixo de 11 as células são recalculadas,
       // e ao cruzar o limiar o desenho troca entre pílula e pino numerado.

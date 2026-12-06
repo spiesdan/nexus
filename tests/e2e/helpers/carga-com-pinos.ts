@@ -5,14 +5,29 @@ import { semearPedido, semearProduto } from "./pedidos";
 /**
  * Carga com pinos REAIS para o teste do clique.
  *
- * O pedido nasce só com endereço; o pino é criado pelo endpoint manual — o
- * mesmo caminho de quem conhece a porta. Assim o teste não depende de
- * geocodificador externo e mede o mapa de verdade.
+ * O pino das paradas COM coordenada é criado pelo endpoint manual — o mesmo
+ * caminho de quem conhece a porta. As paradas SEM coordenada nascem sem
+ * endereço de entrega (e sem contato), então não há o que o geocodificador ou
+ * o CNEFE localizar; o helper confirma na API, antes do teste clicar, que
+ * `latitude/longitude` vieram nulas.
+ *
+ * Antes o “sem pino” era um endereço de Mafra: desde o CNEFE ele passou a
+ * ganhar pino sozinho, e no critical da main as três paradas chegavam com
+ * coordenada. Se isso voltar a acontecer, o helper falha com o nome da parada
+ * e o valor do pino — nunca esconde o defeito com skip.
  */
 export interface ParadaComPino {
   chave: string;
   cliente: string;
   comCoordenada: boolean;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+interface ParadaDaApi {
+  chave: string;
+  cliente: string;
+  destination_id: string | null;
   latitude: number | null;
   longitude: number | null;
 }
@@ -29,6 +44,8 @@ export async function criarCargaComPinos(
     { length: total },
     (_, i) => `Cliente CLQ ${carimbo} ${String(i + 1).padStart(2, "0")}`,
   );
+  const nomesCom = nomes.slice(0, quantidadeComCoordenada);
+  const nomesSem = nomes.slice(quantidadeComCoordenada);
 
   const pedidos: { id: string }[] = [];
   const lote = 6;
@@ -38,7 +55,12 @@ export async function criarCargaComPinos(
       fatia.map((i) =>
         semearPedido(page, nomes[i]!, {
           produtoId,
-          enderecoEntrega: `Rua Clique ${i + 1}, ${100 + i} — Centro, Mafra/SC`,
+          // Endereço completo (a carga exige) mas que não existe em
+          // geocodificador/CNEFE: a parada fica sem pino de forma determinística.
+          enderecoEntrega:
+            i < quantidadeComCoordenada
+              ? `Rua Clique ${i + 1}, ${100 + i} — Centro, Mafra/SC`
+              : `Rua Sem Coordenada ${i + 1}, ${90000 + i} — Bairro Fantasma, Cidade Inexistente/SC, 00000-000`,
         }),
       ),
     );
@@ -51,51 +73,55 @@ export async function criarCargaComPinos(
   expect(criar.status(), "não deu para criar a carga").toBe(201);
   const id = ((await criar.json()) as { data: { id: string } }).data.id;
 
-  const ler = async (): Promise<ParadaComPino[]> => {
+  const ler = async (): Promise<ParadaDaApi[]> => {
     const resposta = await page.request.get(`/api/v1/shipments/${id}/rota`);
     expect(resposta.status(), "não deu para ler a rota").toBe(200);
     const corpo = (await resposta.json()) as {
-      data: { paradas: { chave: string; cliente: string; destination_id: string | null }[] };
+      data: {
+        paradas: {
+          chave: string;
+          cliente: string;
+          destination_id: string | null;
+          latitude: number | null;
+          longitude: number | null;
+        }[];
+      };
     };
-    return corpo.data.paradas.map((p) => ({
-      chave: p.chave,
-      cliente: p.cliente,
-      destination_id: p.destination_id,
-      comCoordenada: false,
-      latitude: null,
-      longitude: null,
-    })) as unknown as ParadaComPino[];
+    return corpo.data.paradas;
   };
 
   const antes = await ler();
-  const alvos = antes.slice(0, quantidadeComCoordenada);
-  for (let i = 0; i < alvos.length; i += 1) {
-    const alvo = alvos[i]! as ParadaComPino & { destination_id: string | null };
-    expect(alvo.destination_id, `parada ${i} sem destination_id`).toBeTruthy();
+  expect(antes, "a carga precisa ter uma parada por pedido").toHaveLength(total);
+
+  for (let i = 0; i < nomesCom.length; i += 1) {
+    const alvo = antes.find((p) => p.cliente.includes(nomesCom[i]!));
+    expect(alvo, `parada ${nomesCom[i]} não voltou da API`).toBeTruthy();
+    expect(alvo!.destination_id, `parada ${nomesCom[i]} sem destination_id`).toBeTruthy();
     // Espalha em quarteirões diferentes: dois pinos no mesmo ponto escondem
     // um do outro e o teste de centro mediria o pino errado.
     const latitude = -26.3 + (i % 5) * 0.004;
     const longitude = -50.3 + Math.floor(i / 5) * 0.004;
     const marcou = await page.request.post(`/api/v1/shipments/${id}/rota/manual`, {
-      data: { destination_id: alvo.destination_id, latitude, longitude, referencia: `QA ${i}` },
+      data: { destination_id: alvo!.destination_id, latitude, longitude, referencia: `QA ${i}` },
     });
     expect(marcou.status(), `pino manual da parada ${i} falhou`).toBe(200);
   }
 
-  const resposta = await page.request.get(`/api/v1/shipments/${id}/rota`);
-  const corpo = (await resposta.json()) as {
-    data: {
-      paradas: {
-        chave: string;
-        cliente: string;
-        latitude: number | null;
-        longitude: number | null;
-      }[];
-    };
-  };
+  const depois = await ler();
+  for (const nome of nomesSem) {
+    const parada = depois.find((p) => p.cliente.includes(nome));
+    expect(parada, `parada sem coordenada ${nome} não voltou da API`).toBeTruthy();
+    if (parada!.latitude != null || parada!.longitude != null) {
+      throw new Error(
+        `A parada sem coordenada "${nome}" veio com pino (${parada!.latitude}, ${parada!.longitude}); ` +
+          "o fixture sem endereço deixou de ser determinístico — não pule o caso.",
+      );
+    }
+  }
+
   return {
     id,
-    paradas: corpo.data.paradas.map((p) => ({
+    paradas: depois.map((p) => ({
       chave: p.chave,
       cliente: p.cliente,
       comCoordenada: p.latitude != null && p.longitude != null,
