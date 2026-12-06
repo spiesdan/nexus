@@ -8,6 +8,61 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.10.2] — 2026-12-06
+
+### Adicionado
+
+- **Clicar na parada leva o mapa até o pino** Selecionar uma parada na lista centraliza o mapa no pino dela em zoom de rua
+  (≥ 15) e abre o balão com o conteúdo atual; o pino selecionado continua à
+  frente. Vale para clique, Enter e Espaço. Com "reduzir movimento" o mapa salta
+  direto, sem voo. Pedido sem coordenada não move o mapa: o foco vai para a linha
+  dele no bloco "Fora do mapa". No celular, ao abrir a aba Mapa o pino escolhido
+  já aparece centralizado. O movimento só acontece na troca de seleção — nunca em
+  re-render, polling ou atualização de dados.
+
+### Alterado
+
+- **Ordem de entrega sai por distância a partir da base** O botão primário do roteirizador ("Ordenar paradas"/"Otimizar rota") passa a
+  calcular a ordem radial a partir da base — da parada mais perto para a mais
+  longe (haversine) — em vez do caminho mais curto (TSP). O TSP continua
+  explícito em "Outras formas de calcular" como "Caminho mais curto (TSP)", e o
+  selo do cálculo diz "por distância a partir da base" por padrão. Carga salva
+  com modo `tsp` mantém o modo até recalcular; sem base, o servidor segue
+  recusando com 422. Parada sem coordenada continua fora do cálculo, no fim.
+
+### Corrigido
+
+- **CNEFE ganha caminho operacional (índice, dry-run e execução)** O CNEFE passa a ter comandos de pacote (`pnpm cnefe:indexar`, `cnefe:destinos`,
+  `cnefe:avaliar`) e runbook próprio com a sequência de operação: backup da tabela, dry-run,
+  prova de um destino, `--executar` e re-dry-run. A decisão de imagem fica explícita: a imagem
+  standalone não leva `scripts/`/`tsx`, então a janela roda a partir de um checkout (ou container
+  efêmero com o checkout), sem criar imagem `ops` nesta frente. Nenhuma mudança de comportamento
+  para o usuário.
+
+- **CNEFE ganha varredura diária como rede de segurança** O CNEFE passa a ter uma varredura diária agendável (`scripts/cnefe-varredura-diaria.sh`): roda
+  o runner empacotado dentro do container do app, com o índice em `/dados/cnefe`, grava só o
+  pino de porta (score >= 0,80) e manda 0,55–0,80 para a fila de revisão sem escrever. Sem
+  índice ela não faz nada; manual, entrada e `nominatim:numero` ficam intocados. Nenhuma
+  mudança de comportamento para quem não instalar o índice.
+
+- **Varredura diária do CNEFE usa o mesmo compose do kit** A varredura passa a ler `REVERSE_PROXY` do `.env` (padrão caddy) e só inclui
+  `docker-compose.traefik.yml` quando a instalação usa Traefik. Num self-host com Caddy — o
+  proxy padrão — a rodada real falhava com `network traefik declared as external, but could
+  not be found` antes de o app subir. Nenhuma outra mudança de comportamento.
+
+- **Clique na parada não se perde antes do mapa carregar** Se a lista já está na tela quando o MapLibre ainda está nascendo, o foco do
+  clique fica pendente e é aplicado no `load`. O clique também marca a câmera
+  como intenção do usuário, para um resize/primeiro tamanho não refazer o
+  enquadramento da carga por cima do voo. Sem isso, o pino podia terminar a
+  ~100 px do centro no critical.
+
+- **Lista e "Fora do mapa" não sobem mais por cima do mapa da rota** O bloco "Fora do mapa" saiu da coluna sticky do mapa no desktop: agora é uma
+  linha própria acima da grade, fora da altura calculada; no celular continua no
+  fluxo, abaixo do mapa. A coluna do mapa respeita o piso de 20rem, cresce com a
+  página quando não cabe no viewport, só fica sticky quando cabe, e a lista rola
+  no próprio container sem empurrar o mapa. Um e2e mede a interseção dos
+  retângulos (mapa, lista e "Fora do mapa") em 1440 e 390, com 28, 1 e 0 paradas.
+
 ## [3.10.1] — 2026-12-05
 
 ### Alterado
@@ -10148,7 +10203,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.2...HEAD
+[3.10.2]: https://github.com/spiesdan/nexus/compare/v3.10.1...v3.10.2
 [3.10.1]: https://github.com/spiesdan/nexus/compare/v3.10.0...v3.10.1
 [3.10.0]: https://github.com/spiesdan/nexus/compare/v3.9.0...v3.10.0
 [3.9.0]: https://github.com/spiesdan/nexus/compare/v3.8.0...v3.9.0
