@@ -100,7 +100,7 @@ const WIDGETS: {
   {
     id: "cidades",
     titulo: "Pedidos por cidade",
-    descricao: "Quantidade de pedidos e valor total por cidade no dia e no mês.",
+    descricao: "Quantidade de pedidos e valor total por cidade no mês.",
     categoria: "Aquisição",
   },
 ];
@@ -166,7 +166,6 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [iaNome, setIaNome] = React.useState("");
   const [iaInstrucoes, setIaInstrucoes] = React.useState("");
   const [iaGerando, setIaGerando] = React.useState(false);
-  const [cidadeModo, setCidadeModo] = React.useState<"mes" | "dia">("mes");
 
   const [ano, mesNumero] = mes.split("-");
 
@@ -236,16 +235,6 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
 
   const mostra = (id: WidgetId) => widgets.includes(id);
 
-  const cidades = [...dados.cidades]
-    .map((c) => ({
-      cidade: c.cidade,
-      pedidos: cidadeModo === "dia" ? c.hojePedidos : c.pedidos,
-      total: cidadeModo === "dia" ? c.hojeTotal : c.total,
-    }))
-    .filter((c) => c.pedidos > 0)
-    .sort((a, b) => b.total - a.total);
-  const cidadesTotal = cidades.reduce((soma, c) => soma + c.total, 0);
-  const cidadesPedidos = cidades.reduce((soma, c) => soma + c.pedidos, 0);
 
   return (
     <div className="space-y-4">
@@ -656,24 +645,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
         <Card className="p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold tracking-wide">{t("PEDIDOS POR CIDADE")}</p>
-            <div className="flex rounded-lg border p-0.5" role="tablist" aria-label={t("Período do resumo por cidade")}>
-              {(["dia", "mes"] as const).map((modo) => (
-                <button
-                  key={modo}
-                  type="button"
-                  role="tab"
-                  aria-selected={cidadeModo === modo}
-                  onClick={() => setCidadeModo(modo)}
-                  className={
-                    cidadeModo === modo
-                      ? "rounded-md bg-text px-3 py-1 text-xs font-semibold text-background"
-                      : "rounded-md px-3 py-1 text-xs text-muted-foreground hover:text-text"
-                  }
-                >
-                  {modo === "dia" ? t("Hoje") : t("Mês")}
-                </button>
-              ))}
-            </div>
+            <span className="text-xs text-muted-foreground">
+              {t("Mês selecionado")} · {dados.cidadesTotais.pedidos} {t("pedidos")}
+            </span>
           </div>
           <div className="max-h-80 overflow-y-auto">
             <Table>
@@ -682,28 +656,65 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                   <TableHead>{t("Cidade")}</TableHead>
                   <TableHead className="text-right">{t("Pedidos")}</TableHead>
                   <TableHead className="text-right">{t("Valor")}</TableHead>
+                  <TableHead className="text-right">{t("Faturado")}</TableHead>
+                  <TableHead className="text-right">{t("Recebido")}</TableHead>
+                  <TableHead className="text-right">{t("%")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {cidades.map((c) => (
-                  <TableRow key={c.cidade}>
-                    <TableCell className="font-medium">{c.cidade}</TableCell>
+                {dados.cidades.map((c) => (
+                  <TableRow key={c.chave}>
+                    <TableCell className="font-medium">
+                      {c.cidade === "Sem cidade"
+                        ? t("Sem cidade")
+                        : c.uf
+                          ? `${c.cidade} / ${c.uf}`
+                          : `${c.cidade} (${t("sem UF")})`}
+                      {c.ufDivergente ? (
+                        <span
+                          className="ml-2 text-[10px] font-medium text-warning-fg"
+                          title={t("O mesmo nome aparece com mais de uma UF no período; confira o cadastro.")}
+                        >
+                          {t("UF divergente")}
+                        </span>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{c.pedidos}</TableCell>
-                    <TableCell className="text-right tabular-nums">{brl(c.total)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{brl(c.totalPedidosCents)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{brl(c.faturadoCents)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {c.recebidoCents == null ? "—" : brl(c.recebidoCents)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {c.participacaoPct == null ? "—" : `${c.participacaoPct.toFixed(1)}%`}
+                    </TableCell>
                   </TableRow>
                 ))}
-                {cidades.length === 0 && (
+                {dados.cidades.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={3} className="text-center">
-                      {cidadeModo === "dia" ? t("Nenhum pedido hoje.") : t("Nenhum pedido no mês.")}
+                    <TableCell colSpan={6} className="text-center">
+                      {t("Nenhum pedido no mês.")}
                     </TableCell>
                   </TableRow>
                 )}
-                {cidades.length > 0 && (
+                {dados.cidades.length > 0 && (
                   <TableRow>
                     <TableCell className="font-semibold">{t("Total")}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{cidadesPedidos}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{brl(cidadesTotal)}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {dados.cidadesTotais.pedidos}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {brl(dados.cidadesTotais.totalPedidosCents)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {brl(dados.cidadesTotais.faturadoCents)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {brl(dados.cidadesTotais.recebidoCents)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {dados.cidadesTotais.totalPedidosCents > 0 ? "100,0%" : "—"}
+                    </TableCell>
                   </TableRow>
                 )}
               </TableBody>
@@ -711,6 +722,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             {t("Cidade vem do cadastro do cliente; pedidos sem cidade aparecem como “Sem cidade”.")}
+            {dados.titulosSemPedidoQtd > 0
+              ? ` ${dados.titulosSemPedidoQtd} ${t("título(s) sem pedido")}: ${brl(dados.titulosSemPedidoCents)}.`
+              : ""}
           </p>
           {dados.cidadesCortado ? (
             <p className="mt-1 text-xs text-warning-fg">

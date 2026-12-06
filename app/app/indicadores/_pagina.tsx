@@ -62,7 +62,7 @@ export async function IndicadoresPainel({
   const mesAnoPassado = deslocarMes(mes, -12);
 
   const [cidadeResumo, resultado] = await Promise.all([
-    vendasPorCidade({ supabase, orgId: activeOrg.orgId, mes, hoje, fuso, filtroVendedor }),
+    vendasPorCidade({ supabase, orgId: activeOrg.orgId, mes, filtroVendedor }),
     agregadosDoMes({
       supabase,
       orgId: activeOrg.orgId,
@@ -199,6 +199,9 @@ export async function IndicadoresPainel({
     ranking,
     cidades: cidadeResumo.cidades,
     cidadesCortado: cidadeResumo.cortado,
+    cidadesTotais: cidadeResumo.totais,
+    titulosSemPedidoQtd: cidadeResumo.titulosSemPedidoQtd,
+    titulosSemPedidoCents: cidadeResumo.titulosSemPedidoCents,
     filtroVendedor,
     vendedores: vendedoresFiltro,
     cortado,

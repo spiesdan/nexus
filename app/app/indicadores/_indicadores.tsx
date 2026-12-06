@@ -87,12 +87,27 @@ export interface DadosIndicadores {
   /** true quando a consulta de pedidos por cidade bateu o teto de 20.000. */
   cidadesCortado: boolean;
   cidades: {
+    chave: string;
     cidade: string;
+    uf: string | null;
+    ufDivergente: boolean;
     pedidos: number;
-    total: number;
-    hojePedidos: number;
-    hojeTotal: number;
+    totalPedidosCents: number;
+    faturadoCents: number;
+    recebidoCents: number | null;
+    participacaoPct: number | null;
+    ticketMedioCents: number;
+    clientes: number;
   }[];
+  cidadesTotais: {
+    pedidos: number;
+    totalPedidosCents: number;
+    faturadoCents: number;
+    recebidoCents: number;
+    clientes: number;
+  };
+  titulosSemPedidoQtd: number;
+  titulosSemPedidoCents: number;
   filtroVendedor: string;
   vendedores: { id: string; nome: string }[];
   cortado: boolean;

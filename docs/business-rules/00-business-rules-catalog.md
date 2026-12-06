@@ -12,7 +12,7 @@ owner: Rafael Melgaço
 
 ## Notação
 
-- **ID** prefixado por domínio: `T` (Tenancy), `L` (LGPD), `W` (WhatsApp), `P` (Pipeline), `AT` (Atendimento), `IA` (IA), `B` (Billing).
+- **ID** prefixado por domínio: `T` (Tenancy), `L` (LGPD), `W` (WhatsApp), `P` (Pipeline), `AT` (Atendimento), `IA` (IA), `B` (Billing), `I` (Indicadores).
 - **Origem**: link pro PRD/sub-PRD que define a capacidade subjacente.
 - **Tipo de comprometimento**:
   - **Hard constraint** — violação = bug. Sistema recusa.
@@ -499,6 +499,34 @@ owner: Rafael Melgaço
 
 ---
 
+## 8. Indicadores (I)
+
+### I-01 — Pedidos por cidade: chave cidade + UF, sem fundir UFs divergentes
+- **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026)
+- **Tipo**: Hard constraint
+- **Regra**: GIVEN pedidos do mês agrupados pela cidade do contato; WHEN a chave é montada; THEN usa cidade normalizada (caixa, acento e espaço não separam) + UF. Mesmo nome em UF diferente são linhas diferentes; cidade sem UF é linha própria e NUNCA funde com a UF conhecida. Pedido sem contato/contato sem cidade/cidade vazia caem no balde "Sem cidade". Cidade sem pedido não entra.
+- **Divergência**: quando o mesmo nome normalizado aparece com mais de uma UF no período, TODAS as linhas desse nome saem com `ufDivergente=true` para a tela avisar. O código não escolhe a UF "certa" nem soma as linhas.
+- **Enforcement**: `lib/comercial/por-cidade.ts` + unitário da chave (fixture Irati-SC × Irati-PR).
+- **Exceção**: Nenhuma. UF errada é dado do cadastro, não regra de código.
+- **Override**: Nenhum.
+
+### I-02 — Pedidos, Faturado e Recebido: três definições que não se substituem
+- **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026)
+- **Tipo**: Hard constraint
+- **Regra**: GIVEN o resumo por cidade do mês; WHEN soma os valores; THEN **Pedidos** = pedidos do mês exceto `rascunho` e `cancelado`; **Faturado** = pedidos com `status='faturado'` somando `total_cents` (mesma régua de `contexto-indicadores.ts`); **Recebido** = soma de `financial_payments.valor_cents` dos títulos (`financial_receivables`) vinculados por `order_id` aos pedidos do mês, por pagamento, sem rateio, ancorado no mês de criação do pedido. Cidade sem título vinculado → "—" (`null`); com título e sem pagamento → R$ 0,00. Recebido pode ser maior que faturado (pagamento antes da nota) e não é corrigido.
+- **Rodapé**: títulos SEM `order_id` não têm cidade; ficam fora das linhas e vão para `titulosSemPedidoQtd/Cents` (títulos criados no mês).
+- **Enforcement**: `lib/comercial/por-cidade.ts` + unitários D (pedido aberto, faturado sem pagamento, pago antes de faturar).
+- **Exceção**: Nenhuma.
+- **Override**: Nenhum.
+
+### I-03 — Participação, ticket, clientes e teto de 20.000
+- **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026)
+- **Tipo**: Hard constraint
+- **Regra**: GIVEN as linhas do mês; WHEN calcula os derivados; THEN `participacaoPct` é sobre `totalPedidosCents` (nunca sobre faturado), arredondada por maior resto para a soma fechar 100,0%; total zero → `null`, nunca 0. `ticketMedioCents` = valor/pedidos; `clientes` = contatos distintos. O filtro de vendedor entra na QUERY; o teto de 20.000 conta o conjunto já filtrado e só marca `cortado` quando existe a 20.001ª linha.
+- **Enforcement**: `lib/comercial/por-cidade.ts` + unitários C/E/F simulado.
+- **Exceção**: Nenhuma. RPC/Fase 3 foi cortada pelo CTO; reabre se uma organização passar de 5.000 pedidos/mês (fora do código).
+- **Override**: Nenhum.
+
 ## Anexo A — Mapa de regras por sub-PRD origem
 
 | Sub-PRD | Regras associadas |
@@ -544,7 +572,7 @@ owner: Rafael Melgaço
 
 ## Anexo D — Estatísticas
 
-- **Total de regras**: 60
-- **Por domínio**: Tenancy (8) · LGPD (10) · WhatsApp (12) · Pipeline (8) · Atendimento (8) · IA (11) · Billing (5)
-- **Por tipo**: Hard constraint (38) · Default com override (15) · Soft policy (7)
+- **Total de regras**: 63
+- **Por domínio**: Tenancy (8) · LGPD (10) · WhatsApp (12) · Pipeline (8) · Atendimento (8) · IA (11) · Billing (5) · Indicadores (3)
+- **Por tipo**: Hard constraint (41) · Default com override (15) · Soft policy (7)
 - **Com override permitido**: 15
