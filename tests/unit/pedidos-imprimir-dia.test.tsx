@@ -93,7 +93,16 @@ function montar() {
   return render(
     <PedidosClient
       inicial={[]}
-      iniciais={{ status: "", origem: "", vendedor: "", de: "", ate: "" }}
+      iniciais={{
+        status: "",
+        origem: "",
+        vendedor: "",
+        de: "",
+        ate: "",
+        cidade: "",
+        uf: "",
+        semCidade: false,
+      }}
       podeCriar
       podeExcluir
       meuId="33333333-3333-3333-3333-333333333333"
@@ -183,11 +192,8 @@ describe("Imprimir o dia", () => {
     // O Criar é `asChild` e renderiza como link, não botão — por isso a ordem
     // é medida sobre os dois papéis, na ordem do DOM.
     montar();
-    const noDom = [
-      ...screen.queryAllByRole("button"),
-      ...screen.queryAllByRole("link"),
-    ].sort((a, b) =>
-      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    const noDom = [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")].sort(
+      (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1),
     );
     const textos = noDom.map((el) => el.textContent ?? "");
     const iDia = textos.findIndex((t) => t.startsWith("Imprimir"));

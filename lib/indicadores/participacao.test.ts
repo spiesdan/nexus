@@ -6,7 +6,7 @@ describe("participação por maior resto", () => {
   it("a soma fecha 100,0% e os décimos vão para os maiores restos", () => {
     const pct = participacaoPorMaiorResto([1, 1, 1]);
     expect(pct).toEqual([33.4, 33.3, 33.3]);
-    expect(pct.reduce((s, v) => s + (v ?? 0), 0)).toBeCloseTo(100, 5);
+    expect(pct.reduce<number>((s, v) => s + (v ?? 0), 0)).toBeCloseTo(100, 5);
   });
 
   it("total zero não vira 0%: é ausência de participação", () => {

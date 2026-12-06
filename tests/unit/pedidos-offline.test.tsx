@@ -55,7 +55,16 @@ function renderizar(props: Partial<ComponentProps<typeof PedidosClient>> = {}) {
   return render(
     <PedidosClient
       inicial={[]}
-      iniciais={{ status: "", origem: "", vendedor: "", de: "", ate: "" }}
+      iniciais={{
+        status: "",
+        origem: "",
+        vendedor: "",
+        de: "",
+        ate: "",
+        cidade: "",
+        uf: "",
+        semCidade: false,
+      }}
       podeCriar
       podeExcluir
       meuId="usuario-1"
