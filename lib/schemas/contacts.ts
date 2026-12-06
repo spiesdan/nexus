@@ -140,6 +140,13 @@ export const contactListQuerySchema = z.object({
   cidade: z
     .union([z.string().trim().min(1).max(120), z.array(z.string().trim().min(1).max(120)).max(200)])
     .optional(),
+  uf: z
+    .string()
+    .trim()
+    .length(2)
+    .transform((v) => v.toUpperCase())
+    .optional(),
+  /** Drill-down "Sem cidade": contatos sem município preenchido. */
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   order_by: z.enum(CONTACT_ORDER_BY).default("last_activity_at"),

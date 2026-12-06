@@ -114,7 +114,10 @@ export async function listContactsHandler(
     // ⚠️ `%` e `_` são curingas do LIKE, e `,`/`(`/`)` são delimitadores do DSL
     // do `.or()` — um nome com vírgula ("Silva, Maria") injetaria uma condição
     // extra na string do filtro. Mesmo escape de conversations/_handler.ts.
-    const s = q.search.trim().replace(/[%_]/g, (m) => `\\${m}`).replace(/[,()]/g, " ");
+    const s = q.search
+      .trim()
+      .replace(/[%_]/g, (m) => `\\${m}`)
+      .replace(/[,()]/g, " ");
     const digits = q.search.replace(/\D/g, "");
     const orParts = [
       `name.ilike.%${s}%`,
@@ -171,6 +174,7 @@ export async function listContactsHandler(
       .filter((valor) => valor.length > 0);
     if (variantes.length > 0) query = query.in("cidade", variantes);
   }
+  if (q.uf) query = query.eq("uf", q.uf);
 
   if (q.cursor) {
     const c = decodeCursor(q.cursor);
@@ -179,9 +183,7 @@ export async function listContactsHandler(
     }
     const op = asc ? "gt" : "lt";
     if (c.sort) {
-      query = query.or(
-        `${sortCol}.${op}.${c.sort},and(${sortCol}.eq.${c.sort},id.${op}.${c.id})`,
-      );
+      query = query.or(`${sortCol}.${op}.${c.sort},and(${sortCol}.eq.${c.sort},id.${op}.${c.id})`);
     } else {
       // Página na região de sort NULL (nulls last): pagina só por id.
       query = query.is(sortCol, null);
@@ -337,9 +339,11 @@ export async function getContactHandler(
     }
   }
 
-  const { contacts: enriched, error: convErr } = await withConversas(supabase, ctx.organization_id, [
-    contact,
-  ]);
+  const { contacts: enriched, error: convErr } = await withConversas(
+    supabase,
+    ctx.organization_id,
+    [contact],
+  );
   if (convErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, convErr);
   }
@@ -547,7 +551,9 @@ export async function patchContactHandler(
   // O banco deriva a coluna sozinho — era só não escrever nela.
   if (input.email !== undefined) patch.email = input.email;
   if (input.phone_number !== undefined) {
-    patch.phone_number = input.phone_number ? canonicalPhoneBR(input.phone_number) : input.phone_number;
+    patch.phone_number = input.phone_number
+      ? canonicalPhoneBR(input.phone_number)
+      : input.phone_number;
   }
   if (input.birthdate !== undefined) patch.birthdate = input.birthdate;
   if (input.tags !== undefined) patch.tags = input.tags;
@@ -576,7 +582,8 @@ export async function patchContactHandler(
     if (enc) patch.cpf_encrypted = enc;
   }
   // Crédito (0211): limite e condição padrão. NULL limpa (volta a "sem limite").
-  if (input.limite_credito_cents !== undefined) patch.limite_credito_cents = input.limite_credito_cents;
+  if (input.limite_credito_cents !== undefined)
+    patch.limite_credito_cents = input.limite_credito_cents;
   if (input.condicao_pagamento !== undefined) patch.condicao_pagamento = input.condicao_pagamento;
   if (input.cnpj !== undefined) patch.cnpj = input.cnpj === "" ? null : input.cnpj;
   for (const campo of [
@@ -764,10 +771,7 @@ export async function patchContactHandler(
 // delete
 // ---------------------------------------------------------------------------
 
-function throwOnDbError(
-  err: { code?: string; message: string } | null,
-  requestId: string,
-): void {
+function throwOnDbError(err: { code?: string; message: string } | null, requestId: string): void {
   if (!err) return;
   // conversations/messages apontam para contacts com ON DELETE RESTRICT.
   if (err.code === "23503") {

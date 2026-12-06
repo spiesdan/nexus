@@ -25,7 +25,6 @@ import { comNomeDoEmitente } from "@/lib/comercial/emitente";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-
 import { comMetricas } from "@/lib/observabilidade/rotas";
 export const dynamic = "force-dynamic";
 
@@ -39,6 +38,12 @@ async function get(req: NextRequest): Promise<Response> {
   const busca = params.get("busca")?.trim() ?? "";
   const origem = params.get("origem")?.trim() ?? "";
   const contato = params.get("contact_id")?.trim() ?? "";
+  // Drill-down "Pedidos por cidade": cidade/UF do CADASTRO do contato. A tela
+  // manda o texto canônico da cidade; sem contato na cidade, a lista é vazia.
+  const cidade = params.get("cidade")?.trim() ?? "";
+  const uf = params.get("uf")?.trim().toUpperCase() ?? "";
+  // Balde "Sem cidade" do widget: pedido sem contato ou contato sem cidade.
+  const semCidade = params.get("sem_cidade") === "1";
   const condicao = params.get("condicao")?.trim() ?? "";
   const vendedor = params.get("vendedor_user_id")?.trim() ?? "";
   // Vendedor do Mercos sem usuário no CRM: o UUID fica nulo e o NOME sobrevive
@@ -67,6 +72,31 @@ async function get(req: NextRequest): Promise<Response> {
   }
   if (origem !== "") q = q.eq("origem", origem);
   if (contato !== "") q = q.eq("contact_id", contato);
+  if (semCidade) {
+    const { data: semCidade } = await supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", authz.org.orgId)
+      .or("cidade.is.null,cidade.eq.");
+    const ids = (semCidade ?? []).map((c) => (c as { id: string }).id);
+    q =
+      ids.length > 0
+        ? q.or(`contact_id.is.null,contact_id.in.(${ids.join(",")})`)
+        : q.is("contact_id", null);
+  } else if (cidade !== "") {
+    let contatos = supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", authz.org.orgId)
+      .eq("cidade", cidade);
+    if (uf !== "") contatos = contatos.eq("uf", uf);
+    const { data: daCidade } = await contatos;
+    const ids = (daCidade ?? []).map((c) => (c as { id: string }).id);
+    q =
+      ids.length > 0
+        ? q.in("contact_id", ids)
+        : q.eq("contact_id", "00000000-0000-0000-0000-000000000000");
+  }
   if (condicao !== "") q = q.ilike("condicao_pagamento", `%${condicao}%`);
   if (vendedor !== "") q = q.eq("vendedor_user_id", vendedor);
   if (vendedorNome !== "") q = q.eq("vendedor_nome", vendedorNome);
@@ -86,7 +116,10 @@ async function get(req: NextRequest): Promise<Response> {
   // menor. `numero` é único por organização, então a ordem é total e o pedido
   // recém-criado aparece no topo. O filtro de período continua sendo por
   // `created_at` (o dia que o dono conta) — ele não decide a posição.
-  const { data, error } = await q.order("numero", { ascending: false }).order("id", { ascending: false }).limit(200);
+  const { data, error } = await q
+    .order("numero", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(200);
 
   if (error) return fail("internal_error", "Erro ao listar os pedidos.", 500, { requestId });
   // "Emitido por <nome>": a lista da tela refaz aqui a cada filtro, então o
@@ -129,12 +162,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (ignorados.length > 0) {
     const mgr = await requireRole("manager", { requestId, resource: "commercial_orders" });
     if (!mgr.ok) {
-      return fail(
-        "validation_failed",
-        "Só gerente pode ignorar preço, estoque ou crédito.",
-        422,
-        { requestId },
-      );
+      return fail("validation_failed", "Só gerente pode ignorar preço, estoque ou crédito.", 422, {
+        requestId,
+      });
     }
     podeIgnorar = entrada.ignorar_estoque || entrada.ignorar_credito;
     podeIgnorarPreco = entrada.ignorar_preco;
@@ -153,7 +183,6 @@ export async function POST(req: NextRequest): Promise<Response> {
       details: { motivo_override: ["Obrigatório quando um limite é ignorado."] },
     });
   }
-
 
   const supabase = await createClient();
 

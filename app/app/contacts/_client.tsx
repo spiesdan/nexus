@@ -36,13 +36,26 @@ const SOURCE_OPTIONS = [
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 
-export function ContactsListClient() {
+export function ContactsListClient({
+  inicial,
+}: {
+  inicial?: { cidade?: string; uf?: string };
+} = {}) {
   const t = useT();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | undefined>(undefined);
   const [source, setSource] = useState<string | undefined>(undefined);
-  const [cidade, setCidade] = useState<CidadeCanonica | undefined>(undefined);
+  const [cidade, setCidade] = useState<CidadeCanonica | undefined>(() =>
+    inicial?.cidade
+      ? {
+          nome: inicial.cidade,
+          uf: inicial.uf ?? "",
+          rotulo: inicial.uf ? `${inicial.cidade}/${inicial.uf}` : inicial.cidade,
+          variantes: [inicial.cidade],
+        }
+      : undefined,
+  );
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
   const [limit, setLimit] = useState<number>(25);
@@ -61,20 +74,18 @@ export function ContactsListClient() {
       tag,
       source,
       cidade: cidade?.variantes,
+      uf: inicial?.uf,
       order_by: orderBy,
       order_dir: orderDir,
       limit,
     }),
-    [search, tag, source, cidade, orderBy, orderDir, limit],
+    [search, tag, source, cidade, inicial?.uf, orderBy, orderDir, limit],
   );
   const q = useContactList(filters);
   // Opções do seletor de cidade: vêm da rota própria, não da página carregada.
   const cidades = useContactCities().data ?? [];
 
-  const allContacts = useMemo(
-    () => q.data?.pages.flatMap((p) => p.data) ?? [],
-    [q.data],
-  );
+  const allContacts = useMemo(() => q.data?.pages.flatMap((p) => p.data) ?? [], [q.data]);
 
   const tagOptions = useMemo(() => {
     const set = new Set<string>();
@@ -215,11 +226,7 @@ export function ContactsListClient() {
           />
         </FilterPrimary>
 
-        <FilterChips
-          chips={chips}
-          onClearAll={limparFiltros}
-          clearLabel={t("Limpar filtros")}
-        />
+        <FilterChips chips={chips} onClearAll={limparFiltros} clearLabel={t("Limpar filtros")} />
       </FilterBar>
 
       {q.isLoading ? (

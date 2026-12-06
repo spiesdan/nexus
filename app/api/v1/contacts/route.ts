@@ -21,7 +21,6 @@ import { createClient } from "@/lib/supabase/server";
 
 import { listContactsHandler, createContactHandler } from "./_handler";
 
-
 import { comMetricas } from "@/lib/observabilidade/rotas";
 export const dynamic = "force-dynamic";
 
@@ -46,6 +45,7 @@ async function get(req: NextRequest): Promise<Response> {
     cidade: url.searchParams.getAll("cidade").length
       ? url.searchParams.getAll("cidade")
       : undefined,
+    uf: url.searchParams.get("uf") ?? undefined,
     cursor: url.searchParams.get("cursor") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     order_by: url.searchParams.get("order_by") ?? undefined,
