@@ -6,6 +6,7 @@ contato-salva-email.spec.ts
 criador-pedido-acessivel-320.spec.ts
 risk-radar.spec.ts
 indicadores-painel-sessao.spec.ts
+indicadores-pedidos-por-cidade.spec.ts
 jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
 inbox-scope.spec.ts
