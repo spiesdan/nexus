@@ -515,6 +515,7 @@ owner: Rafael Melgaço
 - **Tipo**: Hard constraint
 - **Regra**: GIVEN o resumo por cidade do mês; WHEN soma os valores; THEN **Pedidos** = pedidos do mês exceto `rascunho` e `cancelado`; **Faturado** = pedidos com `status='faturado'` somando `total_cents` (mesma régua de `contexto-indicadores.ts`); **Recebido** = soma de `financial_payments.valor_cents` dos títulos (`financial_receivables`) vinculados por `order_id` aos pedidos do mês, por pagamento, sem rateio, ancorado no mês de criação do pedido. Cidade sem título vinculado → "—" (`null`); com título e sem pagamento → R$ 0,00. Recebido pode ser maior que faturado (pagamento antes da nota) e não é corrigido.
 - **Rodapé**: títulos SEM `order_id` não têm cidade; ficam fora das linhas e vão para `titulosSemPedidoQtd/Cents` (títulos criados no mês).
+- **Período dia**: o mesmo vale para o bloco `dia` de cada cidade — Pedidos/Faturado/Recebido/participação/ticket/clientes usam só os pedidos criados no dia (`hoje` no fuso da organização). O recebido diário ancora no pedido criado no dia; a data do pagamento não importa.
 - **Enforcement**: `lib/comercial/por-cidade.ts` + unitários D (pedido aberto, faturado sem pagamento, pago antes de faturar).
 - **Exceção**: Nenhuma.
 - **Override**: Nenhum.
@@ -523,7 +524,8 @@ owner: Rafael Melgaço
 - **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026)
 - **Tipo**: Hard constraint
 - **Regra**: GIVEN as linhas do mês; WHEN calcula os derivados; THEN `participacaoPct` é sobre `totalPedidosCents` (nunca sobre faturado), arredondada por maior resto para a soma fechar 100,0%; total zero → `null`, nunca 0. `ticketMedioCents` = valor/pedidos; `clientes` = contatos distintos. O filtro de vendedor entra na QUERY; o teto de 20.000 conta o conjunto já filtrado e só marca `cortado` quando existe a 20.001ª linha.
-- **Enforcement**: `lib/comercial/por-cidade.ts` + unitários C/E/F simulado.
+- **Dia**: `participacaoPct`, `ticketMedioCents` e `clientes` do bloco `dia` são calculados sobre o conjunto do dia; total do dia zero → `null`. O bloco é derivado do mesmo conjunto do mês (sem segunda consulta).
+- **Enforcement**: `lib/comercial/por-cidade.ts` + unitários C/E/F simulado e o caso Hoje × Mês.
 - **Exceção**: Nenhuma. RPC/Fase 3 foi cortada pelo CTO; reabre se uma organização passar de 5.000 pedidos/mês (fora do código).
 - **Override**: Nenhum.
 

@@ -86,7 +86,73 @@ function fake(
   } as never;
 }
 
-const base = { orgId: "org", mes: "2026-12" };
+const base = {
+  orgId: "org",
+  mes: "2026-12",
+  hoje: "2026-12-06",
+  fuso: "America/Sao_Paulo",
+};
+
+describe("vendasPorCidade — período Hoje × Mês", () => {
+  it("Hoje e Mês têm números diferentes, coerentes com o mesmo conjunto", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([
+        // Hoje: faturado com pagamento de 400.
+        pedido({
+          id: "hoje-a",
+          total_cents: 1000,
+          status: "faturado",
+          created_at: "2026-12-06T12:00:00Z",
+          contacts: { cidade: "A", uf: "SC" },
+          financial_receivables: [comPagamento(1000, 400)],
+        }),
+        // No mês, outro dia: aberto com pagamento de 900.
+        pedido({
+          id: "mes-a",
+          total_cents: 2000,
+          status: "aprovado",
+          created_at: "2026-12-02T12:00:00Z",
+          contacts: { cidade: "A", uf: "SC" },
+          financial_receivables: [comPagamento(2000, 900)],
+        }),
+        // Hoje, sem título.
+        pedido({
+          id: "hoje-b",
+          contact_id: "c2",
+          total_cents: 500,
+          created_at: "2026-12-06T18:00:00Z",
+          contacts: { cidade: "B", uf: "SC" },
+        }),
+      ]),
+      ...base,
+    });
+    const a = r.cidades.find((c) => c.cidade === "A")!;
+    const b = r.cidades.find((c) => c.cidade === "B")!;
+    expect(a).toMatchObject({
+      pedidos: 2,
+      totalPedidosCents: 3000,
+      faturadoCents: 1000,
+      recebidoCents: 1300,
+      dia: { pedidos: 1, totalPedidosCents: 1000, faturadoCents: 1000, recebidoCents: 400 },
+    });
+    expect(b).toMatchObject({
+      pedidos: 1,
+      totalPedidosCents: 500,
+      faturadoCents: 0,
+      recebidoCents: null,
+      dia: { pedidos: 1, totalPedidosCents: 500, recebidoCents: null },
+    });
+    expect(r.totais.dia).toMatchObject({
+      pedidos: 2,
+      totalPedidosCents: 1500,
+      faturadoCents: 1000,
+      recebidoCents: 400,
+      clientes: 2,
+    });
+    expect(a.dia.participacaoPct).toBe(66.7);
+    expect(b.dia.participacaoPct).toBe(33.3);
+  });
+});
 
 describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
   it("caixa, acento e espaço não separam a mesma cidade na mesma UF", async () => {

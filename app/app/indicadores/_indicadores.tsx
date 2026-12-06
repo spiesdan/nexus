@@ -98,6 +98,16 @@ export interface DadosIndicadores {
     participacaoPct: number | null;
     ticketMedioCents: number;
     clientes: number;
+    dia: {
+      pedidos: number;
+      totalPedidosCents: number;
+      faturadoCents: number;
+      recebidoCents: number | null;
+      participacaoPct: number | null;
+      ticketMedioCents: number;
+      clientes: number;
+      ufDivergente: boolean;
+    };
   }[];
   cidadesTotais: {
     pedidos: number;
@@ -105,6 +115,13 @@ export interface DadosIndicadores {
     faturadoCents: number;
     recebidoCents: number;
     clientes: number;
+    dia: {
+      pedidos: number;
+      totalPedidosCents: number;
+      faturadoCents: number;
+      recebidoCents: number;
+      clientes: number;
+    };
   };
   titulosSemPedidoQtd: number;
   titulosSemPedidoCents: number;
