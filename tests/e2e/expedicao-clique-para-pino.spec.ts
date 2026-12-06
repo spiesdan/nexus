@@ -109,10 +109,25 @@ test("clique, teclado, reduce, sem coordenada e re-render", async ({ page }) => 
   await page.setViewportSize({ width: 1440, height: 900 });
   const { id, paradas } = await criarCargaComPinos(page, 2, 1);
   expect(paradas).toHaveLength(3);
-  const comPino = paradas.find((p) => p.comCoordenada)!;
-  const segundoPino = paradas.filter((p) => p.comCoordenada)[1]!;
-  const semPino = paradas.find((p) => !p.comCoordenada)!;
-  expect(comPino && segundoPino && semPino).toBeTruthy();
+  const comPinoArr = paradas.filter((p) => p.comCoordenada);
+  const semPinoArr = paradas.filter((p) => !p.comCoordenada);
+  // O retorno inteiro vai na mensagem: a falha antiga era `semPino undefined`,
+  // que não dizia se faltou parada, se a terceira herdou pino da memória de
+  // `endereco_entradas` ou se o GET /rota devolveu outra forma.
+  expect(comPinoArr, `GET /rota: ${JSON.stringify(paradas)}`).toHaveLength(2);
+  expect(semPinoArr, `GET /rota: ${JSON.stringify(paradas)}`).toHaveLength(1);
+  const comPino = comPinoArr[0]!;
+  const segundoPino = comPinoArr[1]!;
+  const semPino = semPinoArr[0]!;
+  // A parada sem pino é uma fixture deliberada (rua/cidade únicas e cidade
+  // inexistente). O motivo tem de ser explícito; "sem coordenada" sozinho não
+  // distingue endereço pendente de pino que a memória emprestou de outra carga.
+  expect(semPino.geo_status, `GET /rota: ${JSON.stringify(paradas)}`).toMatch(
+    /^(pendente|nao_encontrado)$/,
+  );
+  expect(semPino.geo_motivo ?? "", `GET /rota: ${JSON.stringify(paradas)}`).toMatch(
+    /Aguardando geocodificação|Não localizado/,
+  );
 
   await abrir(page, id, 3);
 
