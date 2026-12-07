@@ -24,6 +24,7 @@ import {
   cidadeDaEntrega,
   nomeDaEntrega,
 } from "@/lib/expedicao/endereco-da-entrega";
+import { mensagemDePedidosSemEndereco } from "@/lib/expedicao/mensagem-endereco";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import {
   enfileirarGeocodificacaoDeDestinos,
@@ -52,6 +53,7 @@ const listaQuerySchema = z.object({
   pagina: z.coerce.number().int().min(1).default(1),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   busca: z.string().trim().max(120).optional(),
+  status: z.enum([...STATUS_EMBARCAVEIS]).optional(),
 });
 
 const COLUNAS_PEDIDO =
@@ -67,14 +69,15 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     pagina: sp.get("pagina") ?? undefined,
     limite: sp.get("limite") ?? undefined,
     busca: sp.get("busca") ?? undefined,
+    status: sp.get("status") ?? undefined,
   });
   if (!parsed.success) {
-    return fail("validation_failed", "pagina/limite inválidos (limite até 200).", 422, {
+    return fail("validation_failed", "pagina/limite/status inválidos (limite até 200).", 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
   }
-  const { pagina, limite, busca } = parsed.data;
+  const { pagina, limite, busca, status } = parsed.data;
   const de = (pagina - 1) * limite;
 
   const { id } = await params;
@@ -102,25 +105,22 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     .eq("organization_id", authz.org.orgId)
     .in("status", [...STATUS_ATIVOS_NA_CARGA]);
   const ocupados = [
-    ...new Set(
-      ((ocupadosRaw ?? []) as unknown as { order_id: string }[]).map((o) => o.order_id),
-    ),
+    ...new Set(((ocupadosRaw ?? []) as unknown as { order_id: string }[]).map((o) => o.order_id)),
   ];
+
+  const termos = busca ? termosDeBusca(busca) : [];
 
   let q = supabase
     .from("commercial_orders")
     .select(COLUNAS_PEDIDO, { count: "exact" })
     .eq("organization_id", authz.org.orgId)
     .in("status", [...STATUS_EMBARCAVEIS]);
+  if (status) q = q.eq("status", status);
 
   // Uma palavra por `or=` (o PostgREST junta os repetidos com E), já sem os
   // caracteres que o `or=`/`ilike` tratam como sintaxe — ver `lib/api/busca.ts`.
-  for (const termo of busca ? termosDeBusca(busca) : []) {
-    const filtros = [
-      `cliente_nome.ilike.%${termo}%`,
-      `cidade.ilike.%${termo}%`,
-      `endereco_entrega.ilike.%${termo}%`,
-    ];
+  for (const termo of termos) {
+    const filtros = [`cliente_nome.ilike.%${termo}%`, `endereco_entrega.ilike.%${termo}%`];
     const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
     if (numero) {
       filtros.push(`numero.eq.${numero}`, `numero_mercos.eq.${numero}`);
@@ -129,7 +129,11 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
   }
   if (ocupados.length > 0) q = q.not("id", "in", `(${ocupados.join(",")})`);
 
-  const { data: pedidosData, count, error: erroPedidos } = await q
+  const {
+    data: pedidosData,
+    count,
+    error: erroPedidos,
+  } = await q
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(de, de + limite - 1);
@@ -272,18 +276,18 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   // O GATE antes de qualquer escrita: destino incompleto não entra na carga.
   // Chamar `garantirDestinos` aqui também evita inserir `shipment_orders` e
   // depois descobrir que o pedido não tem endereço.
-  const { destinos, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
-    supabase,
-    authz.org.orgId,
-    ids,
-  );
+  const {
+    destinos,
+    erro: erroDestinos,
+    incompletos,
+  } = await garantirDestinosDosPedidos(supabase, authz.org.orgId, ids);
   if (erroDestinos) {
     return fail("internal_error", erroDestinos, 500, { requestId });
   }
   if (incompletos.length > 0) {
     return fail(
       "validation_failed",
-      "Pedido sem endereço de entrega completo — corrija o campo indicado antes de incluir na carga.",
+      mensagemDePedidosSemEndereco(incompletos),
       422,
       { requestId, details: { pedidos: incompletos } },
     );

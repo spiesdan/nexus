@@ -5,6 +5,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaAtual } from "@/lib/i18n/IdiomaProvider";
 import { ApiError } from "@/lib/api/types";
+import { numeroDoPedido } from "@/lib/format/moeda";
 
 type Variant = "error" | "warning" | "info";
 
@@ -139,10 +140,122 @@ export const COPY: Record<string, { variant: Variant; msg?: string }> = {
  * `variables` no lugar (foi exatamente o que aconteceu e quebrou o typecheck
  * em cadeia da primeira tentativa).
  */
+const LIMITE_DE_LINHAS = 5;
+
+/**
+ * Rótulos humanos dos campos (régua de erros §3.2). A chave crua nunca vai
+ * para a tela; o que não estiver aqui cai no próprio nome, sem underscore.
+ */
+const ROTULO_DO_CAMPO: Record<string, string> = {
+  logradouro: "logradouro (rua)",
+  cidade: "a cidade ou o CEP",
+  cep: "CEP",
+  numero_end: "número do endereço",
+  cliente_nome: "nome do cliente",
+  contact_id: "cliente",
+  cliente_documento: "documento do cliente",
+  status: "situação do pedido",
+  previsao_entrega: "data de entrega",
+  itens: "itens do pedido",
+  quantidade: "quantidade do item",
+  preco_unit_cents: "preço unitário",
+  desconto_cents: "desconto em R$",
+  desconto_pct: "desconto em %",
+  frete_cents: "frete",
+  endereco_entrega: "endereço de entrega",
+  placa: "placa do veículo",
+  motorista_nome: "motorista",
+  veiculo_tipo: "tipo do veículo",
+  order_ids: "pedidos selecionados",
+};
+
+function rotuloDoCampo(campo: string): string {
+  return ROTULO_DO_CAMPO[campo] ?? campo.replace(/_/g, " ");
+}
+
+/** "o logradouro (rua)" × "a cidade ou o CEP" — o artigo da régua §4. */
+function comArtigo(campo: string): string {
+  const rotulo = rotuloDoCampo(campo);
+  return /^(a|o)\s/.test(rotulo) ? rotulo : `o ${rotulo}`;
+}
+
+/** A frase por pedido da régua §4 (falta/faltam + ação). */
+function fraseDoPedido(numero: number, campos: string[], motivo?: string): string {
+  const pedido = numeroDoPedido(numero);
+  const partes = campos.filter(Boolean).map(comArtigo);
+  if (partes.length === 0) {
+    return motivo ? `${pedido}: ${motivo}` : `${pedido}: complete o cadastro do cliente.`;
+  }
+  if (partes.length === 1) {
+    return `${pedido}: falta ${partes[0]} — complete no cadastro do cliente.`;
+  }
+  return `${pedido}: faltam ${partes.slice(0, -1).join(", ")} e ${partes.at(-1)} — complete no cadastro do cliente.`;
+}
+
+/**
+ * A CAUSA DO ERRO, EM TEXTO LEGÍVEL — sem requestId na cara.
+ *
+ * O toast mostrava só `ID: <uuid>`, e o dono via “corrija o campo indicado”
+ * sem saber qual pedido nem qual campo. Aqui os dois shapes que as rotas já
+ * mandam viram linhas: pedidos/itens com `campos_faltando` (frases da régua de
+ * erros) e o `fieldErrors` do Zod. O requestId só aparece em `internal_error`,
+ * onde ele é a única pista.
+ */
+export function descricaoDoErro(err: ApiError): string | undefined {
+  const details = err.details;
+  if (!details) {
+    return err.code === "internal_error" && err.requestId ? `ID: ${err.requestId}` : undefined;
+  }
+  const linhas: string[] = [];
+  const brutos = Array.isArray(details.pedidos)
+    ? details.pedidos
+    : Array.isArray(details.itens)
+      ? details.itens
+      : [];
+  for (const bruto of brutos) {
+    if (!bruto || typeof bruto !== "object") continue;
+    const item = bruto as {
+      numero?: unknown;
+      campos_faltando?: unknown;
+      motivo?: unknown;
+    };
+    const campos = Array.isArray(item.campos_faltando)
+      ? item.campos_faltando.filter((c): c is string => typeof c === "string")
+      : [];
+    const motivo = typeof item.motivo === "string" && item.motivo.length > 0 ? item.motivo : undefined;
+    if (typeof item.numero === "number") {
+      linhas.push(fraseDoPedido(item.numero, campos, motivo));
+    } else if (campos.length > 0) {
+      linhas.push(`falta ${campos.map(comArtigo).join(", ")}`);
+    }
+  }
+
+  // O Zod flatten vai em `details.fieldErrors` ou no próprio `details`
+  // (as rotas fazem `details: parsed.error.flatten().fieldErrors`).
+  const fonte =
+    details.fieldErrors && typeof details.fieldErrors === "object"
+      ? (details.fieldErrors as Record<string, unknown>)
+      : details;
+  for (const [campo, mensagens] of Object.entries(fonte)) {
+    if (!Array.isArray(mensagens)) continue;
+    const textos = mensagens.filter((m): m is string => typeof m === "string");
+    if (textos.length === 0) continue;
+    linhas.push(`${rotuloDoCampo(campo)}: ${textos.join(", ")}`);
+  }
+
+  if (linhas.length > 0) {
+    const visiveis = linhas.slice(0, LIMITE_DE_LINHAS);
+    const restantes = linhas.length - visiveis.length;
+    return [...visiveis, ...(restantes > 0 ? [`+${restantes}`] : [])].join("\n");
+  }
+  if (err.code === "internal_error" && err.requestId) return `ID: ${err.requestId}`;
+  return undefined;
+}
+
 function toastFor(err: unknown, t: (texto: string) => string): void {
   if (err instanceof ApiError) {
     const entry = COPY[err.code];
-    const description = err.requestId ? `ID: ${err.requestId}` : undefined;
+    const description = descricaoDoErro(err);
     if (entry) {
       const fn =
         entry.variant === "warning"

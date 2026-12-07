@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  comprasValidasDoContato,
   produtosRecorrentes,
   totalPagoDoContato,
   ultimaCompraComItens,
@@ -18,8 +19,13 @@ function fakeDb(tabelas: Record<string, Linha[]>) {
   let filtros: ((linha: Linha) => boolean)[] = [];
   let ordem: string | null = null;
   let ascendente = true;
+  let pedeCount = false;
+  let faixa: [number, number] | null = null;
   const q: Record<string, unknown> = {};
-  q.select = () => q;
+  q.select = (_colunas: string, opcoes?: { count?: string }) => {
+    pedeCount = opcoes?.count === "exact";
+    return q;
+  };
   q.eq = (coluna: string, valor: unknown) => {
     filtros.push((l) => l[coluna] === valor);
     return q;
@@ -45,6 +51,10 @@ function fakeDb(tabelas: Record<string, Linha[]>) {
     return q;
   };
   q.limit = () => q;
+  q.range = (de: number, ate: number) => {
+    faixa = [de, ate];
+    return q;
+  };
   q.then = (resolve: (r: { data: Linha[]; error: null }) => unknown) => {
     let linhas: Linha[] = (tabelas[tabela] ?? [])
       .map((l) => ({ organization_id: "org", ...l }))
@@ -57,7 +67,9 @@ function fakeDb(tabelas: Record<string, Linha[]>) {
         return (x === y ? 0 : x! < y! ? -1 : 1) * (ascendente ? 1 : -1);
       });
     }
-    resolve({ data: linhas, error: null });
+    const total = linhas.length;
+    if (faixa) linhas = linhas.slice(faixa[0], faixa[1] + 1);
+    resolve({ data: linhas, error: null, ...(pedeCount ? { count: total } : {}) });
   };
   return {
     from(t: string) {
@@ -65,6 +77,8 @@ function fakeDb(tabelas: Record<string, Linha[]>) {
       filtros = [];
       ordem = null;
       ascendente = true;
+      pedeCount = false;
+      faixa = null;
       return q;
     },
   } as never;
@@ -234,5 +248,80 @@ describe("ultimaCompraComItens", () => {
     const r = await ultimaCompraComItens(db, "org", "c1");
     expect(r).toMatchObject({ numero: 42, totalCents: 700 });
     expect(r?.itens.map((i) => i.nome)).toEqual(["Primeiro", "Segundo"]);
+  });
+});
+
+describe("produtosRecorrentes — intervalo mediano de recompra", () => {
+  it("mediana dos dias entre ocasiões distintas do mesmo produto", async () => {
+    const db = fakeDb({
+      commercial_orders: [
+        pedido({ id: "o1", created_at: "2026-01-01T10:00:00Z" }),
+        pedido({ id: "o2", created_at: "2026-01-22T10:00:00Z" }),
+        pedido({ id: "o3", created_at: "2026-02-12T10:00:00Z" }),
+      ],
+      commercial_order_items: [
+        item({ order_id: "o1" }),
+        item({ order_id: "o2" }),
+        item({ order_id: "o3" }),
+      ],
+    });
+
+    const [p] = await produtosRecorrentes(db as never, "org", "c1");
+    // 01/01 → 01/22 = 21; 01/22 → 02/12 = 21; mediana 21.
+    expect(p?.intervaloMedianoDias).toBe(21);
+  });
+
+  it("duas compras no MESMO dia não inventam ciclo (—, não 0)", async () => {
+    const db = fakeDb({
+      commercial_orders: [
+        pedido({ id: "o1", created_at: "2026-01-01T09:00:00Z" }),
+        pedido({ id: "o2", created_at: "2026-01-01T18:00:00Z" }),
+      ],
+      commercial_order_items: [item({ order_id: "o1" }), item({ order_id: "o2" })],
+    });
+
+    const [p] = await produtosRecorrentes(db as never, "org", "c1");
+    expect(p?.pedidos).toBe(2);
+    expect(p?.intervaloMedianoDias).toBeNull();
+  });
+});
+
+describe("comprasValidasDoContato — a tabela do Cliente 360", () => {
+  it("pagina 5, conta o total exato e exclui rascunho e cancelado", async () => {
+    const validos = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+      pedido({
+        id: `o${n}`,
+        numero: 100 + n,
+        total_cents: n * 1000,
+        created_at: `2026-12-0${n}T10:00:00Z`,
+      }),
+    );
+    const db = fakeDb({
+      commercial_orders: [
+        ...validos,
+        pedido({ id: "orc", numero: 200, status: "rascunho" }),
+        pedido({ id: "canc", numero: 201, status: "cancelado" }),
+      ],
+      commercial_order_items: [
+        item({ order_id: "o7" }),
+        item({ order_id: "o7", produto_codigo: "P2" }),
+        item({ order_id: "o6" }),
+      ],
+    });
+
+    const p1 = await comprasValidasDoContato(db as never, "org", "c1", { pagina: 1, limite: 5 });
+    expect(p1.total).toBe(7);
+    expect(p1.compras).toHaveLength(5);
+    expect(p1.compras.map((c) => c.numero)).toEqual([107, 106, 105, 104, 103]);
+    expect(p1.compras[0]).toMatchObject({ id: "o7", status: "aprovado", itens: 2, totalCents: 7000 });
+    expect(p1.compras[1]).toMatchObject({ id: "o6", itens: 1 });
+    // Pedido sem item detalhado: "—" na tela, não 0.
+    expect(p1.compras[2]).toMatchObject({ id: "o5", itens: null });
+
+    const p2 = await comprasValidasDoContato(db as never, "org", "c1", { pagina: 2, limite: 5 });
+    expect(p2.total).toBe(7);
+    expect(p2.compras.map((c) => c.numero)).toEqual([102, 101]);
+    expect(p2.compras.map((c) => c.id)).not.toContain("orc");
+    expect(p2.compras.map((c) => c.id)).not.toContain("canc");
   });
 });

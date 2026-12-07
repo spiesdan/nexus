@@ -47,7 +47,7 @@ export async function semearContato(page: Page, nome: string) {
 interface OpcoesDePedido {
   produtoId: string;
   contactId?: string;
-  status?: "rascunho" | "em_analise" | "aprovado";
+  status?: "rascunho" | "em_analise" | "aprovado" | "concluido";
   precoCents?: number;
   condicao?: string;
   /**
