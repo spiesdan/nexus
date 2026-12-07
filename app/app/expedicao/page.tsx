@@ -35,12 +35,30 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
     !motorista && (user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent);
 
   const supabase = await createClient();
-  const [{ data: cargas }, { data: fila }, { data: filaResumoRpc }, { count: avisosNaFila }] =
+  const [{ data: cargasComItens }, { data: fila }, { data: filaResumoRpc }, { count: avisosNaFila }] =
     await Promise.all([
+      // OS CAMPOS DAS PARADAS VÊM PELA FK, NÃO POR `.in(id, todos)`.
+      //
+      // Medido em produção (07/12/2026): a lista montava uma URL só com todos
+      // os `order_id` da org (~200) e outra com todos os `destination_id`
+      // (~300); o Kong respondia 414 URI Too Long e a tela não renderizava.
+      // O embed usa a FK (`shipment_orders.order_id` → commercial_orders,
+      // `destination_id` → shipment_destinations) e não cresce com o tamanho
+      // da organização. Sem migration, sem teto.
       supabase
         .from("shipments")
-        .select(`${COLUNAS_DA_CARGA}, rota_em`)
+        .select(
+          `${COLUNAS_DA_CARGA}, rota_em, ` +
+            "shipment_orders!shipment_id(" +
+            "shipment_id, order_id, status, sequencia, veiculo_id, motorista_id, separado_em, destination_id, " +
+            "commercial_orders!shipment_orders_order_id_fkey(id, contact_id, cliente_documento, endereco_entrega), " +
+            "shipment_destinations!destination_id(id, latitude, longitude)" +
+            ")",
+        )
         .eq("organization_id", activeOrg.orgId)
+        // O filtro do embed mantém o mesmo guard de tenant da consulta antiga,
+        // sem transformar a junção em `!inner` (carga sem itens continua lista).
+        .eq("shipment_orders.organization_id", activeOrg.orgId)
         .order("created_at", { ascending: false })
         .limit(200),
       // Compatibilidade e prévia: a lista de pedidos (com cliente, cidade e
@@ -65,24 +83,7 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
         .in("status", ["pendente", "enviando"]),
     ]);
 
-  /**
-   * O ANDAMENTO DE CADA CARGA.
-   *
-   * A lista de cargas não carrega os itens, e sem isto toda linha dizia só
-   * "Em rota" — o mesmo rótulo para a carga com uma parada entregue e para a
-   * que não saiu da primeira. O servidor resolve numa consulta só; o cliente
-   * usa para a barra de progresso e para o indicador "Paradas a entregar".
-   */
-  const idsDasCargas = (cargas ?? []).map((c) => (c as unknown as { id: string }).id);
-  const { data: itensDasCargas } = idsDasCargas.length
-    ? await supabase
-        .from("shipment_orders")
-        .select("shipment_id, order_id, status, sequencia, veiculo_id, motorista_id, separado_em, destination_id")
-        .eq("organization_id", activeOrg.orgId)
-        .in("shipment_id", idsDasCargas)
-        .order("sequencia")
-    : { data: [] as { shipment_id: string; order_id: string; status: string; sequencia: number }[] };
-  const itens = (itensDasCargas ?? []) as {
+  type ItemDaCargaEmbutido = {
     shipment_id: string;
     order_id: string;
     status: string;
@@ -91,7 +92,39 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
     motorista_id: string | null;
     separado_em?: string | null;
     destination_id?: string | null;
-  }[];
+    commercial_orders?: {
+      id: string;
+      contact_id: string | null;
+      cliente_documento: string | null;
+      endereco_entrega: string | null;
+    } | null;
+    shipment_destinations?: { id: string; latitude: number | null; longitude: number | null } | null;
+  };
+  type CargaComItens = Record<string, unknown> & { shipment_orders?: ItemDaCargaEmbutido[] };
+
+  const cargasBrutas = (cargasComItens ?? []) as unknown as CargaComItens[];
+  // O embed é só para montar o andamento/cidade; a lista não leva os pedidos
+  // (nem contact_id/endereço) para o cliente.
+  const cargas = cargasBrutas.map(({ shipment_orders: _itens, ...carga }) => carga);
+  const itens = cargasBrutas.flatMap((c) => c.shipment_orders ?? []).map((i) => ({
+    shipment_id: i.shipment_id,
+    order_id: i.order_id,
+    status: i.status,
+    sequencia: i.sequencia,
+    veiculo_id: i.veiculo_id,
+    motorista_id: i.motorista_id,
+    separado_em: i.separado_em ?? null,
+    destination_id: i.destination_id ?? null,
+  }));
+
+  /**
+   * O ANDAMENTO DE CADA CARGA.
+   *
+   * A lista de cargas não carrega os itens, e sem isto toda linha dizia só
+   * "Em rota" — o mesmo rótulo para a carga com uma parada entregue e para a
+   * que não saiu da primeira. O servidor resolve numa consulta só; o cliente
+   * usa para a barra de progresso e para o indicador "Paradas a entregar".
+   */
 
   /**
    * PARA ONDE CADA CARGA VAI — os nomes das cidades, na ordem da rota.
@@ -102,27 +135,17 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
    * (`cidadeDaEntrega`): endereço do pedido primeiro, cadastro depois. Duas
    * consultas para todas as cargas, não duas por carga.
    */
-  const pedidosDasCargas = itens.length
-    ? (
-        await supabase
-          .from("commercial_orders")
-          .select("id, contact_id, cliente_documento, endereco_entrega")
-          .eq("organization_id", activeOrg.orgId)
-          .in("id", [...new Set(itens.map((i) => i.order_id))])
-      ).data
-    : [];
+  // Os pedidos já vieram embutidos na consulta de itens (FK), sem `.in(id)`.
+  const pedidosDasCargas = cargasBrutas
+    .flatMap((c) => (c.shipment_orders ?? []).map((i) => i.commercial_orders))
+    .filter((p): p is NonNullable<ItemDaCargaEmbutido["commercial_orders"]> => p != null);
   const contatosDasCargas = await carregarContatosDaEntrega(
     supabase,
     activeOrg.orgId,
-    (pedidosDasCargas ?? []) as unknown as Parameters<typeof carregarContatosDaEntrega>[2],
+    pedidosDasCargas as unknown as Parameters<typeof carregarContatosDaEntrega>[2],
   );
   const pedidoPorId = new Map(
-    ((pedidosDasCargas ?? []) as unknown as {
-      id: string;
-      contact_id: string | null;
-      cliente_documento: string | null;
-      endereco_entrega: string | null;
-    }[]).map((p) => [p.id, p]),
+    pedidosDasCargas.map((p) => [p.id, p]),
   );
 
   /**
@@ -167,23 +190,11 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
    * contato; carga anterior à migration fica sem contagem em vez de acusar
    * falso positivo.
    */
-  const idsDeDestino = [
-    ...new Set(itens.map((i) => i.destination_id).filter((d): d is string => Boolean(d))),
-  ];
-  const { data: destinosDasCargas } = idsDeDestino.length
-    ? await supabase
-        .from("shipment_destinations")
-        .select("id, latitude, longitude")
-        .eq("organization_id", activeOrg.orgId)
-        .in("id", idsDeDestino)
-    : { data: [] as { id: string; latitude: number | null; longitude: number | null }[] };
-  const destinoPorId = new Map(
-    ((destinosDasCargas ?? []) as unknown as {
-      id: string;
-      latitude: number | null;
-      longitude: number | null;
-    }[]).map((d) => [d.id, d]),
-  );
+  // O destino também veio embutido (FK `destination_id`), sem `.in(id)`.
+  const destinosDasCargas = cargasBrutas
+    .flatMap((c) => (c.shipment_orders ?? []).map((i) => i.shipment_destinations))
+    .filter((d): d is NonNullable<ItemDaCargaEmbutido["shipment_destinations"]> => d != null);
+  const destinoPorId = new Map(destinosDasCargas.map((d) => [d.id, d]));
 
   const progresso: Record<string, ProgressoDaCarga> = {};
   // P1-3: os filtros de veículo e motorista sumiam quando a atribuição vivia

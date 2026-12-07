@@ -22,6 +22,7 @@ import {
 import { cargaPatchSchema, COLUNAS_DA_CARGA } from "@/lib/schemas/expedicao";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
 import { camposDeEquipeFaltando, mensagemEquipeFaltando } from "@/lib/expedicao/equipe";
+import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -62,27 +63,31 @@ async function detalhe(
    */
   const [{ data: pedidosDb }, { data: provas }, { data: recebiveis }] = await Promise.all([
     ids.length > 0
-      ? supabase
-          .from("commercial_orders")
-          .select(
-            "id, numero, cliente_nome, endereco_entrega, contact_id, cliente_documento, total_cents, status",
-          )
-          .eq("organization_id", orgId)
-          .in("id", ids)
-      : Promise.resolve({ data: [] as unknown[] }),
+      ? coletarEmLotes<Record<string, unknown>>(ids, (lote) =>
+          supabase
+            .from("commercial_orders")
+            .select(
+              "id, numero, cliente_nome, endereco_entrega, contact_id, cliente_documento, total_cents, status",
+            )
+            .eq("organization_id", orgId)
+            .in("id", lote),
+        )
+      : Promise.resolve({ data: [] as Record<string, unknown>[], error: null }),
     supabase
       .from("shipment_proofs")
       .select("order_id")
       .eq("shipment_id", id)
       .eq("organization_id", orgId),
     ids.length > 0
-      ? supabase
-          .from("financial_receivables")
-          .select("order_id, valor_original_cents")
-          .eq("organization_id", orgId)
-          .in("order_id", ids)
-          .eq("status", "pago")
-      : Promise.resolve({ data: [] as unknown[] }),
+      ? coletarEmLotes<{ order_id: string; valor_original_cents: number }>(ids, (lote) =>
+          supabase
+            .from("financial_receivables")
+            .select("order_id, valor_original_cents")
+            .eq("organization_id", orgId)
+            .in("order_id", lote)
+            .eq("status", "pago"),
+        )
+      : Promise.resolve({ data: [] as { order_id: string; valor_original_cents: number }[], error: null }),
   ]);
 
   let pedidos: Record<string, unknown> = {};
