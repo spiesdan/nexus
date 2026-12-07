@@ -1,4 +1,5 @@
 import { caminhoDoCertificadoNoSidecar } from "@/lib/fiscal/certificado";
+import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
@@ -101,6 +102,8 @@ export function montarPayloadSped(
   },
   itens: ItemSped[],
   extras?: ExtrasFiscais | null,
+  /** Competência da nota e se o RTC/cAtivSN já está configurado (guarda de 2027). */
+  opcoes: { dataCompetencia?: string; rtcConfigurado?: boolean } = {},
 ): ProntoSped | FaltaSped {
   if (!emitente.emitente_documento)
     return { ok: false, falta: "CNPJ do emitente (configuração fiscal)" };
@@ -154,10 +157,18 @@ export function montarPayloadSped(
   const extrasParaOSidecar =
     Object.keys(extrasDoXml).length > 0 ? (extrasDoXml as ExtrasFiscais) : null;
 
+  const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
+    dataCompetencia: opcoes.dataCompetencia ?? new Date().toISOString().slice(0, 10),
+    rtcConfigurado: opcoes.rtcConfigurado ?? false,
+  });
+
   return {
     ok: true,
     payload: {
       config: {
+        // A guarda de 2027: sem RTC, o sidecar não escreve IBSCBS/IBSCBSTot.
+        ibscbs_incluir: decisaoIbsCbs.incluir,
+        ibscbs_aviso: decisaoIbsCbs.aviso,
         ambiente: emitente.ambiente,
         serie: emitente.serie,
         cnpj: emitente.emitente_documento,

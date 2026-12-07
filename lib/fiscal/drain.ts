@@ -441,6 +441,8 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       },
       extras,
       itens: contexto.itens,
+      dataCompetencia: (nota.created_at as string | null)?.slice(0, 10),
+      rtcConfigurado: false,
     });
   } else {
     resultado = await provedorStub.emitir({
