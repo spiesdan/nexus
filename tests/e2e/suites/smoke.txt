@@ -4,6 +4,7 @@ navegacao.spec.ts
 error-pages.spec.ts
 contato-salva-email.spec.ts
 cliente-360-resumo.spec.ts
+cliente-360-historico.spec.ts
 criador-pedido-acessivel-320.spec.ts
 risk-radar.spec.ts
 indicadores-painel-sessao.spec.ts

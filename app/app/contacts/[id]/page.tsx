@@ -2,7 +2,12 @@ import { notFound, redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { historicoDeCompra } from "@/lib/comercial/radar-compras";
-import { totalPagoDoContato, ultimaCompraComItens } from "@/lib/comercial/cliente-360";
+import {
+  comprasValidasDoContato,
+  produtosRecorrentes,
+  totalPagoDoContato,
+  ultimaCompraComItens,
+} from "@/lib/comercial/cliente-360";
 import { relogioNoFuso } from "@/lib/venda-automatica/janela";
 import { ContactDetailClient } from "./_client";
 
@@ -10,8 +15,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ContactDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ compras?: string }>;
 }) {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
@@ -24,7 +31,7 @@ export default async function ContactDetailPage({
   // selecionada — com o dossiê do cliente carregando vazio por baixo.
   const { data: contact } = await supabase
     .from("contacts")
-    .select("id, organization_id")
+    .select("id, organization_id, name, display_name")
     .eq("organization_id", activeOrg.orgId)
     .eq("id", id)
     .maybeSingle();
@@ -53,11 +60,27 @@ export default async function ContactDetailPage({
   );
   const financeiro = await totalPagoDoContato(supabase, activeOrg.orgId, id);
   const ultimaCompra = await ultimaCompraComItens(supabase, activeOrg.orgId, id);
+  const recorrentes = await produtosRecorrentes(supabase, activeOrg.orgId, id, { limite: 3 });
+  const paginaCompras = Math.max(1, Number((await searchParams).compras ?? 1) || 1);
+  const compras = await comprasValidasDoContato(supabase, activeOrg.orgId, id, {
+    pagina: paginaCompras,
+    limite: 5,
+  });
+  const contato = contact as unknown as { name: string | null; display_name: string | null };
+  const nomeCliente = contato.display_name ?? contato.name ?? "cliente";
 
   return (
     <ContactDetailClient
       contactId={id}
-      visaoComercial={{ historico, financeiro, ultimaCompra, fuso }}
+      visaoComercial={{
+        historico,
+        financeiro,
+        ultimaCompra,
+        fuso,
+        recorrentes,
+        compras,
+        nomeCliente,
+      }}
     />
   );
 }

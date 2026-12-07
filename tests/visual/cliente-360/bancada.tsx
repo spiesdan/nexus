@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 
-import { VisaoComercial, type VisaoComercialDados } from "@/app/app/contacts/[id]/_visao-comercial";
+import { VisaoComercial } from "@/app/app/contacts/[id]/_visao-comercial";
 import type { HistoricoCompra } from "@/lib/comercial/radar-compras";
 
 const historico: HistoricoCompra = {
@@ -9,16 +9,16 @@ const historico: HistoricoCompra = {
   vendas: [],
   primeira_compra: "2025-03-12",
   ultima_compra: "2026-11-27",
-  qtd_pedidos: 163,
-  faturamento_cents: 12_480_000,
-  ticket_medio_cents: 76_000,
-  ticket_mediano_cents: 70_000,
-  intervalo_medio_dias: 20,
-  intervalo_mediano_dias: 18,
-  maior_intervalo_dias: 40,
-  menor_intervalo_dias: 5,
-  canal_predominante: "mercos",
-  dias_sem_compra: 3,
+  qtd_pedidos: 12,
+  faturamento_cents: 1_248_000,
+  ticket_medio_cents: 104_000,
+  ticket_mediano_cents: 98_000,
+  intervalo_medio_dias: 34,
+  intervalo_mediano_dias: 32,
+  maior_intervalo_dias: 60,
+  menor_intervalo_dias: 12,
+  canal_predominante: "whatsapp",
+  dias_sem_compra: 10,
   atraso_dias: 0,
   situacao: "ok",
   pedido_aberto_id: null,
@@ -28,50 +28,94 @@ const historico: HistoricoCompra = {
   ultimos: [],
 };
 
-const ultimaCompra: VisaoComercialDados["ultimaCompra"] = {
-  id: "demo-order",
-  data: "2026-11-27T14:00:00Z",
-  numero: 1042,
-  status: "concluido",
-  totalCents: 234_000,
-  itens: [
-    { codigo: "A", nome: "Produto A", quantidade: 2, subtotalCents: 88_000 },
-    { codigo: "B", nome: "Produto B", quantidade: 1, subtotalCents: 146_000 },
-  ],
-};
-
 function Bancada() {
   return (
-    <main className="mx-auto max-w-5xl space-y-10 p-6">
-      <section className="space-y-3">
-        <h1 className="text-sm font-semibold text-text">Com título no Nexus</h1>
-        <VisaoComercial
-          contactId="demo"
-          dados={{
-            historico,
-            financeiro: {
-              pagoCents: 930_000,
-              qtdTitulos: 9,
-              temTitulo: true,
-              saldoAbertoCents: 318_000,
+    <main className="mx-auto max-w-5xl space-y-4 p-6">
+      <VisaoComercial
+        contactId="demo"
+        dados={{
+          historico,
+          financeiro: {
+            pagoCents: 930_000,
+            qtdTitulos: 9,
+            temTitulo: true,
+            saldoAbertoCents: 318_000,
+          },
+          recorrentes: [
+            {
+              codigo: "A",
+              nome: "Produto A",
+              pedidos: 6,
+              quantidade: 12,
+              valorCents: 528_000,
+              ultimaCompra: "2026-11-27T14:00:00Z",
+              intervaloMedianoDias: 21,
             },
-            ultimaCompra,
-            fuso: "America/Sao_Paulo",
-          }}
-        />
-      </section>
-      <section className="space-y-3">
-        <h1 className="text-sm font-semibold text-text">Sem título no Nexus (163 pedidos)</h1>
-        <VisaoComercial
-          contactId="demo"
-          dados={{
-            historico,
-            financeiro: { pagoCents: 0, qtdTitulos: 0, temTitulo: false, saldoAbertoCents: 0 },
-            ultimaCompra,
-            fuso: "America/Sao_Paulo",
-          }}
-        />
-      </section>
+            {
+              codigo: "C",
+              nome: "Produto C",
+              pedidos: 3,
+              quantidade: 3,
+              valorCents: 180_000,
+              ultimaCompra: "2026-11-02T14:00:00Z",
+              intervaloMedianoDias: 45,
+            },
+            {
+              codigo: "B",
+              nome: "Produto B",
+              pedidos: 2,
+              quantidade: 2,
+              valorCents: 160_000,
+              ultimaCompra: "2026-10-18T14:00:00Z",
+              intervaloMedianoDias: null,
+            },
+          ],
+          compras: {
+            pagina: 1,
+            limite: 5,
+            total: 12,
+            compras: [
+              {
+                id: "c1",
+                numero: 1042,
+                status: "concluido",
+                data: "2026-11-27T14:00:00Z",
+                itens: 3,
+                totalCents: 234_000,
+              },
+              {
+                id: "c2",
+                numero: 1031,
+                status: "concluido",
+                data: "2026-11-02T14:00:00Z",
+                itens: 2,
+                totalCents: 112_000,
+              },
+              {
+                id: "c3",
+                numero: 1018,
+                status: "concluido",
+                data: "2026-10-18T14:00:00Z",
+                itens: null,
+                totalCents: 46_000,
+              },
+            ],
+          },
+          nomeCliente: "Cliente Exemplo",
+          ultimaCompra: {
+            id: "demo-order",
+            data: "2026-11-27T14:00:00Z",
+            numero: 1042,
+            status: "concluido",
+            totalCents: 234_000,
+            itens: [
+              { codigo: "A", nome: "Produto A", quantidade: 2, subtotalCents: 88_000 },
+              { codigo: "B", nome: "Produto B", quantidade: 1, subtotalCents: 146_000 },
+            ],
+          },
+          fuso: "America/Sao_Paulo",
+        }}
+      />
     </main>
   );
 }
