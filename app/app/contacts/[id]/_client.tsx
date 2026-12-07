@@ -24,10 +24,7 @@ import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
 import { ConversaNoDossie } from "@/components/kanban/ConversaNoDossie";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { enderecoEmLinha } from "@/components/contacts/EnderecoFields";
-import {
-  documentoDoCadastro,
-  formatarDocumento,
-} from "@/lib/contacts/documento-do-cadastro";
+import { documentoDoCadastro, formatarDocumento } from "@/lib/contacts/documento-do-cadastro";
 import { Cabecalho360 } from "./_cabecalho360";
 import { VisaoComercial, type VisaoComercialDados } from "./_visao-comercial";
 import { ProdutosDoContato } from "./_produtos";
@@ -49,6 +46,8 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
   const { user, activeOrg } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const [anonOpen, setAnonOpen] = useState(false);
+  /** A aba vive em estado controlado: os atalhos do resumo trocam de aba. */
+  const [abaAtiva, setAbaAtiva] = useState("overview");
 
   if (q.isLoading) {
     return (
@@ -112,7 +111,7 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
       )}
 
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_280px]">
-        <Tabs defaultValue="overview" className="min-w-0">
+        <Tabs value={abaAtiva} onValueChange={setAbaAtiva} className="min-w-0">
           <div className="overflow-x-auto">
             <TabsList>
               <TabsTrigger value="overview">{t("Visão geral")}</TabsTrigger>
@@ -122,7 +121,9 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
               <TabsTrigger value="produtos" data-tab="produtos">
                 {t("Produtos")}
               </TabsTrigger>
-              <TabsTrigger value="financeiro">{t("Financeiro")}</TabsTrigger>
+              <TabsTrigger value="financeiro" data-tab="financeiro">
+                {t("Financeiro")}
+              </TabsTrigger>
               <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
               <TabsTrigger value="timeline">{t("Histórico")}</TabsTrigger>
               <TabsTrigger value="oportunidades" data-tab="oportunidades">
@@ -134,101 +135,108 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
           </div>
 
           <TabsContent value="overview" className="mt-4 space-y-4">
-            <VisaoComercial contactId={contactId} dados={visaoComercial} />
+            <VisaoComercial
+              contactId={contactId}
+              dados={visaoComercial}
+              onVerPedidos={() => setAbaAtiva("compras")}
+              onVerFinanceiro={() => setAbaAtiva("financeiro")}
+            />
             <details className="rounded-xl border bg-card">
               <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-text">
                 {t("Dados cadastrais")}
               </summary>
               <div className="px-4 pb-4">
-            <Card className="border-0 p-0 shadow-none">
-              <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Nome</dt>
-                  <dd className="mt-1">{contact.name ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Display name</dt>
-                  <dd className="mt-1">{contact.display_name ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Email</dt>
-                  <dd className="mt-1">{contact.email ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">{t("Telefone")}</dt>
-                  <dd className="mt-1">
-                    {contact.phone_number ? phoneForDisplay(contact.phone_number) : "—"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">{t("Documento")}</dt>
-                  <dd className="mt-1">
-                    {(() => {
-                      // O cadastro inteiro: cliente do Mercos com CPF tem
-                      // `cnpj` NULL e o documento em `source_metadata`. Ler só
-                      // a coluna mostrava "—" para 907 clientes que TÊM CPF.
-                      const documento = documentoDoCadastro(contact);
-                      if (documento) return `${documento.tipo} ${formatarDocumento(documento)}`;
-                      return contact.cpf_hash ? "CPF ●●● (LGPD)" : "—";
-                    })()}
-                  </dd>
-                </div>
-                {contact.fantasia && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground uppercase">
-                      {t("Nome fantasia")}
-                    </dt>
-                    <dd className="mt-1">{contact.fantasia}</dd>
-                  </div>
-                )}
-                {contact.ie && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground uppercase">
-                      {t("Inscrição estadual")}
-                    </dt>
-                    <dd className="mt-1">{contact.ie}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Origem</dt>
-                  <dd className="mt-1">{contact.source}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">
-                    {t("Última atividade")}
-                  </dt>
-                  <dd className="mt-1">
-                    {contact.last_activity_at
-                      ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
+                <Card className="border-0 p-0 shadow-none">
+                  <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Nome</dt>
+                      <dd className="mt-1">{contact.name ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Display name</dt>
+                      <dd className="mt-1">{contact.display_name ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Email</dt>
+                      <dd className="mt-1">{contact.email ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">{t("Telefone")}</dt>
+                      <dd className="mt-1">
+                        {contact.phone_number ? phoneForDisplay(contact.phone_number) : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">{t("Documento")}</dt>
+                      <dd className="mt-1">
+                        {(() => {
+                          // O cadastro inteiro: cliente do Mercos com CPF tem
+                          // `cnpj` NULL e o documento em `source_metadata`. Ler só
+                          // a coluna mostrava "—" para 907 clientes que TÊM CPF.
+                          const documento = documentoDoCadastro(contact);
+                          if (documento) return `${documento.tipo} ${formatarDocumento(documento)}`;
+                          return contact.cpf_hash ? "CPF ●●● (LGPD)" : "—";
+                        })()}
+                      </dd>
+                    </div>
+                    {contact.fantasia && (
+                      <div>
+                        <dt className="text-xs text-muted-foreground uppercase">
+                          {t("Nome fantasia")}
+                        </dt>
+                        <dd className="mt-1">{contact.fantasia}</dd>
+                      </div>
+                    )}
+                    {contact.ie && (
+                      <div>
+                        <dt className="text-xs text-muted-foreground uppercase">
+                          {t("Inscrição estadual")}
+                        </dt>
+                        <dd className="mt-1">{contact.ie}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Origem</dt>
+                      <dd className="mt-1">{contact.source}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">
+                        {t("Última atividade")}
+                      </dt>
+                      <dd className="mt-1">
+                        {contact.last_activity_at
+                          ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
+                              locale: localeDaData,
+                            })
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div className="md:col-span-2">
+                      <dt className="text-xs text-muted-foreground uppercase">{t("Endereço")}</dt>
+                      <dd className="mt-1">{enderecoEmLinha(contact) ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Criado em</dt>
+                      <dd className="mt-1">
+                        {format(new Date(contact.created_at), "dd/MM/yyyy", {
                           locale: localeDaData,
-                        })
-                      : "—"}
-                  </dd>
-                </div>
-                <div className="md:col-span-2">
-                  <dt className="text-xs text-muted-foreground uppercase">{t("Endereço")}</dt>
-                  <dd className="mt-1">{enderecoEmLinha(contact) ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Criado em</dt>
-                  <dd className="mt-1">
-                    {format(new Date(contact.created_at), "dd/MM/yyyy", { locale: localeDaData })}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground uppercase">Tags</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1">
-                    {contact.tags.length === 0
-                      ? "—"
-                      : contact.tags.map((t) => (
-                          <Badge key={t} variant="neutral">
-                            {t}
-                          </Badge>
-                        ))}
-                  </dd>
-                </div>
-              </dl>
-            </Card>
+                        })}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground uppercase">Tags</dt>
+                      <dd className="mt-1 flex flex-wrap gap-1">
+                        {contact.tags.length === 0
+                          ? "—"
+                          : contact.tags.map((t) => (
+                              <Badge key={t} variant="neutral">
+                                {t}
+                              </Badge>
+                            ))}
+                      </dd>
+                    </div>
+                  </dl>
+                </Card>
               </div>
             </details>
           </TabsContent>
@@ -247,10 +255,7 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
           </TabsContent>
 
           <TabsContent value="inteligencia" className="mt-4">
-            <InteligenciaDoContato
-              contactId={contactId}
-              historico={visaoComercial.historico}
-            />
+            <InteligenciaDoContato contactId={contactId} historico={visaoComercial.historico} />
           </TabsContent>
 
           <TabsContent value="compras" className="mt-4">
