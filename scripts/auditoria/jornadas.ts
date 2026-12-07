@@ -53,6 +53,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "contrato transversal de viewport da nova carga (J4): barra de avançar compõe com dock e teclado em 390 px",
   "expedicao-fila-205-elegiveis":
     "contrato transversal da fila da nova carga (J4): total real, paginação sem repetir e seleção que sobrevive a pagina/busca — mede a fila, não a jornada até a rota",
+  "expedicao-editar-carga":
+    "contrato transversal da ficha da carga (J4): Editar placa/veículo/motorista visível no cabeçalho e permissão de carga concluída — não é a jornada ponta a ponta",
   "expedicao-adicionar-por-item":
     "contrato transversal do painel de pedidos (J4): adicionar na própria linha em 390, 1 POST por item — não é jornada ponta a ponta",
   "expedicao-rotas-390":
