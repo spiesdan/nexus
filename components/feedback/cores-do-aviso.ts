@@ -38,7 +38,9 @@ export const CLASSES_DO_AVISO = {
   info: "!bg-info-bg !text-info-fg !border-info/40",
   default: "!bg-surface !text-text !border-border-control",
   title: "!text-inherit",
-  description: "!text-inherit",
+  // A descrição lista um pedido por linha (régua de erros); `pre-line`
+  // preserva o \n que o toast monta.
+  description: "!text-inherit whitespace-pre-line",
   closeButton: "!border-border-control !bg-transparent !text-inherit",
 } as const;
 
