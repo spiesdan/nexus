@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import type { HistoricoCompra } from "@/lib/comercial/radar-compras";
 import type { TotalPagoDoContato, UltimaCompraComItens } from "@/lib/comercial/cliente-360";
@@ -52,8 +53,8 @@ const DEFINICOES = [
   ],
 ] as const;
 
-function diaNoFuso(iso: string, fuso: string): string {
-  return new Intl.DateTimeFormat("pt-BR", {
+function diaNoFuso(iso: string, fuso: string, tagDoIdioma: string): string {
+  return new Intl.DateTimeFormat(tagDoIdioma, {
     timeZone: fuso,
     day: "2-digit",
     month: "2-digit",
@@ -106,10 +107,11 @@ function Numero({
 
 function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const compra = dados.ultimaCompra;
   if (!compra) return null;
   const itens = compra.itens;
-  const data = diaNoFuso(compra.data, dados.fuso);
+  const data = diaNoFuso(compra.data, dados.fuso, tagDoIdioma);
 
   return (
     <section
