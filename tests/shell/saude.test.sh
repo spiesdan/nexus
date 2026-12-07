@@ -84,11 +84,14 @@ case "$args" in
   *"ps --format"*) printf 'supabase_db_selfhost\n' ;;
   *organization_id*) printf '' ;;
   *psql*)
-    if [ "${CENARIO:-ok}" = "alerta" ]; then
-      printf '%s|35233142000183\n' "$(date -d '+10 days' +%F)"
-    else
-      printf '2027-10-27|35233142000183\n'
-    fi ;;
+    case "${CENARIO:-ok}" in
+      alerta) printf '%s|35233142000183\n' "$(date -d '+10 days' +%F)" ;;
+      # Duas organizações, a que vence primeiro vindo DEPOIS na saída: o alerta
+      # tem de escolher pelo menor prazo, não pela ordem que o banco devolveu.
+      multi)  printf '%s|11111111000111\n' "$(date -d '+300 days' +%F)"
+              printf '%s|22222222000122\n' "$(date -d '+10 days' +%F)" ;;
+      *)      printf '2027-10-27|35233142000183\n' ;;
+    esac ;;
   *) exit 0 ;;
 esac
 STUB
@@ -163,6 +166,26 @@ espera "--json lista o disco" "$SAIDA" "disco em 95%"
 : > "$PROJ/backups/db-20260101-000000.sql.gz"   # volta o backup para agora
 roda ok --json
 espera "--json marca ok:true" "$SAIDA" '"ok":true'
+
+# ── 3b. Multi-org: vence primeiro quem tem o menor prazo ─────────────────────
+printf '\n── 3b. A1 de várias organizações → alerta no que vence primeiro\n'
+roda multi
+# `10 dias` é diferença de data, não de hora: o alvo é meia-noite, então o
+# número de dias pode aparecer como 9. A prova é a data do certificado curto.
+espera "escolhe o certificado de 10 dias, não o de 300" "$SAIDA" "$(date -d '+10 days' +%F)"
+espera "e nomeia o CNPJ desse certificado" "$SAIDA" "CNPJ 22222222000122"
+
+# ── 3c. --quiet cala o que está bem, nunca o alerta ─────────────────────────
+printf '\n── 3c. --quiet: silêncio no ok, voz no alerta\n'
+roda ok --quiet
+if [ -z "$SAIDA" ] && [ "$RC" -eq 0 ]; then
+  printf '  ✓ instalada saudável: saída vazia e 0\n'
+else
+  printf '  ✗ saudável com --quiet falou ou saiu %s\n' "$RC"; FAILS=$((FAILS+1))
+fi
+roda alerta --quiet
+espera "com alerta, o motivo aparece mesmo em --quiet" "$SAIDA" "ALERTA: "
+if [ "$RC" -eq 1 ]; then printf '  ✓ e o exit code continua 1\n'; else printf '  ✗ exit %s (esperava 1)\n' "$RC"; FAILS=$((FAILS+1)); fi
 
 # ── 4. 404 nomeia o proxy certo ─────────────────────────────────────────────
 # Mandar quem tem Caddy refazer o deploy com os dois -f derruba o up dele. O

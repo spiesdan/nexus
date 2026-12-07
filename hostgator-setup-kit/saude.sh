@@ -60,7 +60,16 @@ erro()   { fala "  ${R}✗${Z} $*"; }
 
 ALERTAS=()
 INFO=()
-alerta() { ALERTAS+=("$1"); erro "$1"; }
+# `--quiet` cala o que está bom, NUNCA o alerta: uma rotina agendada que só
+# olha o exit code pode ignorar a saída, mas quem lê o log precisa ver o motivo.
+alerta() {
+  ALERTAS+=("$1")
+  if [ "$MODO" = "quiet" ]; then
+    printf 'ALERTA: %s\n' "$1" >&2
+  else
+    erro "$1"
+  fi
+}
 informa() { INFO+=("$1"); aviso "$1"; }
 
 # ── 0. Achar a instalação ────────────────────────────────────────────────────
@@ -208,15 +217,24 @@ if [ -n "$DB" ]; then
   CERTS_REAIS="$(docker exec "$DB" psql -U postgres -d postgres -At -c \
     "select c.organization_id from fiscal_certificates c
       where c.revogado_em is null and c.cnpj is not null" 2>/dev/null)"
-  linha="$(docker exec "$DB" psql -U postgres -d postgres -At -F '|' -c \
-    "select to_char(max(validade) at time zone 'UTC','YYYY-MM-DD'),
-            coalesce(max(cnpj),'')
-       from fiscal_certificates where revogado_em is null and cnpj is not null" 2>/dev/null | head -1)"
-  CERT_VAL="${linha%%|*}"
-  CERT_CNPJ="${linha##*|}"
+  # O que importa é o certificado que vence PRIMEIRO: numa instalação com mais
+  # de uma organização, `max(validade)` escondia justamente o que ia expirar.
+  # A escolha é feita linha a linha, aqui, e não só no `order by` do SQL — o
+  # banco pode devolver em qualquer ordem e o alerta tem de ser o mesmo.
+  linhas="$(docker exec "$DB" psql -U postgres -d postgres -At -F '|' -c \
+    "select to_char(validade at time zone 'UTC','YYYY-MM-DD'),
+            coalesce(cnpj,'')
+       from fiscal_certificates where revogado_em is null and cnpj is not null" 2>/dev/null)"
+  cert_epoch=0
+  while IFS='|' read -r val cnpj; do
+    [ -n "$val" ] || continue
+    ve="$(date -d "$val" +%s 2>/dev/null || echo 0)"
+    if [ "$ve" -gt 0 ] && { [ "$cert_epoch" -eq 0 ] || [ "$ve" -lt "$cert_epoch" ]; }; then
+      cert_epoch="$ve"; CERT_VAL="$val"; CERT_CNPJ="$cnpj"
+    fi
+  done <<< "$linhas"
   if [ -n "$CERT_VAL" ]; then
-    ve="$(date -d "$CERT_VAL" +%s 2>/dev/null || echo 0)"
-    [ "$ve" -gt 0 ] && CERT_DIAS=$(( (ve - HOJE_EPOCH) / 86400 ))
+    CERT_DIAS=$(( (cert_epoch - HOJE_EPOCH) / 86400 ))
   fi
 fi
 
