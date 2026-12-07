@@ -99,7 +99,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/v1/shipments", () => {
-  it("pedido sem endereço é 422, nomeia o campo e desfaz a carga", async () => {
+  it("pedido sem endereço é 422, nomeia o campo e NÃO cria carga nem consome número", async () => {
     vi.mocked(garantirDestinosDosPedidos).mockResolvedValue({
       destinos: new Map(),
       erro: null,
@@ -129,7 +129,9 @@ describe("POST /api/v1/shipments", () => {
       error: { details?: { pedidos?: { campos_faltando?: string[] }[] } };
     };
     expect(corpo.error.details?.pedidos?.[0]?.campos_faltando).toContain("logradouro");
-    expect(chamadas.some((c) => c.tabela === "shipments" && c.op === "delete")).toBe(true);
+    // Recusa acontece ANTES de numerar: nada de carga e nada de sequência queimada.
+    expect(chamadas.some((c) => c.tabela === "shipments" && (c.op === "insert" || c.op === "delete"))).toBe(false);
+    expect(chamadas.some((c) => c.tabela === "rpc" && c.op === "fn_proximo_numero_carga")).toBe(false);
   });
 
   it("grava o status comercial do pedido no item da carga", async () => {
@@ -145,6 +147,9 @@ describe("POST /api/v1/shipments", () => {
       }),
     );
     expect(res.status).toBe(201);
+
+    const numeracoes = chamadas.filter((c) => c.tabela === "rpc" && c.op === "fn_proximo_numero_carga");
+    expect(numeracoes).toHaveLength(1);
 
     const insercao = chamadas.find((c) => c.tabela === "shipment_orders" && c.op === "insert");
     expect(insercao).toBeDefined();
