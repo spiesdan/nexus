@@ -157,3 +157,47 @@ describe("POST /api/v1/shipments", () => {
     ]);
   });
 });
+
+describe("GET /api/v1/shipments — busca sem lista de ids na URL", () => {
+  it("o cliente entra por embed na FK e a URL não carrega id.in", async () => {
+    const selects: string[] = [];
+    const ors: string[] = [];
+    const ins: unknown[] = [];
+
+    const cliente = {
+      from: (tabela: string) => {
+        const q: Record<string, unknown> = {};
+        q.select = (s: string) => {
+          selects.push(s);
+          return q;
+        };
+        q.eq = () => q;
+        q.in = (...args: unknown[]) => {
+          ins.push([tabela, ...args]);
+          return q;
+        };
+        q.or = (s: string) => {
+          ors.push(s);
+          return q;
+        };
+        q.order = () => q;
+        q.range = () => Promise.resolve({ data: [{ id: "s1", numero: 7 }], error: null, count: 1 });
+        return q;
+      },
+    };
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+
+    const { GET } = await import("./route");
+    const res = await GET(new NextRequest("http://localhost/api/v1/shipments?busca=ACME"));
+
+    expect(res.status).toBe(200);
+    expect(selects[0]).toContain("shipment_orders!inner");
+    expect(selects[0]).toContain("commercial_orders!inner(cliente_nome)");
+    expect(ors.join(" ")).toContain("shipment_orders.commercial_orders.cliente_nome.ilike");
+    // O defeito de produção era `id=in.(~200 UUIDs)`. Aqui não existe `.in`.
+    expect(ins).toEqual([]);
+    // A resposta mantém o contrato de cargas, sem o embed de filtro.
+    const corpo = (await res.json()) as { data: unknown[] };
+    expect(corpo.data).toEqual([{ id: "s1", numero: 7 }]);
+  });
+});

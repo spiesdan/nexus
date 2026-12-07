@@ -22,6 +22,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { enderecoEmLinha, type EnderecoEstruturado } from "@/lib/contacts/endereco-em-linha";
+import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 
 export interface PedidoComEndereco {
   endereco_entrega?: string | null;
@@ -161,19 +162,23 @@ export async function carregarContatosDaEntrega(
 
   const [{ data: porId }, { data: porDocumento }] = await Promise.all([
     ids.length
-      ? supabase
-          .from("contacts")
-          .select(COLUNAS_DO_CONTATO)
-          .eq("organization_id", organizationId)
-          .in("id", ids)
-      : Promise.resolve({ data: [] as ContatoDaEntrega[] }),
+      ? coletarEmLotes<ContatoDaEntrega>(ids, (lote) =>
+          supabase
+            .from("contacts")
+            .select(COLUNAS_DO_CONTATO)
+            .eq("organization_id", organizationId)
+            .in("id", lote),
+        )
+      : Promise.resolve({ data: [] as ContatoDaEntrega[], error: null }),
     documentos.length
-      ? supabase
-          .from("contacts")
-          .select(COLUNAS_DO_CONTATO)
-          .eq("organization_id", organizationId)
-          .in("cnpj", documentos)
-      : Promise.resolve({ data: [] as ContatoDaEntrega[] }),
+      ? coletarEmLotes<ContatoDaEntrega>(documentos, (lote) =>
+          supabase
+            .from("contacts")
+            .select(COLUNAS_DO_CONTATO)
+            .eq("organization_id", organizationId)
+            .in("cnpj", lote),
+        )
+      : Promise.resolve({ data: [] as ContatoDaEntrega[], error: null }),
   ]);
 
   return {

@@ -59,9 +59,24 @@ export async function GET(req: NextRequest): Promise<Response> {
   const de = (pagina - 1) * limite;
 
   const supabase = await createClient();
+  const termos = busca ? termosDeBusca(busca) : [];
+  // A BUSCA PELO CLIENTE ENTRA PELA FK, NÃO POR `id.in.(todos os ids)`.
+  //
+  // Medido em produção (07/12/2026): esta rota coletava os `shipment_id` de
+  // TODOS os pedidos cujo cliente casava com a busca e injetava a lista na URL
+  // — mesmo defeito de 414 da lista de expedição. O embed `!inner` transforma
+  // a FK em junção, e o `or` filtra o campo embutido sem mandar id nenhum. A
+  // carga SEM pedidos não aparece na busca por cliente (o embed inner a
+  // exclui); ela continua na listagem sem busca — trade-off declarado para
+  // não haver teto.
   let q = supabase
     .from("shipments")
-    .select(COLUNAS_DA_CARGA, { count: "exact" })
+    .select(
+      termos.length > 0
+        ? `${COLUNAS_DA_CARGA}, shipment_orders!inner(commercial_orders!inner(cliente_nome))`
+        : COLUNAS_DA_CARGA,
+      { count: "exact" },
+    )
     .eq("organization_id", authz.org.orgId);
 
   if (status && (STATUS_DA_CARGA as readonly string[]).includes(status)) {
@@ -71,22 +86,14 @@ export async function GET(req: NextRequest): Promise<Response> {
   // Busca no servidor: número/placa/motorista e o cliente dos pedidos da carga.
   // Cada palavra é uma condição `or=` própria (o PostgREST as junta com E), e
   // `termosDeBusca` garante que vírgula/parêntese/curinga não virem sintaxe.
-  for (const termo of busca ? termosDeBusca(busca) : []) {
-    const filtros = [`placa.ilike.%${termo}%`, `motorista_nome.ilike.%${termo}%`];
+  for (const termo of termos) {
+    const filtros = [
+      `placa.ilike.%${termo}%`,
+      `motorista_nome.ilike.%${termo}%`,
+      `shipment_orders.commercial_orders.cliente_nome.ilike.%${termo}%`,
+    ];
     const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
     if (numero) filtros.push(`numero.eq.${numero}`);
-
-    const { data: porCliente } = await supabase
-      .from("shipment_orders")
-      .select("shipment_id, commercial_orders!inner(cliente_nome)")
-      .eq("organization_id", authz.org.orgId)
-      .ilike("commercial_orders.cliente_nome", `%${termo}%`);
-    const ids = [
-      ...new Set(
-        ((porCliente ?? []) as unknown as { shipment_id: string }[]).map((r) => r.shipment_id),
-      ),
-    ];
-    if (ids.length > 0) filtros.push(`id.in.(${ids.join(",")})`);
     q = q.or(filtros.join(","));
   }
 
@@ -96,9 +103,14 @@ export async function GET(req: NextRequest): Promise<Response> {
     .range(de, de + limite - 1);
   if (error) return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
 
-  return ok(data ?? [], {
+  // O embed é só o meio de filtrar; a resposta mantém o contrato de cargas.
+  const linhas = ((data ?? []) as unknown as (Record<string, unknown> & {
+    shipment_orders?: unknown;
+  })[]).map(({ shipment_orders: _pedidos, ...carga }) => carga);
+
+  return ok(linhas, {
     requestId,
-    meta: { total: count ?? (data ?? []).length, pagina, limite },
+    meta: { total: count ?? linhas.length, pagina, limite },
   });
 }
 
