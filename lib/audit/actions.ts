@@ -669,6 +669,12 @@ export const AUDIT_ACTIONS = [
    * volta sozinho, então a trilha é o que permite reconstruir a decisão.
    */
   "contact.duplicate_dismissed",
+  /**
+   * Desfazer da separação em lote: o mesmo ato da doca, no sentido inverso.
+   * O `metadata` carrega quantos e QUAIS itens foram limpos (`order_ids`), para
+   * reconstruir o que a tela desfez sem depender de N eventos por item.
+   */
+  "shipment.separacao_lote_desfeita",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
