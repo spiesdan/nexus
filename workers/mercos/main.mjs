@@ -20,6 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 import { CONSUMIDOR_FINAL } from "./cliente.mjs";
 import { janelaDeColeta } from "./janela.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
+import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
@@ -347,11 +348,9 @@ async function processar(admin, run) {
   }
   const linhas = conteudo.split("\n").filter(Boolean);
   const erros = [];
-  let novos = 0;
-  let pulados = 0;
-  let itensNovos = 0;
-  let clientesNovos = 0;
-  let divergentes = 0;
+  // Contadores num objeto único: a tradução "resultado → orders_new" mora em
+  // `importar-pedido.mjs` (pura e testada), e ela precisa de um alvo estável.
+  const contagem = { novos: 0, pulados: 0, itensNovos: 0, clientesNovos: 0, divergentes: 0 };
   let atualizados = 0;
   let revisados = 0;
   let reconferir = 0;
@@ -359,61 +358,8 @@ async function processar(admin, run) {
   const revisao = [];
 
   async function importar(pedido) {
-    // Pedido NOVO sem logradouro + cidade/CEP não entra. Pedido existente não
-    // passa por aqui (o ramo de sincronização é outro), então histórico não é
-    // reescrito. O campo que falta volta para o relatório da execução.
-    const enderecoDoPedido = {
-      logradouro: pedido.endereco_cliente?.logradouro ?? pedido.cliente?.logradouro ?? null,
-      cidade: pedido.endereco_cliente?.cidade ?? pedido.cliente?.cidade ?? null,
-      cep: pedido.endereco_cliente?.cep ?? pedido.cliente?.cep ?? null,
-    };
-    const faltandoEndereco = faltandoNoEnderecoDeEntrega(enderecoDoPedido);
-    if (faltandoEndereco.length > 0) {
-      erros.push({
-        numero: pedido.numero,
-        motivo: `pedido sem endereço de entrega: falta ${faltandoEndereco.join(", ")}`,
-      });
-      return;
-    }
-
-    // Endereço da ficha do cliente é ENRIQUECIMENTO: falha aqui nunca impede
-    // o pedido de entrar. A RPC só preenche campo vazio (0348).
-    try {
-      if (pedido.endereco_cliente && Object.values(pedido.endereco_cliente).some(Boolean)) {
-        const { error: erroEndereco } = await admin.rpc("fn_mercos_enriquecer_endereco", {
-          p_org: org,
-          p_documento: pedido.cliente.documento ?? null,
-          p_endereco: pedido.endereco_cliente,
-        });
-        if (erroEndereco) {
-          log("endereco_falha", { run: run.id, numero: pedido.numero, erro: erroEndereco.message });
-        }
-      }
-    } catch (err) {
-      log("endereco_falha", { run: run.id, numero: pedido.numero, erro: err instanceof Error ? err.message : String(err) });
-    }
-
-    const { data, error } = await admin.rpc("fn_importar_pedido_mercos", {
-      p_org: org,
-      p_pedido: pedido,
-    });
-    if (error) {
-      erros.push({ numero: pedido.numero, motivo: error.message });
-      return;
-    }
-    const resultado = data ?? {};
-    if (resultado.status === "inserted") {
-      novos++;
-      itensNovos += Number(resultado.items ?? 0);
-      if (resultado.customer_created) clientesNovos++;
-    } else if (resultado.status === "skipped") {
-      pulados++;
-    } else if (resultado.status === "divergent") {
-      divergentes++;
-      erros.push({ numero: pedido.numero, motivo: resultado.motivo ?? "divergente" });
-    } else {
-      erros.push({ numero: pedido.numero, motivo: "resultado inesperado" });
-    }
+    const resultado = await importarPedidoNovo({ admin, org, pedido, runId: run.id, log });
+    aplicarResultadoDaImportacao(resultado, contagem, erros);
   }
 
   for (const linha of linhas) {
@@ -425,94 +371,103 @@ async function processar(admin, run) {
       continue;
     }
     if (normalizado.erro) {
-      if (normalizado.erro.startsWith("soma dos itens")) divergentes++;
+      if (normalizado.erro.startsWith("soma dos itens")) contagem.divergentes++;
       erros.push({ numero: normalizado.numero, motivo: normalizado.erro });
       continue;
     }
 
     const pedido = normalizado.pedido;
     const numero = pedido.numero;
-    const existente = numero <= maiorNumero;
-    const noAlvo = alvo.length === 0 || alvo.includes(numero);
+    // ─── ISOLAMENTO POR PEDIDO ─────────────────────────────────────────
+    // Um erro inesperado neste pedido (função não importada, RPC que lança,
+    // payload estranho) vira UMA linha do relatório com número e motivo — e o
+    // laço segue para o próximo. Antes, um ReferenceError matava o run inteiro
+    // e os pedidos seguintes do lote nem eram tentados.
+    try {
+      const existente = numero <= maiorNumero;
+      const noAlvo = alvo.length === 0 || alvo.includes(numero);
 
-    // Pedido que já existe e está no escopo desta execução: sincroniza em vez
-    // de pular. `p_aplicar` é sempre true aqui — a conferência sem escrita é
-    // para a tela, não para o cron.
-    if (existente && noAlvo) {
-      const { data, error } = await admin.rpc("fn_sincronizar_pedido_mercos", {
-        p_org: org,
-        p_pedido: pedido,
-        p_aplicar: true,
-      });
-      if (error) {
-        erros.push({ numero, motivo: error.message });
-        continue;
-      }
-      const r = data ?? {};
-
-      // ─── O status é a segunda porta ──────────────────────────────────────
-      //
-      // `fn_sincronizar_pedido_mercos` não mexe no ciclo (0297): status é
-      // decisão nossa. Mas a tradução antiga gravou `faturado` em quem não
-      // tinha nota — e pedido que já existe não passa pelo importador. Esta
-      // função corrige só o status ABERTO de venda (aprovado/faturado/
-      // concluido) e recusa nota emitida, pedido em carga e regressão.
-      //
-      // Divergente é recusa do coletor (soma dos itens != total): o payload
-      // inteiro é suspeito, o status inclusive.
-      let statusDoErp = null;
-      if (r.status !== "divergente" && r.status !== "nao_encontrado") {
-        const { data: s, error: erroStatus } = await admin.rpc("fn_aplicar_status_mercos", {
+      // Pedido que já existe e está no escopo desta execução: sincroniza em vez
+      // de pular. `p_aplicar` é sempre true aqui — a conferência sem escrita é
+      // para a tela, não para o cron.
+      if (existente && noAlvo) {
+        const { data, error } = await admin.rpc("fn_sincronizar_pedido_mercos", {
           p_org: org,
           p_pedido: pedido,
+          p_aplicar: true,
         });
-        if (erroStatus) {
-          erros.push({ numero, motivo: erroStatus.message });
-        } else if (s?.status === "atualizado") {
-          statusDoErp = s;
+        if (error) {
+          erros.push({ numero, motivo: error.message });
+          continue;
         }
+        const r = data ?? {};
+
+        // ─── O status é a segunda porta ──────────────────────────────────────
+        //
+        // `fn_sincronizar_pedido_mercos` não mexe no ciclo (0297): status é
+        // decisão nossa. Mas a tradução antiga gravou `faturado` em quem não
+        // tinha nota — e pedido que já existe não passa pelo importador. Esta
+        // função corrige só o status ABERTO de venda (aprovado/faturado/
+        // concluido) e recusa nota emitida, pedido em carga e regressão.
+        //
+        // Divergente é recusa do coletor (soma dos itens != total): o payload
+        // inteiro é suspeito, o status inclusive.
+        let statusDoErp = null;
+        if (r.status !== "divergente" && r.status !== "nao_encontrado") {
+          const { data: s, error: erroStatus } = await admin.rpc("fn_aplicar_status_mercos", {
+            p_org: org,
+            p_pedido: pedido,
+          });
+          if (erroStatus) {
+            erros.push({ numero, motivo: erroStatus.message });
+          } else if (s?.status === "atualizado") {
+            statusDoErp = s;
+          }
+        }
+
+        const mudancas = [...(r.mudancas ?? []), ...(statusDoErp?.mudancas ?? [])];
+
+        if (r.status === "atualizado" || (r.status === "sem_mudanca" && statusDoErp)) {
+          atualizados++;
+          if (r.carga?.reconferir) reconferir++;
+          revisao.push({ numero, status: "atualizado", mudancas, carga: r.carga ?? null });
+        } else if (r.status === "sem_mudanca") {
+          revisados++;
+          revisao.push({ numero, status: "sem_mudanca", mudancas: [] });
+        } else if (r.status === "bloqueado") {
+          bloqueados.push({ numero, motivo: r.motivo ?? "bloqueado" });
+          revisao.push({ numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
+        } else if (r.status === "divergente") {
+          contagem.divergentes++;
+          erros.push({ numero, motivo: r.motivo ?? "divergente" });
+        } else if (r.status === "nao_encontrado") {
+          // Número de pedido nosso (demonstração) com a mesma identidade: o
+          // import pula, como sempre pulou. Nunca sobrescreve pedido local.
+          await importar(pedido);
+        } else {
+          erros.push({ numero, motivo: "resultado inesperado na sincronização" });
+        }
+        continue;
       }
 
-      const mudancas = [...(r.mudancas ?? []), ...(statusDoErp?.mudancas ?? [])];
-
-      if (r.status === "atualizado" || (r.status === "sem_mudanca" && statusDoErp)) {
-        atualizados++;
-        if (r.carga?.reconferir) reconferir++;
-        revisao.push({ numero, status: "atualizado", mudancas, carga: r.carga ?? null });
-      } else if (r.status === "sem_mudanca") {
-        revisados++;
-        revisao.push({ numero, status: "sem_mudanca", mudancas: [] });
-      } else if (r.status === "bloqueado") {
-        bloqueados.push({ numero, motivo: r.motivo ?? "bloqueado" });
-        revisao.push({ numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
-      } else if (r.status === "divergente") {
-        divergentes++;
-        erros.push({ numero, motivo: r.motivo ?? "divergente" });
-      } else if (r.status === "nao_encontrado") {
-        // Número de pedido nosso (demonstração) com a mesma identidade: o
-        // import pula, como sempre pulou. Nunca sobrescreve pedido local.
+      if (numero > maiorNumero) {
         await importar(pedido);
-      } else {
-        erros.push({ numero, motivo: "resultado inesperado na sincronização" });
       }
-      continue;
-    }
-
-    if (numero > maiorNumero) {
-      await importar(pedido);
+    } catch (err) {
+      erros.push({ numero, motivo: err instanceof Error ? err.message : String(err) });
     }
   }
 
-  const status = erros.length > 0 ? (novos > 0 || atualizados > 0 ? "partial" : "error") : "success";
+  const status = erros.length > 0 ? (contagem.novos > 0 || atualizados > 0 ? "partial" : "error") : "success";
   const resumo = {
     lidos: linhas.length,
-    novos,
-    pulados,
+    novos: contagem.novos,
+    pulados: contagem.pulados,
     atualizados,
     revisados,
     bloqueados: bloqueados.length,
     reconferir,
-    divergentes,
+    divergentes: contagem.divergentes,
     falhas: erros.length,
     revisao: revisao.slice(0, 60),
     bloqueados_detalhe: bloqueados.slice(0, 60),
@@ -527,11 +482,11 @@ async function processar(admin, run) {
     .update({
       status,
       finished_at: new Date().toISOString(),
-      orders_new: novos,
-      orders_skipped: pulados,
+      orders_new: contagem.novos,
+      orders_skipped: contagem.pulados,
       orders_updated: atualizados,
-      items_new: itensNovos,
-      customers_new: clientesNovos,
+      items_new: contagem.itensNovos,
+      customers_new: contagem.clientesNovos,
       errors: erros.slice(0, 200),
       summary: resumo,
     })
@@ -539,7 +494,7 @@ async function processar(admin, run) {
     .eq("organization_id", org);
   rmSync(pasta, { recursive: true, force: true });
   log("fim", { run: run.id, status, ...resumo });
-  return { status, novos, pulados, atualizados, itensNovos, clientesNovos, erros: erros.length };
+  return { status, novos: contagem.novos, pulados: contagem.pulados, atualizados, itensNovos: contagem.itensNovos, clientesNovos: contagem.clientesNovos, erros: erros.length };
 }
 
 
