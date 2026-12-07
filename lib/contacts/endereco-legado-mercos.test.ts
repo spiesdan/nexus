@@ -144,3 +144,86 @@ describe("fallback do endereço legado", () => {
     expect(enderecoLegadoMercos({ mercos: { numero: "10" } })).toBeNull();
   });
 });
+
+/**
+ * REGRA FIXADA (decisão do CTO no #1161): whitespace é vazio.
+ *
+ * O gate oficial trima (`camposFaltandoDoEndereco`), então um `logradouro` com
+ * só espaço tem de contar como ausente — senão o contato continua bloqueado
+ * mesmo com o endereço completo no metadata. E metadata sem rua não inventa
+ * rua: devolve cidade e `logradouro: null`.
+ */
+describe("whitespace e metadata sem rua", () => {
+  it("logradouro só com espaço é vazio: o metadata preenche e o gate passa", () => {
+    const contato = completarComEnderecoLegado({
+      id: "c1",
+      logradouro: "   ",
+      numero_end: null,
+      bairro: null,
+      cidade: null,
+      uf: null,
+      cep: null,
+      source_metadata: META_FELIPE,
+    });
+
+    expect(contato.logradouro).toBe("CONSEIÇÃO");
+    expect(contato.numero_end).toBe("849");
+
+    const gate = validarEnderecoDeEntrega({
+      partes: {
+        logradouro: contato.logradouro,
+        numero_end: contato.numero_end,
+        bairro: contato.bairro,
+        cidade: contato.cidade,
+        uf: contato.uf,
+        cep: contato.cep,
+      },
+      linha: null,
+    });
+    expect(gate).toEqual({ ok: true, campos_faltando: [] });
+  });
+
+  it("numero_end só com espaço também é vazio e o metadata preenche", () => {
+    const contato = completarComEnderecoLegado({
+      id: "c1",
+      logradouro: null,
+      numero_end: "  ",
+      bairro: null,
+      cidade: null,
+      uf: null,
+      cep: null,
+      source_metadata: META_FELIPE,
+    });
+
+    expect(contato.logradouro).toBe("CONSEIÇÃO");
+    expect(contato.numero_end).toBe("849");
+  });
+
+  it("metadata com endereço vazio e cidade preenchida não inventa rua", () => {
+    const legado = enderecoLegadoMercos({
+      mercos: { endereco: "   ", numero: "10", cidade: "PALMEIRA", uf: "SC" },
+    });
+
+    expect(legado).toMatchObject({
+      logradouro: null,
+      numero_end: "10",
+      cidade: "PALMEIRA",
+      uf: "SC",
+    });
+
+    const contato = completarComEnderecoLegado({
+      id: "c1",
+      logradouro: "   ",
+      numero_end: null,
+      bairro: null,
+      cidade: null,
+      uf: null,
+      cep: null,
+      source_metadata: {
+        mercos: { endereco: "   ", numero: "10", cidade: "PALMEIRA", uf: "SC" },
+      },
+    });
+    expect(contato.logradouro).toBeNull();
+    expect(contato.cidade).toBe("PALMEIRA");
+  });
+});
