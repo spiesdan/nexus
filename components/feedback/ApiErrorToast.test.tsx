@@ -54,7 +54,7 @@ describe("ApiErrorToast", () => {
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledWith(
       "Outro atendente já assumiu.",
-      expect.objectContaining({ description: "ID: req-1" }),
+      expect.objectContaining({ description: undefined }),
     );
   });
 
@@ -63,7 +63,7 @@ describe("ApiErrorToast", () => {
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.warning).toHaveBeenCalledWith(
       "Este caso já foi respondido ou fechado.",
-      expect.objectContaining({ description: "ID: req-3" }),
+      expect.objectContaining({ description: undefined }),
     );
   });
 
@@ -73,7 +73,15 @@ describe("ApiErrorToast", () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(
       "I'm a teapot",
-      expect.objectContaining({ description: "ID: req-2" }),
+      expect.objectContaining({ description: undefined }),
+    );
+  });
+
+  it("requestId só aparece em internal_error", () => {
+    showApiError(new ApiError(500, "internal_error", undefined, "req-9"));
+    expect(toast.error).toHaveBeenCalledWith(
+      "Erro interno. Tente de novo em instantes.",
+      expect.objectContaining({ description: "ID: req-9" }),
     );
   });
 
