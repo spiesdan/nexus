@@ -262,6 +262,14 @@ export function MapaRota({
   // ref porque o MapLibre (fora do React) escreve aqui.
   const refArrastou = React.useRef(false);
   /**
+   * Geração do foco. Cada pedido de centralização invalida os passos
+   * atrasados do anterior (o `jumpTo` de 450 ms e a reabertura de 1200 ms).
+   * Sem isto, clicar na parada 27 logo depois da 13 deixava o timer da 13
+   * saltar o mapa de volta para ela ~1,2 s depois — o pino "centralizado"
+   * aparecia longe do centro 150 ms depois, como medido no critical da main.
+   */
+  const refGeracaoDoFoco = React.useRef(0);
+  /**
    * O estilo terminou de carregar?
    *
    * `addSource`/`addLayer` antes disso LANÇAM ("Style is not done loading"), e
@@ -339,7 +347,11 @@ export function MapaRota({
    */
   function focarNaParada(chave: string) {
     const p = refProps.current.paradas.find((parada) => parada.chave === chave);
-    if (!p || p.lat == null || p.lng == null) return;
+    if (!p) return;
+    // Qualquer pedido de foco cancela os passos atrasados do anterior — até
+    // quando a parada escolhida não tem pino e o mapa não deve mexer.
+    const geracao = ++refGeracaoDoFoco.current;
+    if (p.lat == null || p.lng == null) return;
     const m = refMapa.current;
     if (!m) {
       // A lista já está na tela antes de o MapLibre terminar de nascer; o
@@ -361,12 +373,12 @@ export function MapaRota({
     const zoom = Math.max(m.getZoom(), 15);
 
     const abrirPopup = () => {
-      if (refMapa.current !== m) return;
+      if (refMapa.current !== m || refGeracaoDoFoco.current !== geracao) return;
       const marcador = refMarcadores.current.get(chave);
       const popup = marcador?.getPopup();
       if (popup && !popup.isOpen()) marcador?.togglePopup();
       window.setTimeout(() => {
-        if (refMapa.current !== m) return;
+        if (refMapa.current !== m || refGeracaoDoFoco.current !== geracao) return;
         m.jumpTo({ center: centro, zoom });
         publicarCamera(m);
       }, 450);
@@ -829,6 +841,8 @@ export function MapaRota({
       // ping do GPS puxaria o mapa de volta e o motorista não conseguiria olhar
       // um trecho da rota.
       mapa.on("dragstart", () => {
+        // Arrastar também invalida o `jumpTo` atrasado de um foco anterior.
+        refGeracaoDoFoco.current += 1;
         refArrastou.current = true;
         refProps.current.aoArrastar?.();
       });
