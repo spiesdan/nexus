@@ -71,6 +71,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
   "indicadores-painel-sessao":
     "contrato transversal do painel de indicadores (sessão): widget removido volta no reload sem storage, diálogos avisam que é só da sessão, Comparar com 3 linhas e 390 sem overflow — não é jornada ponta a ponta",
+  "indicadores-pedidos-por-cidade":
+    "contrato transversal do widget Pedidos por cidade (Indicadores): agregação, UF divergente, drill-down e leitura por teclado — não é a jornada de venda",
   "expedicao-clique-para-pino":
     "contrato transversal do mapa (J4): clique/teclado no item centraliza no pino em zoom de rua, reduce salta, sem coordenada não move e foca o bloco Fora do mapa — comportamento do mapa, não a jornada até a rota",
   "expedicao-clique-para-pino-28":
