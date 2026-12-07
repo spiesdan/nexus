@@ -199,6 +199,35 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
+  // O GATE DE ENDEREÇO ANTES DE NUMERAR.
+  //
+  // A carga só consome número quando vai existir de fato. Antes, a numeração
+  // vinha primeiro e uma tentativa recusada por endereço queimava a sequência
+  // (medido em 07/12/2026: 64 a 74 números perdidos). O destino nasce aqui —
+  // ele é reutilizável pela chave e não pertence à carga.
+  let destinos = new Map<string, string>();
+  if (ids.length > 0) {
+    const { destinos: criados, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
+      supabase,
+      authz.org.orgId,
+      ids,
+    );
+    if (erroDestinos) {
+      return fail("internal_error", erroDestinos, 500, { requestId });
+    }
+    if (incompletos.length > 0) {
+      // Pedido sem logradouro + cidade/CEP não entra na carga: a resposta nomeia
+      // o campo que falta e NENHUM número é consumido (não há carga a desfazer).
+      return fail(
+        "validation_failed",
+        mensagemDePedidosSemEndereco(incompletos),
+        422,
+        { requestId, details: { pedidos: incompletos } },
+      );
+    }
+    destinos = criados;
+  }
+
   const { data: numero, error: erroNumero } = await supabase.rpc("fn_proximo_numero_carga", {
     p_org: authz.org.orgId,
   });
@@ -242,29 +271,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       await supabase.from("shipments").delete().eq("id", cargaId);
       return fail("internal_error", "Erro ao embarcar os pedidos.", 500, { requestId });
     }
-    // O DESTINO NASCE AQUI (prompt §2): snapshot do endereço efetivo de cada
-    // pedido neste instante. Depois disto, mexer no cadastro do cliente não
-    // move a entrega já planejada.
-    const { destinos, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
-      supabase,
-      authz.org.orgId,
-      ids,
-    );
-    if (erroDestinos) {
-      await supabase.from("shipments").delete().eq("id", cargaId);
-      return fail("internal_error", erroDestinos, 500, { requestId });
-    }
-    if (incompletos.length > 0) {
-      // Pedido sem logradouro + cidade/CEP não entra na carga: a resposta nomeia
-      // o campo que falta e a carga inteira é desfeita (sem carga parcial).
-      await supabase.from("shipments").delete().eq("id", cargaId);
-      return fail(
-        "validation_failed",
-        mensagemDePedidosSemEndereco(incompletos),
-        422,
-        { requestId, details: { pedidos: incompletos } },
-      );
-    }
+    // O destino (snapshot do endereço efetivo) já foi garantido antes de a
+    // carga nascer; aqui só liga cada item ao seu destino.
     for (const [orderId, destinoId] of destinos) {
       await supabase
         .from("shipment_orders")
