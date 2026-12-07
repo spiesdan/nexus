@@ -389,7 +389,7 @@ jobs:
         kpi-e-charts-canonicos.spec.ts
         form-field-canonico.spec.ts
         auditoria-aceite-11-itens.spec.ts
-        jornada-venda.spec.ts pedido-em-orcamento.spec.ts indicadores-painel-sessao.spec.ts indicadores-pedidos-por-cidade.spec.ts jornada-expedicao.spec.ts jornada-financeiro.spec.ts
+        jornada-venda.spec.ts pedido-em-orcamento.spec.ts o-link-curto-do-orcamento.spec.ts indicadores-painel-sessao.spec.ts indicadores-pedidos-por-cidade.spec.ts jornada-expedicao.spec.ts jornada-financeiro.spec.ts
         jornada-fiscal.spec.ts jornada-ia.spec.ts
         jornadas-ui-p1-01.spec.ts
         j6-inbox-atender-e-recuperar.spec.ts
