@@ -232,7 +232,7 @@ test("editor de pedido — barra de ação visível e clicável em 390/768/1024/
   const salvar = barra.getByRole("button", { name: "Salvar orçamento" });
 
   // O total e a contagem saem de graça da mesma linha de 1 item.
-  await expect(barra).toContainText("1 itens · 1 un");
+  await expect(barra).toContainText("1 item · 1 un");
   await expect(barra).toContainText("R$ 49,90");
   // O resumo sticky fica com a quebra; o total não se repete nele.
   await expect(page.locator("#resumo").getByText("Total", { exact: true })).toHaveCount(0);
