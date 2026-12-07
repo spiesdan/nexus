@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { documentoNormalizado, vincularPorDocumento } from "@/lib/expedicao/buscar-embarcavel";
+import { completarComEnderecoLegado } from "@/lib/contacts/endereco-legado-mercos";
 import {
   enderecoDaEntrega,
   type ContatoDaEntrega,
@@ -127,24 +128,31 @@ export default async function NovaCargaPage({
     ),
   ];
 
-  const { data: contatosPorId } = idsDeContato.length
+  const { data: contatosPorIdBrutos } = idsDeContato.length
     ? await supabase
         .from("contacts")
         .select(
-          "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep",
+          "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep, source_metadata",
         )
         .eq("organization_id", activeOrg.orgId)
         .in("id", idsDeContato)
     : { data: [] as { id: string; cidade: string | null; uf: string | null }[] };
-  const { data: contatosPorDocumento } = documentosSemContato.length
+  const { data: contatosPorDocumentoBrutos } = documentosSemContato.length
     ? await supabase
         .from("contacts")
         .select(
-          "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep",
+          "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep, source_metadata",
         )
         .eq("organization_id", activeOrg.orgId)
         .in("cnpj", documentosSemContato)
     : { data: [] as { id: string; cnpj: string | null; cidade: string | null; uf: string | null }[] };
+
+  // Fallback do endereço legado do Mercos (485 contatos de 06/09/2026): colunas
+  // vazias passam a ler source_metadata.mercos antes de resolver/contar.
+  const contatosPorId = ((contatosPorIdBrutos ?? []) as ContatoDaEntrega[]).map(completarComEnderecoLegado);
+  const contatosPorDocumento = ((contatosPorDocumentoBrutos ?? []) as ContatoDaEntrega[]).map(
+    completarComEnderecoLegado,
+  );
 
   const cidadePorContato: Record<string, string> = {};
   const idPorDocumento: Record<string, string> = {};
