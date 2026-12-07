@@ -8,6 +8,41 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.13.0] — 2026-12-07
+
+### Adicionado
+
+- **Cliente 360 mostra a frequência de cada recorrente e o histórico paginado** `produtosRecorrentes` passou a devolver o **intervalo mediano de recompra por produto**
+  (mediana dos dias entre dias distintos com aquele produto). Menos de duas
+  ocasiões devolve `null`, que a tela mostra como "—", não 0.
+
+  Nova `comprasValidasDoContato` entrega a lista paginada (5 por página) das
+  compras válidas com número do pedido, status, contagem de itens e total,
+  respeitando a mesma régua de `contaComoVenda` (rascunho/"Em orçamento" e
+  cancelado ficam de fora). Pedido sem itens detalhados devolve `itens: null`.
+  Tudo é calculado no servidor, com `organization_id` explícito.
+
+### Alterado
+
+- **Teste fixa que espaço em branco é endereço vazio no cadastro legado** Só teste: fixa a regra do gate de endereço no fallback do Mercos. `logradouro`
+  ou `numero_end` com apenas espaços contam como vazios e são preenchidos pelo
+  metadata; metadata sem rua devolve cidade e `logradouro: null`, sem inventar
+  logradouro. Nenhum comportamento de produção muda.
+
+### Corrigido
+
+- **Cadastro antigo com endereço só no Mercos não bloqueia mais a carga** 485 contatos criados em 06/09/2026 têm o endereço no metadata do Mercos
+  (`source_metadata.mercos`) e as colunas de endereço vazias, porque o importador
+  antigo não as copiava. O resolvedor agora lê esse legado quando `logradouro`
+  está vazio: rua e número saem de "CONSEIÇÃO, 849" (o número só é separado quando
+  o último trecho é numérico), e bairro/cidade/UF/CEP vêm dos campos próprios. As
+  colunas continuam vencendo — cadastro corrigido à mão não é sobrescrito, e
+  pedido existente não muda.
+
+  Com isso o gate de endereço e o romaneio deixam de tratar como "sem endereço"
+  um cadastro que tem o dado. O backfill das colunas é operação à parte, com
+  aprovação do dono.
+
 ## [3.12.0] — 2026-12-07
 
 ### Adicionado
@@ -10354,7 +10389,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.12.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.13.0...HEAD
+[3.13.0]: https://github.com/spiesdan/nexus/compare/v3.12.0...v3.13.0
 [3.12.0]: https://github.com/spiesdan/nexus/compare/v3.11.1...v3.12.0
 [3.11.1]: https://github.com/spiesdan/nexus/compare/v3.11.0...v3.11.1
 [3.11.0]: https://github.com/spiesdan/nexus/compare/v3.10.3...v3.11.0
