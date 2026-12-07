@@ -284,7 +284,7 @@ Trocar `INTERNAL_SECRET` invalida **todos** os links `/o/<12>` e os links v1 do 
 
 ## 5. Rollback por tag de imagem
 
-Voltar de versão é **trocar sete tags no `.env` e recriar os contêineres** — nada
+Voltar de versão é **trocar as oito tags no `.env` e recriar os contêineres** — nada
 de `git checkout` na VPS (o código que roda vem da imagem, não do clone) e nada
 de construir de novo.
 
@@ -292,13 +292,18 @@ de construir de novo.
 
 ```bash
 cd /var/www/crm
-grep -E '^(APP|WORKER|SCHEDULER|FISCAL|MERCOS|OCR|ROTA)_IMAGE=' .env
+grep -E '^(APP|WORKER|SCHEDULER|FISCAL|MERCOS|OCR|ROTA|MAPS_SCRAPER)_IMAGE=' .env
 ```
 
-As sete apontam sempre para a **mesma** versão. É essa uniformidade que faz o
-rollback ser uma linha de `sed` em vez de sete edições à mão — o `update.sh` já
-grava as sete juntas, e é o rollback de `.env` que ele faz quando um passo falha
+As oito apontam sempre para a **mesma** versão. É essa uniformidade que faz o
+rollback ser uma linha de `sed` em vez de oito edições à mão — o `update.sh` já
+grava as oito juntas, e é o rollback de `.env` que ele faz quando um passo falha
 no meio de uma atualização.
+
+`MAPS_SCRAPER_IMAGE` entra nessa conta mesmo com o profile `maps` desligado: o
+contêiner não sobe sem `MAPS_SCRAPER_ENABLED=1`, mas deixá-lo na tag nova faz o
+`.env` virar um parque misto no dia em que o profile for ligado — e aí o rollback
+mentiu.
 
 ### 5.2 Voltar para uma versão anterior
 
@@ -306,12 +311,12 @@ no meio de uma atualização.
 # 1) guarde a atual, para poder voltar do rollback
 cp .env .env.bak-$(date +%Y%m%d-%H%M%S)
 
-# 2) troque SÓ o número da tag nas sete imagens (ex.: volta de 2.0.17 para 2.0.16)
+# 2) troque SÓ o número da tag nas oito imagens (ex.: volta de 2.0.17 para 2.0.16)
 NOVA=2.0.16
 sed -i -E "s#^([A-Z_]+_IMAGE=[^:]+:)[0-9]+\.[0-9]+\.[0-9]+$#\1${NOVA}#" .env
 
 # 3) confira antes de recriar
-grep -E '^(APP|WORKER|SCHEDULER|FISCAL|MERCOS|OCR|ROTA)_IMAGE=' .env
+grep -E '^(APP|WORKER|SCHEDULER|FISCAL|MERCOS|OCR|ROTA|MAPS_SCRAPER)_IMAGE=' .env
 
 # 4) recrie com os MESMOS -f do deploy — qual é o seu está no §1
 #    Caddy do compose (padrão):
@@ -327,7 +332,7 @@ docker compose -f docker-compose.prod.yml \
 > override recria o parque **sem labels** e o domínio cai para 404.
 >
 > O caminho mais curto e o preferido é `bash hostgator-setup-kit/update.sh --to vX.Y.Z --force`:
-> ele puxa a tag, faz backup, grava as sete imagens e confere o health — o `--force`
+> ele puxa a tag, faz backup, grava as oito imagens e confere o health — o `--force`
 > é o que autoriza descer de versão (sem ele, o script recusa ir para trás).
 
 ### 5.3 Provar que voltou
