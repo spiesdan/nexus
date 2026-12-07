@@ -327,6 +327,16 @@ docker compose -f docker-compose.prod.yml \
 #   --env-file .env up -d app worker scheduler fiscal mercos ocr rota
 ```
 
+A lista acima não inclui o `maps-scraper` de propósito: ele só existe com
+`MAPS_SCRAPER_ENABLED=1`. Numa instalação com o piloto ligado, recrie-o junto —
+senão o `.env` volta para a tag antiga e o contêiner continua na imagem nova:
+
+```bash
+# Só com MAPS_SCRAPER_ENABLED=1 no .env
+docker compose -f docker-compose.prod.yml --env-file .env \
+  --profile maps up -d maps-scraper
+```
+
 > O `-f` errado não é neutro: no caminho com Caddy, o override aborta o `up`
 > (`network traefik declared as external`); no caminho com Traefik, esquecer o
 > override recria o parque **sem labels** e o domínio cai para 404.
