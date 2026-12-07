@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { historicoDeCompra } from "@/lib/comercial/radar-compras";
 import {
   comprasValidasDoContato,
+  normalizarPaginaDeCompras,
   produtosRecorrentes,
   totalPagoDoContato,
   ultimaCompraComItens,
@@ -61,11 +62,21 @@ export default async function ContactDetailPage({
   const financeiro = await totalPagoDoContato(supabase, activeOrg.orgId, id);
   const ultimaCompra = await ultimaCompraComItens(supabase, activeOrg.orgId, id);
   const recorrentes = await produtosRecorrentes(supabase, activeOrg.orgId, id, { limite: 3 });
-  const paginaCompras = Math.max(1, Number((await searchParams).compras ?? 1) || 1);
+  const paginaPedida = Math.max(1, Number((await searchParams).compras ?? 1) || 1);
   const compras = await comprasValidasDoContato(supabase, activeOrg.orgId, id, {
-    pagina: paginaCompras,
+    pagina: paginaPedida,
     limite: 5,
   });
+  // Página fora do intervalo (99, 3 com 2 páginas) cai na última válida, em vez
+  // de renderizar vazio com "Página 3 de 2".
+  const paginaCompras = normalizarPaginaDeCompras({
+    pagina: paginaPedida,
+    total: compras.total,
+    limite: compras.limite,
+  });
+  if (paginaCompras !== paginaPedida) {
+    redirect(`/app/contacts/${id}?compras=${paginaCompras}`);
+  }
   const contato = contact as unknown as { name: string | null; display_name: string | null };
   const nomeCliente = contato.display_name ?? contato.name ?? "cliente";
 

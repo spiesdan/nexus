@@ -238,6 +238,9 @@ export async function produtosRecorrentes(
 
   const limite = opcoes.limite ?? 5;
   return [...mapa.values()]
+    // RECORRENTE = 2+ DIAS distintos, não 2+ pedidos: 7 pedidos no mesmo dia
+    // não fazem ciclo e a mediana seria "—". A régua é a mesma da mediana.
+    .filter((p) => p.dias.size >= 2)
     .map((p) => ({
       codigo: p.codigo,
       nome: p.nome,
@@ -247,7 +250,6 @@ export async function produtosRecorrentes(
       ultimaCompra: p.ultima,
       intervaloMedianoDias: intervaloMedianoDeDias(p.dias),
     }))
-    .filter((p) => p.pedidos >= 2)
     .sort((a, b) => b.pedidos - a.pedidos || b.valorCents - a.valorCents)
     .slice(0, Math.max(0, limite));
 }
@@ -377,4 +379,24 @@ export async function comprasValidasDoContato(
     pagina,
     limite,
   };
+}
+
+
+/**
+ * A PÁGINA DO HISTÓRICO QUE EXISTE — nunca "Página 3 de 2".
+ *
+ * `?compras=99` com 7 compras devolvia lista vazia + "Nenhuma compra válida
+ * ainda", porque a página ia direto para a consulta. A página fora do
+ * intervalo cai na última válida; zero/NaN cai na 1.
+ */
+export function normalizarPaginaDeCompras(input: {
+  pagina: number;
+  total: number;
+  limite: number;
+}): number {
+  const limite = Math.max(1, Math.trunc(input.limite) || 1);
+  const totalPaginas = Math.max(1, Math.ceil(Math.max(0, input.total) / limite));
+  const pedida = Math.trunc(input.pagina);
+  const pagina = Number.isFinite(pedida) && pedida >= 1 ? pedida : 1;
+  return Math.min(pagina, totalPaginas);
 }
