@@ -28,6 +28,14 @@ export function SeloIbscbs({ mensagem }: { mensagem?: string }) {
   );
 }
 
+/**
+ * O selo DESTA nota. Existe separado para a lista poder ser testada: só a
+ * chave do `invoice_id` que tem o evento rende o selo; as vizinhas ficam sem.
+ */
+export function SeloDaNota({ notaId, avisos }: { notaId: string; avisos: Record<string, string> }) {
+  return <SeloIbscbs mensagem={avisos[notaId]} />;
+}
+
 export function AvisoIbscbs({ mensagem }: { mensagem?: string }) {
   const t = useT();
   if (!mensagem) return null;
