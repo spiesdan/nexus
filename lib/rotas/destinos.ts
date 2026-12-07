@@ -22,6 +22,8 @@ import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 
 export interface ContatoParaDestino {
   id: string;
+  /** Endereço legado do Mercos, quando as colunas estão vazias. */
+  source_metadata?: unknown;
   logradouro: string | null;
   numero_end: string | null;
   complemento: string | null;

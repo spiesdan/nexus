@@ -21,6 +21,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { completarComEnderecoLegado } from "@/lib/contacts/endereco-legado-mercos";
 import { enderecoEmLinha, type EnderecoEstruturado } from "@/lib/contacts/endereco-em-linha";
 import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 
@@ -32,6 +33,8 @@ export interface PedidoComEndereco {
 
 export interface ContatoDaEntrega extends EnderecoEstruturado {
   id: string;
+  /** Endereço legado do Mercos, quando as colunas estão vazias. */
+  source_metadata?: unknown;
   cnpj?: string | null;
   name?: string | null;
   display_name?: string | null;
@@ -139,7 +142,7 @@ export function cidadeDaEntrega(
 }
 
 const COLUNAS_DO_CONTATO =
-  "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep";
+  "id, cnpj, name, display_name, logradouro, numero_end, complemento, bairro, cidade, uf, cep, source_metadata";
 
 /**
  * Carrega os contatos que podem resolver o endereço de uma lista de pedidos:
@@ -181,12 +184,17 @@ export async function carregarContatosDaEntrega(
       : Promise.resolve({ data: [] as ContatoDaEntrega[], error: null }),
   ]);
 
+  // CAMPOS VAZIOS + ENDEREÇO NO METADADO DO MERCOS = fallback de leitura.
+  // 485 contatos de 06/09/2026 têm o endereço só em source_metadata.mercos;
+  // sem isto o gate e o romaneio tratam cadastro com endereço como sem.
+  const comLegado = (c: ContatoDaEntrega) => completarComEnderecoLegado(c);
+
   return {
-    porId: new Map(((porId ?? []) as ContatoDaEntrega[]).map((c) => [c.id, c])),
+    porId: new Map(((porId ?? []) as ContatoDaEntrega[]).map((c) => [c.id, comLegado(c)])),
     porDocumento: new Map(
       ((porDocumento ?? []) as ContatoDaEntrega[])
         .filter((c) => cnpjDoPedido(c.cnpj))
-        .map((c) => [cnpjDoPedido(c.cnpj) as string, c]),
+        .map((c) => [cnpjDoPedido(c.cnpj) as string, comLegado(c)]),
     ),
   };
 }
