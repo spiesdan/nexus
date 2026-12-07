@@ -13,7 +13,7 @@
 import type { PedidoSemEndereco } from "@/lib/rotas/destinos-do-banco";
 
 function numeroDoPedido(numero: number): string {
-  return `PED-${String(numero).padStart(6, "0")}`;
+  return `PED-${String(numero).padStart(4, "0")}`;
 }
 
 type Falta = "logradouro" | "cidade" | "ambos";

@@ -21,19 +21,19 @@ function pedido(numero: number, campos: string[]): {
 describe("mensagem do gate de endereço", () => {
   it("falta logradouro", () => {
     expect(mensagemDePedidoSemEndereco(pedido(19878, ["logradouro"]))).toBe(
-      "PED-019878: falta o logradouro (rua) — complete no cadastro do cliente.",
+      "PED-19878: falta o logradouro (rua) — complete no cadastro do cliente.",
     );
   });
 
   it("falta cidade ou CEP (nunca 'falta CEP' isolado)", () => {
     expect(mensagemDePedidoSemEndereco(pedido(19878, ["cidade"]))).toBe(
-      "PED-019878: falta a cidade ou o CEP — complete no cadastro do cliente.",
+      "PED-19878: falta a cidade ou o CEP — complete no cadastro do cliente.",
     );
   });
 
   it("faltam os dois", () => {
     expect(mensagemDePedidoSemEndereco(pedido(19878, ["logradouro", "cidade"]))).toBe(
-      "PED-019878: faltam o logradouro (rua) e a cidade ou o CEP — complete no cadastro do cliente.",
+      "PED-19878: faltam o logradouro (rua) e a cidade ou o CEP — complete no cadastro do cliente.",
     );
   });
 
@@ -45,7 +45,7 @@ describe("mensagem do gate de endereço", () => {
         pedido(19880, ["logradouro", "cidade"]),
       ]),
     ).toBe(
-      "3 pedidos sem endereço completo: PED-019878 (falta logradouro), PED-019879 (falta cidade ou CEP), PED-019880 (faltam logradouro e cidade/CEP). Nenhum foi incluído — corrija os cadastros e tente de novo.",
+      "3 pedidos sem endereço completo: PED-19878 (falta logradouro), PED-19879 (falta cidade ou CEP), PED-19880 (faltam logradouro e cidade/CEP). Nenhum foi incluído — corrija os cadastros e tente de novo.",
     );
   });
 
@@ -58,7 +58,7 @@ describe("mensagem do gate de endereço", () => {
         pedido(19881, ["logradouro"]),
       ]),
     ).toBe(
-      "4 pedidos sem endereço completo. Os primeiros são: PED-019878, PED-019879, PED-019880. Nenhum foi incluído — corrija os cadastros e tente de novo.",
+      "4 pedidos sem endereço completo. Os primeiros são: PED-19878, PED-19879, PED-19880. Nenhum foi incluído — corrija os cadastros e tente de novo.",
     );
   });
 
