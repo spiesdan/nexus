@@ -16,6 +16,8 @@
  *
  * O SQL nunca sobrescreve coluna preenchida: cada campo só é trocado quando
  * está NULL/vazio. Rodar duas vezes não muda nada depois da primeira.
+ * A geração do SQL mora em `scripts/lib/mercos-backfill-sql.ts` (testável sem
+ * banco); aqui é só leitura, contagem e escrita dos arquivos.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,6 +25,11 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 import { completarComEnderecoLegado } from "../lib/contacts/endereco-legado-mercos";
+import {
+  gerarSqlBackfill,
+  validarOrg,
+  type CandidatoDoBackfill,
+} from "./lib/mercos-backfill-sql";
 
 const URL_SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
 const CHAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -32,18 +39,15 @@ function argumento(nome: string): string | null {
   return i >= 0 ? (process.argv[i + 1] ?? null) : null;
 }
 
-function sqlTexto(valor: string | null | undefined): string {
-  if (valor == null || valor === "") return "null";
-  return `'${valor.replace(/'/g, "''")}'`;
-}
-
 async function main() {
-  const org = argumento("--org");
+  const orgBruta = argumento("--org");
   const saida = argumento("--saida") ?? "/tmp";
-  if (!org) {
+  if (!orgBruta) {
     console.error("Informe --org <uuid>.");
     process.exit(2);
   }
+  // A org entra no WHERE e no nome do arquivo: valida ANTES de qualquer leitura.
+  const org = validarOrg(orgBruta);
   if (!URL_SUPABASE || !CHAVE) {
     console.error("Faltam NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.");
     process.exit(2);
@@ -54,11 +58,7 @@ async function main() {
   });
 
   const PAGINA = 1000;
-  const candidatos: Array<{
-    id: string;
-    antes: Record<string, string | null>;
-    depois: Record<string, string | null>;
-  }> = [];
+  const candidatos: CandidatoDoBackfill[] = [];
   const porCampo: Record<string, number> = {
     logradouro: 0,
     numero_end: 0,
@@ -74,7 +74,9 @@ async function main() {
       .from("contacts")
       .select("id, logradouro, numero_end, bairro, cidade, uf, cep, source_metadata")
       .eq("organization_id", org)
-      .or("logradouro.is.null,logradouro.eq.")
+      // Sem filtro de logradouro aqui: o critério é `btrim` em memória, porque
+      // logradouro só com espaço também é vazio para o gate.
+      .not("source_metadata", "is", null)
       .order("id")
       .range(inicio, inicio + PAGINA - 1);
     if (error) throw new Error(`Leitura dos contatos falhou: ${error.message}`);
@@ -91,7 +93,8 @@ async function main() {
         uf: (bruto.uf as string | null) ?? null,
         cep: (bruto.cep as string | null) ?? null,
       };
-      // Lista vazia/só espaço também entra; o fallback decide se tem rua.
+      // Coluna com conteúdo real vence: não sobrescreve nem entra no SQL.
+      if ((antes.logradouro ?? "").trim()) continue;
       const completo = completarComEnderecoLegado({
         id: String(bruto.id),
         ...antes,
@@ -111,41 +114,18 @@ async function main() {
         const d = (depois[campo] ?? "").trim();
         if (!a && d) porCampo[campo] += 1;
       }
-      candidatos.push({ id: String(bruto.id), antes, depois });
+      candidatos.push({ id: String(bruto.id), depois });
     }
 
     if (linhas.length < PAGINA) break;
   }
 
-  const ids = candidatos.map((c) => c.id);
-  const caminhoIds = join(saida, `mercos-backfill-${org}-ids.txt`);
-  writeFileSync(caminhoIds, ids.join("\n") + "\n", "utf8");
-
-  const valores = candidatos
-    .map(
-      (c) =>
-        `(${sqlTexto(c.id)}, ${sqlTexto(c.depois.logradouro)}, ${sqlTexto(c.depois.numero_end)}, ` +
-        `${sqlTexto(c.depois.bairro)}, ${sqlTexto(c.depois.cidade)}, ${sqlTexto(c.depois.uf)}, ${sqlTexto(c.depois.cep)})`,
-    )
-    .join(",\n  ");
-  const sql = `-- Backfill do endereço legado do Mercos (org ${org})
--- ${candidatos.length} contatos; só preenche coluna vazia.
-begin;
-update public.contacts as c set
-  logradouro = case when c.logradouro is null or btrim(c.logradouro) = '' then v.logradouro else c.logradouro end,
-  numero_end = case when c.numero_end is null or btrim(c.numero_end) = '' then v.numero_end else c.numero_end end,
-  bairro     = case when c.bairro is null or btrim(c.bairro) = '' then v.bairro else c.bairro end,
-  cidade     = case when c.cidade is null or btrim(c.cidade) = '' then v.cidade else c.cidade end,
-  uf         = case when c.uf is null or btrim(c.uf) = '' then v.uf else c.uf end,
-  cep        = case when c.cep is null or btrim(c.cep) = '' then v.cep else c.cep end
-from (values
-  ${valores}
-) as v(id, logradouro, numero_end, bairro, cidade, uf, cep)
-where c.id = v.id and c.organization_id = '${org}';
-commit;
-`;
+  const { sql } = gerarSqlBackfill({ org, candidatos });
   const caminhoSql = join(saida, `mercos-backfill-${org}.sql`);
   writeFileSync(caminhoSql, sql, "utf8");
+
+  const caminhoIds = join(saida, `mercos-backfill-${org}-ids.txt`);
+  writeFileSync(caminhoIds, candidatos.map((c) => c.id).join("\n") + (candidatos.length ? "\n" : ""), "utf8");
 
   console.log(
     JSON.stringify(
@@ -156,7 +136,10 @@ commit;
         por_campo: porCampo,
         sql: caminhoSql,
         ids: caminhoIds,
-        proximo_passo: `pg_dump ... contacts ... > /tmp/contacts-antes.sql; psql "$DATABASE_URL" -1 -f ${caminhoSql}`,
+        proximo_passo:
+          candidatos.length === 0
+            ? "nada a fazer"
+            : `pg_dump ... contacts ... > /tmp/contacts-antes.sql; psql "$DATABASE_URL" -1 -f ${caminhoSql}`,
       },
       null,
       2,
