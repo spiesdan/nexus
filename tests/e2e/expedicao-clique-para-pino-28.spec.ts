@@ -37,7 +37,9 @@ async function distancia(page: Page, chave: string): Promise<number | null> {
   }, chave);
 }
 
-test("28 pinos: clique responde e centraliza", async ({ page }) => {
+test("28 pinos: foco novo cancela o salto atrasado e mantém o pino 27 no centro", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { id, paradas } = await criarCargaComPinos(page, 28, 0);
   expect(paradas).toHaveLength(28);
@@ -48,13 +50,19 @@ test("28 pinos: clique responde e centraliza", async ({ page }) => {
   });
 
   const tempos: number[] = [];
-  for (const indice of [0, 13, 27]) {
-    const parada = paradas[indice]!;
-    const linha = page.locator("#bancada-lista [data-chave]").filter({ hasText: parada.cliente });
+  const parada = (indice: number) => paradas[indice]!;
+  const linhaDe = (indice: number) =>
+    page
+      .locator("#bancada-lista [data-chave]")
+      .filter({ hasText: parada(indice).cliente })
+      .first();
+
+  async function centralizar(indice: number): Promise<void> {
+    const alvo = parada(indice);
     const inicio = Date.now();
-    await linha.first().click();
+    await linhaDe(indice).click();
     await expect
-      .poll(async () => (await distancia(page, parada.chave)) ?? Number.POSITIVE_INFINITY, {
+      .poll(async () => (await distancia(page, alvo.chave)) ?? Number.POSITIVE_INFINITY, {
         timeout: 10_000,
       })
       .toBeLessThanOrEqual(40);
@@ -71,11 +79,56 @@ test("28 pinos: clique responde e centraliza", async ({ page }) => {
       .toBeGreaterThanOrEqual(15);
     await page.waitForTimeout(150);
     tempos.push(Date.now() - inicio);
-
-    const dist = await distancia(page, parada.chave);
+    const dist = await distancia(page, alvo.chave);
     expect(dist, `pino ${indice} fora do DOM`).not.toBeNull();
     expect(dist!, `pino ${indice} longe do centro`).toBeLessThanOrEqual(40);
   }
+
+  // Ponto de partida.
+  await centralizar(0);
+
+  // A corrida medida no critical: o foco da 13 tem um fallback de 1200 ms que
+  // reabre o balão e agenda o jumpTo. Clicar na 27 ANTES disso — aqui, 300 ms
+  // depois — deixa o salto atrasado da 13 para 900 ms depois da 27. É um
+  // timing forçado, não uma espera torcida: sem o conserto, o mapa volta para
+  // a 13 e o pino 27 fica a 596,27 px do centro. O QA mediu 300 ms como o
+  // ponto determinístico (mutado 3/3 failed; com 600 ms, 1/3 ainda escapava).
+  const inicio13 = Date.now();
+  await linhaDe(13).click();
+  const restanteAte300 = 300 - (Date.now() - inicio13);
+  if (restanteAte300 > 0) await page.waitForTimeout(restanteAte300);
+
+  // A 27 é clicada com o timer de 1200 ms da 13 ainda pendente.
+  const inicio27 = Date.now();
+  await linhaDe(27).click();
+  expect(
+    Date.now() - inicio13,
+    "o clique 27 precisa terminar antes dos 1200 ms da 13",
+  ).toBeLessThan(1_200);
+  await expect
+    .poll(async () => (await distancia(page, parada(27).chave)) ?? Number.POSITIVE_INFINITY, {
+      timeout: 10_000,
+    })
+    .toBeLessThanOrEqual(40);
+  await page.waitForTimeout(150);
+  tempos.push(Date.now() - inicio27);
+
+  // Amostra a janela inteira: a qualquer leitura >40 px reprova. A última
+  // amostra passa de 2,6 s, bem depois do jumpTo de 1200 ms da 13.
+  const amostras: number[] = [];
+  const inicioDaJanela = Date.now();
+  const fimDaJanela = inicioDaJanela + 2_600;
+  while (Date.now() < fimDaJanela) {
+    const d = await distancia(page, parada(27).chave);
+    expect(d, `pino 27 fora do DOM durante a janela`).not.toBeNull();
+    expect(
+      d!,
+      `pino 27 saiu do centro ${Date.now() - inicioDaJanela} ms após o clique 13→27`,
+    ).toBeLessThanOrEqual(40);
+    amostras.push(d!);
+    await page.waitForTimeout(100);
+  }
+  expect(amostras.length, "amostras da janela do salto atrasado").toBeGreaterThanOrEqual(15);
 
   const ordenados = [...tempos].sort((a, b) => a - b);
   const p95 = ordenados[Math.floor(ordenados.length * 0.95)] ?? ordenados.at(-1) ?? 0;
