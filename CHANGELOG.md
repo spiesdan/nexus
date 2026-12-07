@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.11.1] — 2026-12-07
+
+### Corrigido
+
+- **O mapa da rota não volta mais para a parada anterior** Ao clicar em uma parada logo depois de outra, o mapa podia saltar de volta
+  para a parada anterior cerca de um segundo depois: o passo atrasado que
+  reabre o balão também recentralizava a câmera, mesmo com outra parada já
+  escolhida. Agora um foco novo (ou um arrasto no mapa) cancela os passos
+  atrasados do foco anterior.
+
 ## [3.11.0] — 2026-12-07
 
 ### Adicionado
@@ -10238,7 +10248,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.11.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.11.1...HEAD
+[3.11.1]: https://github.com/spiesdan/nexus/compare/v3.11.0...v3.11.1
 [3.11.0]: https://github.com/spiesdan/nexus/compare/v3.10.3...v3.11.0
 [3.10.3]: https://github.com/spiesdan/nexus/compare/v3.10.2...v3.10.3
 [3.10.2]: https://github.com/spiesdan/nexus/compare/v3.10.1...v3.10.2
