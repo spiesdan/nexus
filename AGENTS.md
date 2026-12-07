@@ -385,6 +385,40 @@ Se a regra não está escrita, diga que não está e pergunte — não preencha 
 suposição plausível. Ao documentar, marque o que é `CONFIRMADO` (provado por código) e o
 que é `INFERIDO`.
 
+## Deploy — autorização permanente do dono (27/11/2026)
+
+- O dono autorizou **deploy automático na VPS de produção sem pedir aprovação a cada vez**.
+  O DevOps conduz sozinho: CI verde + QA aprovado no SHA → release com tag → `update.sh` →
+  prova (containers, versão, health do app e do sidecar fiscal, e2e pós-deploy) → relatório.
+- Freios: nada publica com CI vermelho ou sem veredito do QA; **não existe janela de
+  horário** — deploy, merge, release e cobrança valem 24 h por dia, todos os dias (decisão
+  do dono em 07/12/2026); migration exige backup do banco antes; falha em prova = rollback
+  para a tag anterior em até 10 minutos, sem conserto em produção.
+- Política completa: `Shared/nexus-expedicao/politica-deploy.md`.
+
+## Acompanhamento sem pedido (regra do dono, 04/12/2026)
+
+- Acompanhar sozinho tudo que o dono pediu **até estar no ar**: veredito do QA, merge, tag,
+  deploy e prova na VPS. Não esperar o dono perguntar "e aí?".
+- Se um passo ficar parado (sem veredito, sem merge, sem tag, sem prova), cobrar quem é dono
+  dele — CTO, QA, DevOps — com uma mensagem curta, e dizer ao dono em uma linha o que foi
+  cobrado e de quem se espera o quê.
+- Falar ao dono quando houver mudança real, cobrança feita ou bloqueio; ficar em silêncio
+  quando nada mudou.
+- A rotina "Vigia das entregas Nexus" faz a checagem periódica; ela complementa, não
+  substitui, esse acompanhamento dentro do turno.
+
+## Sem prazo de calendário (regra do dono, 04/12/2026)
+
+- O dono não quer prazo: a entrega vai de ponta a ponta **no tempo necessário**, e acaba
+  quando está pronta e provada. Nunca prometer, aceitar ou repassar data ("até 06/12", "hoje
+  18h") como condição de entrega.
+- Pedir ao time trabalho contínuo até o fim, com prova a cada etapa; o acompanhamento é por
+  **estado** (feito, em curso, bloqueado), não por data. Bloqueio se resolve, não se agenda.
+- Os freios de CI/QA continuam valendo: são segurança, não prazo de produto. **Não existe
+  janela de horário** para deploy, merge ou cobrança — restrição de horário nunca deve ser
+  criada nem aceita (regra do dono, 07/12/2026).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
