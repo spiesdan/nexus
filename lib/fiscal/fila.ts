@@ -66,6 +66,8 @@ export const TIPOS_DE_EVENTO = [
   "carta_correcao",
   /** Correção do documento antes de reenviar uma nota rejeitada (0295). */
   "ajuste",
+  /** Nota de 2027 emitida sem o grupo IBSCBS (RTC/cAtivSN não configurado). */
+  "ibscbs_omitido",
 ] as const;
 export type TipoDeEvento = (typeof TIPOS_DE_EVENTO)[number];
 

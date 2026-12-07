@@ -169,6 +169,9 @@ export function montarPayloadSped(
         // A guarda de 2027: sem RTC, o sidecar não escreve IBSCBS/IBSCBSTot.
         ibscbs_incluir: decisaoIbsCbs.incluir,
         ibscbs_aviso: decisaoIbsCbs.aviso,
+        // O sidecar exige esta chave para saber que o RTC existe. Sem ela,
+        // a partir de 2027 ele omite SEMPRE, mesmo quando o app manda incluir.
+        rtc_configurado: opcoes.rtcConfigurado ?? false,
         ambiente: emitente.ambiente,
         serie: emitente.serie,
         cnpj: emitente.emitente_documento,

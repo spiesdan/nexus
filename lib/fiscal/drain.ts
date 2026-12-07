@@ -12,6 +12,7 @@ import { destinoAposFalha, eRetentavel } from "./fila";
 import { FALTA_EMISSOR, provedorStub, resolverProvedor, type ResultadoDeEmissao } from "./provedor";
 import { devolverNumeroDaNota, podeDevolverNumero, reservarNumeroDaNota } from "./numeracao";
 import { resolverProdutosDosItens } from "./produto-do-item";
+import { decidirIbsCbsDaCompetencia } from "./ibscbs-2027";
 import { emitirViaSpedNfe } from "./provedor-spednfe";
 import { carregarContextoSped, type ItemSped } from "./sped-payload";
 
@@ -410,6 +411,21 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       .eq("id", nota.id);
 
     const em = ctx.emitente as unknown as Record<string, string | null>;
+    // A competência é a data da EMISSÃO, a mesma que o sidecar usa (`date()`),
+    // não a da criação da nota: nota criada em 2026 e emitida em 2027 não pode
+    // escapar da guarda com o grupo de 2026.
+    const dataCompetencia = new Date().toISOString().slice(0, 10);
+    const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
+      dataCompetencia,
+      rtcConfigurado: false,
+    });
+    if (!decisaoIbsCbs.incluir && decisaoIbsCbs.aviso) {
+      // Aviso na timeline da nota (a tela do cliente lê fiscal_events): sem
+      // isto o guard seria silencioso, que é justamente o que a decisão proíbe.
+      await evento(admin, nota.organization_id, nota.id, "ibscbs_omitido", {
+        mensagem: decisaoIbsCbs.aviso,
+      });
+    }
     resultado = await emitirViaSpedNfe({
       organizationId: nota.organization_id,
       emitente: {
@@ -441,7 +457,7 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       },
       extras,
       itens: contexto.itens,
-      dataCompetencia: (nota.created_at as string | null)?.slice(0, 10),
+      dataCompetencia,
       rtcConfigurado: false,
     });
   } else {
