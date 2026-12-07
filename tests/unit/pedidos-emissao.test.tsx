@@ -120,7 +120,16 @@ function montar(pedidos: PedidoComercial[], podeCriar = true) {
   return render(
     <PedidosClient
       inicial={pedidos}
-      iniciais={{ status: "", origem: "", vendedor: "", de: "", ate: "" }}
+      iniciais={{
+        status: "",
+        origem: "",
+        vendedor: "",
+        de: "",
+        ate: "",
+        cidade: "",
+        uf: "",
+        semCidade: false,
+      }}
       podeCriar={podeCriar}
       podeExcluir={podeCriar}
       meuId="33333333-3333-3333-3333-333333333333"

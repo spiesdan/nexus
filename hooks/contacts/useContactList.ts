@@ -16,6 +16,7 @@ export interface ContactListFilters {
   source?: string;
   /** Grafias cruas da cidade canônica escolhida (o filtro usa `IN`). */
   cidade?: string[];
+  uf?: string;
   order_by?: ContactOrderBy;
   order_dir?: "asc" | "desc";
   limit?: number;
@@ -31,6 +32,7 @@ export function useContactList(filters: ContactListFilters) {
       if (filters.tag) qs.set("tag", filters.tag);
       if (filters.source) qs.set("source", filters.source);
       for (const variante of filters.cidade ?? []) qs.append("cidade", variante);
+      if (filters.uf) qs.set("uf", filters.uf);
       if (filters.order_by) qs.set("order_by", filters.order_by);
       if (filters.order_dir) qs.set("order_dir", filters.order_dir);
       if (filters.limit) qs.set("limit", String(filters.limit));
@@ -42,7 +44,6 @@ export function useContactList(filters: ContactListFilters) {
         throw err;
       }
     },
-    getNextPageParam: (lastPage) =>
-      lastPage.meta?.has_more ? lastPage.meta.cursor : undefined,
+    getNextPageParam: (lastPage) => (lastPage.meta?.has_more ? lastPage.meta.cursor : undefined),
   });
 }

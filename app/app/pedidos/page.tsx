@@ -36,6 +36,9 @@ export default async function PedidosPage({
     status?: string;
     origem?: string;
     vendedor?: string;
+    cidade?: string;
+    uf?: string;
+    sem_cidade?: string;
     de?: string;
     ate?: string;
   }>;
@@ -60,6 +63,9 @@ export default async function PedidosPage({
       : "",
     origem: params.origem?.trim() ?? "",
     vendedor: params.vendedor?.trim() ?? "",
+    cidade: params.cidade?.trim() ?? "",
+    uf: params.uf?.trim().toUpperCase() ?? "",
+    semCidade: params.sem_cidade === "1",
     de: dataValida(params.de),
     ate: dataValida(params.ate),
   };
@@ -80,6 +86,32 @@ export default async function PedidosPage({
   if (iniciais.status) q = q.eq("status", iniciais.status);
   if (iniciais.origem) q = q.eq("origem", iniciais.origem);
   if (iniciais.vendedor) q = q.eq("vendedor_user_id", iniciais.vendedor);
+  if (iniciais.semCidade) {
+    // Mesmo balde do widget: pedido sem contato OU contato sem cidade.
+    const { data: semCidade } = await supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", activeOrg.orgId)
+      .or("cidade.is.null,cidade.eq.");
+    const ids = (semCidade ?? []).map((c) => (c as { id: string }).id);
+    q =
+      ids.length > 0
+        ? q.or(`contact_id.is.null,contact_id.in.(${ids.join(",")})`)
+        : q.is("contact_id", null);
+  } else if (iniciais.cidade) {
+    let contatos = supabase
+      .from("contacts")
+      .select("id")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("cidade", iniciais.cidade);
+    if (iniciais.uf) contatos = contatos.eq("uf", iniciais.uf);
+    const { data: daCidade } = await contatos;
+    const ids = (daCidade ?? []).map((c) => (c as { id: string }).id);
+    q =
+      ids.length > 0
+        ? q.in("contact_id", ids)
+        : q.eq("contact_id", "00000000-0000-0000-0000-000000000000");
+  }
 
   // O período vai para `created_at` (UTC no banco) como INSTANTE, e o
   // instante sai de uma parede local: "14/10" no filtro são as 24 horas que o

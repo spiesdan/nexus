@@ -20,7 +20,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/lib/api/client", () => ({
-  apiClient: { get: vi.fn(() => Promise.resolve({ data: [] })), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  apiClient: {
+    get: vi.fn(() => Promise.resolve({ data: [] })),
+    post: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
 }));
 vi.mock("@/components/nexus-ui/forms/ConfirmacaoProvider", () => ({ useConfirmar: () => vi.fn() }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
@@ -84,7 +89,16 @@ function montar(vendedores: Array<{ user_id: string; nome: string; mercos?: bool
   return render(
     <PedidosClient
       inicial={[]}
-      iniciais={{ status: "", origem: "", vendedor: "", de: "", ate: "" }}
+      iniciais={{
+        status: "",
+        origem: "",
+        vendedor: "",
+        de: "",
+        ate: "",
+        cidade: "",
+        uf: "",
+        semCidade: false,
+      }}
       podeCriar={false}
       podeExcluir={false}
       podeImportar={false}

@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -38,8 +39,11 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { comoMoeda } from "@/lib/format/moeda";
+import { formatarParticipacao } from "@/lib/indicadores/participacao";
 import {
+  CaretRight,
   ChartLineUp,
+  Warning,
   ChatsCircle,
   DotsThree,
   PencilSimple,
@@ -53,7 +57,8 @@ import type { DadosIndicadores } from "./_indicadores";
 type Painel = { nome: string; mes: string; vendedor: string };
 type Custom = { nome: string; instrucoes: string; resposta: string };
 
-type WidgetId = "evolucao" | "carteira" | "positivacao" | "abc" | "ecommerce" | "ranking" | "cidades";
+type WidgetId =
+  "evolucao" | "carteira" | "positivacao" | "abc" | "ecommerce" | "ranking" | "cidades";
 
 const WIDGETS: {
   id: WidgetId;
@@ -105,7 +110,15 @@ const WIDGETS: {
   },
 ];
 
-const PADRAO: WidgetId[] = ["evolucao", "carteira", "positivacao", "abc", "ecommerce", "ranking", "cidades"];
+const PADRAO: WidgetId[] = [
+  "evolucao",
+  "carteira",
+  "positivacao",
+  "abc",
+  "ecommerce",
+  "ranking",
+  "cidades",
+];
 
 function brl(cents: number): string {
   return comoMoeda(cents, "BRL");
@@ -138,7 +151,9 @@ const CORES_POSITIVACAO = ["#B47AC6", "#57D680", "#FFD54F", "#E57373"];
 function nomeDoMes(mes: string, tagDoIdioma: string): string {
   const [ano, m] = mes.split("-").map(Number);
   if (!ano || !m) return mes;
-  const nome = new Intl.DateTimeFormat(tagDoIdioma, { month: "long" }).format(new Date(ano, m - 1, 1));
+  const nome = new Intl.DateTimeFormat(tagDoIdioma, { month: "long" }).format(
+    new Date(ano, m - 1, 1),
+  );
   return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
@@ -167,6 +182,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [iaInstrucoes, setIaInstrucoes] = React.useState("");
   const [iaGerando, setIaGerando] = React.useState(false);
   const [cidadeModo, setCidadeModo] = React.useState<"mes" | "dia">("mes");
+  const [cidadeOrdem, setCidadeOrdem] = React.useState<
+    "pedidos" | "faturado" | "recebido" | "participacao" | "clientes"
+  >("faturado");
+  const [cidadeDir, setCidadeDir] = React.useState<"asc" | "desc">("desc");
+  const [verTodasCidades, setVerTodasCidades] = React.useState(false);
 
   const [ano, mesNumero] = mes.split("-");
 
@@ -207,7 +227,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
         "/api/v1/indicadores/perguntar",
         { pergunta: iaInstrucoes.trim(), ano_mes: mes },
       );
-      const novo = { nome: iaNome.trim(), instrucoes: iaInstrucoes.trim(), resposta: corpo.data.resposta };
+      const novo = {
+        nome: iaNome.trim(),
+        instrucoes: iaInstrucoes.trim(),
+        resposta: corpo.data.resposta,
+      };
       setCustom([...custom, novo]);
       setIaNome("");
       setIaInstrucoes("");
@@ -222,7 +246,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   function compartilhar() {
     const resumo = `${t("Painel de indicadores")} — ${dados.rotuloMes}: ${brl(dados.vendidoMes)} ${t("vendidos")}.`;
     const url = typeof window === "undefined" ? "" : window.location.href;
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${resumo} ${url}`)}`, "_blank", "noopener");
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(`${resumo} ${url}`)}`,
+      "_blank",
+      "noopener",
+    );
   }
 
   const vendedores = dados.vendedores;
@@ -236,16 +264,138 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
 
   const mostra = (id: WidgetId) => widgets.includes(id);
 
-  const cidades = [...dados.cidades]
-    .map((c) => ({
-      cidade: c.cidade,
-      pedidos: cidadeModo === "dia" ? c.hojePedidos : c.pedidos,
-      total: cidadeModo === "dia" ? c.hojeTotal : c.total,
-    }))
-    .filter((c) => c.pedidos > 0)
-    .sort((a, b) => b.total - a.total);
-  const cidadesTotal = cidades.reduce((soma, c) => soma + c.total, 0);
-  const cidadesPedidos = cidades.reduce((soma, c) => soma + c.pedidos, 0);
+  // ─── PEDIDOS POR CIDADE (Fase 2) ──────────────────────────────────────
+  //
+  const cidadesDoPeriodo = dados.cidades
+    .map((c) => {
+      const dia = c.dia;
+      const pedidosPeriodo = cidadeModo === "dia" ? dia.pedidos : c.pedidos;
+      const totalPedidosPeriodo =
+        cidadeModo === "dia" ? (dia?.totalPedidosCents ?? 0) : c.totalPedidosCents;
+      const faturadoPeriodo = cidadeModo === "dia" ? dia.faturadoCents : c.faturadoCents;
+      return {
+        ...c,
+        pedidosPeriodo,
+        totalPedidosPeriodo,
+        faturadoPeriodo,
+        recebidoPeriodo:
+          cidadeModo === "dia" ? (dia?.recebidoCents ?? null) : (c.recebidoCents ?? null),
+        clientesPeriodo: cidadeModo === "dia" ? (dia?.clientes ?? null) : (c.clientes ?? null),
+        ufDivergentePeriodo:
+          cidadeModo === "dia" ? Boolean(dia?.ufDivergente) : Boolean(c.ufDivergente),
+        semCidade: c.cidade === "Sem cidade",
+      };
+    })
+    .filter((c) => c.pedidosPeriodo > 0);
+  // A API já entrega a participação com maior resto, por período. A tela não
+  // recalcula: trocar o denominador é uma decisão de produto, não de render.
+  const comParticipacao = cidadesDoPeriodo.map((c) => ({
+    ...c,
+    participacao: cidadeModo === "dia" ? c.dia.participacaoPct : c.participacaoPct,
+  }));
+  const semCidade = comParticipacao.find((c) => c.semCidade) ?? null;
+  const cidadesRanqueadas = comParticipacao
+    .filter((c) => !c.semCidade)
+    .sort((a, b) => {
+      const valor = (c: (typeof comParticipacao)[number]) => {
+        if (cidadeOrdem === "pedidos") return c.pedidosPeriodo;
+        if (cidadeOrdem === "faturado") return c.faturadoPeriodo;
+        if (cidadeOrdem === "recebido") return c.recebidoPeriodo;
+        if (cidadeOrdem === "participacao") return c.participacao;
+        return c.clientesPeriodo;
+      };
+      const va = valor(a);
+      const vb = valor(b);
+      // Ausência (recebido sem título/clientes desconhecidos) vai para o fim
+      // em qualquer direção: não é zero.
+      if (va == null && vb == null) return a.cidade.localeCompare(b.cidade, "pt-BR");
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      const diff = va - vb;
+      return cidadeDir === "asc" ? diff : -diff;
+    });
+  // Top-10 só quando há ranking de FATURAMENTO de verdade. Cidade sem nota
+  // (faturado 0) não entra num "maior faturamento": cortar em 10 entre zeros
+  // esconderia justamente as cidades que o operador precisa ver/corrigir.
+  const comFaturamento = cidadesRanqueadas.filter((c) => (c.faturadoPeriodo ?? 0) > 0).length;
+  const temTopN = cidadesRanqueadas.length > 10 && comFaturamento >= 10;
+  const cidadesVisiveis =
+    verTodasCidades || !temTopN ? cidadesRanqueadas : cidadesRanqueadas.slice(0, 10);
+  const cidadesParaTabela = semCidade ? [...cidadesVisiveis, semCidade] : cidadesVisiveis;
+  // Rodapé e faixa-resumo vêm dos TOTAIS DA API, que já fecham todas as
+  // cidades no período. Recalcular no cliente só criaria um segundo número
+  // para a mesma pergunta — e um deles ficaria errado no dia do corte.
+  const totaisDoPeriodo = cidadeModo === "dia" ? dados.cidadesTotais.dia : dados.cidadesTotais;
+  // Sem cidade no período não há "total do período": zero/— são a verdade, e
+  // mostrar o total do outro recorte (ou um total velho) seria número enganoso.
+  const semPedidosNoPeriodo = cidadesDoPeriodo.length === 0;
+  const totalPedidosPeriodo = semPedidosNoPeriodo
+    ? 0
+    : (totaisDoPeriodo?.totalPedidosCents ??
+      cidadesDoPeriodo.reduce((s, c) => s + c.totalPedidosPeriodo, 0));
+  const totalPedidosQtdPeriodo = semPedidosNoPeriodo
+    ? 0
+    : (totaisDoPeriodo?.pedidos ?? cidadesDoPeriodo.reduce((s, c) => s + c.pedidosPeriodo, 0));
+  const totalFaturadoPeriodo = semPedidosNoPeriodo
+    ? null
+    : (totaisDoPeriodo?.faturadoCents ??
+      cidadesDoPeriodo.reduce<number | null>(
+        (soma, c) => (c.faturadoPeriodo == null ? soma : (soma ?? 0) + c.faturadoPeriodo),
+        null,
+      ));
+  const totalRecebidoPeriodo = semPedidosNoPeriodo
+    ? null
+    : (totaisDoPeriodo?.recebidoCents ??
+      cidadesDoPeriodo.reduce<number | null>((soma, c) => {
+        if (c.recebidoPeriodo == null) return soma;
+        return (soma ?? 0) + c.recebidoPeriodo;
+      }, null));
+  const totalClientesPeriodo = semPedidosNoPeriodo
+    ? 0
+    : (totaisDoPeriodo?.clientes ??
+      cidadesDoPeriodo.reduce((s, c) => s + (c.clientesPeriodo ?? 0), 0));
+  const totalCidades = cidadesRanqueadas.length + (semCidade ? 1 : 0);
+
+  function ordenarCidades(chave: typeof cidadeOrdem) {
+    if (cidadeOrdem === chave) setCidadeDir((d) => (d === "desc" ? "asc" : "desc"));
+    else {
+      setCidadeOrdem(chave);
+      setCidadeDir("desc");
+    }
+  }
+
+  function ariaSort(chave: typeof cidadeOrdem): "ascending" | "descending" | "none" {
+    if (cidadeOrdem !== chave) return "none";
+    return cidadeDir === "asc" ? "ascending" : "descending";
+  }
+
+  function hrefDaCidade(c: (typeof comParticipacao)[number]): string {
+    if (c.semCidade) return "/app/pedidos?sem_cidade=1";
+    const cidade = encodeURIComponent(c.cidade);
+    const uf = c.uf ? `&uf=${encodeURIComponent(c.uf)}` : "";
+    // UF divergente é dado faltando no cadastro: o caminho é corrigir os
+    // clientes daquela cidade/UF, não abrir os pedidos como se estivesse certo.
+    if (c.ufDivergentePeriodo) return `/app/contacts?cidade=${cidade}${uf}`;
+    return `/app/pedidos?cidade=${cidade}${uf}`;
+  }
+
+  function abrirCidade(c: (typeof comParticipacao)[number]) {
+    router.push(hrefDaCidade(c));
+  }
+
+  /** Chave estável para o e2e e para o React: cidade+UF, sem acento/espaço. */
+  function chaveDaCidade(c: (typeof comParticipacao)[number]): string {
+    if (c.semCidade) return "sem-cidade";
+    if (c.chave && c.chave !== "__sem_cidade__") return c.chave.replace(/[^a-z0-9]+/gi, "-");
+    const normalizar = (v: string) =>
+      v
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+    return `${normalizar(c.cidade)}-${normalizar(c.uf ?? "sem-uf")}`;
+  }
 
   return (
     <div className="space-y-4">
@@ -449,7 +599,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             <p className="mb-1 text-sm font-semibold tracking-wide">{t("CARTEIRA DE CLIENTES")}</p>
             <p className="mb-3 text-center text-3xl font-semibold tabular-nums">
               {dados.carteira.total}
-              <span className="block text-xs font-normal text-muted-foreground">{t("clientes")}</span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                {t("clientes")}
+              </span>
             </p>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
@@ -486,7 +638,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <Card className="p-4">
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-sm font-semibold tracking-wide">{t("POSITIVAÇÃO")}</p>
-              <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 {nomeDoMes(dados.mes, tagDoIdioma).toUpperCase()} {t("DE")} {ano}
               </span>
             </div>
@@ -552,7 +704,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             </p>
             <p className="text-xs text-muted-foreground">
               {t("Antigos que voltaram")}:{" "}
-              <strong className="tabular-nums text-foreground">
+              <strong className="text-foreground tabular-nums">
                 {dados.positivacao.inativosRecentes + dados.positivacao.inativosAntigos}
               </strong>
             </p>
@@ -597,7 +749,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </span>
                   </div>
                   <div className="mt-1">
-                    {barra(f.pct, ["bg-sky-600", "bg-sky-400", "bg-slate-400"][i % 3] ?? "bg-slate-400")}
+                    {barra(
+                      f.pct,
+                      ["bg-sky-600", "bg-sky-400", "bg-slate-400"][i % 3] ?? "bg-slate-400",
+                      `${t("Curva")} ${f.faixa}`,
+                    )}
                   </div>
                 </div>
               ))}
@@ -609,7 +765,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <Card className="flex min-h-[12rem] flex-col justify-center p-4 text-center">
             <p className="text-sm font-semibold tracking-wide">{t("E-COMMERCE B2B")}</p>
             <p className="mt-2 text-sm text-muted-foreground">
-              {t("Nenhuma loja de e-commerce conectada nesta instalação. O widget aparece quando houver fonte de pedidos online.")}
+              {t(
+                "Nenhuma loja de e-commerce conectada nesta instalação. O widget aparece quando houver fonte de pedidos online.",
+              )}
             </p>
           </Card>
         )}
@@ -636,7 +794,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     <TableCell className="font-medium">{r.nome}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.qtd}</TableCell>
                     <TableCell className="text-right tabular-nums">{brl(r.ticket)}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{brl(r.total)}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {brl(r.total)}
+                    </TableCell>
                   </TableRow>
                 ))}
                 {dados.ranking.length === 0 && (
@@ -653,10 +813,20 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
       )}
 
       {mostra("cidades") && (
-        <Card className="p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold tracking-wide">{t("PEDIDOS POR CIDADE")}</p>
-            <div className="flex rounded-lg border p-0.5" role="tablist" aria-label={t("Período do resumo por cidade")}>
+        <Card className="p-4" id="widget-cidades" data-testid="pedidos-por-cidade">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold tracking-wide">{t("PEDIDOS POR CIDADE")}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground" aria-live="polite">
+                {cidadeModo === "dia" ? t("Hoje") : t("Mês")} ·{" "}
+                {totalCidades === 1 ? t("1 cidade") : `${totalCidades} ${t("cidades")}`}
+              </p>
+            </div>
+            <div
+              className="flex rounded-lg border p-0.5"
+              role="tablist"
+              aria-label={t("Período do resumo por cidade")}
+            >
               {(["dia", "mes"] as const).map((modo) => (
                 <button
                   key={modo}
@@ -675,48 +845,437 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               ))}
             </div>
           </div>
-          <div className="max-h-80 overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("Cidade")}</TableHead>
-                  <TableHead className="text-right">{t("Pedidos")}</TableHead>
-                  <TableHead className="text-right">{t("Valor")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {cidades.map((c) => (
-                  <TableRow key={c.cidade}>
-                    <TableCell className="font-medium">{c.cidade}</TableCell>
-                    <TableCell className="text-right tabular-nums">{c.pedidos}</TableCell>
-                    <TableCell className="text-right tabular-nums">{brl(c.total)}</TableCell>
-                  </TableRow>
-                ))}
-                {cidades.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-center">
-                      {cidadeModo === "dia" ? t("Nenhum pedido hoje.") : t("Nenhum pedido no mês.")}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {cidades.length > 0 && (
-                  <TableRow>
-                    <TableCell className="font-semibold">{t("Total")}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{cidadesPedidos}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{brl(cidadesTotal)}</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t("Cidade vem do cadastro do cliente; pedidos sem cidade aparecem como “Sem cidade”.")}
-          </p>
-          {dados.cidadesCortado ? (
-            <p className="mt-1 text-xs text-warning-fg">
-              {t("A consulta atingiu 20.000 pedidos: o total por cidade está incompleto.")}
+
+          {dados.cidadesErro ? (
+            <div className="rounded-xl border border-error/40 bg-error-bg p-3 text-sm text-error-fg">
+              <p className="font-medium">{t("Não foi possível carregar os pedidos por cidade.")}</p>
+              <p className="mt-0.5 text-xs">{dados.cidadesErro}</p>
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => router.refresh()}>
+                {t("Tentar de novo")}
+              </Button>
+            </div>
+          ) : dados.cidadesCarregando ? (
+            <p className="py-6 text-center text-sm text-muted-foreground" role="status">
+              {t("Carregando os pedidos por cidade…")}
             </p>
-          ) : null}
+          ) : (
+            <>
+              {/* Totais de TODAS as cidades, não do top-N. Sem pedido no
+                  período, o resumo sai de cena: zero não é resultado. */}
+              {semPedidosNoPeriodo ? null : (
+                <dl className="grid grid-cols-2 gap-2 rounded-xl border bg-surface p-3 sm:grid-cols-5">
+                  <div>
+                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("Pedidos")}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {totalPedidosQtdPeriodo}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("Valor dos pedidos")}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {brl(totalPedidosPeriodo)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("Faturado")}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {totalFaturadoPeriodo == null ? "—" : brl(totalFaturadoPeriodo)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("Recebido (já recebido destes pedidos)")}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {totalRecebidoPeriodo == null ? "—" : brl(totalRecebidoPeriodo)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t("Clientes")}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {totalClientesPeriodo}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+
+              {semPedidosNoPeriodo ? null : (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("Ordenado por")}{" "}
+                    <strong className="font-medium text-text">
+                      {cidadeOrdem === "faturado"
+                        ? t("Faturado")
+                        : cidadeOrdem === "pedidos"
+                          ? t("Pedidos")
+                          : cidadeOrdem === "recebido"
+                            ? t("Recebido")
+                            : cidadeOrdem === "participacao"
+                              ? t("Participação")
+                              : t("Clientes")}
+                    </strong>{" "}
+                    {cidadeDir === "desc" ? "↓" : "↑"}
+                  </p>
+                  {temTopN ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="min-h-11"
+                      aria-expanded={verTodasCidades}
+                      onClick={() => setVerTodasCidades((v) => !v)}
+                    >
+                      {verTodasCidades
+                        ? t("Mostrar as 10 maiores")
+                        : `${t("Ver todas")} (${cidadesRanqueadas.length})`}
+                    </Button>
+                  ) : null}
+                </div>
+              )}
+
+              <div className="mt-1 overflow-x-hidden">
+                <Table role="table" className="table-fixed text-xs max-sm:block sm:text-sm">
+                  <TableCaption className="sr-only">
+                    {`${t("Pedidos por cidade")}, ${cidadeModo === "dia" ? t("Hoje") : t("Mês")}, ${totalCidades} ${t("cidades")}`}
+                  </TableCaption>
+                  <TableHeader className="max-sm:block">
+                    <TableRow className="max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:[&>th]:w-auto max-sm:[&>th]:flex-none">
+                      <TableHead className="w-[24%]">{t("Cidade")}</TableHead>
+                      <TableHead className="w-[10%] sm:w-[5%]">{t("UF")}</TableHead>
+                      <TableHead className="w-[8%] text-right" aria-sort={ariaSort("pedidos")}>
+                        <button
+                          type="button"
+                          className="w-full text-right"
+                          onClick={() => ordenarCidades("pedidos")}
+                        >
+                          {t("Pedidos")}
+                        </button>
+                      </TableHead>
+                      <TableHead className="w-[15%] text-right" title={t("Valor dos pedidos")}>
+                        {t("Valor")}
+                      </TableHead>
+                      <TableHead className="w-[14%] text-right" aria-sort={ariaSort("faturado")}>
+                        <button
+                          type="button"
+                          className="w-full text-right"
+                          onClick={() => ordenarCidades("faturado")}
+                        >
+                          {t("Faturado")}
+                        </button>
+                      </TableHead>
+                      <TableHead className="w-[13%] text-right" aria-sort={ariaSort("recebido")}>
+                        <button
+                          type="button"
+                          className="w-full text-right"
+                          onClick={() => ordenarCidades("recebido")}
+                        >
+                          {t("Recebido")}
+                        </button>
+                      </TableHead>
+                      <TableHead
+                        className="w-[12%] text-right"
+                        aria-sort={ariaSort("participacao")}
+                      >
+                        <button
+                          type="button"
+                          className="w-full text-right"
+                          title={t("Participação do valor dos pedidos no período")}
+                          onClick={() => ordenarCidades("participacao")}
+                        >
+                          {t("Participação")}
+                        </button>
+                      </TableHead>
+                      <TableHead
+                        className="hidden w-[7%] text-right md:table-cell"
+                        aria-sort={ariaSort("clientes")}
+                      >
+                        <button
+                          type="button"
+                          className="w-full text-right"
+                          onClick={() => ordenarCidades("clientes")}
+                        >
+                          {t("Clientes")}
+                        </button>
+                      </TableHead>
+                      <TableHead className="w-2" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="max-sm:grid max-sm:gap-2">
+                    {cidadesParaTabela.map((c) => {
+                      const href = hrefDaCidade(c);
+                      const rotulo = c.semCidade
+                        ? t("Abrir pedidos sem cidade")
+                        : `${t("Abrir pedidos de")} ${c.cidade}${c.uf ? `/${c.uf}` : ""}`;
+                      const chave = chaveDaCidade(c);
+                      return (
+                        <TableRow
+                          key={`${c.cidade}-${c.uf ?? ""}`}
+                          data-testid={`cidade-${chave}`}
+                          data-cidade={c.cidade}
+                          data-uf={c.uf ?? ""}
+                          tabIndex={0}
+                          aria-label={rotulo}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              abrirCidade(c);
+                            }
+                          }}
+                          className="cursor-pointer hover:bg-muted/40 max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-2 max-sm:gap-y-1 max-sm:rounded-lg max-sm:border max-sm:p-2 sm:table-row"
+                          onClick={(e) => {
+                            // A linha é atalho; quem navega é o LINK (seta de
+                            // foco/teclado), para o Next preservar a URL
+                            // canônica — `router.push` reescrevia `%20` como
+                            // `+` e quebrava o contrato de drill-down.
+                            if ((e.target as HTMLElement).closest("a")) return;
+                            const link = e.currentTarget.querySelector<HTMLAnchorElement>("a");
+                            if (link) link.click();
+                            else abrirCidade(c);
+                          }}
+                        >
+                          <TableCell className="min-w-0 font-medium max-sm:col-span-5 max-sm:border-b max-sm:pb-1">
+                            <Link
+                              href={href}
+                              aria-label={rotulo}
+                              className="inline max-w-full rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden"
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => {
+                                if (e.key === " ") {
+                                  e.preventDefault();
+                                  abrirCidade(c);
+                                }
+                              }}
+                            >
+                              <span className="truncate">
+                                {c.semCidade ? t("Sem cidade") : c.cidade}
+                              </span>
+                            </Link>
+                            {/* Marca de cadastro fica INLINE de propósito: a
+                                coluna Cidade precisa ler como um texto só
+                                ("cidade" ou "cidade aviso") para o drill-down
+                                por nome e o contrato de acessibilidade. */}
+                            {c.semCidade ? (
+                              <span className="text-[10px] font-medium text-warning-fg">
+                                {" "}
+                                {t("corrija o cadastro")}
+                              </span>
+                            ) : null}
+                            {!c.uf && !c.semCidade ? (
+                              <span className="text-[10px] text-muted-foreground">
+                                {" "}
+                                <Warning
+                                  className="mr-1 inline-block h-3 w-3 align-text-bottom"
+                                  aria-hidden
+                                />
+                                <Link
+                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}`}
+                                  className="underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t("sem UF — corrigir clientes")}
+                                </Link>
+                              </span>
+                            ) : null}
+                            {c.ufDivergentePeriodo ? (
+                              <span className="text-[10px] font-medium text-warning-fg">
+                                {" "}
+                                <Warning
+                                  className="mr-1 inline-block h-3 w-3 align-text-bottom"
+                                  aria-hidden
+                                />
+                                {t("UF divergente no cadastro")}
+                                {" · "}
+                                <Link
+                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}${
+                                    c.uf ? `&uf=${encodeURIComponent(c.uf)}` : ""
+                                  }`}
+                                  className="underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t("corrigir clientes")}
+                                </Link>
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-uf`}
+                            className="min-w-0 text-right whitespace-nowrap text-muted-foreground max-sm:col-span-1 max-sm:px-1 max-sm:text-[10px] sm:text-left"
+                          >
+                            {c.semCidade ? t("sem UF") : (c.uf ?? t("sem UF"))}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-pedidos`}
+                            className="min-w-0 text-right tabular-nums max-sm:col-span-2"
+                          >
+                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                              {t("Pedidos")}
+                            </span>
+                            {c.pedidosPeriodo}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-valor`}
+                            className="min-w-0 text-right tabular-nums max-sm:col-span-2"
+                          >
+                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                              {t("Valor")}
+                            </span>
+                            {brl(c.totalPedidosPeriodo)}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-faturado`}
+                            className="min-w-0 text-right tabular-nums max-sm:col-span-2"
+                          >
+                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                              {t("Faturado")}
+                            </span>
+                            {c.faturadoPeriodo == null ? "—" : brl(c.faturadoPeriodo)}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-recebido`}
+                            className="min-w-0 text-right tabular-nums max-sm:col-span-3"
+                          >
+                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                              {t("Recebido")}
+                            </span>
+                            {c.recebidoPeriodo == null ? "—" : brl(c.recebidoPeriodo)}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-participacao`}
+                            className="min-w-0 text-right tabular-nums max-sm:col-span-3"
+                            aria-label={
+                              c.participacao == null
+                                ? undefined
+                                : `${formatarParticipacao(c.participacao)} ${t("de")} ${brl(c.totalPedidosPeriodo)}`
+                            }
+                          >
+                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                              {t("%")}
+                            </span>
+                            {formatarParticipacao(c.participacao)}
+                          </TableCell>
+                          <TableCell
+                            data-testid={`cidade-${chave}-clientes`}
+                            className="hidden text-right tabular-nums md:table-cell"
+                          >
+                            {c.clientesPeriodo == null ? "—" : c.clientesPeriodo}
+                          </TableCell>
+                          <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
+                            <CaretRight className="ml-auto h-4 w-4" aria-hidden />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {cidadesParaTabela.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={9} className="py-6 text-center text-muted-foreground">
+                          {cidadeModo === "dia"
+                            ? t("Nenhum pedido hoje. Troque para Mês para ver o período.")
+                            : t("Nenhum pedido no mês.")}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {cidadesDoPeriodo.length > 0 ? (
+                      <TableRow className="border-t font-semibold max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-2 max-sm:gap-y-1 max-sm:rounded-lg max-sm:border max-sm:p-2">
+                        <TableCell className="max-sm:col-span-5 max-sm:border-b max-sm:pb-1">
+                          {t("Total")}
+                        </TableCell>
+                        <TableCell className="max-sm:col-span-1" />
+                        <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
+                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            {t("Pedidos")}
+                          </span>
+                          {totalPedidosQtdPeriodo}
+                        </TableCell>
+                        <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
+                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            {t("Valor")}
+                          </span>
+                          {brl(totalPedidosPeriodo)}
+                        </TableCell>
+                        <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
+                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            {t("Faturado")}
+                          </span>
+                          {totalFaturadoPeriodo == null ? "—" : brl(totalFaturadoPeriodo)}
+                        </TableCell>
+                        <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-3">
+                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            {t("Recebido")}
+                          </span>
+                          {totalRecebidoPeriodo == null ? "—" : brl(totalRecebidoPeriodo)}
+                        </TableCell>
+                        <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-3">
+                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            {t("%")}
+                          </span>
+                          {totalPedidosPeriodo > 0 ? "100,0%" : "—"}
+                        </TableCell>
+                        <TableCell className="hidden text-right tabular-nums md:table-cell">
+                          {totalClientesPeriodo}
+                        </TableCell>
+                        <TableCell className="hidden sm:table-cell" />
+                      </TableRow>
+                    ) : null}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {verTodasCidades || !temTopN || semCidade ? null : cidadesRanqueadas.length > 10 ? (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {`10 ${t("de")} ${cidadesRanqueadas.length} ${t("cidades")}`}
+                </p>
+              ) : null}
+
+              <div className="mt-3 border-t pt-2 text-[11px] leading-relaxed text-muted-foreground">
+                <div className="hidden flex-wrap gap-x-3 gap-y-1 sm:flex">
+                  <span>
+                    <b className="font-medium text-text">{t("Pedidos")}:</b>{" "}
+                    {t("pedidos do período.")}
+                  </span>
+                  <span>
+                    <b className="font-medium text-text">{t("Faturado")}:</b>{" "}
+                    {t("soma dos pedidos.")}
+                  </span>
+                  <span>
+                    <b className="font-medium text-text">{t("Recebido")}:</b>{" "}
+                    {t("pagamentos dos títulos ligados a estes pedidos.")}
+                  </span>
+                  <span>
+                    <b className="font-medium text-text">{t("Participação")}:</b>{" "}
+                    {t("do valor dos pedidos no período.")}
+                  </span>
+                </div>
+                <details className="sm:hidden">
+                  <summary className="cursor-pointer font-medium text-text">
+                    {t("Como calculamos")}
+                  </summary>
+                  <p className="mt-1">
+                    {t(
+                      "Pedidos do período; Faturado = soma dos pedidos; Recebido = pagamentos dos títulos ligados a estes pedidos; Participação = do valor dos pedidos no período.",
+                    )}
+                  </p>
+                </details>
+                <p className="mt-1">
+                  {(dados.cidadesTitulosSemPedido ?? dados.titulosSemPedidoQtd != null)
+                    ? `${dados.cidadesTitulosSemPedido?.qtd ?? dados.titulosSemPedidoQtd ?? 0} ${t("títulos sem pedido fora do recorte")} (${brl(dados.cidadesTitulosSemPedido?.cents ?? dados.titulosSemPedidoCents ?? 0)}).`
+                    : t("Títulos sem pedido não entram neste recorte.")}
+                </p>
+              </div>
+
+              {dados.cidadesCortado ? (
+                <p className="mt-2 text-xs text-warning-fg" role="status">
+                  {t("A consulta atingiu 20.000 pedidos: o total por cidade está incompleto.")}
+                </p>
+              ) : null}
+            </>
+          )}
         </Card>
       )}
 
@@ -821,7 +1380,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
             rows={5}
             value={iaInstrucoes}
             onChange={(e) => setIaInstrucoes(e.target.value)}
-            placeholder={t("Exemplo: apresentar o desempenho de vendas por estado, nos últimos 3 meses.")}
+            placeholder={t(
+              "Exemplo: apresentar o desempenho de vendas por estado, nos últimos 3 meses.",
+            )}
           />
           <div className="flex flex-wrap gap-2">
             {[
@@ -906,7 +1467,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <DialogHeader>
             <DialogTitle>{t("Salvar esta vista como painel")}</DialogTitle>
             <DialogDescription>
-              {t("Nesta versão o painel vale só para esta sessão. Salvar no servidor é um próximo passo.")}
+              {t(
+                "Nesta versão o painel vale só para esta sessão. Salvar no servidor é um próximo passo.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -941,7 +1504,9 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <DialogHeader>
             <DialogTitle>{t("Editar painel")}</DialogTitle>
             <DialogDescription>
-              {t("Nesta versão o painel vale só para esta sessão; ainda não há gravação no servidor.")}
+              {t(
+                "Nesta versão o painel vale só para esta sessão; ainda não há gravação no servidor.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <Input

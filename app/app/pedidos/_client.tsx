@@ -122,6 +122,11 @@ interface Filtros {
   de: string;
   ate: string;
   vendedorId: string;
+  /** Drill-down do widget de cidades: cidade/UF do cadastro do contato. */
+  cidade: string;
+  uf: string;
+  /** Balde "Sem cidade": pedido sem contato ou contato sem cidade. */
+  semCidade: boolean;
 }
 
 /** Filtros que a página aceita via URL. */
@@ -131,6 +136,9 @@ export interface FiltrosIniciais {
   vendedor: string;
   de: string;
   ate: string;
+  cidade: string;
+  uf: string;
+  semCidade: boolean;
 }
 
 const FILTROS_VAZIOS: Filtros = {
@@ -144,6 +152,9 @@ const FILTROS_VAZIOS: Filtros = {
   de: "",
   ate: "",
   vendedorId: "",
+  cidade: "",
+  uf: "",
+  semCidade: false,
 };
 
 const ROTULO_DA_ORIGEM: Record<string, string> = {
@@ -303,6 +314,9 @@ export function PedidosClient({
       vendedorId: iniciais.vendedor,
       de: iniciais.de,
       ate: iniciais.ate,
+      cidade: iniciais.cidade,
+      uf: iniciais.uf,
+      semCidade: iniciais.semCidade,
     }),
     [iniciais],
   );
@@ -385,6 +399,9 @@ export function PedidosClient({
       else if (f.vendedorId) qs.set("vendedor_user_id", f.vendedorId);
       if (f.de) qs.set("de", f.de);
       if (f.ate) qs.set("ate", f.ate);
+      if (f.semCidade) qs.set("sem_cidade", "1");
+      if (f.cidade) qs.set("cidade", f.cidade);
+      if (f.uf) qs.set("uf", f.uf);
       const corpo = await apiClient.get<{ data: unknown }>(
         `/api/v1/commercial-orders${qs.toString() ? `?${qs}` : ""}`,
       );
@@ -473,6 +490,20 @@ export function PedidosClient({
       key: "vendedor",
       label: `${t("Vendedor")}: ${rotuloDoVendedor}`,
       onRemove: () => mudar({ vendedorId: "" }),
+    });
+  }
+  if (filtros.semCidade) {
+    chips.push({
+      key: "sem-cidade",
+      label: t("Sem cidade"),
+      onRemove: () => mudar({ semCidade: false }),
+    });
+  }
+  if (filtros.cidade) {
+    chips.push({
+      key: "cidade",
+      label: `${t("Cidade")}: ${filtros.cidade}${filtros.uf ? `/${filtros.uf}` : ""}`,
+      onRemove: () => mudar({ cidade: "", uf: "" }),
     });
   }
   if (filtros.de || filtros.ate) {
@@ -1253,7 +1284,7 @@ export function PedidosClient({
             return (
               <section key={g.chave} aria-label={g.rotulo}>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
-                  <p className="shrink-0 whitespace-nowrap text-[11px] font-semibold tracking-[0.08em] text-text-subtle uppercase">
+                  <p className="shrink-0 text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-text-subtle uppercase">
                     {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
                         DE 2026") quebrava em duas linhas e empurrava a lista.
                         "Hoje"/"Ontem" são curtos e ficam inteiros; as datas
@@ -1278,8 +1309,7 @@ export function PedidosClient({
                   */}
                   <p className="flex w-full min-w-0 flex-wrap items-baseline justify-start gap-x-2 gap-y-0.5 text-left text-xs text-text-subtle tabular-nums sm:w-auto sm:flex-none sm:shrink-0 sm:justify-end sm:text-right sm:whitespace-nowrap">
                     <span className="text-[15px] font-semibold text-text sm:text-base">
-                      {partes.vendas.n}{" "}
-                      {partes.vendas.n === 1 ? t("pedido") : t("pedidos")} ·{" "}
+                      {partes.vendas.n} {partes.vendas.n === 1 ? t("pedido") : t("pedidos")} ·{" "}
                       {comoMoeda(partes.vendas.total, moeda)}
                     </span>
                     {partes.orcamentos.n > 0 && (
@@ -1488,7 +1518,7 @@ export function PedidosClient({
                       </TableCell>
                       <TableCell>
                         <PillDoStatus status={p.status as StatusDoPedido} />
-                              <SeloMercos numeroMercos={p.numero_mercos} />
+                        <SeloMercos numeroMercos={p.numero_mercos} />
                       </TableCell>
                       <TableCell>
                         <span

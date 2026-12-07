@@ -29,6 +29,53 @@ import { Atividade } from "./_atividade";
 import { MetricsClient } from "../metrics/_components/MetricsClient";
 import { PainelIndicadores } from "./_dashboard";
 
+export interface CidadeIndicador {
+  /** Identidade canônica cidade+UF vinda da Fase 1. */
+  chave: string;
+  cidade: string;
+  uf: string | null;
+  /** Mesma cidade com UFs diferentes no período: linha própria, com aviso. */
+  ufDivergente: boolean;
+  pedidos: number;
+  totalPedidosCents: number;
+  faturadoCents: number;
+  /**
+   * `null` = a cidade não tem NENHUM título vinculado → "—".
+   * `0` = tem título e nada pago → R$ 0,00.
+   */
+  recebidoCents: number | null;
+  participacaoPct: number | null;
+  ticketMedioCents: number;
+  /** Contatos distintos com pedido no período. */
+  clientes: number;
+  /** Recorte de hoje, entregue pela Fase 1 no mesmo resumo. */
+  dia: {
+    pedidos: number;
+    totalPedidosCents: number;
+    faturadoCents: number;
+    recebidoCents: number | null;
+    participacaoPct: number | null;
+    ticketMedioCents: number;
+    clientes: number;
+    ufDivergente: boolean;
+  };
+}
+
+export interface TotaisDasCidades {
+  pedidos: number;
+  totalPedidosCents: number;
+  faturadoCents: number;
+  recebidoCents: number | null;
+  clientes: number;
+  dia: {
+    pedidos: number;
+    totalPedidosCents: number;
+    faturadoCents: number;
+    recebidoCents: number;
+    clientes: number;
+  };
+}
+
 export interface DadosIndicadores {
   mes: string;
   mesAtual: string;
@@ -86,13 +133,18 @@ export interface DadosIndicadores {
   }[];
   /** true quando a consulta de pedidos por cidade bateu o teto de 20.000. */
   cidadesCortado: boolean;
-  cidades: {
-    cidade: string;
-    pedidos: number;
-    total: number;
-    hojePedidos: number;
-    hojeTotal: number;
-  }[];
+  cidades: CidadeIndicador[];
+  /** Totais de TODAS as cidades (não do top-N), quando a API já os entrega. */
+  cidadesTotais: TotaisDasCidades;
+  /** Títulos sem pedido: fora do recorte, mas ditos no rodapé. */
+  cidadesTitulosSemPedido?: { qtd: number; cents: number } | null;
+  /** Contrato da Fase 1: títulos sem pedido em campos planos. */
+  titulosSemPedidoQtd?: number;
+  titulosSemPedidoCents?: number;
+  /** Falha isolada da consulta por cidade — o resto do painel continua. */
+  cidadesErro?: string | null;
+  /** Consulta em andamento (o painel já tem os outros widgets). */
+  cidadesCarregando?: boolean;
   filtroVendedor: string;
   vendedores: { id: string; nome: string }[];
   cortado: boolean;
