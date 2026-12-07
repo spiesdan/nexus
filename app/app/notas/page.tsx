@@ -84,6 +84,7 @@ export default async function NotasPage({
     { data: inutilizacoes },
     { data: equivalentes },
     { data: cartas },
+    { data: avisosIbscbsRaw },
   ] = await Promise.all([
     supabase
       .from("invoices")
@@ -140,6 +141,16 @@ export default async function NotasPage({
       .eq("tipo", "carta_correcao")
       .order("created_at", { ascending: false })
       .limit(200),
+    // O aviso do IBSCBS nasce de um EVENTO, não de campo novo: é a fonte
+    // gravada pelo backend quando a nota de 2027+ sai sem o grupo.
+    supabase
+      .from("fiscal_events")
+      .select("invoice_id, mensagem, created_at")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("tipo", "ibscbs_omitido")
+      .not("invoice_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(500),
   ]);
 
   // DESTINATÁRIO PRONTO PARA A TELA — o mesmo resolvedor que o servidor usa ao
@@ -147,6 +158,16 @@ export default async function NotasPage({
   // em vez de redigitar; e o que ela mostrar é o que vai sair na nota, porque
   // `emitirNota` chama a mesma função. Busca os contatos em UMA query: um
   // pedido por contato, 200 pedidos não podem virar 200 consultas.
+  const avisosIbscbs: Record<string, string> = {};
+  for (const evento of (avisosIbscbsRaw ?? []) as unknown as {
+    invoice_id: string | null;
+    mensagem: string | null;
+  }[]) {
+    if (evento.invoice_id && evento.mensagem && !avisosIbscbs[evento.invoice_id]) {
+      avisosIbscbs[evento.invoice_id] = evento.mensagem;
+    }
+  }
+
   const faturadosLista = (faturados ?? []) as unknown as PedidoComercial[];
   const idsDosContatos = [
     ...new Set(faturadosLista.map((p) => p.contact_id).filter((v): v is string => !!v)),
@@ -643,6 +664,7 @@ export default async function NotasPage({
               (config as unknown as { ambiente?: string } | null)?.ambiente ?? "homologacao"
             }
             podeEmitir={podeEmitir}
+            avisosIbscbs={avisosIbscbs}
             textos={textos}
           />
         </TabsContent>

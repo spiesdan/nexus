@@ -55,6 +55,7 @@ import {
   UploadSimple,
 } from "@/lib/ui/icons";
 
+import { AvisoIbscbs, SeloDaNota } from "@/components/fiscal/AvisoIbscbs";
 import type { Textos } from "./textos";
 import { CorrigirNota } from "./CorrigirNota";
 
@@ -97,6 +98,7 @@ export function GradeNotas({
   operacaoPadrao,
   ambientePadrao,
   podeEmitir,
+  avisosIbscbs = {},
   textos,
 }: {
   inicial: NotaFiscal[];
@@ -108,6 +110,8 @@ export function GradeNotas({
   operacaoPadrao: string;
   ambientePadrao: string;
   podeEmitir: boolean;
+  /** invoice_id → mensagem do evento `ibscbs_omitido` (só existe quando saiu sem o grupo). */
+  avisosIbscbs?: Record<string, string>;
   textos: Textos;
 }) {
   const t = useT();
@@ -175,9 +179,8 @@ export function GradeNotas({
     const numero = n.numero !== null ? `${n.numero}/${n.serie}` : "";
     const chave = (n.chave_acesso ?? "").toLowerCase();
     const protocolo = (n.protocolo ?? "").toLowerCase();
-    const pessoa = (n.order_id
-      ? (pessoas[n.order_id] ?? "")
-      : (pessoasAvulsas[n.id] ?? "")
+    const pessoa = (
+      n.order_id ? (pessoas[n.order_id] ?? "") : (pessoasAvulsas[n.id] ?? "")
     ).toLowerCase();
     return numero.includes(b) || chave.includes(b) || protocolo.includes(b) || pessoa.includes(b);
   });
@@ -693,6 +696,7 @@ export function GradeNotas({
                           >
                             {t(ROTULO_DA_NATUREZA[naturezaDe(n).natureza])}
                           </Badge>
+                          <SeloDaNota notaId={n.id} avisos={avisosIbscbs} />
                         </div>
                         {naturezaDe(n).natureza === "devolucao" && naturezaDe(n).refNfe
                           ? (() => {
@@ -751,9 +755,7 @@ export function GradeNotas({
                             corrigida junto com o filtro e o CSV. Nota avulsa
                             (sem `order_id`) caía sempre no "—", mesmo com o
                             cliente na própria nota. */}
-                        {n.order_id
-                          ? (pessoas[n.order_id] ?? "—")
-                          : (pessoasAvulsas[n.id] ?? "—")}
+                        {n.order_id ? (pessoas[n.order_id] ?? "—") : (pessoasAvulsas[n.id] ?? "—")}
                         {!n.order_id && (
                           <Badge
                             variant="neutral"
@@ -874,10 +876,10 @@ export function GradeNotas({
                     {expandida === n.id && (
                       <TableRow className="bg-muted/30">
                         <TableCell colSpan={6} className="p-3 2xl:hidden">
-                          <DetalheNota id={n.id} textos={textos} />
+                          <DetalheNota id={n.id} avisoIbscbs={avisosIbscbs[n.id]} textos={textos} />
                         </TableCell>
                         <TableCell colSpan={10} className="hidden p-3 2xl:table-cell">
-                          <DetalheNota id={n.id} textos={textos} />
+                          <DetalheNota id={n.id} avisoIbscbs={avisosIbscbs[n.id]} textos={textos} />
                         </TableCell>
                       </TableRow>
                     )}
@@ -1120,7 +1122,15 @@ type DetalheDaNota = {
 };
 
 /** Detalhe da nota: dados da SEFAZ, histórico de eventos, fila e arquivos. */
-function DetalheNota({ id, textos }: { id: string; textos: Textos }) {
+function DetalheNota({
+  id,
+  avisoIbscbs,
+  textos,
+}: {
+  id: string;
+  avisoIbscbs?: string;
+  textos: Textos;
+}) {
   const t = useT();
   const tagIdioma = useTagDeIdioma();
   const [dados, setDados] = React.useState<DetalheDaNota | null>(null);
@@ -1143,6 +1153,7 @@ function DetalheNota({ id, textos }: { id: string; textos: Textos }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3">
+        <AvisoIbscbs mensagem={avisoIbscbs} />
         <div className="hover-raise space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
           {dados.provedor ? (
             <div className="flex items-center justify-between gap-2">
