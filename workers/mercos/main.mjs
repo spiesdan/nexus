@@ -19,7 +19,9 @@ import { createClient } from "@supabase/supabase-js";
 
 import { CONSUMIDOR_FINAL } from "./cliente.mjs";
 import { janelaDeColeta } from "./janela.mjs";
+import { faltandoNoEnderecoDeEntrega } from "./endereco-cliente.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
+import { ultimoDocumentoJson } from "./saida-json.mjs";
 import { STATUS } from "./status.mjs";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
@@ -604,7 +606,7 @@ async function processarReconciliacao(admin, run) {
     ["--lista", lista, "--org", org, "--run-id", runId, "--limite", String(limite)],
     Math.min(SCRAPE_TIMEOUT_MS, 600_000),
   );
-  const resultado = JSON.parse(stdout.trim().split("\n").filter(Boolean).at(-1) ?? "{}");
+  const resultado = ultimoDocumentoJson(stdout);
 
   await admin
     .from("mercos_import_runs")
