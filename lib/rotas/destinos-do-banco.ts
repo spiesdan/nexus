@@ -11,6 +11,7 @@
  * continua apontando para o destino antigo — que é o que o prompt §2 pede.
  */
 import { type SnapshotDoDestino, snapshotDoDestino, type ContatoParaDestino } from "./destinos";
+import { completarComEnderecoLegado } from "@/lib/contacts/endereco-legado-mercos";
 import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 import { FONTE_ENTRADA, chaveDoEndereco, pinoEhDaPorta } from "./entradas";
@@ -80,11 +81,12 @@ export async function garantirDestinosDosPedidos(
     const { data: contatos } = await sb
       .from("contacts")
       .select(
-        "id, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_fonte",
+        "id, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_fonte, source_metadata",
       )
       .eq("organization_id", orgId)
       .in("id", idsContatos);
-    for (const c of (contatos ?? []) as unknown as ContatoParaDestino[]) porContato.set(c.id, c);
+    for (const c of (contatos ?? []) as unknown as ContatoParaDestino[])
+      porContato.set(c.id, completarComEnderecoLegado(c));
   }
 
   const snapshots = new Map<string, SnapshotDoDestino>();

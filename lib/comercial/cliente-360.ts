@@ -37,6 +37,11 @@ export interface ProdutoRecorrente {
   quantidade: number;
   valorCents: number;
   ultimaCompra: string;
+  /**
+   * Mediana dos dias entre dias distintos com o produto, no histórico válido.
+   * `null` = menos de duas ocasiões (a UI mostra "—", não 0).
+   */
+  intervaloMedianoDias: number | null;
 }
 
 export interface ItemDaUltimaCompra {
@@ -71,6 +76,34 @@ function blocos<T>(lista: T[], tamanho = 200): T[][] {
 
 function numero(valor: number | null | undefined): number {
   return typeof valor === "number" && Number.isFinite(valor) ? valor : 0;
+}
+
+/** Dias inteiros entre duas datas `YYYY-MM-DD`, em UTC. */
+function diasEntreDias(a: string, b: string): number {
+  const [ay, am, ad] = a.split("-").map(Number);
+  const [by, bm, bd] = b.split("-").map(Number);
+  return Math.round((Date.UTC(by!, bm! - 1, bd!) - Date.UTC(ay!, am! - 1, ad!)) / 86_400_000);
+}
+
+/** Mediana dos intervalos entre dias distintos de compra; 1 dia = `null`. */
+function intervaloMedianoDeDias(dias: Iterable<string>): number | null {
+  const ordenados = [...dias].sort();
+  const intervalos: number[] = [];
+  for (let i = 1; i < ordenados.length; i += 1) {
+    const d = diasEntreDias(ordenados[i - 1]!, ordenados[i]!);
+    if (d > 0) intervalos.push(d);
+  }
+  return mediana(intervalos);
+}
+
+/** Mediana; lista vazia é `null` (fonte ausente, não zero). */
+function mediana(valores: number[]): number | null {
+  if (valores.length === 0) return null;
+  const ordenados = [...valores].sort((a, b) => a - b);
+  const meio = Math.floor(ordenados.length / 2);
+  return ordenados.length % 2 === 1
+    ? ordenados[meio]!
+    : Math.round((ordenados[meio - 1]! + ordenados[meio]!) / 2);
 }
 
 /** Pedidos do contato que contam como venda, do mais recente para o antigo. */
@@ -174,7 +207,7 @@ export async function produtosRecorrentes(
 
   const mapa = new Map<
     string,
-    { codigo: string; nome: string; pedidos: Set<string>; quantidade: number; valorCents: number; ultima: string }
+    { codigo: string; nome: string; pedidos: Set<string>; dias: Set<string>; quantidade: number; valorCents: number; ultima: string }
   >();
   for (const item of itens) {
     const codigo = (item.produto_codigo ?? "").trim();
@@ -187,6 +220,7 @@ export async function produtosRecorrentes(
         codigo,
         nome,
         pedidos: new Set(),
+        dias: new Set(),
         quantidade: 0,
         valorCents: 0,
         ultima: "",
@@ -194,6 +228,8 @@ export async function produtosRecorrentes(
       mapa.set(chave, atual);
     }
     atual.pedidos.add(item.order_id);
+    const diaDoPedido = (criadoPorPedido.get(item.order_id) ?? "").slice(0, 10);
+    if (diaDoPedido) atual.dias.add(diaDoPedido);
     atual.quantidade += numero(item.quantidade);
     atual.valorCents += numero(item.subtotal_cents);
     const criado = criadoPorPedido.get(item.order_id) ?? "";
@@ -209,6 +245,7 @@ export async function produtosRecorrentes(
       quantidade: p.quantidade,
       valorCents: p.valorCents,
       ultimaCompra: p.ultima,
+      intervaloMedianoDias: intervaloMedianoDeDias(p.dias),
     }))
     .filter((p) => p.pedidos >= 2)
     .sort((a, b) => b.pedidos - a.pedidos || b.valorCents - a.valorCents)
@@ -253,5 +290,91 @@ export async function ultimaCompraComItens(
     status: ultimo.status,
     totalCents: numero(ultimo.total_cents),
     itens,
+  };
+}
+
+/** Uma compra válida na tabela do histórico (Data / Pedido / Status / Itens / Total). */
+export interface CompraValida {
+  id: string;
+  numero: number;
+  status: string;
+  /** `created_at` do pedido, em ISO. */
+  data: string;
+  /**
+   * Quantidade de LINHAS de item do pedido. `null` = pedido sem itens
+   * detalhados (a UI mostra "—", não 0).
+   */
+  itens: number | null;
+  totalCents: number;
+}
+
+export interface ComprasValidas {
+  compras: CompraValida[];
+  total: number;
+  pagina: number;
+  limite: number;
+}
+
+/**
+ * As compras válidas do contato, paginadas — a tabela do Cliente 360.
+ *
+ * "Válida" é a mesma régua de `contaComoVenda`: rascunho (o antigo "Em
+ * orçamento") e cancelado ficam de fora. `total` é a contagem exata no banco,
+ * não o tamanho da página. A contagem de itens é por LINHAS de
+ * `commercial_order_items`; pedido sem item detalhado devolve `null` para a
+ * tela mostrar "—".
+ */
+export async function comprasValidasDoContato(
+  supabase: SupabaseClient,
+  orgId: string,
+  contactId: string,
+  opcoes: { pagina?: number; limite?: number } = {},
+): Promise<ComprasValidas> {
+  const pagina = Math.max(1, Math.trunc(opcoes.pagina ?? 1));
+  const limite = Math.min(50, Math.max(1, Math.trunc(opcoes.limite ?? 5)));
+  const de = (pagina - 1) * limite;
+
+  const { data, count } = await supabase
+    .from("commercial_orders")
+    .select("id, numero, status, total_cents, created_at", { count: "exact" })
+    .eq("organization_id", orgId)
+    .eq("contact_id", contactId)
+    .not("status", "in", "(rascunho,cancelado)")
+    .order("created_at", { ascending: false })
+    .range(de, de + limite - 1);
+
+  type Linha = {
+    id: string;
+    numero: number;
+    status: string;
+    total_cents: number | null;
+    created_at: string;
+  };
+  const linhas = ((data ?? []) as unknown as Linha[]).filter((p) => contaComoVenda(p.status));
+
+  const porPedido = new Map<string, number>();
+  if (linhas.length > 0) {
+    const { data: itens } = await supabase
+      .from("commercial_order_items")
+      .select("order_id")
+      .eq("organization_id", orgId)
+      .in("order_id", linhas.map((p) => p.id));
+    for (const item of (itens ?? []) as unknown as { order_id: string }[]) {
+      porPedido.set(item.order_id, (porPedido.get(item.order_id) ?? 0) + 1);
+    }
+  }
+
+  return {
+    compras: linhas.map((p) => ({
+      id: p.id,
+      numero: p.numero,
+      status: p.status,
+      data: p.created_at,
+      itens: porPedido.get(p.id) ?? null,
+      totalCents: numero(p.total_cents),
+    })),
+    total: count ?? linhas.length,
+    pagina,
+    limite,
   };
 }
