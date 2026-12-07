@@ -391,12 +391,34 @@ export async function comprasValidasDoContato(
  */
 export function normalizarPaginaDeCompras(input: {
   pagina: number;
-  total: number;
+  total: number | null;
   limite: number;
 }): number {
   const limite = Math.max(1, Math.trunc(input.limite) || 1);
-  const totalPaginas = Math.max(1, Math.ceil(Math.max(0, input.total) / limite));
+  const totalPaginas = Math.max(1, Math.ceil(Math.max(0, input.total ?? 0) / limite));
   const pedida = Math.trunc(input.pagina);
   const pagina = Number.isFinite(pedida) && pedida >= 1 ? pedida : 1;
   return Math.min(pagina, totalPaginas);
+}
+
+
+/**
+ * O TOTAL DE COMPRAS VÁLIDAS, SEM PÁGINA.
+ *
+ * `comprasValidasDoContato({ pagina: 99 })` devolve `total` 0/null porque o
+ * range vazio não conta — e o clamp da página não pode depender do dado que a
+ * própria página inválida não traz. Esta consulta é `head: true`, só o count.
+ */
+export async function contarComprasValidasDoContato(
+  supabase: SupabaseClient,
+  orgId: string,
+  contactId: string,
+): Promise<number> {
+  const { count } = await supabase
+    .from("commercial_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("contact_id", contactId)
+    .not("status", "in", "(rascunho,cancelado)");
+  return count ?? 0;
 }

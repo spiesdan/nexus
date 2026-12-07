@@ -103,6 +103,35 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   await expect(page.getByTestId("visao-historico").locator("tbody tr")).toHaveCount(5);
   await expect(page.getByTestId("visao-historico")).toContainText("Página 1 de 2");
 
+  // "Ver produtos" troca a aba pelo estado controlado (o clique via DOM num
+  // TabsTrigger Radix ficava inerte no Chromium real). Clique e teclado.
+  const verProdutos = page.getByRole("button", { name: "Ver produtos" });
+  await verProdutos.click();
+  await expect(page.getByRole("tab", { name: "Produtos", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Visão geral", exact: true }).click();
+  await verProdutos.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Produtos", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  // Mesmo comportamento em 390.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Visão geral", exact: true }).click();
+  await page.getByRole("button", { name: "Ver produtos" }).click();
+  await expect(page.getByRole("tab", { name: "Produtos", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // 7 pedidos no MESMO dia não são recorrência — em outro contato, para não
   // mexer na paginação acima.
   const contatoMesmoDia = await criarContato(page, `Cliente Mesmo Dia ${sufixo}`);

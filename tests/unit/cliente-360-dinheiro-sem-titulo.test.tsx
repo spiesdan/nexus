@@ -45,6 +45,9 @@ function dados(temTitulo: boolean): VisaoComercialDados {
       : { pagoCents: 0, qtdTitulos: 0, temTitulo: false, saldoAbertoCents: 0 },
     ultimaCompra: null,
     fuso: "America/Sao_Paulo",
+    recorrentes: [],
+    compras: { compras: [], total: 0, pagina: 1, limite: 5 },
+    nomeCliente: "Cliente Teste",
   };
 }
 

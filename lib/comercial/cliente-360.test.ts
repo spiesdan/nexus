@@ -371,4 +371,8 @@ describe("normalizarPaginaDeCompras — nunca 'Página 3 de 2'", () => {
   it("sem compras (total 0) a única página é a 1", () => {
     expect(normalizarPaginaDeCompras({ pagina: 9, total: 0, limite })).toBe(1);
   });
+
+  it("total null (count indisponível) não vira página fora do range", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 9, total: null, limite })).toBe(1);
+  });
 });

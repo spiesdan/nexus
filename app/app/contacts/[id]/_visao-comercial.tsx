@@ -208,10 +208,12 @@ function ProdutosRecorrentes({
   contactId,
   produtos,
   fuso,
+  onVerProdutos,
 }: {
   contactId: string;
   produtos: ProdutoRecorrente[];
   fuso: string;
+  onVerProdutos?: () => void;
 }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
@@ -228,9 +230,7 @@ function ProdutosRecorrentes({
         <button
           type="button"
           className="min-h-11 text-sm font-medium text-accent-ink underline underline-offset-2"
-          onClick={() => {
-            document.querySelector<HTMLElement>('[data-tab="produtos"]')?.click();
-          }}
+          onClick={() => onVerProdutos?.()}
         >
           {t("Ver produtos")}
         </button>
@@ -396,11 +396,13 @@ export function VisaoComercial({
   dados,
   onVerPedidos,
   onVerFinanceiro,
+  onVerProdutos,
 }: {
   contactId: string;
   dados: VisaoComercialDados;
   onVerPedidos?: () => void;
   onVerFinanceiro?: () => void;
+  onVerProdutos?: () => void;
 }) {
   const t = useT();
   const { historico, financeiro } = dados;
@@ -562,6 +564,7 @@ export function VisaoComercial({
             contactId={contactId}
             produtos={dados.recorrentes}
             fuso={dados.fuso}
+            onVerProdutos={onVerProdutos}
           />
           <HistoricoDeCompras
             contactId={contactId}
