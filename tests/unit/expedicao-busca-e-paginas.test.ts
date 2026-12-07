@@ -10,23 +10,40 @@ import { describe, expect, it } from "vitest";
 const RAIZ = path.resolve(__dirname, "../..");
 const ler = (p: string) => fs.readFileSync(path.join(RAIZ, p), "utf8");
 const painel = ler("app/app/expedicao/[id]/_painel-pedidos.tsx");
+const rota = ler("app/api/v1/shipments/[id]/orders/route.ts");
 const client = ler("app/app/expedicao/[id]/_client.tsx");
 
 describe("painel de pedidos disponíveis", () => {
-  it("a lista renderiza o filtro, não a fila inteira", () => {
-    expect(painel).toContain("{filtrados.map((p) => {");
+  it("a lista renderiza a página do servidor, não a fila inteira", () => {
+    expect(painel).toContain("{lista.map((p) => {");
     expect(painel).not.toContain("{pedidos.map((p) => {");
+    // O termo e a página vão no GET; não há mais filtro em memória.
+    expect(painel).toContain('params.set("busca", buscaAplicada)');
+    expect(painel).toContain("pagina: String(pagina)");
+    expect(painel).not.toContain("filtrados");
   });
 
-  it("mostra quantos resultados e estado vazio com ação", () => {
-    expect(painel).toContain('${filtrados.length} ${t("resultados")}');
+  it("mostra total, página e estado vazio com ação", () => {
+    expect(painel).toContain('data-testid="painel-pedidos-total"');
+    expect(painel).toContain("resumo.totalPaginas");
+    expect(painel).toContain('data-testid="painel-pedidos-pagina"');
     expect(painel).toContain("Nenhum pedido com esse termo.");
     expect(painel).toContain('t("Limpar busca")');
   });
 
-  it("busca numérica coloca o número exato no topo", () => {
-    expect(painel).toMatch(/\^\\d\+\$/);
-    expect(painel).toContain("p.numero === exato || p.numero_mercos === exato");
+  it("busca numérica é do servidor", () => {
+    expect(painel).toContain('if (e.key === "Enter")');
+    expect(rota).toContain("numero.eq.");
+    expect(rota).toContain("numero_mercos.eq.");
+  });
+
+  it("status é filtrado no servidor e o painel volta à página 1", () => {
+    expect(rota).toContain("status: z.enum([...STATUS_EMBARCAVEIS])");
+    expect(rota).toContain('q.eq("status", status)');
+    expect(painel).toContain('params.set("status", status)');
+    expect(painel).toContain("STATUS_EMBARCAVEIS.map");
+    expect(painel).toContain("setStatus(e.target.value);");
+    expect(painel).toContain("setPagina(1);");
   });
 
   it("seleção visível: checkbox, linha marcada, contador e ação com número", () => {

@@ -28,8 +28,11 @@ type CorpoPedidos = {
 
 /** Interpreta uma condição do `or=` como o PostgREST faria, sem DSL. */
 function parteCasa(parte: string, linha: Linha): boolean {
-  const inId = parte.match(/^id\.in\.\((.*)\)$/);
-  if (inId) return (inId[1] ?? "").split(",").filter(Boolean).includes(String(linha.id));
+  const inId = parte.match(/^(id|contact_id)\.in\.\((.*)\)$/);
+  if (inId) {
+    const campo = inId[1] === "contact_id" ? "contact_id" : "id";
+    return (inId[2] ?? "").split(",").filter(Boolean).includes(String(linha[campo]));
+  }
   const m = parte.match(/^([a-z_.]+)\.(ilike|eq)\.(.*)$/i);
   if (!m) throw new Error(`condição inesperada no or=: ${parte}`);
   const campo = m[1] ?? "";
@@ -61,7 +64,11 @@ function clienteFalso(tabelas: Record<string, Linha[]>) {
       };
       q.ilike = (campo: string, padrao: string) => {
         const alvo = padrao.replace(/%/g, "").toLowerCase();
-        filtros.push((r) => String(r[campo] ?? "").toLowerCase().includes(alvo));
+        filtros.push((r) =>
+          String(r[campo] ?? "")
+            .toLowerCase()
+            .includes(alvo),
+        );
         return q;
       };
       q.not = (campo: string, _op: string, valor: string) => {
@@ -78,6 +85,8 @@ function clienteFalso(tabelas: Record<string, Linha[]>) {
         return q;
       };
       q.order = () => q;
+      // A pré-consulta de contatos usa .order().limit(500).
+      q.limit = () => q;
       q.range = (de: number, ate: number) => {
         faixa = [de, ate];
         return q;
@@ -118,10 +127,42 @@ const CARGAS: Linha[] = [
 ];
 
 const PEDIDOS: Linha[] = [
-  { id: "p1", organization_id: ORG, numero: 1, cliente_nome: "Cabo Flexível 3m", cidade: "Joinville", status: "aprovado", created_at: "2026-11-28T10:00:00Z" },
-  { id: "p2", organization_id: ORG, numero: 2, cliente_nome: "Cabo 5m", cidade: "Joinville", status: "aprovado", created_at: "2026-11-28T09:00:00Z" },
-  { id: "p3", organization_id: ORG, numero: 3, cliente_nome: "Chave Philips", cidade: "Blumenau", status: "aprovado", created_at: "2026-11-28T08:00:00Z" },
-  { id: "p4", organization_id: ORG, numero: 4, cliente_nome: "Detergente 500ml", cidade: "Itajaí", status: "aprovado", created_at: "2026-11-28T07:00:00Z" },
+  {
+    id: "p1",
+    organization_id: ORG,
+    numero: 1,
+    cliente_nome: "Cabo Flexível 3m",
+    cidade: "Joinville",
+    status: "aprovado",
+    created_at: "2026-11-28T10:00:00Z",
+  },
+  {
+    id: "p2",
+    organization_id: ORG,
+    numero: 2,
+    cliente_nome: "Cabo 5m",
+    cidade: "Joinville",
+    status: "aprovado",
+    created_at: "2026-11-28T09:00:00Z",
+  },
+  {
+    id: "p3",
+    organization_id: ORG,
+    numero: 3,
+    cliente_nome: "Chave Philips",
+    cidade: "Blumenau",
+    status: "aprovado",
+    created_at: "2026-11-28T08:00:00Z",
+  },
+  {
+    id: "p4",
+    organization_id: ORG,
+    numero: 4,
+    cliente_nome: "Detergente 500ml",
+    cidade: "Itajaí",
+    status: "aprovado",
+    created_at: "2026-11-28T07:00:00Z",
+  },
 ];
 
 let fake: ReturnType<typeof clienteFalso>;
@@ -133,7 +174,12 @@ beforeEach(() => {
     user: { id: "u1" },
     org: { orgId: ORG, role: "agent" },
   } as never);
-  fake = clienteFalso({ shipments: CARGAS, shipment_orders: [], commercial_orders: PEDIDOS, contacts: [] });
+  fake = clienteFalso({
+    shipments: CARGAS,
+    shipment_orders: [],
+    commercial_orders: PEDIDOS,
+    contacts: [],
+  });
   vi.mocked(createClient).mockResolvedValue(fake as never);
 });
 
