@@ -627,6 +627,14 @@ export function CargaClient({
    * "rodar" era o que deixava o dono confuso (auditoria 71, P0).
    */
   const modo: "montagem" | "operacao" = carga.status === "montando" ? "montagem" : "operacao";
+  /**
+   * "Editar" substitui o antigo "Veículo": mesmos três campos (placa, tipo,
+   * motorista) e as mesmas permissões de antes — agent+ em montagem/em rota;
+   * carga concluída só manager+ (mesmo guard do PATCH).
+   */
+  const podeEditarCarga =
+    (podeOperar && (carga.status === "montando" || carga.status === "em_rota")) ||
+    (carga.status === "concluida" && podeEditarEquipe);
   const aberta = abertaId === "" ? null : (abertaId ?? proxima?.id ?? null);
   const pctConcluido = itens.length > 0 ? Math.round((concluidas.length / itens.length) * 100) : 0;
 
@@ -988,6 +996,19 @@ export function CargaClient({
                   <Truck size={16} aria-hidden />
                 </Link>
               </Button>
+              {podeEditarCarga ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11 min-w-11 px-3 sm:min-w-0 sm:px-4"
+                  onClick={abrirVeiculo}
+                  aria-label={t("Editar")}
+                  data-testid="editar-carga"
+                >
+                  <PencilSimple size={16} aria-hidden />
+                  <span className="ml-1.5 hidden sm:inline">{t("Editar")}</span>
+                </Button>
+              ) : null}
               {/* UMA ação em destaque: a do próximo passo, promovida do
                   cartão para o cabeçalho. Veículo e demais ações ficam no
                   menu — nada compete com a próxima ação. */}
@@ -998,16 +1019,6 @@ export function CargaClient({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {podeOperar && (carga.status === "montando" || carga.status === "em_rota") && (
-                    <DropdownMenuItem onSelect={abrirVeiculo}>
-                      <PencilSimple size={14} aria-hidden /> {t("Veículo")}
-                    </DropdownMenuItem>
-                  )}
-                  {carga.status === "concluida" && podeEditarEquipe ? (
-                    <DropdownMenuItem onSelect={abrirVeiculo}>
-                      <PencilSimple size={14} aria-hidden /> {t("Motorista/Veículo")}
-                    </DropdownMenuItem>
-                  ) : null}
                   <DropdownMenuItem asChild>
                     <Link href={`/api/v1/shipments/${carga.id}/romaneio`} target="_blank" rel="noopener noreferrer">
                       <FileText size={14} aria-hidden /> {textos.romaneio}
