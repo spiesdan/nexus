@@ -113,6 +113,7 @@ expedicao-lacunas-qa.spec.ts
 expedicao-acao-do-cabecalho.spec.ts
 expedicao-adicionar-por-item.spec.ts
 expedicao-editar-carga.spec.ts
+expedicao-painel-busca-servidor.spec.ts
 expedicao-nova-barra-mobile.spec.ts
 expedicao-fila-205-elegiveis.spec.ts
 expedicao-rotas-390.spec.ts

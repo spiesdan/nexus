@@ -21,6 +21,8 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { comoMoeda } from "@/lib/format/moeda";
 import { NumeroDoPedido } from "@/components/pedidos/numero-do-pedido";
+import { resumoDaPagina } from "@/lib/expedicao/fila-da-expedicao";
+import { STATUS_EMBARCAVEIS } from "@/lib/schemas/expedicao";
 import { cn } from "@/lib/utils";
 
 interface Elegivel {
@@ -40,7 +42,16 @@ interface Resposta {
   data: {
     carga_status: string;
     pedidos: Elegivel[];
-    em_outra_rota: { id: string; numero: number; numero_mercos?: number | null; cliente_nome: string }[];
+    em_outra_rota: {
+      id: string;
+      numero: number;
+      numero_mercos?: number | null;
+      cliente_nome: string;
+    }[];
+    /** Total de elegíveis na fila (com a busca), não só a página. */
+    total: number;
+    pagina: number;
+    limite: number;
   };
 }
 
@@ -58,11 +69,18 @@ export function PainelDePedidosDisponiveis({
   aoAdicionar: () => void | Promise<void>;
 }) {
   const t = useT();
+  /** A página do painel é a mesma 50 da fila da nova carga. */
+  const LIMITE = 50;
   const [pedidos, setPedidos] = React.useState<Elegivel[] | null>(null);
   const [ocupados, setOcupados] = React.useState<Resposta["data"]["em_outra_rota"]>([]);
   const [erro, setErro] = React.useState(false);
+  /** Texto do campo; o termo que vai ao servidor é o aplicado (debounce/Enter). */
   const [busca, setBusca] = React.useState("");
+  const [buscaAplicada, setBuscaAplicada] = React.useState("");
   const [status, setStatus] = React.useState("");
+  const [pagina, setPagina] = React.useState(1);
+  const [total, setTotal] = React.useState(0);
+  const [carregando, setCarregando] = React.useState(true);
   const [selecionados, setSelecionados] = React.useState<Set<string>>(new Set());
   const [salvando, setSalvando] = React.useState(false);
   /**
@@ -75,51 +93,75 @@ export function PainelDePedidosDisponiveis({
    */
   const [adicionandoId, setAdicionandoId] = React.useState<string | null>(null);
   const buscaRef = React.useRef<HTMLInputElement>(null);
+  /** Timer do debounce da busca; Enter e unmount o cancelam. */
+  const debounceRef = React.useRef<number | null>(null);
 
+  /**
+   * A BUSCA É DO SERVIDOR.
+   *
+   * Antes o GET vinha sem `busca`/`pagina`: a tela recebia os 50 mais novos e
+   * filtrava em memória. Com 528 elegíveis, o pedido 19740 (61º) não existia
+   * nessa página e a busca não tinha o que achar. Agora o termo e a página vão
+   * no GET, e o `total` da resposta é o da fila inteira — não o da página.
+   */
   const carregar = React.useCallback(async () => {
     setErro(false);
-    setPedidos(null);
-    setSelecionados(new Set());
+    setCarregando(true);
     try {
-      const corpo = await apiClient.get<Resposta>(`/api/v1/shipments/${cargaId}/orders`);
-      setPedidos(corpo?.data?.pedidos ?? []);
+      const params = new URLSearchParams({ pagina: String(pagina), limite: String(LIMITE) });
+      if (buscaAplicada !== "") params.set("busca", buscaAplicada);
+      if (status !== "") params.set("status", status);
+      const corpo = await apiClient.get<Resposta>(
+        `/api/v1/shipments/${cargaId}/orders?${params.toString()}`,
+      );
+      const lista = corpo?.data?.pedidos ?? [];
+      const totalNovo = corpo?.data?.total ?? 0;
+      setPedidos(lista);
       setOcupados(corpo?.data?.em_outra_rota ?? []);
+      setTotal(totalNovo);
+      // O último item da página pode ter acabado de entrar na carga: se a
+      // página ficou fora do alcance, o resumo manda voltar para a última.
+      const ajuste = resumoDaPagina(totalNovo, pagina, LIMITE);
+      if (ajuste.pagina !== pagina) setPagina(ajuste.pagina);
     } catch (e) {
       setErro(true);
       showApiError(e);
+    } finally {
+      setCarregando(false);
     }
-  }, [cargaId]);
+  }, [cargaId, buscaAplicada, status, pagina]);
 
   React.useEffect(() => {
+    // `carregar` só toca estado depois do fetch; é a busca do servidor, não
+    // derivação de render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void carregar();
   }, [carregar]);
 
-  const statusDisponiveis = React.useMemo(
-    () => [...new Set((pedidos ?? []).map((p) => p.status))].sort(),
-    [pedidos],
-  );
+  React.useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    };
+  }, []);
 
-  const filtrados = React.useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    const encontrados = (pedidos ?? []).filter((p) => {
-      if (status !== "" && p.status !== status) return false;
-      if (termo === "") return true;
-      return [numeroDoPedido(p.numero), p.numero_mercos, p.cliente_nome, p.cidade, p.endereco_entrega]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(termo));
-    });
-    // Busca por número: o pedido daquele número vem PRIMEIRO. Quem só tem o
-    // número em cliente/cidade continua na lista, mas não compete com ele.
-    if (/^\d+$/.test(termo)) {
-      const exato = Number(termo);
-      encontrados.sort((a, b) => {
-        const pontos = (p: Elegivel) =>
-          p.numero === exato || p.numero_mercos === exato ? 0 : 1;
-        return pontos(a) - pontos(b);
-      });
-    }
-    return encontrados;
-  }, [pedidos, busca, status]);
+  /** Digitar espera 350 ms; Enter aplica na hora. */
+  function digitarBusca(valor: string) {
+    setBusca(valor);
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => {
+      setBuscaAplicada(valor.trim());
+      setPagina(1);
+    }, 350);
+  }
+
+  function aplicarBusca() {
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    setBuscaAplicada(busca.trim());
+    setPagina(1);
+  }
+
+  const resumo = resumoDaPagina(total, pagina, LIMITE);
+  const lista = pedidos ?? [];
 
   function alternar(id: string) {
     setSelecionados((atual) => {
@@ -133,7 +175,7 @@ export function PainelDePedidosDisponiveis({
   function selecionarFiltrados() {
     setSelecionados((atual) => {
       const proximo = new Set(atual);
-      for (const p of filtrados) proximo.add(p.id);
+      for (const p of lista) proximo.add(p.id);
       return proximo;
     });
   }
@@ -165,7 +207,11 @@ export function PainelDePedidosDisponiveis({
   const desabilitado = !podeOperar || salvando || adicionandoId !== null;
 
   return (
-    <Card id="painel-pedidos-disponiveis" data-testid="painel-pedidos-disponiveis" className="scroll-mt-44 min-w-0 overflow-hidden p-0">
+    <Card
+      id="painel-pedidos-disponiveis"
+      data-testid="painel-pedidos-disponiveis"
+      className="min-w-0 scroll-mt-44 overflow-hidden p-0"
+    >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-stage-2/60 px-3.5 py-2.5">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
@@ -183,7 +229,7 @@ export function PainelDePedidosDisponiveis({
             variant="ghost"
             className="min-h-11"
             onClick={() => void carregar()}
-            disabled={salvando}
+            disabled={salvando || carregando}
           >
             {t("Atualizar")}
           </Button>
@@ -195,19 +241,28 @@ export function PainelDePedidosDisponiveis({
           <input
             ref={buscaRef}
             value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder={t("Pedido, número do Mercos, cliente, cidade ou endereço…")}
+            onChange={(e) => digitarBusca(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                aplicarBusca();
+              }
+            }}
+            placeholder={t("Pedido, número do Mercos, cliente ou endereço…")}
             aria-label={t("Buscar pedido disponível")}
             className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text"
           />
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPagina(1);
+            }}
             aria-label={t("Filtrar por status")}
             className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text sm:w-48"
           >
             <option value="">{t("Todos os status")}</option>
-            {statusDisponiveis.map((s) => (
+            {STATUS_EMBARCAVEIS.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -221,7 +276,7 @@ export function PainelDePedidosDisponiveis({
             description={t("A fila de embarque não respondeu. Tente de novo.")}
             onRetry={() => void carregar()}
           />
-        ) : pedidos === null ? (
+        ) : carregando ? (
           <div className="space-y-2" aria-busy="true" aria-label={t("Carregando pedidos")}>
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-14 animate-pulse rounded-lg bg-muted" />
@@ -236,9 +291,9 @@ export function PainelDePedidosDisponiveis({
                 variant="outline"
                 className="min-h-11"
                 onClick={selecionarFiltrados}
-                disabled={filtrados.length === 0 || desabilitado}
+                disabled={lista.length === 0 || desabilitado}
               >
-                {t("Selecionar resultados filtrados")} ({filtrados.length})
+                {t("Selecionar esta página")} ({lista.length})
               </Button>
               <Button
                 type="button"
@@ -250,14 +305,17 @@ export function PainelDePedidosDisponiveis({
               >
                 {t("Limpar seleção")}
               </Button>
-              <span className="text-[11px] text-text-subtle" role="status">
-                {busca.trim() !== "" || status !== ""
-                  ? `${filtrados.length} ${t("resultados")}`
-                  : `${pedidos.length} ${t("pedidos")}`}
+              <span
+                className="text-[11px] text-text-subtle tabular-nums"
+                role="status"
+                data-testid="painel-pedidos-total"
+              >
+                {resumo.inicio}–{resumo.fim} {t("de")} {total} {t("pedidos")} · {t("página")}{" "}
+                {resumo.pagina} {t("de")} {resumo.totalPaginas}
               </span>
             </div>
 
-            {pedidos.length > 0 && filtrados.length === 0 && (
+            {total === 0 && (buscaAplicada !== "" || status !== "") && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm">
                 <p className="font-medium text-text">{t("Nenhum pedido com esse termo.")}</p>
                 <Button
@@ -265,20 +323,26 @@ export function PainelDePedidosDisponiveis({
                   size="sm"
                   variant="outline"
                   className="mt-3 min-h-11"
-                  onClick={() => { setBusca(""); setStatus(""); }}
+                  onClick={() => {
+                    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+                    setBusca("");
+                    setBuscaAplicada("");
+                    setStatus("");
+                    setPagina(1);
+                  }}
                 >
                   {t("Limpar busca")}
                 </Button>
               </div>
             )}
-            {pedidos.length === 0 && (
+            {total === 0 && buscaAplicada === "" && status === "" && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 {t("Nenhum pedido aguardando embarque nesta organização.")}
               </div>
             )}
-            {(pedidos.length > 0 || ocupados.length > 0) && (
+            {(lista.length > 0 || ocupados.length > 0) && (
               <ul className="divide-y divide-border rounded-lg border border-border">
-                {filtrados.map((p) => {
+                {lista.map((p) => {
                   const marcado = selecionados.has(p.id);
                   return (
                     <li
@@ -291,7 +355,8 @@ export function PainelDePedidosDisponiveis({
                       <label htmlFor={`pedido-${p.id}`} className="min-w-0 flex-1 cursor-pointer">
                         <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                           <span className="text-sm font-medium text-text">
-                            <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} /> · {p.cliente_nome}
+                            <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} /> ·{" "}
+                            {p.cliente_nome}
                           </span>
                           <span className="text-xs text-text tabular-nums">
                             {comoMoeda(p.total_cents, "BRL")}
@@ -355,16 +420,57 @@ export function PainelDePedidosDisponiveis({
                     key={`ocupado-${p.id}`}
                     className="flex items-start gap-3 bg-muted/30 px-3 py-2.5 text-muted-foreground"
                   >
-                    <input type="checkbox" disabled checked={false} className="mt-1 h-5 w-5 shrink-0" aria-label={t("Indisponível")} />
+                    <input
+                      type="checkbox"
+                      disabled
+                      checked={false}
+                      className="mt-1 h-5 w-5 shrink-0"
+                      aria-label={t("Indisponível")}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="text-sm">
-                        <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} /> · {p.cliente_nome}
+                        <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} /> ·{" "}
+                        {p.cliente_nome}
                       </span>
-                      <span className="block text-[11px] text-warning-fg">{t("Já em outra rota")}</span>
+                      <span className="block text-[11px] text-warning-fg">
+                        {t("Já em outra rota")}
+                      </span>
                     </span>
                   </li>
                 ))}
               </ul>
+            )}
+
+            {resumo.totalPaginas > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    data-testid="painel-pedidos-pagina-anterior"
+                    onClick={() => setPagina((p) => Math.max(1, p - 1))}
+                    disabled={resumo.pagina <= 1 || carregando}
+                  >
+                    {t("Anterior")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    data-testid="painel-pedidos-pagina-proxima"
+                    onClick={() => setPagina((p) => Math.min(resumo.totalPaginas, p + 1))}
+                    disabled={resumo.pagina >= resumo.totalPaginas || carregando}
+                  >
+                    {t("Próxima")}
+                  </Button>
+                </div>
+                <span className="text-[11px] text-text-subtle" data-testid="painel-pedidos-pagina">
+                  {t("Página")} {resumo.pagina} {t("de")} {resumo.totalPaginas}
+                </span>
+              </div>
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
