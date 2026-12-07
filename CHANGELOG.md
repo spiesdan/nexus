@@ -8,6 +8,84 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.11.2] — 2026-12-07
+
+### Adicionado
+
+- **Backup com retenção configurável, update recusa deploy concorrente e rollback documentado** O `backup.sh` passou a aceitar `BACKUP_RETENTION` (padrão 14, o que já existia):
+  quem emite nota fiscal escolhe guardar 30 dias sem editar o script, e o teste
+  prova que `BACKUP_RETENTION=3` mantém 3 arquivos, não 14.
+
+  O `update.sh` ganhou o lock que a política citava e nenhum script aplicava:
+  `flock` em `.git/nexus-update.lock` (na raiz em instalação sem git), adquirido
+  antes de qualquer efeito. Dois deploys ao mesmo tempo agora terminam com o
+  segundo recusado em vez de recriar o parque em paralelo. O arquivo fica dentro de
+  `.git/` porque um `.update.lock` não rastreado na raiz faz o próprio
+  `git checkout` do update abortar.
+
+  O `docs/runbooks/deploy.md` ganhou a seção de rollback por tag de imagem, que não
+  existia: as sete tags no `.env`, os `-f` certos para cada tipo de instalação, a
+  prova e o limite (rollback de imagem não desfaz migration). Ele também deixou de
+  tratar o Traefik da hospedagem como padrão de toda VPS: os dois caminhos (Caddy
+  do compose × proxy do host) aparecem com o comando, a verificação e o significado
+  do 404 de cada um — passar os dois `-f` numa instalação com Caddy aborta o `up`,
+  e esquecer o override numa com Traefik derruba o domínio em 404.
+
+- **Um comando diz se a instalação está saudável** `hostgator-setup-kit/saude.sh` lê o estado da instalação e responde em uma tela:
+  contêiner unhealthy ou parado, disco, RAM, swap, idade do último backup do banco,
+  se existe backup agendado, validade do certificado fiscal A1 (e `.pfx` truncado),
+  versão em execução contra a última release publicada, HTTP e validade do TLS.
+  O alerta de borda nomeia o proxy que a instalação realmente usa (Caddy do compose
+  ou proxy do host), em vez de assumir Traefik.
+
+  Ele é **somente leitura**: não sobe, não reinicia, não escreve arquivo e não toca
+  no `.env`. Sai com 0 (tudo ok), 1 (alerta) ou 2 (não deu para inspecionar), o que
+  permite usá-lo numa rotina que só avisa quando há anomalia. `--json` para
+  máquina, `--quiet` para silêncio quando está tudo bem.
+
+  O runbook `docs/runbooks/operacao-vps.md` traz o baseline medido da instalação de
+  produção, os limites de cada sinal e as lacunas que ainda não têm monitoramento —
+  a principal é que o `backup.sh` só roda dentro do `update.sh`, então uma semana
+  sem deploy é uma semana sem backup.
+
+### Alterado
+
+- **"Editar" a placa e o motorista da carga fica visível no cabeçalho** Na ficha da carga, a correção de placa, veículo e motorista estava escondida no
+  menu "…" com o rótulo "Veículo". Agora é um botão **Editar** no cabeçalho, no
+  desktop e no celular, abrindo o mesmo diálogo. Em carga concluída, só gerente
+  edita — a regra não mudou.
+
+### Corrigido
+
+- **Leitura de buscas não vira "nenhuma busca" quando falha** Quando a leitura da lista falhava, a aba Pesquisas mostrava o vazio como se não
+  houvesse buscas. Agora o erro aparece com "Tentar de novo", e lista com
+  exatamente 100 itens avisa que está mostrando as 100 mais recentes. Nada muda
+  para quem tem menos de 100 buscas.
+
+- **Lista de expedição não estoura mais a URL do banco** A lista de expedição montava uma URL com todos os `order_id` e todos os
+  `destination_id` da organização. Com ~200 e ~300 UUIDs o proxy do banco
+  respondia **414 URI Too Long** e a tela não abria — medido em produção em
+  07/12/2026 (41 respostas 414 em 12 h).
+
+  Os campos das paradas agora vêm embutidos na consulta de cargas pela própria
+  chave estrangeira, sem lista de ids. A busca de `GET /api/v1/shipments` pelo
+  cliente seguiu o mesmo caminho: filtra pelo pedido embutido em vez de mandar os
+  ids das cargas na URL. Nenhum dado muda; a carga sem pedidos continua na
+  listagem sem busca.
+
+- **Import do Mercos volta a criar pedido novo e não morre por um pedido** O worker chamava `faltandoNoEnderecoDeEntrega()` sem importar a função: todo
+  pedido novo estourava `ReferenceError`, o laço morria e o run terminava como
+  `worker` — em produção, nenhum pedido criado desde 04/12.
+
+  A validação e a chamada do importador foram para um módulo próprio, que importa
+  a função explicitamente e tem teste estático contra identificador solto. O laço
+  agora isola erro por pedido: um pedido com problema vira uma linha do relatório
+  com número e motivo, e os seguintes continuam.
+
+- **Rodapé do novo pedido diz "1 item", não "1 itens"** No celular, o rodapé do novo pedido mostrava **1 itens · 2 un** quando havia
+  um único item. A contagem agora usa singular para 1 e plural para o resto, no
+  rodapé e no resumo: **1 item · 2 un**, **3 itens · 5 un**.
+
 ## [3.11.1] — 2026-12-07
 
 ### Corrigido
@@ -10248,7 +10326,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.11.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.11.2...HEAD
+[3.11.2]: https://github.com/spiesdan/nexus/compare/v3.11.1...v3.11.2
 [3.11.1]: https://github.com/spiesdan/nexus/compare/v3.11.0...v3.11.1
 [3.11.0]: https://github.com/spiesdan/nexus/compare/v3.10.3...v3.11.0
 [3.10.3]: https://github.com/spiesdan/nexus/compare/v3.10.2...v3.10.3
