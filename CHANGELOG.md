@@ -8,6 +8,32 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [3.11.0] — 2026-12-07
+
+### Adicionado
+
+- **Cliente 360: total pago, produtos recorrentes e última compra** A ficha do contato ganha a base de três agregações: total pago por pagamento
+  (títulos ligados por `order_id`, com quantidade, existência de título e saldo
+  aberto), produtos recorrentes (2+ pedidos distintos, com quantidade, valor e
+  última compra) e a última compra válida com os itens na ordem do pedido. A regra
+  de venda válida é a mesma do painel (sem rascunho/cancelado); título sem pedido
+  não é atribuído ao cliente. Ainda sem mudança de tela.
+
+- **Indicadores mostram pedidos por cidade, com Hoje e Mês** O painel de Indicadores ganhou o widget **Pedidos por cidade**: cada cidade (com
+  sua UF) aparece com pedidos, valor dos pedidos, faturado, recebido, participação
+  e clientes. O seletor Hoje/Mês troca o recorte do widget inteiro, inclusive os
+  totais do rodapé, e a participação fecha em 100,0% no período escolhido.
+
+  A linha abre a lista certa: cidade/UF leva aos pedidos daquela cidade; “Sem
+  cidade” leva aos pedidos sem contato ou sem cidade no cadastro; “sem UF” e “UF
+  divergente” levam aos clientes para corrigir o cadastro. Cidade e UF diferentes
+  nunca são somadas na mesma linha — Irati-SC e Irati-PR aparecem separadas, com
+  aviso textual.
+
+  Recebido só conta pagamentos de títulos ligados aos pedidos do período; cidade
+  sem título vinculado mostra “—”, e cidade com título e nenhum pagamento mostra
+  R$ 0,00.
+
 ## [3.10.3] — 2026-12-06
 
 ### Corrigido
@@ -10212,7 +10238,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.10.3...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v3.11.0...HEAD
+[3.11.0]: https://github.com/spiesdan/nexus/compare/v3.10.3...v3.11.0
 [3.10.3]: https://github.com/spiesdan/nexus/compare/v3.10.2...v3.10.3
 [3.10.2]: https://github.com/spiesdan/nexus/compare/v3.10.1...v3.10.2
 [3.10.1]: https://github.com/spiesdan/nexus/compare/v3.10.0...v3.10.1
