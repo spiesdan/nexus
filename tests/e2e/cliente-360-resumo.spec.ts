@@ -98,3 +98,37 @@ test("cliente 360: resumo comercial bate com o banco e mostra a última compra",
     fullPage: false,
   });
 });
+
+test("cliente 360: atalhos do bloco sem título trocam de aba de verdade", async ({ page }) => {
+  const carimbo = Date.now();
+  const sufixo = String(carimbo).slice(-6);
+  await entrar(page);
+  const produtoId = await semearProduto(page, `Produto Atalho ${sufixo}`);
+  const contatoResp = await page.request.post("/api/v1/contacts", {
+    data: { display_name: `Cliente Atalho ${sufixo}`, source: "manual", cidade: "Mafra", uf: "SC" },
+  });
+  expect(contatoResp.status(), "não deu para semear o contato").toBe(201);
+  const contatoId = ((await contatoResp.json()) as { data: { contact: { id: string } } }).data
+    .contact.id;
+  await semearPedido(page, `Cliente Atalho ${sufixo}`, {
+    produtoId,
+    contactId: contatoId,
+    precoCents: 15000,
+  });
+
+  await page.goto(`/app/contacts/${contatoId}`);
+  await expect(page.getByTestId("aviso-sem-titulo")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("visao-total-pago")).toContainText("Não controlado aqui");
+
+  await page.getByRole("button", { name: "Ver pedidos do cliente" }).click();
+  await expect(page.getByRole("tab", { name: "Pedidos" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Visão geral" }).click();
+  await page.getByRole("button", { name: "Abrir financeiro" }).click();
+  await expect(page.getByRole("tab", { name: "Financeiro" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+});

@@ -30,12 +30,12 @@ const DEFINICOES = [
   [
     "def-total-pago",
     "Total pago",
-    "Soma dos pagamentos vinculados aos títulos destes pedidos; é por pagamento, não por status do título.",
+    "Soma dos pagamentos vinculados aos títulos destes pedidos; é por pagamento, não por status do título. Sem título no Nexus, não é controlado aqui.",
   ],
   [
     "def-saldo",
     "Saldo em aberto",
-    'Soma do saldo dos títulos vinculados a estes pedidos; não é "total comprado − total pago". Sem título, —.',
+    'Soma do saldo dos títulos vinculados a estes pedidos; não é "total comprado − total pago". Sem título no Nexus, não é controlado aqui.',
   ],
   ["def-pedidos", "Pedidos", "Pedidos válidos; não inclui rascunho nem cancelado."],
   ["def-ticket", "Ticket médio", "Total comprado ÷ número de pedidos válidos."],
@@ -189,23 +189,21 @@ function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
 export function VisaoComercial({
   contactId,
   dados,
+  onVerPedidos,
+  onVerFinanceiro,
 }: {
   contactId: string;
   dados: VisaoComercialDados;
+  onVerPedidos?: () => void;
+  onVerFinanceiro?: () => void;
 }) {
   const t = useT();
   const { historico, financeiro } = dados;
   const semCompras = historico.qtd_pedidos === 0;
   const semTitulo = !financeiro.temTitulo;
   const saldo = financeiro.saldoAbertoCents;
-  const saldoTexto = semTitulo ? "—" : comoMoeda(saldo, "BRL");
-  const saldoTom = semTitulo
-    ? "sem título"
-    : saldo > 0
-      ? "em aberto"
-      : saldo < 0
-        ? "crédito"
-        : "quitado";
+  const saldoTexto = comoMoeda(saldo, "BRL");
+  const saldoTom = saldo > 0 ? "em aberto" : saldo < 0 ? "crédito" : "quitado";
 
   return (
     <div className="space-y-4">
@@ -244,12 +242,14 @@ export function VisaoComercial({
                 testid="visao-total-pago"
                 apoio={
                   semTitulo
-                    ? t("sem título financeiro")
+                    ? t("nenhum título no Nexus")
                     : `${financeiro.qtdTitulos} ${t("títulos")}`
                 }
               >
                 {semTitulo ? (
-                  <span aria-label={t("não disponível: sem título financeiro")}>—</span>
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {t("Não controlado aqui")}
+                  </span>
                 ) : (
                   comoMoeda(financeiro.pagoCents, "BRL")
                 )}
@@ -259,10 +259,12 @@ export function VisaoComercial({
                 definicao="def-saldo"
                 testid="visao-saldo"
                 principal
-                apoio={saldoTom}
+                apoio={semTitulo ? t("sem título no Nexus para calcular o saldo") : saldoTom}
               >
                 {semTitulo ? (
-                  <span aria-label={t("não disponível: sem título financeiro")}>—</span>
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {t("Não controlado aqui")}
+                  </span>
                 ) : (
                   <span
                     className={cn(
@@ -312,6 +314,38 @@ export function VisaoComercial({
                 )}
               </Numero>
             </dl>
+
+            {semTitulo ? (
+              <div
+                data-testid="aviso-sem-titulo"
+                className="mt-4 rounded-lg border border-info/40 bg-info-bg p-3 text-xs text-info-fg"
+              >
+                <p className="font-medium">
+                  {t("O total pago e o saldo saem dos títulos financeiros.")}
+                </p>
+                <p className="mt-0.5">
+                  {t(
+                    "Nenhum título foi gerado para este cliente — pedido importado chega como entregue e não passa pelo faturamento daqui. Para lançar, use o financeiro.",
+                  )}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-xs font-medium text-text"
+                    onClick={() => onVerPedidos?.()}
+                  >
+                    {t("Ver pedidos do cliente")}
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-xs font-medium text-text"
+                    onClick={() => onVerFinanceiro?.()}
+                  >
+                    {t("Abrir financeiro")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </>
         )}
       </section>
