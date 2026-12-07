@@ -65,6 +65,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "contrato transversal de viewport da aba de rotas (J4): abas sem corte, aviso de próxima ação sem sobreposição e folga do dock em 390 — mede layout, não o fluxo até a rota",
   "expedicao-mapa-sem-sobreposicao":
     "contrato transversal de layout da rota (J4): interseção mapa × lista × Fora do mapa em 1440/390 com 28, 1 e 0 paradas — mede o layout, não o fluxo até a rota",
+  "cliente-360-resumo":
+    "contrato transversal da ficha do cliente (J10): resumo comercial e última compra com números do servidor — não é a jornada de venda",
   "capturas-1053-barra":
     "evidência visual da barra do editor (J10): item e total reais com as três ações em 1440/390 — ferramenta de captura no CI, não uma jornada nova",
   "capturas-1054-seletor":

@@ -2,12 +2,10 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
 import { useT } from "@/hooks/i18n/useT";
 import { PencilSimple } from "@/lib/ui/icons";
-import { comoMoeda } from "@/lib/format/moeda";
-import { ROTULO_RECOMPRA } from "@/lib/comercial/radar-compras";
+import { ROTULO_RECOMPRA, type HistoricoCompra } from "@/lib/comercial/radar-compras";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import type { Contact } from "@/lib/types/contacts";
@@ -26,16 +24,18 @@ import { useResumo360 } from "./_resumo360";
 export function Cabecalho360({
   contact,
   contactId,
+  historico,
   onEdit,
 }: {
   contact: Contact;
   contactId: string;
+  historico: HistoricoCompra;
   onEdit: () => void;
 }) {
-  const { resumo, isLoading } = useResumo360(contactId);
+  const { resumo } = useResumo360(contactId);
   const t = useT();
   const displayName = rotuloDoContato(contact);
-  const h = resumo?.historico ?? null;
+  const h = historico;
   const linhasDeContato = [
     contact.email,
     contact.phone_number ? phoneForDisplay(contact.phone_number) : null,
@@ -70,34 +70,11 @@ export function Cabecalho360({
         {contact.is_blocked && <Badge variant="warning">{t("Bloqueado")}</Badge>}
         {contact.is_anonymized && <Badge variant="destructive">{t("Anonimizado")}</Badge>}
       </div>
-      {isLoading ? (
-        <Skeleton className="h-12 w-72" />
-      ) : h ? (
-        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <div>
-            <dt className="text-xs text-muted-foreground uppercase">{t("Última compra")}</dt>
-            <dd className="font-medium text-text tabular-nums">
-              {h.ultima_compra.split("-").reverse().join("/")} · {t("há")} {h.dias_sem_compra}d
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground uppercase">{t("Valor acumulado")}</dt>
-            <dd className="font-medium text-text tabular-nums">
-              {comoMoeda(h.faturamento_cents, "BRL")} · {h.qtd_pedidos} {t("pedido(s)")}
-            </dd>
-          </div>
-          {resumo && resumo.leadsAbertos > 0 ? (
-            <div>
-              <dt className="text-xs text-muted-foreground uppercase">
-                {t("Negócios em aberto")}
-              </dt>
-              <dd className="font-medium text-text tabular-nums">{resumo.leadsAbertos}</dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("Ainda sem compras registradas.")}</p>
-      )}
+      {resumo && resumo.leadsAbertos > 0 ? (
+        <Badge variant="info">
+          {t("Negócios em aberto")}: {resumo.leadsAbertos}
+        </Badge>
+      ) : null}
     </header>
   );
 }

@@ -47,8 +47,10 @@ export interface ItemDaUltimaCompra {
 }
 
 export interface UltimaCompraComItens {
+  id: string;
   data: string;
   numero: number;
+  status: string;
   totalCents: number;
   itens: ItemDaUltimaCompra[];
 }
@@ -245,8 +247,10 @@ export async function ultimaCompraComItens(
   }));
 
   return {
+    id: ultimo.id,
     data: ultimo.created_at,
     numero: ultimo.numero,
+    status: ultimo.status,
     totalCents: numero(ultimo.total_cents),
     itens,
   };

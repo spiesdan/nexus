@@ -29,6 +29,7 @@ import {
   formatarDocumento,
 } from "@/lib/contacts/documento-do-cadastro";
 import { Cabecalho360 } from "./_cabecalho360";
+import { VisaoComercial, type VisaoComercialDados } from "./_visao-comercial";
 import { ProdutosDoContato } from "./_produtos";
 import { OportunidadesDoContato } from "./_oportunidades";
 import { WhatsappDoContato } from "./_whatsapp360";
@@ -38,9 +39,10 @@ import { AtividadesDoContato } from "./_registrar-atividade";
 
 interface Props {
   contactId: string;
+  visaoComercial: VisaoComercialDados;
 }
 
-export function ContactDetailClient({ contactId }: Props) {
+export function ContactDetailClient({ contactId, visaoComercial }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
   const q = useContact(contactId);
@@ -88,7 +90,12 @@ export function ContactDetailClient({ contactId }: Props) {
         </div>
       )}
 
-      <Cabecalho360 contact={contact} contactId={contactId} onEdit={() => setEditOpen(true)} />
+      <Cabecalho360
+        contact={contact}
+        contactId={contactId}
+        historico={visaoComercial.historico}
+        onEdit={() => setEditOpen(true)}
+      />
 
       <ConversaNoDossie conversa={contact.conversa} />
 
@@ -126,8 +133,14 @@ export function ContactDetailClient({ contactId }: Props) {
             </TabsList>
           </div>
 
-          <TabsContent value="overview" className="mt-4">
-            <Card className="hover-raise p-4">
+          <TabsContent value="overview" className="mt-4 space-y-4">
+            <VisaoComercial contactId={contactId} dados={visaoComercial} />
+            <details className="rounded-xl border bg-card">
+              <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-text">
+                {t("Dados cadastrais")}
+              </summary>
+              <div className="px-4 pb-4">
+            <Card className="border-0 p-0 shadow-none">
               <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted-foreground uppercase">Nome</dt>
@@ -216,6 +229,8 @@ export function ContactDetailClient({ contactId }: Props) {
                 </div>
               </dl>
             </Card>
+              </div>
+            </details>
           </TabsContent>
 
           <TabsContent value="whatsapp" className="mt-4">
@@ -232,7 +247,10 @@ export function ContactDetailClient({ contactId }: Props) {
           </TabsContent>
 
           <TabsContent value="inteligencia" className="mt-4">
-            <InteligenciaDoContato contactId={contactId} />
+            <InteligenciaDoContato
+              contactId={contactId}
+              historico={visaoComercial.historico}
+            />
           </TabsContent>
 
           <TabsContent value="compras" className="mt-4">
