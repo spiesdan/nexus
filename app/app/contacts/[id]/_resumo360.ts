@@ -2,8 +2,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
-import type { PedidoComercial } from "@/lib/schemas/pedidos";
-import { historicoDeCompra, type HistoricoCompra } from "@/lib/comercial/radar-compras";
 
 export interface ResumoLead {
   id: string;
@@ -22,26 +20,19 @@ export interface ResumoDemanda {
 }
 
 export interface Resumo360 {
-  pedidos: PedidoComercial[];
-  historico: HistoricoCompra | null;
   leads: ResumoLead[];
   demandas: ResumoDemanda[];
   leadsAbertos: number;
 }
 
 /**
- * Resumo 360°: pedidos + histórico de recompra (calculado dos pedidos reais
- * via `historicoDeCompra`) + negócios + demandas abertas. Uma chave de cache
- * por contato, compartilhada pelas abas do dossiê.
+ * Negócios e demandas do dossiê (cache compartilhado pelas abas).
+ *
+ * O HISTÓRICO DE COMPRA saiu daqui: ele é calculado no server component
+ * (`page.tsx`) e chega por prop. O cliente não recalcula número comercial nem
+ * faz uma segunda busca de pedidos só para o cabeçalho.
  */
 export function useResumo360(contactId: string) {
-  const pedidos = useQuery({
-    queryKey: ["contato", contactId, "pedidos"],
-    queryFn: () =>
-      apiClient
-        .get<{ data: PedidoComercial[] }>(`/api/v1/commercial-orders?contact_id=${contactId}`)
-        .then((r) => (Array.isArray(r.data) ? r.data : [])),
-  });
   const summary = useQuery({
     queryKey: ["contato", contactId, "crm-summary"],
     queryFn: () =>
@@ -52,43 +43,19 @@ export function useResumo360(contactId: string) {
         .then((r) => r.data),
   });
 
-  const lista = pedidos.data ?? [];
-  const hoje = new Date().toISOString().slice(0, 10);
-  const historico =
-    lista.length > 0
-      ? historicoDeCompra(
-          lista.map((p) => ({
-            id: p.id,
-            contact_id: p.contact_id,
-            total_cents: p.total_cents,
-            status: p.status,
-            origem: p.origem,
-            dia: p.created_at.slice(0, 10),
-          })),
-          contactId,
-          hoje,
-        )
-      : null;
-
   const leads = summary.data?.leads ?? [];
-  const resumo: Resumo360 | null =
-    pedidos.data !== undefined && summary.data !== undefined
-      ? {
-          pedidos: lista,
-          historico,
-          leads,
-          demandas: summary.data.demandas ?? [],
-          leadsAbertos: leads.filter((l) => l.status === "open").length,
-        }
-      : null;
+  const resumo: Resumo360 | null = summary.data
+    ? {
+        leads,
+        demandas: summary.data.demandas ?? [],
+        leadsAbertos: leads.filter((l) => l.status === "open").length,
+      }
+    : null;
 
   return {
     resumo,
-    isLoading: pedidos.isLoading || summary.isLoading,
-    isError: pedidos.isError || summary.isError,
-    refetch: () => {
-      void pedidos.refetch();
-      void summary.refetch();
-    },
+    isLoading: summary.isLoading,
+    isError: summary.isError,
+    refetch: () => void summary.refetch(),
   };
 }

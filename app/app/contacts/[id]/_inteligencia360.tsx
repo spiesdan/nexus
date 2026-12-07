@@ -1,6 +1,6 @@
 "use client";
 
-import { ROTULO_RECOMPRA } from "@/lib/comercial/radar-compras";
+import { ROTULO_RECOMPRA, type HistoricoCompra } from "@/lib/comercial/radar-compras";
 import { recomendar } from "@/lib/ai/sales-brain/recommend";
 import { comoMoeda } from "@/lib/format/moeda";
 import { useT } from "@/hooks/i18n/useT";
@@ -14,7 +14,13 @@ import { useResumo360 } from "./_resumo360";
  * + negócios e demandas em aberto. Cada frase cita a fonte (números do
  * histórico, não palpite).
  */
-export function InteligenciaDoContato({ contactId }: { contactId: string }) {
+export function InteligenciaDoContato({
+  contactId,
+  historico,
+}: {
+  contactId: string;
+  historico: HistoricoCompra;
+}) {
   const t = useT();
   const { resumo, isLoading, isError } = useResumo360(contactId);
 
@@ -28,7 +34,7 @@ export function InteligenciaDoContato({ contactId }: { contactId: string }) {
   }
 
   const insights: NexusInsight[] = [];
-  const h = resumo.historico;
+  const h = historico;
 
   // Sales Brain primeiro: recomendação operacional (QUEM/PORQUÊ/O QUÊ/
   // próximo passo) sobre o mesmo histórico real das demais abas.
