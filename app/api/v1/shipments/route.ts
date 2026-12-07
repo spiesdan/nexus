@@ -14,6 +14,7 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { mensagemDePedidosSemEndereco } from "@/lib/expedicao/mensagem-endereco";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import {
   enfileirarGeocodificacaoDeDestinos,
@@ -259,7 +260,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       await supabase.from("shipments").delete().eq("id", cargaId);
       return fail(
         "validation_failed",
-        "Pedido sem endereço de entrega completo — corrija o campo indicado antes de incluir na carga.",
+        mensagemDePedidosSemEndereco(incompletos),
         422,
         { requestId, details: { pedidos: incompletos } },
       );

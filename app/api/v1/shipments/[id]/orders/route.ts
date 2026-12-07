@@ -24,6 +24,7 @@ import {
   cidadeDaEntrega,
   nomeDaEntrega,
 } from "@/lib/expedicao/endereco-da-entrega";
+import { mensagemDePedidosSemEndereco } from "@/lib/expedicao/mensagem-endereco";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import {
   enfileirarGeocodificacaoDeDestinos,
@@ -283,7 +284,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   if (incompletos.length > 0) {
     return fail(
       "validation_failed",
-      "Pedido sem endereço de entrega completo — corrija o campo indicado antes de incluir na carga.",
+      mensagemDePedidosSemEndereco(incompletos),
       422,
       { requestId, details: { pedidos: incompletos } },
     );
