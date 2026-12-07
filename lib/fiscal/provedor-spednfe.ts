@@ -7,6 +7,7 @@
  */
 
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
+import { logger } from "@/lib/logger";
 import type { ResultadoDeEmissao } from "./provedor";
 import { montarPayloadSped, type EmitenteSped, type ItemSped } from "./sped-payload";
 
@@ -45,6 +46,10 @@ export interface EntradaSpedNfe {
   itens: ItemSped[];
   /** Grupos da emissão gravados na nota (0257); null/ausente = sem extras. */
   extras?: ExtrasFiscais | null;
+  /** Competência/emissão (`YYYY-MM-DD`) para a guarda de 2027. */
+  dataCompetencia?: string;
+  /** Organização já tem RTC/cAtivSN? Até o código da contadora, false. */
+  rtcConfigurado?: boolean;
 }
 
 export async function emitirViaSpedNfe(entrada: EntradaSpedNfe): Promise<ResultadoDeEmissao> {
@@ -55,9 +60,19 @@ export async function emitirViaSpedNfe(entrada: EntradaSpedNfe): Promise<Resulta
     entrada.pedido,
     entrada.itens,
     entrada.extras,
+    { dataCompetencia: entrada.dataCompetencia, rtcConfigurado: entrada.rtcConfigurado },
   );
   if (!montado.ok) {
     return { status: "erro", erro: `Falta ${montado.falta}.`, numero: null, chave_acesso: null, xml: null };
+  }
+
+  const avisoIbsCbs = montado.payload.config.ibscbs_aviso;
+  if (typeof avisoIbsCbs === "string" && avisoIbsCbs.length > 0) {
+    logger.warn("fiscal: nota sem grupo IBSCBS (competência 2027 sem RTC)", {
+      organization_id: entrada.organizationId,
+      numero: entrada.pedido.numero,
+      aviso: avisoIbsCbs,
+    });
   }
 
   const base = process.env.FISCAL_SIDECAR_URL?.trim();

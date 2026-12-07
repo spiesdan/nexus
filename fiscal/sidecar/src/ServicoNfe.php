@@ -826,6 +826,23 @@ class ServicoNfe
         $this->montarDest($make);
 
         $crt = (string)($c['crt'] ?? '');
+        // GUARDA DE 2027 — o grupo de transição de 2026 (cClassTrib 000001,
+        // IBS-UF 0,10% e CBS 0,90%) NÃO atravessa a virada. A partir de
+        // 2027-01-01, sem RTC/cAtivSN configurado, a nota sai SEM o grupo
+        // IBSCBS: o cliente fica sem crédito, mas não há tributo errado.
+        // O app manda `ibscbs_incluir`/`rtc_configurado`; a data é a última
+        // palavra para uma nota emitida com app antigo.
+        $competencia = date('Y-m-d');
+        $incluirIbsCbs = ($c['ibscbs_incluir'] ?? true)
+            && ($competencia < '2027-01-01' || !empty($c['rtc_configurado']));
+        if (!$incluirIbsCbs) {
+            error_log(json_encode([
+                'worker' => 'fiscal-sidecar',
+                'evento' => 'ibscbs_omitido',
+                'competencia' => $competencia,
+                'motivo' => 'competencia >= 2027-01-01 sem RTC configurado',
+            ]));
+        }
         $n = 0;
         foreach ($this->itens as $item) {
             $n++;
@@ -881,20 +898,22 @@ class ServicoNfe
             // IBS/CBS da transição de 2026, iguais aos do XML autorizado:
             // CST 000, cClassTrib 000001, IBS-UF 0,10% e CBS 0,90% (IBS-Mun 0).
             // Valores por item e o totalizador é somado pelo próprio Make.
-            $vIbsUf = round($vItem * 0.001, 2);
-            $vCbs = round($vItem * 0.009, 2);
-            $make->tagIBSCBS((object)[
-                'item' => $n,
-                'CST' => '000',
-                'cClassTrib' => '000001',
-                'vBC' => $this->moeda($vItem),
-                'gIBSUF_pIBSUF' => '0.10',
-                'gIBSUF_vIBSUF' => $this->moeda($vIbsUf),
-                'gIBSMun_pIBSMun' => '0.00',
-                'gIBSMun_vIBSMun' => '0.00',
-                'gCBS_pCBS' => '0.90',
-                'gCBS_vCBS' => $this->moeda($vCbs),
-            ]);
+            if ($incluirIbsCbs) {
+                $vIbsUf = round($vItem * 0.001, 2);
+                $vCbs = round($vItem * 0.009, 2);
+                $make->tagIBSCBS((object)[
+                    'item' => $n,
+                    'CST' => '000',
+                    'cClassTrib' => '000001',
+                    'vBC' => $this->moeda($vItem),
+                    'gIBSUF_pIBSUF' => '0.10',
+                    'gIBSUF_vIBSUF' => $this->moeda($vIbsUf),
+                    'gIBSMun_pIBSMun' => '0.00',
+                    'gIBSMun_vIBSMun' => '0.00',
+                    'gCBS_pCBS' => '0.90',
+                    'gCBS_vCBS' => $this->moeda($vCbs),
+                ]);
+            }
         }
 
         // Totais: o Make já soma vProd/vBC/vICMS a partir das tags de item e
@@ -905,7 +924,9 @@ class ServicoNfe
         $make->tagICMSTot((object)['vFrete' => $this->moeda($frete)]);
         // Total do IBS/CBS: o Make somou cada item em `stdIBSCBSTot`; aqui o
         // grupo é escrito no `<total>`, como no XML do emissor anterior.
-        $make->tagIBSCBSTot((object)[]);
+        if ($incluirIbsCbs) {
+            $make->tagIBSCBSTot((object)[]);
+        }
 
         $this->montarTransporte($make);
         $this->montarPagamento($make, $vNF);

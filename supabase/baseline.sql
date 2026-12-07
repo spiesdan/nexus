@@ -20176,7 +20176,9 @@ alter table public.fiscal_events
       'retry',
       'cancelada',
       'carta_correcao',
-      'ajuste'
+      'ajuste',
+      -- 0375: nota de 2027 emitida sem o grupo IBSCBS (RTC/cAtivSN ausente).
+      'ibscbs_omitido'
     )
   );
 
