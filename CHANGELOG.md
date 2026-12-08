@@ -8,6 +8,25 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.2] — 2026-12-08
+
+### Adicionado
+
+- **Health avisa quando a importação do Mercos para de trazer pedido novo** O silêncio de 05/12 a 08/12 saiu como "success 0 novos". O resumo da run agora
+  guarda o topo da lista do Mercos (`maior_numero_lista`) e quantos pedidos estão
+  acima do corte (`a_importar`), e o health compara com o maior `numero_mercos`
+  conhecido: 3 runs seguidas sem novos **com pedido acima do corte** deixam o
+  check `mercos_import` em `degraded` com o motivo. O caso legítimo de 0 novos
+  (lista no topo, nada acima do corte) continua `ok`.
+
+### Corrigido
+
+- **Reconciliação do Mercos lê o JSON indentado e para de morrer em "}"** A run das 21:00 (mercos-reconciliacao) enfileira a reconciliação; o worker lia
+  só a última linha do `scripts/mercos-reconciliar.mjs`, que imprime JSON
+  indentado — a última linha é `}` e o run terminava em error com "Unexpected
+  token '}'". O parser agora pega o último documento JSON da saída inteira
+  (indentado, NDJSON e log antes). Nenhum dado muda.
+
 ## [4.1.1] — 2026-12-08
 
 ### Corrigido
@@ -10455,7 +10474,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.2...HEAD
+[4.1.2]: https://github.com/spiesdan/nexus/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/spiesdan/nexus/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/spiesdan/nexus/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/spiesdan/nexus/compare/v3.13.0...v4.0.0
