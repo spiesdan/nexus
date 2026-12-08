@@ -111,6 +111,65 @@ describe("importação do Mercos parada", () => {
     expect(r.parada).toBe(false);
   });
 
+  it("queued/running NÃO contam como 'sem novos'", () => {
+    const emAndamento = (status: string) =>
+      avaliarImportacaoParada(
+        [
+          run(0, COM_PEDIDO, { status, created_at: "2026-12-08T21:50:00Z" }),
+          run(0, COM_PEDIDO),
+          run(0, COM_PEDIDO, { created_at: "2026-12-07T20:00:00Z" }),
+        ],
+        { agora: AGORA },
+      );
+    for (const status of ["queued", "running"]) {
+      const r = emAndamento(status);
+      expect(r.runsSemNovos).toBe(2);
+      expect(r.parada).toBe(false);
+    }
+  });
+
+  it("queued na frente não esconde a última concluída em error", () => {
+    const r = avaliarImportacaoParada(
+      [
+        run(0, {}, { status: "queued", created_at: "2026-12-08T21:55:00Z" }),
+        run(0, LEGITIMO, { status: "error", created_at: "2026-12-08T20:00:00Z" }),
+        run(0, LEGITIMO, { created_at: "2026-12-07T20:00:00Z" }),
+      ],
+      { agora: AGORA },
+    );
+    expect(r.parada).toBe(true);
+    expect(r.motivo).toContain("falhou");
+  });
+
+  it("staleness olha a atividade mais recente de qualquer status (queued conta)", () => {
+    // A concluída é velha, mas há run queued recém-criada: o cron está vivo.
+    // Fila que não anda é outro sinal, não este.
+    const r = avaliarImportacaoParada(
+      [
+        run(0, LEGITIMO, { status: "queued", created_at: "2026-12-08T21:55:00Z" }),
+        run(0, LEGITIMO, { created_at: "2026-12-07T16:00:00Z" }),
+      ],
+      { agora: AGORA },
+    );
+    expect(r.parada).toBe(false);
+  });
+
+  it("limite de staleness é o declarado: 26 h exatas alarmam, 25h59m não", () => {
+    const exato = avaliarImportacaoParada(
+      [run(0, LEGITIMO, { created_at: "2026-12-07T20:00:00Z" })],
+      { agora: AGORA },
+    );
+    expect(JANELA_MAXIMA_HORAS).toBe(26);
+    expect(exato.parada).toBe(true);
+    expect(exato.motivo).toContain("26 h");
+
+    const quase = avaliarImportacaoParada(
+      [run(0, LEGITIMO, { created_at: "2026-12-07T20:01:00Z" })],
+      { agora: AGORA },
+    );
+    expect(quase.parada).toBe(false);
+  });
+
   it("run antiga sem o campo explícito usa o stdout do coletor", () => {
     const stdout = "corte atingido na pagina 1 (maior numero 19908 <= 70006)\n  a importar: 27";
     const r = avaliarImportacaoParada(

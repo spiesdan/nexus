@@ -15,14 +15,28 @@
  *     da run de importação mais recente é o segundo sinal.
  *
  * Regra:
- *  - última importação em `error` → parada imediata ("última importação falhou");
- *  - última importação mais velha que a janela (cron diário) → parada;
+ *  - última importação concluída em `error` → parada imediata
+ *    ("última importação falhou"); `queued`/`running` na frente não escondem
+ *    um erro concluído;
+ *  - importação mais recente (QUALQUER status) mais velha que a janela
+ *    (cron diário) → parada;
  *  - senão: `pendentes > 0` E `LIMIAR_RUNS_SEM_NOVOS` importações concluídas
  *    seguidas com `orders_new = 0`.
  *
  * O caso LEGÍTIMO de 0 novos (lista no topo == conhecido) fica silencioso.
+ *
+ * `queued`/`running` são o próprio cron/worker em andamento: não entram na
+ * sequência de "sem novos" (senão o health pisca `degraded` durante a run e
+ * uma `queued` na frente esconderia a última concluída em `error`).
  */
 export const LIMIAR_RUNS_SEM_NOVOS = 3;
+
+/**
+ * Quantas runs o health lê. A sequência precisa de 3 concluídas, mas
+ * `queued`/`running` podem estar à frente — e a última concluída em `error`
+ * não pode cair fora da janela.
+ */
+export const RUNS_LIDAS_NO_HEALTH = 12;
 
 /**
  * 26 h = cron diário do `mercos-import` (20:00 UTC, logo antes da
@@ -31,6 +45,9 @@ export const LIMIAR_RUNS_SEM_NOVOS = 3;
  * perdida no primeiro dia.
  */
 export const JANELA_MAXIMA_HORAS = 26;
+
+/** Concluídas: estados em que a run já produziu resultado. */
+const CONCLUIDAS = new Set(["success", "partial", "error"]);
 
 export interface RunDaImportacao {
   tipo?: string | null;
@@ -86,7 +103,12 @@ export function avaliarImportacaoParada(
   // SÓ importação. A reconciliação das 21:00 tem 0 novos e summary vazio;
   // contá-la inventaria sequência e falso positivo.
   const importacoes = runs.filter(ehImportacao).sort(porCreatedDesc);
-  const ultima = importacoes[0];
+  // Staleness olha a atividade mais recente de QUALQUER status: uma run
+  // `queued`/`running` recém-criada é o cron vivo, não silêncio.
+  const maisRecente = importacoes[0];
+  // Erro é da última run CONCLUÍDA: uma `queued`/`running` na frente do worker
+  // não pode esconder a importação que falhou.
+  const ultimaConcluida = importacoes.find((r) => CONCLUIDAS.has(r.status));
 
   const maiorConhecido = Math.max(
     0,
@@ -96,6 +118,7 @@ export function avaliarImportacaoParada(
 
   let runsSemNovos = 0;
   for (const run of importacoes) {
+    if (!CONCLUIDAS.has(run.status)) continue; // queued/running não contam
     if (run.status === "error") break; // erro no meio não conta como "sem novos"
     if (run.orders_new > 0) break;
     runsSemNovos += 1;
@@ -110,16 +133,18 @@ export function avaliarImportacaoParada(
     runsSemNovos,
   };
 
-  if (!ultima) return base;
+  if (!maisRecente) return base;
 
-  if (ultima.status === "error") {
+  if (ultimaConcluida?.status === "error") {
     return { ...base, parada: true, motivo: "A última importação do Mercos falhou." };
   }
 
-  const criadaEm = Date.parse(ultima.created_at ?? "");
+  const criadaEm = Date.parse(maisRecente.created_at ?? "");
   if (Number.isFinite(criadaEm)) {
+    // `>=`: o limite declarado (26 h) é o limite efetivo. `>` só alarmava aos
+    // 27 h e deixava 25h59m calado com o texto dizendo 26.
     const horas = Math.floor((agora - criadaEm) / 3_600_000);
-    if (horas > janela) {
+    if (horas >= janela) {
       return {
         ...base,
         parada: true,
@@ -129,9 +154,10 @@ export function avaliarImportacaoParada(
   }
 
   // `pendentes`: o `a_importar` do coletor é a medida exata; a diferença
-  // lista−conhecido é o piso para runs antigas sem o campo.
+  // lista−conhecido é o piso para runs antigas sem o campo. A leitura é da
+  // última CONCLUÍDA (uma `queued` ainda não viu a lista).
   const porDiferenca = maiorLista > maiorConhecido ? maiorLista - maiorConhecido : 0;
-  const contados = pendentesDoSummary(ultima.summary);
+  const contados = pendentesDoSummary(ultimaConcluida?.summary ?? maisRecente.summary);
   const pendentes = contados != null ? contados : porDiferenca;
 
   const parada = pendentes > 0 && runsSemNovos >= limiar;

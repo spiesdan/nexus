@@ -34,7 +34,7 @@ import {
 } from "@/lib/ai/dispatcher/rate-limit";
 import { env } from "@/lib/env";
 import { alvoDe, classificarFalhaDeAlcance, type FalhaDeAlcance } from "@/lib/net/alcance";
-import { avaliarImportacaoParada, LIMIAR_RUNS_SEM_NOVOS } from "@/lib/mercos/importacao-parada";
+import { avaliarImportacaoParada, RUNS_LIDAS_NO_HEALTH } from "@/lib/mercos/importacao-parada";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -314,7 +314,9 @@ async function checkImportacaoMercos(): Promise<Check> {
       // Só importação: a reconciliação das 21:00 tem 0 novos e summary vazio.
       .neq("tipo", "reconciliacao")
       .order("created_at", { ascending: false })
-      .limit(LIMIAR_RUNS_SEM_NOVOS + 1);
+      // Janela folgada: o limiar conta runs CONCLUÍDAS, mas queued/running no
+      // topo não podem empurrar a última concluída (ou um error) para fora.
+      .limit(RUNS_LIDAS_NO_HEALTH);
     if (error) {
       return { status: "degraded", latency_ms: Date.now() - t0, error: "consulta da importação falhou" };
     }
