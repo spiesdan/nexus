@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.3] — 2026-12-08
+
+### Adicionado
+
+- **Sentinel mostra quando a importação do Mercos para de trazer pedido** O alerta de importação parada existia só no health, e o dono só via abrindo o
+  JSON. O Sentinel passa a criar uma ocorrência de severidade alta quando a
+  última importação concluída falhou, quando 3 rodadas seguidas trazem 0 pedidos
+  novos com pedido acima do corte, ou quando não há atividade de importação há
+  mais de 26 horas. O caso legítimo de 0 novos (lista no topo) continua
+  silencioso, e uma rodada seguinte com pedido novo ou com a lista alcançando o
+  local encerra a ocorrência.
+
 ## [4.1.2] — 2026-12-08
 
 ### Adicionado
@@ -10474,7 +10486,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.3...HEAD
+[4.1.3]: https://github.com/spiesdan/nexus/compare/v4.1.2...v4.1.3
 [4.1.2]: https://github.com/spiesdan/nexus/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/spiesdan/nexus/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/spiesdan/nexus/compare/v4.0.0...v4.1.0
