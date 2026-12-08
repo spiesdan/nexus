@@ -19,6 +19,11 @@ import { createClient } from "@supabase/supabase-js";
 
 import { CONSUMIDOR_FINAL } from "./cliente.mjs";
 import { janelaDeColeta } from "./janela.mjs";
+import {
+  corteDaColeta,
+  corteDaImportacao,
+  resolverAlvosDeRevisao,
+} from "./corte-da-importacao.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
@@ -226,21 +231,15 @@ function executarColetor({
 
 async function processar(admin, run) {
   const org = run.organization_id;
-  const { data: ultimo, error: erroUltimo } = await admin
-    .from("commercial_orders")
-    .select("numero, created_at")
-    .eq("organization_id", org)
-    .eq("origem", "mercos")
-    .order("numero", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (erroUltimo) throw new Error(erroUltimo.message);
+  // O CORTE É O MAIOR numero_mercos, não o maior numero: numero local em
+  // série 70000 (colisão da 0344/0350) travava a coleta desde 24/11.
+  const corte = await corteDaImportacao(admin, org);
 
   // Backfill explícito: quando um lote anterior falhou em pedidos abaixo do
   // maior número já importado, a coleta normal nunca os revisita. O override
   // existe só para recuperação operacional e não fica ligado por padrão.
   const aPartirDeOverride = Number(process.env.MERCOS_A_PARTIR_DE || 0);
-  const maiorNumero = aPartirDeOverride > 0 ? aPartirDeOverride : Number(ultimo?.numero ?? 0);
+  const maiorNumero = aPartirDeOverride > 0 ? aPartirDeOverride : corte.maiorNumeroMercos;
 
   // ─── Revisão: o pedido já importado também muda no ERP ────────────────────
   //
@@ -250,47 +249,50 @@ async function processar(admin, run) {
   // revisitar quem ainda está em aberto. `revisar_numeros` (botão da ficha do
   // pedido) mira um número específico, inclusive antigo.
   const janelaDias = Math.max(1, Number(process.env.MERCOS_REVISAR_DIAS || "3"));
-  const alvo = Array.isArray(run.revisar_numeros)
+  const alvosVisiveis = Array.isArray(run.revisar_numeros)
     ? [...new Set(run.revisar_numeros.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
     : [];
 
+  let alvoMercos = new Set();
+  let alvosIgnorados = [];
   let revisarDe = null;
   let inicioDaRevisao = null;
-  if (alvo.length > 0) {
-    const { data: alvos } = await admin
-      .from("commercial_orders")
-      .select("numero, created_at")
-      .eq("organization_id", org)
-      .in("numero", alvo)
-      .order("created_at", { ascending: true })
-      .limit(1);
-    revisarDe = Math.min(...alvo);
-    inicioDaRevisao = alvos?.[0]?.created_at ? new Date(alvos[0].created_at) : null;
+  if (alvosVisiveis.length > 0) {
+    // A tela mostra `numero` (70006); o coletor fala Mercos (19722). Resolve
+    // cada alvo pela linha e aceita as duas identidades.
+    const resolvidos = await resolverAlvosDeRevisao(admin, org, alvosVisiveis);
+    alvoMercos = resolvidos.alvoMercos;
+    alvosIgnorados = resolvidos.ignorados;
+    revisarDe = resolvidos.revisarDe;
+    inicioDaRevisao = resolvidos.criadoEm ? new Date(resolvidos.criadoEm) : null;
   } else {
+    // Enquanto existe pedido ABERTO na janela, `revisarDe - 1` baixa o corte e
+    // o defeito do max(numero) fica escondido. Quando o último aberto fecha,
+    // o corte voltaria a 70006 e a coleta zera — foi o gatilho de 05/12.
     const { data: abertos } = await admin
       .from("commercial_orders")
-      .select("numero")
+      .select("numero_mercos")
       .eq("organization_id", org)
       .eq("origem", "mercos")
       .neq("status", "entregue")
       .neq("status", "cancelado")
       .gte("created_at", new Date(Date.now() - janelaDias * 86400000).toISOString())
-      .order("numero", { ascending: true })
+      .not("numero_mercos", "is", null)
+      .order("numero_mercos", { ascending: true })
       .limit(1);
-    revisarDe = abertos?.[0]?.numero ?? null;
+    revisarDe = abertos?.[0]?.numero_mercos ?? null;
   }
 
-  const aPartirDaColeta = Math.max(
-    0,
-    Math.min(maiorNumero, revisarDe != null ? revisarDe - 1 : maiorNumero),
-  );
-  const aPartirDe = aPartirDeOverride > 0 ? aPartirDeOverride : aPartirDaColeta;
+  const aPartirDe =
+    aPartirDeOverride > 0
+      ? aPartirDeOverride
+      : corteDaColeta({ maiorNumeroMercos: corte.maiorNumeroMercos, revisarDe });
 
   let inicio =
     aPartirDeOverride > 0
       ? new Date(Date.now() - 30 * 86400000)
-      : ultimo?.created_at
-        ? new Date(ultimo.created_at)
+      : corte.criadoEm
+        ? new Date(corte.criadoEm)
         : new Date(Date.now() - 30 * 86400000);
   if (inicioDaRevisao && inicioDaRevisao < inicio) inicio = inicioDaRevisao;
   // Recuperação operacional: MERCOS_DE + MERCOS_ATE (DD/MM/AAAA) substituem
@@ -311,19 +313,19 @@ async function processar(admin, run) {
   const saida = join(pasta, "pedidos.jsonl");
   const andamento = join(pasta, "andamento.json");
 
-  log("inicio", { run: run.id, org, maior_numero: maiorNumero, a_partir_de: aPartirDe, revisar_de: revisarDe, alvo: alvo.length ? alvo : undefined, de, ate });
+  log("inicio", { run: run.id, org, maior_numero_mercos: maiorNumero, a_partir_de: aPartirDe, revisar_de: revisarDe, alvo: alvoMercos.size ? [...alvoMercos] : undefined, de, ate });
   // O limite acompanha o TAMANHO do alvo. Número fixo de 30 min matou o
   // backfill de 311 pedidos depois de importar zero (25/11/2026): censo de
   // ~13 min + 311 × 4 s ≫ 1800 s. Quem configurou mais continua com mais.
   const limiteColetor = limiteDoColetor({
-    alvo: alvo.length,
+    alvo: alvoMercos.size,
     esperaMs: Number(process.env.MERCOS_ESPERA_MS || 3000),
     baseMs: SCRAPE_TIMEOUT_MS,
   });
   if (limiteColetor > SCRAPE_TIMEOUT_MS) {
     log("limite_do_coletor_ampliado", {
       run: run.id,
-      alvo: alvo.length,
+      alvo: alvoMercos.size,
       base_s: Math.round(SCRAPE_TIMEOUT_MS / 1000),
       efetivo_s: Math.round(limiteColetor / 1000),
     });
@@ -336,8 +338,8 @@ async function processar(admin, run) {
     de,
     ate,
     limiteMs: limiteColetor,
-    alvo: alvo.length,
-    numeros: [...alvo],
+    alvo: alvoMercos.size,
+    numeros: [...alvoMercos],
   });
 
   let conteudo = "";
@@ -389,7 +391,7 @@ async function processar(admin, run) {
     // e os pedidos seguintes do lote nem eram tentados.
     try {
       const existente = numero <= maiorNumero;
-      const noAlvo = alvo.length === 0 || alvo.includes(numero);
+      const noAlvo = alvoMercos.size === 0 || alvoMercos.has(numero);
 
       // Pedido que já existe e está no escopo desta execução: sincroniza em vez
       // de pular. `p_aplicar` é sempre true aqui — a conferência sem escrita é
@@ -434,13 +436,13 @@ async function processar(admin, run) {
         if (r.status === "atualizado" || (r.status === "sem_mudanca" && statusDoErp)) {
           atualizados++;
           if (r.carga?.reconferir) reconferir++;
-          revisao.push({ numero, status: "atualizado", mudancas, carga: r.carga ?? null });
+          revisao.push({ numero, numero_mercos: numero, status: "atualizado", mudancas, carga: r.carga ?? null });
         } else if (r.status === "sem_mudanca") {
           revisados++;
-          revisao.push({ numero, status: "sem_mudanca", mudancas: [] });
+          revisao.push({ numero, numero_mercos: numero, status: "sem_mudanca", mudancas: [] });
         } else if (r.status === "bloqueado") {
           bloqueados.push({ numero, motivo: r.motivo ?? "bloqueado" });
-          revisao.push({ numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
+          revisao.push({ numero, numero_mercos: numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
         } else if (r.status === "divergente") {
           contagem.divergentes++;
           erros.push({ numero, motivo: r.motivo ?? "divergente" });
@@ -476,11 +478,12 @@ async function processar(admin, run) {
     divergentes: contagem.divergentes,
     falhas: erros.length,
     revisao: revisao.slice(0, 60),
+    revisao_sem_mercos: alvosIgnorados,
     bloqueados_detalhe: bloqueados.slice(0, 60),
     stdout: stdout.slice(-2000),
     de,
     ate,
-    maior_numero_anterior: maiorNumero,
+    maior_numero_mercos: maiorNumero,
     revisar_de: revisarDe,
   };
   await admin
