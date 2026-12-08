@@ -240,7 +240,7 @@ jobs:
         sentinel-painel.spec.ts
         degradacao-silenciosa.spec.ts vps-webhook-outbound-ssrf.spec.ts
         kanban-owner-filter.spec.ts queue-assign.spec.ts
-        conversa-vira-lead.spec.ts contato-salva-email.spec.ts cliente-360-resumo.spec.ts
+        conversa-vira-lead.spec.ts contato-salva-email.spec.ts cliente-360-resumo.spec.ts cliente-360-historico.spec.ts
         confirmar-dado-do-contato.spec.ts
         criador-pedido-acessivel-320.spec.ts
         credenciais-de-ia.spec.ts

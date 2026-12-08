@@ -4,11 +4,25 @@ import * as React from "react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import type { HistoricoCompra } from "@/lib/comercial/radar-compras";
-import type { TotalPagoDoContato, UltimaCompraComItens } from "@/lib/comercial/cliente-360";
+import type {
+  ComprasValidas,
+  ProdutoRecorrente,
+  TotalPagoDoContato,
+  UltimaCompraComItens,
+} from "@/lib/comercial/cliente-360";
 import { linkDoNovoPedido } from "@/lib/pedidos/link-do-novo-pedido";
 import { cn } from "@/lib/utils";
 import { CheckCircle, Warning } from "@/lib/ui/icons";
@@ -17,6 +31,10 @@ export interface VisaoComercialDados {
   historico: HistoricoCompra;
   financeiro: TotalPagoDoContato;
   ultimaCompra: UltimaCompraComItens | null;
+  recorrentes: ProdutoRecorrente[];
+  compras: ComprasValidas;
+  /** Nome do cliente para o caption da tabela de histórico. */
+  nomeCliente: string;
   /** Fuso da organização; datas comerciais nunca usam o do navegador. */
   fuso: string;
 }
@@ -186,16 +204,205 @@ function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
   );
 }
 
+function ProdutosRecorrentes({
+  contactId,
+  produtos,
+  fuso,
+  onVerProdutos,
+}: {
+  contactId: string;
+  produtos: ProdutoRecorrente[];
+  fuso: string;
+  onVerProdutos?: () => void;
+}) {
+  const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
+  return (
+    <section
+      aria-labelledby="produtos-recorrentes"
+      data-testid="visao-recorrentes"
+      className="rounded-xl border bg-card p-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 id="produtos-recorrentes" className="text-sm font-semibold text-text">
+          {t("Produtos recorrentes")}
+        </h2>
+        <button
+          type="button"
+          className="min-h-11 text-sm font-medium text-accent-ink underline underline-offset-2"
+          onClick={() => onVerProdutos?.()}
+        >
+          {t("Ver produtos")}
+        </button>
+      </div>
+      {produtos.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {t("Sem produto comprado em mais de uma ocasião ainda.")}
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-border">
+          {produtos.map((produto, i) => (
+            <li
+              key={produto.codigo || produto.nome}
+              className={cn(
+                "flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm",
+                i >= 2 && "hidden sm:flex",
+              )}
+            >
+              <span className="min-w-0 font-medium text-text" title={produto.nome}>
+                {produto.nome}
+              </span>
+              <span className="text-xs text-text-subtle tabular-nums">
+                {produto.intervaloMedianoDias == null ? (
+                  <span aria-label={t("não disponível: menos de duas compras")}>—</span>
+                ) : (
+                  `${t("a cada")} ${produto.intervaloMedianoDias} ${t("dias")}`
+                )}{" "}
+                · {produto.pedidos} {t("compras")} · {t("última")}{" "}
+                {diaNoFuso(produto.ultimaCompra, fuso, tagDoIdioma)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function HistoricoDeCompras({
+  contactId,
+  compras,
+  fuso,
+  cliente,
+}: {
+  contactId: string;
+  compras: ComprasValidas;
+  fuso: string;
+  cliente: string;
+}) {
+  const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
+  const totalPaginas = Math.max(1, Math.ceil(compras.total / Math.max(1, compras.limite)));
+  return (
+    <section
+      aria-labelledby="historico-compras"
+      data-testid="visao-historico"
+      className="rounded-xl border bg-card p-4"
+    >
+      <h2 id="historico-compras" className="text-sm font-semibold text-text">
+        {t("Histórico de compras")}
+      </h2>
+      {compras.compras.length === 0 ? (
+        <div className="mt-2 rounded-lg border border-dashed border-border px-4 py-6 text-center">
+          <p className="text-sm font-medium text-text">{t("Nenhuma compra válida ainda.")}</p>
+          <Link
+            href={linkDoNovoPedido(contactId)}
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
+          >
+            {t("Criar pedido")}
+          </Link>
+        </div>
+      ) : (
+        <Table className="mt-2 min-w-[34rem]">
+          <TableCaption className="sr-only">
+            {t("Histórico de compras de")} {cliente}, {t("página")} {compras.pagina} {t("de")}{" "}
+            {totalPaginas}, {compras.total} {t("compras válidas")}
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">{t("Data")}</TableHead>
+              <TableHead scope="col">{t("Pedido")}</TableHead>
+              <TableHead scope="col">{t("Status")}</TableHead>
+              <TableHead scope="col" className="text-right">
+                {t("Itens")}
+              </TableHead>
+              <TableHead scope="col" className="text-right">
+                {t("Total")}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {compras.compras.map((compra) => (
+              <TableRow key={compra.id}>
+                <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                  {diaNoFuso(compra.data, fuso, tagDoIdioma)}
+                </TableCell>
+                <TableCell>
+                  <Link
+                    href={`/app/pedidos/${compra.id}`}
+                    className="inline-flex min-h-11 items-center font-medium text-accent-ink underline underline-offset-2"
+                    aria-label={`${t("Abrir pedido")} ${compra.numero}`}
+                  >
+                    {numeroDoPedido(compra.numero)}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="neutral" className="capitalize">
+                    {compra.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {compra.itens == null ? (
+                    <span aria-label={t("não disponível: itens não detalhados")}>—</span>
+                  ) : (
+                    compra.itens
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {comoMoeda(compra.totalCents, "BRL")}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      {totalPaginas > 1 ? (
+        <nav
+          aria-label={t("Paginação do histórico")}
+          className="mt-3 flex items-center justify-between gap-2"
+        >
+          <Link
+            href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
+            aria-disabled={compras.pagina <= 1}
+            className={cn(
+              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+              compras.pagina <= 1 && "pointer-events-none opacity-50",
+            )}
+          >
+            {t("Anterior")}
+          </Link>
+          <span className="text-xs text-text-subtle tabular-nums">
+            {t("Página")} {compras.pagina} {t("de")} {totalPaginas}
+          </span>
+          <Link
+            href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
+            aria-disabled={compras.pagina >= totalPaginas}
+            className={cn(
+              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+              compras.pagina >= totalPaginas && "pointer-events-none opacity-50",
+            )}
+          >
+            {t("Próxima")}
+          </Link>
+        </nav>
+      ) : null}
+    </section>
+  );
+}
+
 export function VisaoComercial({
   contactId,
   dados,
   onVerPedidos,
   onVerFinanceiro,
+  onVerProdutos,
 }: {
   contactId: string;
   dados: VisaoComercialDados;
   onVerPedidos?: () => void;
   onVerFinanceiro?: () => void;
+  onVerProdutos?: () => void;
 }) {
   const t = useT();
   const { historico, financeiro } = dados;
@@ -350,7 +557,23 @@ export function VisaoComercial({
         )}
       </section>
 
-      {semCompras ? null : <UltimaCompra dados={dados} />}
+      {semCompras ? null : (
+        <>
+          <UltimaCompra dados={dados} />
+          <ProdutosRecorrentes
+            contactId={contactId}
+            produtos={dados.recorrentes}
+            fuso={dados.fuso}
+            onVerProdutos={onVerProdutos}
+          />
+          <HistoricoDeCompras
+            contactId={contactId}
+            compras={dados.compras}
+            fuso={dados.fuso}
+            cliente={dados.nomeCliente}
+          />
+        </>
+      )}
 
       <section aria-labelledby="definicoes" className="rounded-xl border bg-card p-4">
         <h2 id="definicoes" className="text-sm font-semibold text-text">

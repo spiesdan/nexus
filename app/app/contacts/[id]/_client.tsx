@@ -140,6 +140,7 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
               dados={visaoComercial}
               onVerPedidos={() => setAbaAtiva("compras")}
               onVerFinanceiro={() => setAbaAtiva("financeiro")}
+              onVerProdutos={() => setAbaAtiva("produtos")}
             />
             <details className="rounded-xl border bg-card">
               <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-text">

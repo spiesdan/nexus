@@ -238,6 +238,9 @@ export async function produtosRecorrentes(
 
   const limite = opcoes.limite ?? 5;
   return [...mapa.values()]
+    // RECORRENTE = 2+ DIAS distintos, não 2+ pedidos: 7 pedidos no mesmo dia
+    // não fazem ciclo e a mediana seria "—". A régua é a mesma da mediana.
+    .filter((p) => p.dias.size >= 2)
     .map((p) => ({
       codigo: p.codigo,
       nome: p.nome,
@@ -247,7 +250,6 @@ export async function produtosRecorrentes(
       ultimaCompra: p.ultima,
       intervaloMedianoDias: intervaloMedianoDeDias(p.dias),
     }))
-    .filter((p) => p.pedidos >= 2)
     .sort((a, b) => b.pedidos - a.pedidos || b.valorCents - a.valorCents)
     .slice(0, Math.max(0, limite));
 }
@@ -377,4 +379,46 @@ export async function comprasValidasDoContato(
     pagina,
     limite,
   };
+}
+
+
+/**
+ * A PÁGINA DO HISTÓRICO QUE EXISTE — nunca "Página 3 de 2".
+ *
+ * `?compras=99` com 7 compras devolvia lista vazia + "Nenhuma compra válida
+ * ainda", porque a página ia direto para a consulta. A página fora do
+ * intervalo cai na última válida; zero/NaN cai na 1.
+ */
+export function normalizarPaginaDeCompras(input: {
+  pagina: number;
+  total: number | null;
+  limite: number;
+}): number {
+  const limite = Math.max(1, Math.trunc(input.limite) || 1);
+  const totalPaginas = Math.max(1, Math.ceil(Math.max(0, input.total ?? 0) / limite));
+  const pedida = Math.trunc(input.pagina);
+  const pagina = Number.isFinite(pedida) && pedida >= 1 ? pedida : 1;
+  return Math.min(pagina, totalPaginas);
+}
+
+
+/**
+ * O TOTAL DE COMPRAS VÁLIDAS, SEM PÁGINA.
+ *
+ * `comprasValidasDoContato({ pagina: 99 })` devolve `total` 0/null porque o
+ * range vazio não conta — e o clamp da página não pode depender do dado que a
+ * própria página inválida não traz. Esta consulta é `head: true`, só o count.
+ */
+export async function contarComprasValidasDoContato(
+  supabase: SupabaseClient,
+  orgId: string,
+  contactId: string,
+): Promise<number> {
+  const { count } = await supabase
+    .from("commercial_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("contact_id", contactId)
+    .not("status", "in", "(rascunho,cancelado)");
+  return count ?? 0;
 }

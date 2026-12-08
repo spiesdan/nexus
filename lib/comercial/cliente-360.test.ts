@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   comprasValidasDoContato,
+  normalizarPaginaDeCompras,
   produtosRecorrentes,
   totalPagoDoContato,
   ultimaCompraComItens,
@@ -192,8 +193,8 @@ describe("produtosRecorrentes", () => {
   it("(e) itens de pedido cancelado/rascunho não entram", async () => {
     const db = fakeDb({
       commercial_orders: [
-        pedido({ id: "o1" }),
-        pedido({ id: "o2" }),
+        pedido({ id: "o1", created_at: "2026-12-01T10:00:00Z" }),
+        pedido({ id: "o2", created_at: "2026-12-02T10:00:00Z" }),
         pedido({ id: "canc", status: "cancelado" }),
       ],
       commercial_order_items: [
@@ -210,7 +211,9 @@ describe("produtosRecorrentes", () => {
 
   it("respeita o limite e ordena por pedidos distintos, depois valor", async () => {
     const db = fakeDb({
-      commercial_orders: ["o1", "o2", "o3"].map((id) => pedido({ id })),
+      commercial_orders: ["o1", "o2", "o3"].map((id, i) =>
+        pedido({ id, created_at: `2026-12-0${i + 1}T10:00:00Z` }),
+      ),
       commercial_order_items: [
         item({ order_id: "o1", produto_codigo: "A", subtotal_cents: 10 }),
         item({ order_id: "o2", produto_codigo: "A", subtotal_cents: 10 }),
@@ -271,18 +274,40 @@ describe("produtosRecorrentes — intervalo mediano de recompra", () => {
     expect(p?.intervaloMedianoDias).toBe(21);
   });
 
-  it("duas compras no MESMO dia não inventam ciclo (—, não 0)", async () => {
+  it("7 pedidos no MESMO dia NÃO são recorrência (não entra na lista)", async () => {
+    const db = fakeDb({
+      commercial_orders: Array.from({ length: 7 }, (_, i) =>
+        pedido({
+          id: `o${i + 1}`,
+          created_at: `2026-01-01T${String(9 + i).padStart(2, "0")}:00:00Z`,
+        }),
+      ),
+      commercial_order_items: Array.from({ length: 7 }, (_, i) =>
+        item({ order_id: `o${i + 1}` }),
+      ),
+    });
+
+    // Recorrente é DIA distinto, não pedido: 7 no mesmo dia não fazem ciclo.
+    await expect(produtosRecorrentes(db as never, "org", "c1")).resolves.toEqual([]);
+  });
+
+  it("4 no dia A + 1 no dia B: recorrente, mediana entre os dois dias", async () => {
     const db = fakeDb({
       commercial_orders: [
-        pedido({ id: "o1", created_at: "2026-01-01T09:00:00Z" }),
-        pedido({ id: "o2", created_at: "2026-01-01T18:00:00Z" }),
+        pedido({ id: "a1", created_at: "2026-01-01T09:00:00Z" }),
+        pedido({ id: "a2", created_at: "2026-01-01T11:00:00Z" }),
+        pedido({ id: "a3", created_at: "2026-01-01T15:00:00Z" }),
+        pedido({ id: "a4", created_at: "2026-01-01T18:00:00Z" }),
+        pedido({ id: "b1", created_at: "2026-01-22T10:00:00Z" }),
       ],
-      commercial_order_items: [item({ order_id: "o1" }), item({ order_id: "o2" })],
+      commercial_order_items: ["a1", "a2", "a3", "a4", "b1"].map((order_id) =>
+        item({ order_id }),
+      ),
     });
 
     const [p] = await produtosRecorrentes(db as never, "org", "c1");
-    expect(p?.pedidos).toBe(2);
-    expect(p?.intervaloMedianoDias).toBeNull();
+    expect(p?.pedidos).toBe(5);
+    expect(p?.intervaloMedianoDias).toBe(21);
   });
 });
 
@@ -323,5 +348,31 @@ describe("comprasValidasDoContato — a tabela do Cliente 360", () => {
     expect(p2.compras.map((c) => c.numero)).toEqual([102, 101]);
     expect(p2.compras.map((c) => c.id)).not.toContain("orc");
     expect(p2.compras.map((c) => c.id)).not.toContain("canc");
+  });
+});
+
+
+describe("normalizarPaginaDeCompras — nunca 'Página 3 de 2'", () => {
+  const total = 7;
+  const limite = 5; // 2 páginas
+
+  it("página 3 cai na última válida (2)", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 3, total, limite })).toBe(2);
+  });
+
+  it("página 99 cai na última válida (2)", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 99, total, limite })).toBe(2);
+  });
+
+  it("página 0 cai na 1", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 0, total, limite })).toBe(1);
+  });
+
+  it("sem compras (total 0) a única página é a 1", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 9, total: 0, limite })).toBe(1);
+  });
+
+  it("total null (count indisponível) não vira página fora do range", () => {
+    expect(normalizarPaginaDeCompras({ pagina: 9, total: null, limite })).toBe(1);
   });
 });
