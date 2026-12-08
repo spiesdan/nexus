@@ -8,6 +8,28 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.1] — 2026-12-08
+
+### Corrigido
+
+- **Importação do Mercos volta a trazer pedido novo (corte por numero_mercos)** O worker derivava o corte de `max(numero)` das linhas `origem='mercos'`. Desde a
+  0344/0350, um pedido do Mercos que colide com número local recebe um `numero`
+  na série local (70001..70006) e guarda o número do ERP em `numero_mercos`. Com
+  isso o corte virava 70006 e o coletor parava na primeira página (maior 19903),
+  importando zero desde 05/12. O defeito ficava escondido enquanto havia pedido
+  aberto na janela de revisão, porque o corte recuava até ele.
+
+  Agora o corte é `max(numero_mercos)` das linhas `origem='mercos'`, e a revisão
+  também ordena por `numero_mercos`. A janela `de` sai do `created_at` da mesma
+  linha. Nenhum pedido é renumerado; os seis da colisão continuam como estão.
+
+- **Pedido do Mercos sem endereço entra e vira pendência visível** A importação recusava o pedido NOVO sem logradouro com `barrado` — o pedido
+  real do Mercos desaparecia do Nexus e o run fechava sem ele. Agora endereço não
+  é critério de entrada: o pedido entra, o run lista `pedidos_sem_endereco` e a
+  ficha do pedido mostra o aviso. O gate da carga continua nomeando o campo que
+  falta (não embarca com endereço incompleto). Nada é renumerado nem alterado em
+  produção.
+
 ## [4.1.0] — 2026-12-08
 
 ### Adicionado
@@ -10433,7 +10455,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.1...HEAD
+[4.1.1]: https://github.com/spiesdan/nexus/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/spiesdan/nexus/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/spiesdan/nexus/compare/v3.13.0...v4.0.0
 [3.13.0]: https://github.com/spiesdan/nexus/compare/v3.12.0...v3.13.0
