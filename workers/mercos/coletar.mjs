@@ -34,6 +34,7 @@ import { carregarCache, chaveCache, lerEnderecoDaFicha, salvarCache } from "./en
 import { chromium } from "@playwright/test";
 
 import { lerCartao, lerCliente } from "./cliente.mjs";
+import { lerListaDoCenso } from "./lista-censo.mjs";
 
 const arg = (nome, padrao) => {
   const i = process.argv.indexOf(`--${nome}`);
@@ -46,6 +47,11 @@ const SAIDA = arg("saida", new URL("./pedidos.jsonl", import.meta.url).pathname)
 const ANDAMENTO = arg("andamento", new URL("./andamento.json", import.meta.url).pathname);
 /** Censo da reconciliação: a LISTA, que leva minutos, não os detalhes (12 h). */
 const LISTA_SAIDA = arg("lista-saida", process.env.MERCOS_LISTA_JSONL || "");
+/**
+ * Reaproveita o censo já coletado numa busca dirigida por `--numeros`.
+ * Sem isto, abrir o detalhe de UM pedido custaria outra varredura inteira.
+ */
+const LISTA_ENTRADA = arg("lista-entrada", process.env.MERCOS_LISTA_ENTRADA || "");
 /** Só o censo: a reconciliação não abre detalhe de quem está presente. */
 const SO_LISTA = process.argv.includes("--so-lista");
 /**
@@ -303,9 +309,15 @@ try {
   // monotônico e é o mesmo campo que deduplica a importação. Parar na página
   // em que o maior número já é <= o que o banco tem é o que transforma
   // "~300 páginas" em "~29".
-  const lista = [];
-  let cursor = null;
+  let lista = [];
   let paginas = 0;
+  let parouPor = null;
+  if (LISTA_ENTRADA) {
+    lista = lerListaDoCenso(LISTA_ENTRADA);
+    parouPor = "censo_reusado";
+    console.log(`  lista lida do censo: ${lista.length} pedidos`);
+  } else {
+  let cursor = null;
   const vistos = new Set();
 
   while (paginas < 400) {
@@ -351,7 +363,10 @@ try {
     const novos = paginaDados.pedidos
       .map((p) => ({ id: p.id, ...lerCartao(p.linhas) }))
       .filter((p) => p.id && p.numero && !vistos.has(p.id));
-    if (novos.length === 0) break;
+    if (novos.length === 0) {
+      parouPor = "sem_novos";
+      break;
+    }
     novos.forEach((p) => vistos.add(p.id));
     lista.push(...novos);
     paginas++;
@@ -362,18 +377,24 @@ try {
     const maiorDaPagina = Math.max(...novos.map((p) => p.numero));
     if (maiorDaPagina <= CORTE_LISTA) {
       console.log(`\n  corte atingido na pagina ${paginas} (maior numero ${maiorDaPagina} <= ${CORTE_LISTA})`);
+      parouPor = "corte";
       break;
     }
 
-    if (!paginaDados.cursor) break;
+    if (!paginaDados.cursor) {
+      parouPor = "sem_cursor";
+      break;
+    }
     cursor = paginaDados.cursor;
     await dormir(700);
   }
   console.log(`\n  lista fechada: ${lista.length} pedidos entre ${DE} e ${ATE}`);
+  if (!parouPor) parouPor = paginas >= 400 ? "limite_paginas" : "fim";
+  }
 
   // O censo vai para disco ANTES do detalhe: se o detalhe falhar no meio, a
   // lista já está disponível para a reconciliação comparar número+identidade.
-  if (LISTA_SAIDA) {
+  if (LISTA_SAIDA && !LISTA_ENTRADA) {
     writeFileSync(
       LISTA_SAIDA,
       lista
@@ -396,6 +417,8 @@ try {
         gerado_em: new Date().toISOString(),
         de: DE,
         ate: ATE,
+        paginas,
+        parou_por: parouPor,
       }) + "\n",
     );
     console.log(`  censo gravado: ${LISTA_SAIDA} (${lista.length} números) + meta`);
