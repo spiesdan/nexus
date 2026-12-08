@@ -680,6 +680,7 @@ export function PedidosClient({
         items_new: number;
         customers_new: number;
         errors: unknown[];
+        summary?: { revisao_caiu_para_coleta_normal?: boolean } | null;
       } | null = null;
       while (Date.now() < limite) {
         await new Promise((r) => setTimeout(r, 2500));
@@ -693,6 +694,7 @@ export function PedidosClient({
               items_new: number;
               customers_new: number;
               errors: unknown[];
+              summary?: { revisao_caiu_para_coleta_normal?: boolean } | null;
             } | null;
           };
         }>(`/api/v1/commercial-orders/importar-mercos?id=${encodeURIComponent(execucaoId)}`);
@@ -724,6 +726,15 @@ export function PedidosClient({
         toast.error(t("A importação falhou. Veja o histórico da execução no log do worker."));
       } else {
         toast.info(t("A importação ainda está rodando. Atualize a lista em instantes."));
+      }
+      if (ultima?.summary?.revisao_caiu_para_coleta_normal) {
+        // A revisão manual não achou os números no Mercos e a run seguiu a
+        // coleta normal. Sem isto, o operador só veria "0 revisados" no JSON.
+        toast.warning(
+          t(
+            "A revisão não encontrou os números no Mercos; a importação seguiu a coleta normal.",
+          ),
+        );
       }
       await recarregar(filtros);
       router.refresh();
