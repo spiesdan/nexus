@@ -309,15 +309,24 @@ async function checkImportacaoMercos(): Promise<Check> {
     const org = (ultima as unknown as { organization_id: string }).organization_id;
     const { data, error } = await admin
       .from("mercos_import_runs")
-      .select("status, orders_new, summary")
+      .select("tipo, status, orders_new, created_at, summary")
       .eq("organization_id", org)
+      // Só importação: a reconciliação das 21:00 tem 0 novos e summary vazio.
+      .neq("tipo", "reconciliacao")
       .order("created_at", { ascending: false })
-      .limit(LIMIAR_RUNS_SEM_NOVOS);
+      .limit(LIMIAR_RUNS_SEM_NOVOS + 1);
     if (error) {
       return { status: "degraded", latency_ms: Date.now() - t0, error: "consulta da importação falhou" };
     }
     const avaliacao = avaliarImportacaoParada(
-      (data ?? []) as unknown as { status: string; orders_new: number; summary: Record<string, unknown> | null }[],
+      (data ?? []) as unknown as {
+        tipo: string;
+        status: string;
+        orders_new: number;
+        created_at: string;
+        summary: Record<string, unknown> | null;
+      }[],
+      { agora: Date.now() },
     );
     return {
       status: avaliacao.parada ? "degraded" : "ok",
