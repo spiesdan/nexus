@@ -24,7 +24,7 @@ import {
   corteDaImportacao,
   resolverAlvosDeRevisao,
 } from "./corte-da-importacao.mjs";
-import { ultimoDocumentoJson } from "./saida-json.mjs";
+import { statusDaReconciliacao, ultimoDocumentoJson } from "./saida-json.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
@@ -574,7 +574,7 @@ async function processarReconciliacao(admin, run) {
   await admin
     .from("mercos_import_runs")
     .update({
-      status: resultado.status === "completa" && resultado.verificado ? "success" : "partial",
+      status: statusDaReconciliacao(resultado),
       finished_at: new Date().toISOString(),
       summary: { ...resultado, run_id: runId, aplicar: false },
     })

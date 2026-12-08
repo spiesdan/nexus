@@ -26,3 +26,16 @@ export function ultimoDocumentoJson(texto) {
 
   throw new Error("Saída do processo sem documento JSON.");
 }
+
+/**
+ * O status da run de reconciliação a partir do resultado do script.
+ *
+ * `completa` E `verificado` → `success`; qualquer outra coisa (censo sem meta,
+ * parcial, vazio) → `partial`. O erro real (script/saída) não chega aqui: o
+ * `executar` rejeita em exit != 0 e o laço marca o run como `error`.
+ */
+export function statusDaReconciliacao(resultado) {
+  return resultado?.status === "completa" && resultado?.verificado === true
+    ? "success"
+    : "partial";
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ultimoDocumentoJson } from "../../workers/mercos/saida-json.mjs";
+import { statusDaReconciliacao, ultimoDocumentoJson } from "../../workers/mercos/saida-json.mjs";
 
 describe("saída JSON do reconciliador", () => {
   it("documento indentado (o caso que derrubava a diária) é lido inteiro", () => {
@@ -22,5 +22,20 @@ describe("saída JSON do reconciliador", () => {
 
   it("saída vazia devolve objeto vazio", () => {
     expect(ultimoDocumentoJson("")).toEqual({});
+  });
+});
+
+describe("status da reconciliação", () => {
+  it("completa + verificado -> success; incompleta/vazio -> partial", () => {
+    expect(statusDaReconciliacao({ status: "completa", verificado: true })).toBe("success");
+    expect(statusDaReconciliacao({ status: "incompleta", verificado: false })).toBe("partial");
+    expect(statusDaReconciliacao({ status: "completa", verificado: false })).toBe("partial");
+    expect(statusDaReconciliacao({})).toBe("partial");
+  });
+
+  it("saída truncada não vira objeto: o worker marca error, sem crash", () => {
+    expect(() => ultimoDocumentoJson('{ "status": "completa", ')).toThrow(
+      /sem documento JSON/,
+    );
   });
 });
