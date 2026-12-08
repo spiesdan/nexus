@@ -65,6 +65,7 @@ export const FONTES_DA_REGRA: Readonly<Record<string, readonly ColetaNome[]>> = 
   "operacao.recebivel_parcela_invalida": ["recebiveis"],
   "operacao.mercos_importacao_travada": ["importacoes_mercos"],
   "operacao.mercos_importacao_falhou": ["importacoes_mercos"],
+  "operacao.mercos_importacao_parada": ["importacoes_mercos"],
   "operacao.job_fila_travado": ["fila"],
   "operacao.webhook_falhas": ["webhooks"],
   "campanha.cidade_invalida": ["campanhas_prospeccao", "campanhas_venda"],

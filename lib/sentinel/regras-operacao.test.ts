@@ -9,6 +9,7 @@ import {
   estoqueDivergente,
   estoqueNegativo,
   importacaoMercosFalhou,
+  importacaoMercosParada,
   importacaoMercosTravada,
   jobsDaFilaTravados,
   leadsDuplicados,
@@ -42,6 +43,7 @@ import {
   snapshot,
   webhook,
 } from "./teste-fixtures";
+import type { Snapshot } from "./tipos";
 
 describe("detectores de operação — caso positivo e negativo", () => {
   it("estoque negativo: saldo < 0 com controle dispara; zero ou sem controle não", () => {
@@ -414,6 +416,118 @@ describe("detectores de operação — caso positivo e negativo", () => {
     expect(
       importacaoMercosFalhou(snapshot({ importacoesMercos: [mercos({ status: "success" })] })),
     ).toHaveLength(0);
+  });
+
+  describe("Mercos parado: 0 novos com pedido acima do corte", () => {
+    const CONHECIDO = 19882;
+    const COM_PEDIDO = {
+      maior_numero_mercos: CONHECIDO,
+      maior_numero_lista: 19908,
+      a_importar: 27,
+    };
+    const LEGITIMO = {
+      maior_numero_mercos: CONHECIDO,
+      maior_numero_lista: CONHECIDO,
+      a_importar: 0,
+    };
+
+    const parada = (runs: Snapshot["importacoesMercos"]) =>
+      importacaoMercosParada(snapshot({ importacoesMercos: runs }));
+
+    it("3 rodadas concluídas sem novos com 27 acima do corte: ocorrência alta", () => {
+      const achados = parada([
+        mercos({ id: "a", orders_new: 0, summary: COM_PEDIDO, created_at: ha(1 * HORA) }),
+        mercos({ id: "b", orders_new: 0, summary: COM_PEDIDO, created_at: ha(25 * HORA) }),
+        mercos({ id: "c", orders_new: 0, summary: COM_PEDIDO, created_at: ha(49 * HORA) }),
+      ]) ?? [];
+      expect(achados).toHaveLength(1);
+      expect(primeiro(achados).regra).toBe("operacao.mercos_importacao_parada");
+      expect(primeiro(achados).severidade).toBe("alta");
+      expect(primeiro(achados).titulo).toContain("27 pedido");
+      expect(primeiro(achados).evidencia.pendentes).toBe(27);
+    });
+
+    it("0 novos legítimo (lista no topo) não dispara", () => {
+      expect(
+        parada([
+          mercos({ id: "a", orders_new: 0, summary: LEGITIMO, created_at: ha(1 * HORA) }),
+          mercos({ id: "b", orders_new: 0, summary: LEGITIMO, created_at: ha(25 * HORA) }),
+          mercos({ id: "c", orders_new: 0, summary: LEGITIMO, created_at: ha(49 * HORA) }),
+        ]),
+      ).toHaveLength(0);
+    });
+
+    it("sem atividade de importação há mais de 26 h dispara", () => {
+      const achados = parada([
+        mercos({ id: "a", orders_new: 0, summary: LEGITIMO, created_at: ha(27 * HORA) }),
+      ]) ?? [];
+      expect(achados).toHaveLength(1);
+      expect(primeiro(achados).resumo).toContain("27 h");
+    });
+
+    it("última execução concluída em error dispara mesmo recente", () => {
+      const achados = parada([
+        mercos({ id: "a", status: "error", created_at: ha(2 * HORA), summary: {} }),
+        mercos({ id: "b", orders_new: 3, created_at: ha(26 * HORA), summary: LEGITIMO }),
+      ]) ?? [];
+      expect(achados).toHaveLength(1);
+      expect(primeiro(achados).resumo).toContain("falhou");
+    });
+
+    it("reconciliação não conta; sozinha, a fonte não é amostra (null)", () => {
+      expect(
+        parada([
+          mercos({ id: "a", tipo: "reconciliacao", orders_new: 0, summary: COM_PEDIDO }),
+          mercos({ id: "b", tipo: "reconciliacao", orders_new: 0, summary: COM_PEDIDO }),
+          mercos({ id: "c", tipo: "reconciliacao", orders_new: 0, summary: COM_PEDIDO }),
+        ]),
+      ).toBeNull();
+    });
+
+    it("queued/running no topo não contam como sem novos", () => {
+      expect(
+        parada([
+          mercos({ id: "a", status: "queued", orders_new: 0, summary: COM_PEDIDO }),
+          mercos({ id: "b", orders_new: 0, summary: COM_PEDIDO, created_at: ha(25 * HORA) }),
+          mercos({ id: "c", orders_new: 0, summary: COM_PEDIDO, created_at: ha(49 * HORA) }),
+        ]),
+      ).toHaveLength(0);
+    });
+
+    it("resolve quando a rodada seguinte traz pedido novo", () => {
+      expect(
+        parada([
+          mercos({
+            id: "a",
+            orders_new: 2,
+            created_at: ha(1 * HORA),
+            summary: { maior_numero_mercos: 19910, maior_numero_lista: 19910, a_importar: 0 },
+          }),
+          mercos({ id: "b", orders_new: 0, summary: COM_PEDIDO, created_at: ha(25 * HORA) }),
+          mercos({ id: "c", orders_new: 0, summary: COM_PEDIDO, created_at: ha(49 * HORA) }),
+          mercos({ id: "d", orders_new: 0, summary: COM_PEDIDO, created_at: ha(73 * HORA) }),
+        ]),
+      ).toHaveLength(0);
+    });
+
+    it("resolve quando a lista alcança o local (0 novos legítimo depois do parado)", () => {
+      expect(
+        parada([
+          mercos({
+            id: "a",
+            orders_new: 0,
+            created_at: ha(1 * HORA),
+            summary: { maior_numero_mercos: 19908, maior_numero_lista: 19908, a_importar: 0 },
+          }),
+          mercos({ id: "b", orders_new: 0, summary: COM_PEDIDO, created_at: ha(25 * HORA) }),
+          mercos({ id: "c", orders_new: 0, summary: COM_PEDIDO, created_at: ha(49 * HORA) }),
+        ]),
+      ).toHaveLength(0);
+    });
+
+    it("sem nenhuma run na janela não é amostra: devolve null (não encerra)", () => {
+      expect(parada([])).toBeNull();
+    });
   });
 
   it("fila: running travado, pendente atrasado, failed esgotado e dead disparam; done não", () => {

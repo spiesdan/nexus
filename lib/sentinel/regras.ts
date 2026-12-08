@@ -184,6 +184,13 @@ export const REGRAS: readonly Regra[] = [
     detectar: operacao.importacaoMercosFalhou,
   },
   {
+    id: "operacao.mercos_importacao_parada",
+    categoria: "operacao",
+    descricao:
+      "A importação do Mercos parou de trazer pedido novo: três rodadas seguidas sem novidade com pedido acima do corte, última execução com erro ou mais de 26 horas sem atividade.",
+    detectar: operacao.importacaoMercosParada,
+  },
+  {
     id: "operacao.job_fila_travado",
     categoria: "operacao",
     descricao: "Job de fila preso, atrasado, esgotado ou na dead-letter.",

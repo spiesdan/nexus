@@ -161,12 +161,14 @@ export function webhook(over: Partial<WebhookEvento> = {}): WebhookEvento {
 export function mercos(over: Partial<ImportacaoMercos> = {}): ImportacaoMercos {
   return {
     id: "mercos-1",
+    tipo: "importacao",
     status: "success",
     origem: "cron",
     started_at: ha(HORA),
     finished_at: ha(HORA - MIN),
     orders_new: 3,
     errors: [],
+    summary: {},
     created_at: ha(HORA),
     ...over,
   };

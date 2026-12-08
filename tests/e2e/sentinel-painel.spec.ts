@@ -30,11 +30,14 @@ const CODIGO = `E2E-SENT-${CARIMBO}`;
 const NOME = `E2E Sentinel estoque ${CARIMBO}`;
 const MOTIVO_PRODUTO = "fixture E2E: divergência de teste";
 const MOTIVO_JOB = "fixture E2E: job de teste";
+const REGRA_MERCOS = "operacao.mercos_importacao_parada";
+const TITULO_MERCOS = "Importação do Mercos parada";
 
 let db: SupabaseClient;
 let orgId: string;
 let produtoId: string;
 let jobId: string;
+let runsMercos: string[] = [];
 let configuracaoAnterior: Record<string, unknown> | null = null;
 let creds: CredsE2E;
 
@@ -102,6 +105,32 @@ async function semear(): Promise<void> {
     .single();
   if (erroJob || !job) throw new Error(`semear job: ${erroJob?.message}`);
   jobId = (job as { id: string }).id;
+
+  // Importação do Mercos parada: 3 rodadas CONCLUÍDAS seguidas com 0 novos e
+  // 27 pedidos acima do corte. É o caso medido em 05–08/12/2026 — o scan tem
+  // de criar `operacao.mercos_importacao_parada` e a lista tem de mostrá-la.
+  const agora = Date.now();
+  const { data: runs, error: erroRuns } = await db
+    .from("mercos_import_runs")
+    .insert(
+      [1, 2, 3].map((i) => {
+        const quando = new Date(agora - i * 60 * 60_000).toISOString();
+        return {
+          organization_id: orgId,
+          tipo: "importacao",
+          status: "success",
+          origem: "cron",
+          orders_new: 0,
+          started_at: quando,
+          finished_at: quando,
+          summary: { maior_numero_mercos: 19882, maior_numero_lista: 19908, a_importar: 27 },
+          created_at: quando,
+        };
+      }),
+    )
+    .select("id");
+  if (erroRuns) throw new Error(`semear runs Mercos: ${erroRuns.message}`);
+  runsMercos = ((runs ?? []) as { id: string }[]).map((r) => r.id);
 }
 
 async function limpar(): Promise<void> {
@@ -112,6 +141,18 @@ async function limpar(): Promise<void> {
     .delete()
     .eq("organization_id", orgId)
     .in("entidade_id", [produtoId, jobId]);
+  await db
+    .from("sentinel_occurrences")
+    .delete()
+    .eq("organization_id", orgId)
+    .eq("regra", REGRA_MERCOS);
+  if (runsMercos.length > 0) {
+    await db
+      .from("mercos_import_runs")
+      .delete()
+      .eq("organization_id", orgId)
+      .in("id", runsMercos);
+  }
   if (jobId) await db.from("job_queue").delete().eq("id", jobId).eq("organization_id", orgId);
   if (produtoId)
     await db.from("catalog_products").delete().eq("id", produtoId).eq("organization_id", orgId);
@@ -219,6 +260,20 @@ test("gestor: o scan cria as ocorrências, os KPIs abrem e os filtros recortam",
   await expect(page.getByText(NOME)).toBeVisible({ timeout: 30_000 });
   await buscar(page, jobId);
   await expect(page.getByText("Job na dead-letter")).toBeVisible({ timeout: 30_000 });
+
+  // A importação parada nasce do SCAN e aparece na lista da tela com título,
+  // severidade e regra — não só no JSON do health.
+  await buscar(page, REGRA_MERCOS);
+  const linhaMercos = page.getByRole("row").filter({ hasText: REGRA_MERCOS }).first();
+  await expect(linhaMercos).toBeVisible({ timeout: 30_000 });
+  await expect(linhaMercos.getByText(new RegExp(TITULO_MERCOS))).toBeVisible();
+  await expect(linhaMercos.getByText("Alta", { exact: true })).toBeVisible();
+  await linhaMercos.getByRole("button", { name: new RegExp(TITULO_MERCOS) }).click();
+  const dialogoMercos = page.getByRole("dialog");
+  await expect(dialogoMercos.getByText(TITULO_MERCOS, { exact: false })).toBeVisible();
+  await expect(dialogoMercos.getByText(REGRA_MERCOS, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialogoMercos).toHaveCount(0);
 
   // Filtro por severidade: o job é crítica, o produto é baixa.
   await buscar(page, "");
