@@ -19,6 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { CONSUMIDOR_FINAL } from "./cliente.mjs";
 import { janelaDeColeta } from "./janela.mjs";
+import { corteDaColeta, corteDaImportacao } from "./corte-da-importacao.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
@@ -226,21 +227,15 @@ function executarColetor({
 
 async function processar(admin, run) {
   const org = run.organization_id;
-  const { data: ultimo, error: erroUltimo } = await admin
-    .from("commercial_orders")
-    .select("numero, created_at")
-    .eq("organization_id", org)
-    .eq("origem", "mercos")
-    .order("numero", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (erroUltimo) throw new Error(erroUltimo.message);
+  // O CORTE É O MAIOR numero_mercos, não o maior numero: numero local em
+  // série 70000 (colisão da 0344/0350) travava a coleta desde 24/11.
+  const corte = await corteDaImportacao(admin, org);
 
   // Backfill explícito: quando um lote anterior falhou em pedidos abaixo do
   // maior número já importado, a coleta normal nunca os revisita. O override
   // existe só para recuperação operacional e não fica ligado por padrão.
   const aPartirDeOverride = Number(process.env.MERCOS_A_PARTIR_DE || 0);
-  const maiorNumero = aPartirDeOverride > 0 ? aPartirDeOverride : Number(ultimo?.numero ?? 0);
+  const maiorNumero = aPartirDeOverride > 0 ? aPartirDeOverride : corte.maiorNumeroMercos;
 
   // ─── Revisão: o pedido já importado também muda no ERP ────────────────────
   //
@@ -267,30 +262,33 @@ async function processar(admin, run) {
     revisarDe = Math.min(...alvo);
     inicioDaRevisao = alvos?.[0]?.created_at ? new Date(alvos[0].created_at) : null;
   } else {
+    // Enquanto existe pedido ABERTO na janela, `revisarDe - 1` baixa o corte e
+    // o defeito do max(numero) fica escondido. Quando o último aberto fecha,
+    // o corte voltaria a 70006 e a coleta zera — foi o gatilho de 05/12.
     const { data: abertos } = await admin
       .from("commercial_orders")
-      .select("numero")
+      .select("numero_mercos")
       .eq("organization_id", org)
       .eq("origem", "mercos")
       .neq("status", "entregue")
       .neq("status", "cancelado")
       .gte("created_at", new Date(Date.now() - janelaDias * 86400000).toISOString())
-      .order("numero", { ascending: true })
+      .not("numero_mercos", "is", null)
+      .order("numero_mercos", { ascending: true })
       .limit(1);
-    revisarDe = abertos?.[0]?.numero ?? null;
+    revisarDe = abertos?.[0]?.numero_mercos ?? null;
   }
 
-  const aPartirDaColeta = Math.max(
-    0,
-    Math.min(maiorNumero, revisarDe != null ? revisarDe - 1 : maiorNumero),
-  );
-  const aPartirDe = aPartirDeOverride > 0 ? aPartirDeOverride : aPartirDaColeta;
+  const aPartirDe =
+    aPartirDeOverride > 0
+      ? aPartirDeOverride
+      : corteDaColeta({ maiorNumeroMercos: corte.maiorNumeroMercos, revisarDe });
 
   let inicio =
     aPartirDeOverride > 0
       ? new Date(Date.now() - 30 * 86400000)
-      : ultimo?.created_at
-        ? new Date(ultimo.created_at)
+      : corte.criadoEm
+        ? new Date(corte.criadoEm)
         : new Date(Date.now() - 30 * 86400000);
   if (inicioDaRevisao && inicioDaRevisao < inicio) inicio = inicioDaRevisao;
   // Recuperação operacional: MERCOS_DE + MERCOS_ATE (DD/MM/AAAA) substituem
@@ -311,7 +309,7 @@ async function processar(admin, run) {
   const saida = join(pasta, "pedidos.jsonl");
   const andamento = join(pasta, "andamento.json");
 
-  log("inicio", { run: run.id, org, maior_numero: maiorNumero, a_partir_de: aPartirDe, revisar_de: revisarDe, alvo: alvo.length ? alvo : undefined, de, ate });
+  log("inicio", { run: run.id, org, maior_numero_mercos: maiorNumero, a_partir_de: aPartirDe, revisar_de: revisarDe, alvo: alvo.length ? alvo : undefined, de, ate });
   // O limite acompanha o TAMANHO do alvo. Número fixo de 30 min matou o
   // backfill de 311 pedidos depois de importar zero (25/11/2026): censo de
   // ~13 min + 311 × 4 s ≫ 1800 s. Quem configurou mais continua com mais.
