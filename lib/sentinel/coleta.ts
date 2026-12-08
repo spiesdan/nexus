@@ -52,10 +52,11 @@ const TETO_LEADS = 2_000;
 const TETO_FILA = 500;
 const TETO_WEBHOOKS = 500;
 // A janela é o HORIZONTE DAS REGRAS, não um número escolhido ao acaso:
-// `mercos_importacao_travada` olha queued/running >45 min e
-// `mercos_importacao_falhou` filtra 24 h. 7 dias cobre as duas com folga de
-// uma ordem de grandeza. Buscar 30 dias só enchia o teto com histórico que
-// nenhuma regra lê (medido na 1.61.0: 137 execuções em 30d, 42 em 7d).
+// `mercos_importacao_travada` olha queued/running >45 min,
+// `mercos_importacao_falhou` filtra 24 h e `mercos_importacao_parada` alarma
+// sem atividade há 26 h. 7 dias cobre as três com folga de uma ordem de
+// grandeza. Buscar 30 dias só enchia o teto com histórico que nenhuma regra
+// lê (medido na 1.61.0: 137 execuções em 30d, 42 em 7d).
 const JANELA_MERCOS_DIAS = 7;
 const TETO_MERCOS = 500;
 const TETO_CAMPANHAS = 300;
@@ -293,7 +294,7 @@ export async function coletarSnapshot(
       admin
         .from("mercos_import_runs")
         .select(
-          "id, status, origem, started_at, finished_at, orders_new, errors, created_at",
+          "id, tipo, status, origem, started_at, finished_at, orders_new, errors, summary, created_at",
         )
         .eq("organization_id", organizationId)
         .gte("created_at", iso(JANELA_MERCOS_DIAS * DIA_MS))

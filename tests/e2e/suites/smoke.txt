@@ -13,6 +13,7 @@ jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
 o-link-curto-do-orcamento.spec.ts
 inbox-scope.spec.ts
+sentinel-painel.spec.ts
 expedicao-lacunas-qa.spec.ts
 expedicao-acao-do-cabecalho.spec.ts
 expedicao-adicionar-por-item.spec.ts

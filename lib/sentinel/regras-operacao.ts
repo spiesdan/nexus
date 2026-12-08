@@ -6,6 +6,8 @@
  * pressupõe entidade que não existe (não há "expedição parada" sem carga
  * aberta, nem "sync VTEX" sem integração VTEX configurada).
  */
+import { avaliarImportacaoParada } from "@/lib/mercos/importacao-parada";
+
 import type { Achado, CampanhaProspeccao, LeadAberto, Snapshot } from "./tipos";
 import {
   corta,
@@ -355,6 +357,58 @@ export function importacaoMercosFalhou(s: Snapshot): Achado[] {
       erros: linhas.reduce((n, i) => n + contarErros(i.errors), 0),
     },
   }));
+}
+
+/**
+ * IMPORTAÇÃO QUE NÃO TRAZ PEDIDO NOVO, MAS O MERCOS TEM PEDIDO À FRENTE.
+ *
+ * A falha das 05–08/12 saiu como "success 0 novos": o worker não distinguia
+ * "nada novo" de "o corte travou". Aqui a mesma regra do health
+ * (`avaliarImportacaoParada`) é reaproveitada — uma implementação só evita o
+ * painel discordar do `/api/v1/health`.
+ *
+ * Não é amostra vazia: se não há NENHUMA run de importação (só reconciliação,
+ * por exemplo) na janela, esta regra devolve `null` (não avaliada) em vez de
+ * `[]`. Assim uma ocorrência aberta não é encerrada por ausência só porque a
+ * importação sumiu do snapshot — ausência de run não é prova de que voltou a
+ * importar.
+ */
+export function importacaoMercosParada(s: Snapshot): Achado[] | null {
+  if (!s.importacoesMercos.some((r) => r.tipo !== "reconciliacao")) return null;
+
+  const avaliacao = avaliarImportacaoParada(s.importacoesMercos, { agora: s.agoraMs });
+  if (!avaliacao.parada) return [];
+
+  const pendentes = avaliacao.pendentes;
+  const titulo =
+    pendentes > 0
+      ? `Importação do Mercos parada: ${pendentes} pedido(s) acima do corte`
+      : "Importação do Mercos parada";
+
+  return [
+    {
+      regra: "operacao.mercos_importacao_parada",
+      categoria: "operacao" as const,
+      entidadeTipo: "mercos_import_runs",
+      // Uma ocorrência por organização: o problema é a coleta, não a run.
+      entidadeId: hashCurto("mercos:importacao:parada"),
+      titulo,
+      resumo:
+        avaliacao.motivo ??
+        "A importação do Mercos deixou de trazer pedido novo e há pedido acima do corte.",
+      causaProvavel:
+        "O corte da coleta ficou acima do último numero_mercos conhecido, a última execução falhou ou o worker parou de rodar.",
+      severidade: "alta" as const,
+      href: "/app/pedidos",
+      evidencia: {
+        pendentes,
+        runs_sem_novos: avaliacao.runsSemNovos,
+        maior_numero_lista: avaliacao.maiorLista,
+        maior_numero_mercos: avaliacao.maiorConhecido,
+        motivo: avaliacao.motivo,
+      },
+    },
+  ];
 }
 
 export function jobsDaFilaTravados(s: Snapshot): Achado[] {

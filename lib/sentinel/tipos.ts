@@ -249,12 +249,16 @@ export interface WebhookEvento {
 
 export interface ImportacaoMercos {
   id: string;
+  /** `importacao` ou `reconciliacao` — só importação alimenta a regra de parada. */
+  tipo: string;
   status: string;
   origem: string;
   started_at: string | null;
   finished_at: string | null;
   orders_new: number;
   errors: unknown;
+  /** Resumo do coletor: `maior_numero_mercos`, `maior_numero_lista`, `a_importar`. */
+  summary: Record<string, unknown> | null;
   created_at: string;
 }
 

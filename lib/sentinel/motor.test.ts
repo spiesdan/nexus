@@ -5,6 +5,7 @@ import { REGRAS } from "./regras";
 import { fingerprint, snapshotVazio, type Achado, type Regra } from "./tipos";
 import {
   leadAberto,
+  mercos,
   nota,
   pedido,
   primeiro,
@@ -209,6 +210,9 @@ describe("motor de detecção", () => {
           contatos: { name: null, display_name: null, phone_number: `+5511999${String(i).padStart(5, "0")}`, email_normalized: `p${i}@loja.test` },
         }),
       ),
+      // A regra de importação parada devolve `null` sem nenhuma run (não é
+      // amostra); o teste de carga precisa de uma run para ela ser avaliada.
+      importacoesMercos: [mercos()],
     });
 
     const r = executarDetectores(grande);

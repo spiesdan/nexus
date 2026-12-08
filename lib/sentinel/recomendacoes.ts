@@ -480,6 +480,22 @@ export const RECOMENDACOES: Record<string, Construtor> = {
       },
     ),
 
+  "operacao.mercos_importacao_parada": () =>
+    plano(
+      "Destravar a coleta do Mercos sem renumerar pedido.",
+      [
+        "Abra a tela de Pedidos e rode “Atualizar do Mercos”.",
+        "Confira no resumo da execução o maior número da lista, o corte e quantos ficaram a importar.",
+        "Se o corte continuar acima da lista, acione o suporte do Nexus antes de qualquer reimportação — não renumere pedido.",
+      ],
+      ["motivo da parada", "último número importado", "pedidos acima do corte"],
+      {
+        fonte: ["mercos_import_runs", "commercial_orders"],
+        risco: "medio",
+        reversibilidade: "reversivel",
+      },
+    ),
+
   "operacao.job_fila_travado": () =>
     plano(
       "Destravar a fila sem duplicar o turno.",
