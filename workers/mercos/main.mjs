@@ -356,10 +356,14 @@ async function processar(admin, run) {
   let reconferir = 0;
   const bloqueados = [];
   const revisao = [];
+  const semEndereco = [];
 
   async function importar(pedido) {
     const resultado = await importarPedidoNovo({ admin, org, pedido, runId: run.id, log });
     aplicarResultadoDaImportacao(resultado, contagem, erros);
+    if (resultado.status === "novo" && Array.isArray(resultado.semEndereco) && resultado.semEndereco.length > 0) {
+      semEndereco.push({ numero: resultado.numero, faltando: resultado.semEndereco });
+    }
   }
 
   for (const linha of linhas) {
@@ -466,6 +470,8 @@ async function processar(admin, run) {
     atualizados,
     revisados,
     bloqueados: bloqueados.length,
+    sem_endereco: semEndereco.length,
+    pedidos_sem_endereco: semEndereco.slice(0, 60),
     reconferir,
     divergentes: contagem.divergentes,
     falhas: erros.length,

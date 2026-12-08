@@ -13,9 +13,8 @@
  * passar despercebido (há teste estático no PR).
  *
  * Contrato de retorno (nunca lança por regra de negócio):
- *   { status: "novo", numero, itens, clienteNovo }
+ *   { status: "novo", numero, itens, clienteNovo, semEndereco? }
  *   { status: "pulado", numero }
- *   { status: "barrado", numero, motivo }      // sem endereço de entrega
  *   { status: "divergente", numero, motivo }
  *   { status: "erro", numero, motivo }         // RPC falhou
  *   { status: "inesperado", numero, motivo }
@@ -36,14 +35,11 @@ export function enderecoDeEntregaDoPedido(pedido) {
 
 export async function importarPedidoNovo({ admin, org, pedido, runId = null, log = () => {} }) {
   const numero = pedido.numero;
+  // ENDEREÇO NÃO É CRITÉRIO DE ENTRADA. Um pedido real do Mercos não pode
+  // desaparecer do Nexus porque o cadastro do cliente está incompleto: ele
+  // entra e a falta vira aviso (tela do pedido/gate da carga). Antes, o
+  // `barrado` devolvia o pedido ao ERP e o run fechava "success 0 novos".
   const faltando = faltandoNoEnderecoDeEntrega(enderecoDeEntregaDoPedido(pedido));
-  if (faltando.length > 0) {
-    return {
-      status: "barrado",
-      numero,
-      motivo: `pedido sem endereço de entrega: falta ${faltando.join(", ")}`,
-    };
-  }
 
   // Endereço da ficha do cliente é ENRIQUECIMENTO: falha aqui nunca impede o
   // pedido de entrar. A RPC só preenche campo vazio (0348).
@@ -79,6 +75,8 @@ export async function importarPedidoNovo({ admin, org, pedido, runId = null, log
       numero,
       itens: Number(resultado.items ?? 0),
       clienteNovo: Boolean(resultado.customer_created),
+      // Lista o que falta para a tela/gate; não bloqueia a entrada.
+      ...(faltando.length > 0 ? { semEndereco: faltando } : {}),
     };
   }
   if (resultado.status === "skipped") return { status: "pulado", numero };
