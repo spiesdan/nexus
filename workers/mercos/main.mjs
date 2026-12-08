@@ -343,6 +343,13 @@ async function processar(admin, run) {
     numeros: [...alvoMercos],
   });
 
+  // O topo da lista e o "a importar" alimentam o sinal de importação parada
+  // (health): sem eles, o resumo só diria "0 novos", que é o silêncio de 05/12.
+  const numerosDaLista = [...stdout.matchAll(/maior numero (\d+)/g)].map((m) => Number(m[1]));
+  const maiorNumeroLista = numerosDaLista.length > 0 ? Math.max(...numerosDaLista) : null;
+  const aImportarBruto = stdout.match(/a importar: (\d+)/);
+  const aImportar = aImportarBruto ? Number(aImportarBruto[1]) : null;
+
   let conteudo = "";
   try {
     conteudo = readFileSync(saida, "utf8");
@@ -485,6 +492,8 @@ async function processar(admin, run) {
     de,
     ate,
     maior_numero_mercos: maiorNumero,
+    maior_numero_lista: maiorNumeroLista,
+    a_importar: Number.isFinite(aImportar) ? aImportar : null,
     revisar_de: revisarDe,
   };
   await admin

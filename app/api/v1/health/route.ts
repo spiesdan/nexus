@@ -34,6 +34,8 @@ import {
 } from "@/lib/ai/dispatcher/rate-limit";
 import { env } from "@/lib/env";
 import { alvoDe, classificarFalhaDeAlcance, type FalhaDeAlcance } from "@/lib/net/alcance";
+import { avaliarImportacaoParada, RUNS_LIDAS_NO_HEALTH } from "@/lib/mercos/importacao-parada";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -285,12 +287,66 @@ function semAlvo(check: Check): Check {
   return error === undefined ? resto : { ...resto, error: "erro_ao_consultar" };
 }
 
+/**
+ * A IMPORTAÇÃO DO MERCOS ESTÁ PARADA?
+ *
+ * O silêncio de 05/12–08/12 saiu como "success 0 novos". Este check compara o
+ * maior `numero_mercos` conhecido com o topo da lista que o coletor viu; com
+ * 3 runs seguidas sem novos e pedido acima do corte, o health fica `degraded`
+ * (HTTP 200) com o motivo. O caso legítimo de 0 novos (lista no topo) fica ok.
+ */
+async function checkImportacaoMercos(): Promise<Check> {
+  const t0 = Date.now();
+  try {
+    const admin = createAdminClient();
+    const { data: ultima } = await admin
+      .from("mercos_import_runs")
+      .select("organization_id")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!ultima) return { status: "ok", latency_ms: Date.now() - t0 };
+    const org = (ultima as unknown as { organization_id: string }).organization_id;
+    const { data, error } = await admin
+      .from("mercos_import_runs")
+      .select("tipo, status, orders_new, created_at, summary")
+      .eq("organization_id", org)
+      // Só importação: a reconciliação das 21:00 tem 0 novos e summary vazio.
+      .neq("tipo", "reconciliacao")
+      .order("created_at", { ascending: false })
+      // Janela folgada: o limiar conta runs CONCLUÍDAS, mas queued/running no
+      // topo não podem empurrar a última concluída (ou um error) para fora.
+      .limit(RUNS_LIDAS_NO_HEALTH);
+    if (error) {
+      return { status: "degraded", latency_ms: Date.now() - t0, error: "consulta da importação falhou" };
+    }
+    const avaliacao = avaliarImportacaoParada(
+      (data ?? []) as unknown as {
+        tipo: string;
+        status: string;
+        orders_new: number;
+        created_at: string;
+        summary: Record<string, unknown> | null;
+      }[],
+      { agora: Date.now() },
+    );
+    return {
+      status: avaliacao.parada ? "degraded" : "ok",
+      latency_ms: Date.now() - t0,
+      ...(avaliacao.parada ? { error: avaliacao.motivo ?? "importação parada" } : {}),
+    };
+  } catch {
+    return { status: "degraded", latency_ms: Date.now() - t0, error: "consulta da importação falhou" };
+  }
+}
+
 export async function GET(req: NextRequest) {
-  const [supabase, redis, rateLimit, waha] = await Promise.all([
+  const [supabase, redis, rateLimit, waha, mercosImport] = await Promise.all([
     checkSupabase(),
     checkRedis(),
     checkRateLimitSaude(),
     checkWaha(),
+    checkImportacaoMercos(),
   ]);
 
   const verboso = req.nextUrl.searchParams.get("verbose") === "1" && segredoInternoConfere(req);
@@ -301,6 +357,7 @@ export async function GET(req: NextRequest) {
     redis: filtrar(redis),
     rate_limit: filtrar(rateLimit),
     waha: filtrar(waha),
+    mercos_import: filtrar(mercosImport),
     // Independente do pepper: o MESMO segredo é HMAC do v1 e bearer interno.
     // Curto = down (HTTP 503); o valor nunca sai.
     internal_secret: filtrar({
