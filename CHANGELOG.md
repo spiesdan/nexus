@@ -8,6 +8,32 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.0] — 2026-12-08
+
+### Adicionado
+
+- **Script de backfill do endereço legado do Mercos (dry-run)** `scripts/mercos-backfill-endereco.ts` lê os contatos da organização com
+  `logradouro` vazio, aplica o mesmo fallback de `source_metadata.mercos` do
+  resolvedor e gera o SQL transacional idempotente e a lista de ids para o
+  `pg_dump`. Por padrão não escreve: quem aplica é o DevOps, com `psql -1`,
+  depois do backup e da aprovação do dono. Só preenche coluna vazia; não toca em
+  pedido, carga ou nota.
+
+- **Produtos recorrentes e histórico de compras na Visão geral** A Visão geral do cliente ganhou os produtos recorrentes (top 3, com “a cada N
+  dias” e última compra) e o histórico de compras válidas, 5 por página, só para
+  leitura. A lista operacional continua na aba Pedidos.
+
+### Corrigido
+
+- **A Visão geral explica o pagamento quando não há título no Nexus** Cliente sem título no Nexus via “Total pago” e
+  “Saldo em aberto” como “—”, sem dizer por quê. Agora o bloco explica que o
+  pagamento não é controlado aqui, mostra o total comprado real e leva aos
+  pedidos e ao financeiro. Desconhecido continua diferente de R$ 0,00.
+
+- **Nota emitida sem IBS/CBS agora avisa na lista e no detalhe** Quando a nota de competência 2027+ sai sem o grupo IBSCBS, o evento
+  `ibscbs_omitido` fica visível: um selo “Emitida sem IBS/CBS” na lista e o texto
+  do evento no detalhe. Nota normal não ganha ruído.
+
 ## [4.0.0] — 2026-12-07
 
 ### ⚠️ Requer atenção
@@ -10407,7 +10433,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.0.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/spiesdan/nexus/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/spiesdan/nexus/compare/v3.13.0...v4.0.0
 [3.13.0]: https://github.com/spiesdan/nexus/compare/v3.12.0...v3.13.0
 [3.12.0]: https://github.com/spiesdan/nexus/compare/v3.11.1...v3.12.0
