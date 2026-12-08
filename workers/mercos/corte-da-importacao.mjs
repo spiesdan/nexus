@@ -50,3 +50,54 @@ export function corteDaColeta(input) {
     Math.min(maiorNumeroMercos, revisarDe != null ? revisarDe - 1 : maiorNumeroMercos),
   );
 }
+
+/**
+ * O ALVO DA REVISÃO MANUAL — a tela mostra `numero`, o coletor fala Mercos.
+ *
+ * Quem clica "revisar" vê o número local (70001..70006 nos pedidos de
+ * colisão). Usar esse número direto no `--numeros` nunca casa o 19722 do
+ * Mercos e o botão fica inerte justamente nesses seis. Aqui cada alvo é
+ * resolvido pela linha do pedido: aceita o número visível E o `numero_mercos`.
+ * Alvo sem linha (pedido ainda não importado) passa como veio, para a
+ * recuperação por número.
+ */
+export async function resolverAlvosDeRevisao(admin, org, alvos) {
+  const visiveis = [
+    ...new Set(
+      (Array.isArray(alvos) ? alvos : [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  ];
+  if (visiveis.length === 0) {
+    return { alvoMercos: new Set(), revisarDe: null, criadoEm: null };
+  }
+
+  const { data, error } = await admin
+    .from("commercial_orders")
+    .select("numero, numero_mercos, created_at")
+    .eq("organization_id", org)
+    .or(
+      `numero.in.(${visiveis.join(",")}),numero_mercos.in.(${visiveis.join(",")})`,
+    )
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+
+  const alvoMercos = new Set();
+  const achados = new Set();
+  const linhas = Array.isArray(data) ? data : [];
+  for (const linha of linhas) {
+    if (Number.isInteger(linha.numero)) achados.add(linha.numero);
+    if (Number.isInteger(linha.numero_mercos)) {
+      alvoMercos.add(linha.numero_mercos);
+      achados.add(linha.numero_mercos);
+    }
+  }
+  for (const n of visiveis) if (!achados.has(n)) alvoMercos.add(n);
+
+  return {
+    alvoMercos,
+    revisarDe: alvoMercos.size > 0 ? Math.min(...alvoMercos) : null,
+    criadoEm: linhas[0]?.created_at ?? null,
+  };
+}

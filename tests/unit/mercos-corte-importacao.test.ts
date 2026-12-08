@@ -7,6 +7,7 @@ import {
   corteDaColeta,
   corteDaImportacao,
   numerosAcimaDoCorte,
+  resolverAlvosDeRevisao,
 } from "../../workers/mercos/corte-da-importacao.mjs";
 
 /**
@@ -131,5 +132,50 @@ describe("corte da coleta — o gatilho real de 05/12", () => {
     const fonte = readFileSync(join(process.cwd(), "workers/mercos/main.mjs"), "utf8");
     expect(fonte).toContain('.select("numero_mercos")');
     expect(fonte).toMatch(/\.order\("numero_mercos", \{ ascending: true \}\)/);
+  });
+});
+
+
+function fakeAlvos(linhas: Linha[]) {
+  let filtradas: Linha[] = [];
+  const q: Record<string, unknown> = {};
+  q.select = () => q;
+  q.eq = () => q;
+  q.or = (expr: string) => {
+    const grupos = [...expr.matchAll(/\.in\.\(([^)]*)\)/g)].map(
+      (m) => new Set((m[1] ?? "").split(",").map(Number)),
+    );
+    filtradas = linhas.filter(
+      (l) => grupos[0]?.has(l.numero as number) || grupos[1]?.has(l.numero_mercos as number),
+    );
+    return q;
+  };
+  q.order = () => q;
+  q.then = (resolve: (r: { data: Linha[]; error: null }) => void) =>
+    resolve({ data: filtradas, error: null });
+  return { from: () => q };
+}
+
+describe("revisão manual — número visível vira numero_mercos", () => {
+  it("alvo 70006 (o que a tela mostra) revisa o Mercos 19722", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([COLISAO, ULTIMO]), "org", [70006]);
+    expect([...r.alvoMercos]).toEqual([19722]);
+    expect(r.revisarDe).toBe(19722);
+  });
+
+  it("alvo 19722 (número do Mercos) também revisa o mesmo pedido", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([COLISAO, ULTIMO]), "org", [19722]);
+    expect([...r.alvoMercos]).toEqual([19722]);
+  });
+
+  it("misto: 70006 e 19882 viram 19722 e 19882; o corte é o menor", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([COLISAO, ULTIMO]), "org", [70006, 19882]);
+    expect([...r.alvoMercos].sort((a, b) => a - b)).toEqual([19722, 19882]);
+    expect(r.revisarDe).toBe(19722);
+  });
+
+  it("alvo ainda não importado passa como veio (recuperação por número)", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([COLISAO]), "org", [19999]);
+    expect([...r.alvoMercos]).toEqual([19999]);
   });
 });
