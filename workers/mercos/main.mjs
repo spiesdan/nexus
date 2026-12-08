@@ -24,6 +24,7 @@ import {
   corteDaImportacao,
   resolverAlvosDeRevisao,
 } from "./corte-da-importacao.mjs";
+import { ultimoDocumentoJson } from "./saida-json.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
@@ -568,7 +569,7 @@ async function processarReconciliacao(admin, run) {
     ["--lista", lista, "--org", org, "--run-id", runId, "--limite", String(limite)],
     Math.min(SCRAPE_TIMEOUT_MS, 600_000),
   );
-  const resultado = JSON.parse(stdout.trim().split("\n").filter(Boolean).at(-1) ?? "{}");
+  const resultado = ultimoDocumentoJson(stdout);
 
   await admin
     .from("mercos_import_runs")
