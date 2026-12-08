@@ -1845,6 +1845,19 @@ export function DetalheDoPedido({
             <LinhaDetalhe rotulo={t("Observações do Mercos")} valor={pedido.mercos_observacoes} />
           )}
         </dl>
+        {!(pedido.endereco_entrega?.trim() || contato?.endereco) && (
+          // O pedido ENTRA mesmo sem endereço (regra do import); a falta é
+          // pendência visível, não ausência silenciosa. O gate da carga
+          // continua nomeando o campo que falta.
+          <p
+            role="alert"
+            className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-warning-fg"
+          >
+            {t(
+              "Endereço de entrega incompleto: o pedido pode ser faturado, mas não embarcado até completar o cadastro do cliente.",
+            )}
+          </p>
+        )}
         {(pedido.informacoes_fiscais || pedido.observacoes || pedido.obs_interna) && (
           <div className="space-y-1 text-sm">
             {pedido.informacoes_fiscais && (

@@ -13,9 +13,9 @@ export interface ErroDaImportacao {
 }
 
 export type ResultadoDaImportacao =
-  | { status: "novo"; numero: number; itens: number; clienteNovo: boolean }
+  | { status: "novo"; numero: number; itens: number; clienteNovo: boolean; semEndereco?: string[] }
   | { status: "pulado"; numero: number }
-  | { status: "barrado" | "divergente" | "erro" | "inesperado"; numero: number; motivo: string };
+  | { status: "divergente" | "erro" | "inesperado"; numero: number; motivo: string };
 
 export function enderecoDeEntregaDoPedido(pedido: unknown): {
   logradouro: string | null;

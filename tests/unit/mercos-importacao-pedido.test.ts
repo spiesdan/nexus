@@ -12,7 +12,7 @@
  *    `mercos_import_runs`.
  * 2. **Identificador solto não volta** — todo módulo do worker que usa
  *    `faltandoNoEnderecoDeEntrega` tem de importá-la do módulo que a define.
- * 3. **Pedido sem endereço é barrado com número + motivo**, sem chamar o RPC.
+ * 3. **Pedido sem endereço ENTRA** e volta com `semEndereco` — endereço não é critério de entrada.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -81,24 +81,30 @@ describe("um pedido novo grava orders_new > 0", () => {
     expect(importacao?.args.p_pedido).toBe(PEDIDO);
   });
 
-  it("pedido sem endereço é barrado com número e motivo, sem chamar o RPC", async () => {
-    const admin = adminFalso({});
+  it("pedido novo SEM logradouro ENTRA e vira semEndereco (não é recusa)", async () => {
+    const admin = adminFalso({
+      fn_importar_pedido_mercos: {
+        data: { status: "inserted", items: 1, customer_created: false },
+        error: null,
+      },
+    });
     const contagem = contagemZerada();
     const erros: Array<{ numero?: number; motivo: string }> = [];
 
     const resultado = await importarPedidoNovo({
       admin,
       org: "org-1",
-      pedido: { numero: 20000, cliente: {}, endereco_cliente: {} },
+      pedido: { numero: 19891, cliente: {}, endereco_cliente: {} },
     });
     aplicarResultadoDaImportacao(resultado, contagem, erros);
 
-    expect(resultado.status).toBe("barrado");
-    expect(contagem.novos).toBe(0);
-    expect(erros).toHaveLength(1);
-    expect(erros[0]!.numero).toBe(20000);
-    expect(erros[0]!.motivo).toContain("logradouro");
-    expect(admin.chamadas).toHaveLength(0);
+    // O pedido real entra; a falta de endereço é aviso para a tela/gate.
+    expect(resultado.status).toBe("novo");
+    if (resultado.status !== "novo") throw new Error("esperava novo");
+    expect(resultado.semEndereco).toContain("logradouro");
+    expect(contagem.novos).toBe(1);
+    expect(erros).toEqual([]);
+    expect(admin.chamadas.find((c) => c.nome === "fn_importar_pedido_mercos")).toBeDefined();
   });
 
   it("falha do RPC vira erro com número e motivo, sem derrubar a contagem", async () => {
