@@ -21,4 +21,5 @@ export function resolverAlvosDeRevisao(
   alvoMercos: Set<number>;
   revisarDe: number | null;
   criadoEm: string | null;
+  ignorados: number[];
 }>;

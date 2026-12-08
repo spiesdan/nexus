@@ -254,6 +254,7 @@ async function processar(admin, run) {
     : [];
 
   let alvoMercos = new Set();
+  let alvosIgnorados = [];
   let revisarDe = null;
   let inicioDaRevisao = null;
   if (alvosVisiveis.length > 0) {
@@ -261,6 +262,7 @@ async function processar(admin, run) {
     // cada alvo pela linha e aceita as duas identidades.
     const resolvidos = await resolverAlvosDeRevisao(admin, org, alvosVisiveis);
     alvoMercos = resolvidos.alvoMercos;
+    alvosIgnorados = resolvidos.ignorados;
     revisarDe = resolvidos.revisarDe;
     inicioDaRevisao = resolvidos.criadoEm ? new Date(resolvidos.criadoEm) : null;
   } else {
@@ -430,13 +432,13 @@ async function processar(admin, run) {
         if (r.status === "atualizado" || (r.status === "sem_mudanca" && statusDoErp)) {
           atualizados++;
           if (r.carga?.reconferir) reconferir++;
-          revisao.push({ numero, status: "atualizado", mudancas, carga: r.carga ?? null });
+          revisao.push({ numero, numero_mercos: numero, status: "atualizado", mudancas, carga: r.carga ?? null });
         } else if (r.status === "sem_mudanca") {
           revisados++;
-          revisao.push({ numero, status: "sem_mudanca", mudancas: [] });
+          revisao.push({ numero, numero_mercos: numero, status: "sem_mudanca", mudancas: [] });
         } else if (r.status === "bloqueado") {
           bloqueados.push({ numero, motivo: r.motivo ?? "bloqueado" });
-          revisao.push({ numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
+          revisao.push({ numero, numero_mercos: numero, status: "bloqueado", motivo: r.motivo ?? null, mudancas: [] });
         } else if (r.status === "divergente") {
           contagem.divergentes++;
           erros.push({ numero, motivo: r.motivo ?? "divergente" });
@@ -470,6 +472,7 @@ async function processar(admin, run) {
     divergentes: contagem.divergentes,
     falhas: erros.length,
     revisao: revisao.slice(0, 60),
+    revisao_sem_mercos: alvosIgnorados,
     bloqueados_detalhe: bloqueados.slice(0, 60),
     stdout: stdout.slice(-2000),
     de,

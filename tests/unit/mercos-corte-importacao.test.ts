@@ -179,3 +179,28 @@ describe("revisão manual — número visível vira numero_mercos", () => {
     expect([...r.alvoMercos]).toEqual([19999]);
   });
 });
+
+
+const LOCAL = {
+  organization_id: "org",
+  origem: "manual",
+  numero: 5000,
+  numero_mercos: null,
+  created_at: "2026-11-01T10:00:00Z",
+};
+
+describe("revisão manual — alvo local não derruba a run", () => {
+  it("alvo que só casa pedido local vira ignorado (não vira número do Mercos)", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([LOCAL]), "org", [5000]);
+    expect(r.alvoMercos.size).toBe(0);
+    expect(r.ignorados).toEqual([5000]);
+    expect(r.revisarDe).toBeNull();
+  });
+
+  it("alvo misto revisa o do Mercos e registra o local", async () => {
+    const r = await resolverAlvosDeRevisao(fakeAlvos([LOCAL, COLISAO]), "org", [5000, 70006]);
+    expect([...r.alvoMercos]).toEqual([19722]);
+    expect(r.ignorados).toEqual([5000]);
+    expect(r.revisarDe).toBe(19722);
+  });
+});

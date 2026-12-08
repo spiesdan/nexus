@@ -75,7 +75,7 @@ export async function resolverAlvosDeRevisao(admin, org, alvos) {
 
   const { data, error } = await admin
     .from("commercial_orders")
-    .select("numero, numero_mercos, created_at")
+    .select("origem, numero, numero_mercos, created_at")
     .eq("organization_id", org)
     .or(
       `numero.in.(${visiveis.join(",")}),numero_mercos.in.(${visiveis.join(",")})`,
@@ -84,20 +84,45 @@ export async function resolverAlvosDeRevisao(admin, org, alvos) {
   if (error) throw new Error(error.message);
 
   const alvoMercos = new Set();
-  const achados = new Set();
+  const doMercos = new Set();
+  const locais = new Set();
   const linhas = Array.isArray(data) ? data : [];
+  const linhasDoMercos = [];
+
   for (const linha of linhas) {
-    if (Number.isInteger(linha.numero)) achados.add(linha.numero);
-    if (Number.isInteger(linha.numero_mercos)) {
-      alvoMercos.add(linha.numero_mercos);
-      achados.add(linha.numero_mercos);
+    const casam = visiveis.filter(
+      (n) => linha.numero === n || linha.numero_mercos === n,
+    );
+    if (casam.length === 0) continue;
+    if (linha.origem !== "mercos") {
+      // Alvo que só casa pedido LOCAL: não é número do Mercos. Não pode
+      // derrubar a run para a janela normal em silêncio — vira `ignorados`.
+      for (const n of casam) locais.add(n);
+      continue;
     }
+    // Pedido do Mercos: o coletor fala o numero_mercos; legado sem a coluna
+    // ainda usa o numero (que É o número do Mercos).
+    const identidade = Number.isInteger(linha.numero_mercos) ? linha.numero_mercos : linha.numero;
+    if (Number.isInteger(identidade)) alvoMercos.add(identidade);
+    for (const n of casam) doMercos.add(n);
+    linhasDoMercos.push(linha);
   }
-  for (const n of visiveis) if (!achados.has(n)) alvoMercos.add(n);
+
+  const ignorados = [];
+  for (const n of visiveis) {
+    if (doMercos.has(n)) continue;
+    if (locais.has(n)) {
+      ignorados.push(n);
+      continue;
+    }
+    // Sem linha nenhuma: pedido ainda não importado, recuperação por número.
+    alvoMercos.add(n);
+  }
 
   return {
     alvoMercos,
     revisarDe: alvoMercos.size > 0 ? Math.min(...alvoMercos) : null,
-    criadoEm: linhas[0]?.created_at ?? null,
+    criadoEm: linhasDoMercos[0]?.created_at ?? null,
+    ignorados,
   };
 }

@@ -112,6 +112,8 @@ interface RevisaoDoPedido {
   status: string;
   motivo?: string | null;
   mudancas?: unknown[];
+  /** Identidade do Mercos; a tela mostra `numero` local. */
+  numero_mercos?: number | null;
 }
 
 /**
@@ -121,10 +123,21 @@ interface RevisaoDoPedido {
  * outra já estava rodando). Sem este recorte, o toast diria "sincronizado"
  * mesmo quando o pedido aberto não foi tocado.
  */
-function revisaoDoPedido(summary: Record<string, unknown> | null | undefined, numero: number) {
+export function revisaoDoPedido(
+  summary: Record<string, unknown> | null | undefined,
+  pedido: { numero: number; numero_mercos?: number | null },
+) {
   const lista = summary?.revisao;
   if (!Array.isArray(lista)) return null;
-  return (lista as RevisaoDoPedido[]).find((r) => Number(r?.numero) === numero) ?? null;
+  // A tela mostra o `numero` LOCAL; a run revisa o `numero_mercos`. Casa as
+  // duas identidades: colisão (70006/19722) e pedido normal (19882).
+  return (
+    (lista as RevisaoDoPedido[]).find(
+      (r) =>
+        Number(r?.numero) === pedido.numero ||
+        (pedido.numero_mercos != null && Number(r?.numero_mercos) === pedido.numero_mercos),
+    ) ?? null
+  );
 }
 
 /**
@@ -654,7 +667,7 @@ export function DetalheDoPedido({
         return;
       }
 
-      const revisao = revisaoDoPedido(execucao.summary, pedido.numero);
+      const revisao = revisaoDoPedido(execucao.summary, pedido);
       await recarregar();
       router.refresh();
 

@@ -53,7 +53,7 @@ vi.mock("./_editar-itens", () => ({
 import { apiClient } from "@/lib/api/client";
 import { nexusToast } from "@/components/nexus-ui/feedback/nexus-toast";
 import type { ItemDoPedido, PedidoComercial } from "@/lib/schemas/pedidos";
-import { DetalheDoPedido } from "./_detalhe";
+import { DetalheDoPedido, revisaoDoPedido } from "./_detalhe";
 
 const PEDIDO_ID = "f323e73d-29d9-476a-b144-6198e05f1004";
 
@@ -726,5 +726,33 @@ describe("ficha — envio do PDF no pós-orçamento", () => {
 
     const texto = (await screen.findByTestId("orcamento-mensagem")) as HTMLTextAreaElement;
     expect(texto.value).toBe("Olá! Segue o pedido nº 19538, em PDF.");
+  });
+});
+
+
+describe("revisaoDoPedido — a tela mostra o numero local, a run revisa o do Mercos", () => {
+  it("colisão: rev do Mercos 19722 casa o pedido local 70006", () => {
+    const rev = revisaoDoPedido(
+      { revisao: [{ numero: 19722, numero_mercos: 19722, status: "sem_mudanca" }] },
+      { numero: 70006, numero_mercos: 19722 },
+    );
+    expect(rev).toMatchObject({ status: "sem_mudanca" });
+  });
+
+  it("pedido normal/legado casa pelo numero (run antiga sem numero_mercos)", () => {
+    const rev = revisaoDoPedido(
+      { revisao: [{ numero: 19882, status: "atualizado" }] },
+      { numero: 19882, numero_mercos: 19882 },
+    );
+    expect(rev).toMatchObject({ status: "atualizado" });
+  });
+
+  it("outro pedido não casa", () => {
+    expect(
+      revisaoDoPedido(
+        { revisao: [{ numero: 19722, numero_mercos: 19722, status: "sem_mudanca" }] },
+        { numero: 70007, numero_mercos: 19723 },
+      ),
+    ).toBeNull();
   });
 });
