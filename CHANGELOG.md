@@ -8,6 +8,21 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.4] — 2026-12-08
+
+### Corrigido
+
+- **Reconciliação do Mercos nomeia o pedido sem detalhe e confirma o ausente** A rodada diária tentava gravar `sem_detalhe` numa coluna que só aceita
+  `ausente`, `importado`, `colisao` e `ignorado_sem_itens`; o banco recusava e a
+  run dizia apenas "não verificado: 1 erro(s) de leitura/escrita", escondendo o
+  número. Agora o pedido sem detalhe aparece pelo número no motivo, a
+  reconciliação abre o detalhe só dos ausentes e colisões (reaproveitando o censo,
+  sem varrer a lista de novo) e uma falha de leitura nomeia o pedido e o motivo,
+  como "19916: HTTP 429". A rodada com pedido ausente confirmado continua sem se
+  declarar verificada, e a lista sem data não é tratada como falha: o cartão do
+  Mercos não traz a data, e a cobertura passa a ser cobrada pelo censo completo,
+  pelo limite de comparação e pelo limite de páginas.
+
 ## [4.1.3] — 2026-12-08
 
 ### Adicionado
@@ -10486,7 +10501,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.3...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.4...HEAD
+[4.1.4]: https://github.com/spiesdan/nexus/compare/v4.1.3...v4.1.4
 [4.1.3]: https://github.com/spiesdan/nexus/compare/v4.1.2...v4.1.3
 [4.1.2]: https://github.com/spiesdan/nexus/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/spiesdan/nexus/compare/v4.1.0...v4.1.1
