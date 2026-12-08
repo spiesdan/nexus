@@ -385,7 +385,11 @@ const cobertura = avaliarCobertura({
   errosDetalhe,
   erros: resultado.erros_importacao,
 });
-const veredito = avaliarResultado({ cobertura, ausentesDepois: resultado.ausentes_depois });
+const veredito = avaliarResultado({
+  cobertura,
+  ausentesDepois: resultado.ausentes_depois,
+  ausentesNumeros: resultado.ausentes_por_numero,
+});
 resultado.status = veredito.status;
 resultado.motivos = veredito.motivos;
 resultado.verificado = veredito.verificado;

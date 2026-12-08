@@ -28,4 +28,5 @@ export function avaliarCobertura(entrada?: {
 export function avaliarResultado(entrada: {
   cobertura: Cobertura;
   ausentesDepois?: number;
+  ausentesNumeros?: number[];
 }): Cobertura & { verificado: boolean; declaracao: string };

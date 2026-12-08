@@ -84,13 +84,15 @@ export function avaliarCobertura({
  * Regra de ouro: `completa` E `ausentes = 0`. Qualquer outra combinação é
  * "não verificado", com o motivo escrito — nunca um zero sem rosto.
  */
-export function avaliarResultado({ cobertura, ausentesDepois = 0 }) {
+export function avaliarResultado({ cobertura, ausentesDepois = 0, ausentesNumeros = [] }) {
   const { status, motivos } = cobertura;
   const verificado = status === "completa" && ausentesDepois === 0;
+  const amostra = ausentesNumeros.filter((n) => Number.isInteger(n)).slice(0, 10).join(", ");
+  const onde = amostra ? `: ${amostra}${ausentesNumeros.length > 10 ? " (+)" : ""}` : "";
   const declaracao = verificado
     ? "nenhum pedido de fora"
     : status === "incompleta"
       ? `não verificado: ${motivos.join("; ")}`
-      : `não verificado: ${ausentesDepois} ausente(s) após a importação`;
+      : `não verificado: ${ausentesDepois} ausente(s) após a importação${onde}`;
   return { status, motivos, verificado, declaracao };
 }

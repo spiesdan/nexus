@@ -121,6 +121,17 @@ describe("regra de ouro: completa E zero ausentes", () => {
     expect(r.declaracao).toContain("4 ausente(s)");
   });
 
+  it("ausente confirmado nomeia o número na declaração", () => {
+    const r = avaliarResultado({
+      cobertura: completa,
+      ausentesDepois: 1,
+      ausentesNumeros: [19916],
+    });
+    expect(r.verificado).toBe(false);
+    expect(r.declaracao).toContain("1 ausente(s)");
+    expect(r.declaracao).toContain("19916");
+  });
+
   it("incompleta com zero ausentes ainda não autoriza — e diz o motivo", () => {
     const r = avaliarResultado({
       cobertura: avaliarCobertura({ censoEsperado: 5929, censoLido: 394 }),
