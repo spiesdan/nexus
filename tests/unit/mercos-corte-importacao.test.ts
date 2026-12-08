@@ -8,6 +8,7 @@ import {
   corteDaImportacao,
   numerosAcimaDoCorte,
   resolverAlvosDeRevisao,
+  revisaoCaiuParaColetaNormal,
 } from "../../workers/mercos/corte-da-importacao.mjs";
 
 /**
@@ -202,5 +203,41 @@ describe("revisão manual — alvo local não derruba a run", () => {
     expect([...r.alvoMercos]).toEqual([19722]);
     expect(r.ignorados).toEqual([5000]);
     expect(r.revisarDe).toBe(19722);
+  });
+});
+
+
+describe("a run avisa quando cai para a coleta normal", () => {
+  it("todos os alvos locais: caiu (não silencioso)", () => {
+    expect(
+      revisaoCaiuParaColetaNormal({
+        alvosVisiveis: [5000],
+        alvoMercos: new Set(),
+        ignorados: [5000],
+      }),
+    ).toBe(true);
+  });
+
+  it("misto: não caiu, o do Mercos revisa", () => {
+    expect(
+      revisaoCaiuParaColetaNormal({
+        alvosVisiveis: [5000, 70006],
+        alvoMercos: new Set([19722]),
+        ignorados: [5000],
+      }),
+    ).toBe(false);
+  });
+
+  it("sem alvo manual ou alvo ainda não importado: não é queda", () => {
+    expect(
+      revisaoCaiuParaColetaNormal({ alvosVisiveis: [], alvoMercos: new Set(), ignorados: [] }),
+    ).toBe(false);
+    expect(
+      revisaoCaiuParaColetaNormal({
+        alvosVisiveis: [19999],
+        alvoMercos: new Set([19999]),
+        ignorados: [],
+      }),
+    ).toBe(false);
   });
 });

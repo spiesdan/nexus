@@ -126,3 +126,18 @@ export async function resolverAlvosDeRevisao(admin, org, alvos) {
     ignorados,
   };
 }
+
+/**
+ * A RUN CAIU PARA A COLETA NORMAL?
+ *
+ * Quando TODOS os alvos manuais só casam pedido local (nenhum é do Mercos),
+ * `alvoMercos` fica vazio e a coleta segue o corte normal sem `--numeros`.
+ * Isso não pode ser silencioso: o summary registra a queda e a tela diz que
+ * não há pedido do Mercos com aquele número.
+ */
+export function revisaoCaiuParaColetaNormal(input) {
+  const { alvosVisiveis, alvoMercos, ignorados } = input;
+  if (!Array.isArray(alvosVisiveis) || alvosVisiveis.length === 0) return false;
+  if (alvoMercos && alvoMercos.size > 0) return false;
+  return Array.isArray(ignorados) && ignorados.length > 0;
+}

@@ -123,6 +123,15 @@ interface RevisaoDoPedido {
  * outra já estava rodando). Sem este recorte, o toast diria "sincronizado"
  * mesmo quando o pedido aberto não foi tocado.
  */
+export function revisaoSemMercosDoPedido(
+  summary: Record<string, unknown> | null | undefined,
+  numero: number,
+): boolean {
+  const lista = summary?.revisao_sem_mercos;
+  if (!Array.isArray(lista)) return false;
+  return lista.map((n) => Number(n)).includes(numero);
+}
+
 export function revisaoDoPedido(
   summary: Record<string, unknown> | null | undefined,
   pedido: { numero: number; numero_mercos?: number | null },
@@ -668,6 +677,7 @@ export function DetalheDoPedido({
       }
 
       const revisao = revisaoDoPedido(execucao.summary, pedido);
+      const semMercos = revisaoSemMercosDoPedido(execucao.summary, pedido.numero);
       await recarregar();
       router.refresh();
 
@@ -681,6 +691,10 @@ export function DetalheDoPedido({
             ? t("Este pedido já tem nota emitida — o Mercos não pode reescrever os itens.")
             : t("Pedido encerrado não aceita atualização do Mercos."),
         );
+      } else if (semMercos) {
+        // O alvo não existe no Mercos: a run caiu para a coleta normal. Dizer
+        // "terminou sem revisar" escondia a causa.
+        toast.warning(t("Não há pedido do Mercos com esse número."));
       } else if (execucao.status === "error" || execucao.status === "partial") {
         toast.error(
           t("A sincronização do Mercos terminou com erro. Veja o histórico da importação."),

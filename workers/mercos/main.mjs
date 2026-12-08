@@ -23,6 +23,7 @@ import {
   corteDaColeta,
   corteDaImportacao,
   resolverAlvosDeRevisao,
+  revisaoCaiuParaColetaNormal,
 } from "./corte-da-importacao.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
@@ -473,6 +474,11 @@ async function processar(admin, run) {
     falhas: erros.length,
     revisao: revisao.slice(0, 60),
     revisao_sem_mercos: alvosIgnorados,
+    revisao_caiu_para_coleta_normal: revisaoCaiuParaColetaNormal({
+      alvosVisiveis,
+      alvoMercos,
+      ignorados: alvosIgnorados,
+    }),
     bloqueados_detalhe: bloqueados.slice(0, 60),
     stdout: stdout.slice(-2000),
     de,

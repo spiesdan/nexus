@@ -23,3 +23,9 @@ export function resolverAlvosDeRevisao(
   criadoEm: string | null;
   ignorados: number[];
 }>;
+
+export function revisaoCaiuParaColetaNormal(input: {
+  alvosVisiveis: readonly number[];
+  alvoMercos: Set<number>;
+  ignorados: readonly number[];
+}): boolean;

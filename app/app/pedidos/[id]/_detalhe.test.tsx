@@ -53,7 +53,7 @@ vi.mock("./_editar-itens", () => ({
 import { apiClient } from "@/lib/api/client";
 import { nexusToast } from "@/components/nexus-ui/feedback/nexus-toast";
 import type { ItemDoPedido, PedidoComercial } from "@/lib/schemas/pedidos";
-import { DetalheDoPedido, revisaoDoPedido } from "./_detalhe";
+import { DetalheDoPedido, revisaoDoPedido, revisaoSemMercosDoPedido } from "./_detalhe";
 
 const PEDIDO_ID = "f323e73d-29d9-476a-b144-6198e05f1004";
 
@@ -754,5 +754,18 @@ describe("revisaoDoPedido — a tela mostra o numero local, a run revisa o do Me
         { numero: 70007, numero_mercos: 19723 },
       ),
     ).toBeNull();
+  });
+});
+
+
+describe("revisaoSemMercosDoPedido — alvo que não existe no Mercos", () => {
+  it("o número local do alvo inválido aparece em revisao_sem_mercos", () => {
+    expect(revisaoSemMercosDoPedido({ revisao_sem_mercos: [5000] }, 5000)).toBe(true);
+    expect(revisaoSemMercosDoPedido({ revisao_sem_mercos: ["5000"] }, 5000)).toBe(true);
+  });
+
+  it("sem a lista ou com outro número é falso", () => {
+    expect(revisaoSemMercosDoPedido({}, 5000)).toBe(false);
+    expect(revisaoSemMercosDoPedido({ revisao_sem_mercos: [5001] }, 5000)).toBe(false);
   });
 });
