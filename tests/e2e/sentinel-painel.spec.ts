@@ -60,7 +60,9 @@ async function semear(): Promise<void> {
 
   const { data: config } = await db
     .from("sentinel_settings")
-    .select("ativo, intervalo_minutos, retencao_dias, limite_ocorrencias, detectores_desativados")
+    .select(
+      "ativo, intervalo_minutos, retencao_dias, limite_ocorrencias, detectores_desativados, ultima_execucao_em",
+    )
     .eq("organization_id", orgId)
     .maybeSingle();
   configuracaoAnterior = (config as Record<string, unknown> | null) ?? null;
@@ -166,6 +168,7 @@ async function limpar(): Promise<void> {
         retencao_dias: configuracaoAnterior.retencao_dias,
         limite_ocorrencias: configuracaoAnterior.limite_ocorrencias,
         detectores_desativados: configuracaoAnterior.detectores_desativados,
+        ultima_execucao_em: configuracaoAnterior.ultima_execucao_em,
       })
       .eq("organization_id", orgId);
   } else {
