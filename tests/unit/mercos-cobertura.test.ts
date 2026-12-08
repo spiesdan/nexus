@@ -35,6 +35,75 @@ describe("cobertura da reconciliação — zero sem olhar não é zero", () => {
     expect(avaliarCobertura({ censoEsperado: 10, censoLido: 10, erros: 1 }).status)
       .toBe("incompleta");
   });
+
+  it("pedido sem detalhe é incompleto e o motivo NOMEIA o número", () => {
+    const r = avaliarCobertura({
+      censoEsperado: 10,
+      censoLido: 10,
+      semDetalhe: 1,
+      semDetalheNumeros: [19916],
+    });
+    expect(r.status).toBe("incompleta");
+    expect(r.motivos.join(" ")).toContain("19916");
+    expect(r.motivos.join(" ")).toContain("sem detalhe");
+  });
+
+  it("erro nomeado diz o número e o porquê, não só a contagem", () => {
+    const r = avaliarCobertura({
+      censoEsperado: 10,
+      censoLido: 10,
+      erros: 1,
+      errosDetalhe: [{ numero: 19916, motivo: "HTTP 429" }],
+    });
+    expect(r.status).toBe("incompleta");
+    expect(r.motivos.join(" ")).toContain("19916: HTTP 429");
+  });
+
+  it("censo acima do limite de comparação é incompleto", () => {
+    const r = avaliarCobertura({
+      censoEsperado: 6001,
+      censoLido: 6001,
+      limiteCenso: 6000,
+      censoAcimaDoLimite: true,
+    });
+    expect(r.status).toBe("incompleta");
+    expect(r.motivos.join(" ")).toContain("limite de 6000");
+  });
+
+  it("censo que parou no limite de páginas é incompleto", () => {
+    const r = avaliarCobertura({
+      censoEsperado: 100,
+      censoLido: 100,
+      censoParouNoLimite: true,
+    });
+    expect(r.status).toBe("incompleta");
+    expect(r.motivos.join(" ")).toContain("limite de páginas");
+  });
+
+  it("100% sem data COM meta da janela é completa: o cartão não traz data", () => {
+    // Medido em 08/12/2026: 5.858 de 5.858 linhas sem data no cartão da lista.
+    // O censo veio inteiro; a janela de 30 dias é um subconjunto da lista.
+    expect(
+      avaliarCobertura({
+        censoEsperado: 5858,
+        censoLido: 5858,
+        registrosSemData: 5858,
+        censoDaJanela: true,
+        limiteCenso: 6000,
+      }).status,
+    ).toBe("completa");
+  });
+
+  it("100% sem data SEM meta continua incompleta", () => {
+    const r = avaliarCobertura({
+      censoEsperado: 5858,
+      censoLido: 5858,
+      registrosSemData: 5858,
+      censoDaJanela: false,
+    });
+    expect(r.status).toBe("incompleta");
+    expect(r.motivos.join(" ")).toContain("5858");
+  });
 });
 
 describe("regra de ouro: completa E zero ausentes", () => {

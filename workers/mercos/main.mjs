@@ -11,7 +11,7 @@
  * sem resolver o único problema real — parsear a página e reconciliar total.
  */
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
@@ -535,8 +535,17 @@ function executar(script, argumentos, limiteMs) {
     filho.on("error", (err) => { clearTimeout(limite); reject(err); });
     filho.on("close", (code) => {
       clearTimeout(limite);
-      if (code === 0) resolve(stdout);
-      else reject(new Error(`processo saiu com ${code}: ${stderr.slice(-1500) || stdout.slice(-1500)}`));
+      if (code === 0) {
+        resolve(stdout);
+        return;
+      }
+      const erro = new Error(`processo saiu com ${code}: ${stderr.slice(-1500) || stdout.slice(-1500)}`);
+      // O reconciliador imprime o resumo ANTES de sair 1. Sem o stdout aqui,
+      // o run perde o motivo e mostra só "processo saiu com 1".
+      erro.stdout = stdout;
+      erro.stderr = stderr;
+      erro.exitCode = code;
+      reject(erro);
     });
   });
 }
@@ -551,15 +560,19 @@ async function processarReconciliacao(admin, run) {
   const pasta = join(TMP_ROOT, run.id);
   mkdirSync(pasta, { recursive: true });
   const lista = join(pasta, "lista.jsonl");
+  const detalhes = join(pasta, "detalhes.jsonl");
   const andamento = join(pasta, "reconciliacao-andamento.json");
   const runId = `diaria-${new Date().toISOString().slice(0, 10)}`;
   const limite = Number(process.env.MERCOS_RECONCILIAR_LIMITE || "6000");
+  const limiteDetalhes = Number(process.env.MERCOS_RECONCILIAR_DETALHES_LIMITE || "50");
+  const scriptColetar = new URL("./coletar.mjs", import.meta.url).pathname;
+  const scriptReconciliar = new URL("../../scripts/mercos-reconciliar.mjs", import.meta.url).pathname;
 
   log("reconciliacao_inicio", { run: run.id, org, run_id: runId, limite });
 
   // 1) censo: a LISTA, em minutos. `--so-lista` não abre os 5.930 detalhes.
   await executar(
-    new URL("./coletar.mjs", import.meta.url).pathname,
+    scriptColetar,
     [
       "--saida", join(pasta, "pedidos.jsonl"),
       "--andamento", andamento,
@@ -572,25 +585,103 @@ async function processarReconciliacao(admin, run) {
     Math.min(SCRAPE_TIMEOUT_MS, 1_200_000),
   );
 
-  // 2) reconciliação somente leitura: detecta e grava o artefato; nunca importa.
-  const stdout = await executar(
-    new URL("../../scripts/mercos-reconciliar.mjs", import.meta.url).pathname,
-    ["--lista", lista, "--org", org, "--run-id", runId, "--limite", String(limite)],
+  // 2) quem precisa de detalhe? A passada é só leitura e não grava artefato.
+  const stdoutPendencias = await executar(
+    scriptReconciliar,
+    ["--lista", lista, "--org", org, "--run-id", runId, "--limite", String(limite), "--somente-pendencias"],
     Math.min(SCRAPE_TIMEOUT_MS, 600_000),
   );
-  const resultado = ultimoDocumentoJson(stdout);
+  const pendencias = ultimoDocumentoJson(stdoutPendencias);
+  const precisaDetalhe = Array.isArray(pendencias?.precisa_detalhe) ? pendencias.precisa_detalhe : [];
+  const alvosDetalhe = precisaDetalhe.slice(0, limiteDetalhes);
+  let falhasDetalhe = null;
+
+  // 3) detalhe SÓ dos ausentes/colisões. Reaproveita o censo em vez de varrer
+  // a lista de novo; a coleta dirigida cabe em minutos, não em 12 h.
+  if (alvosDetalhe.length > 0) {
+    try {
+      await executar(
+        scriptColetar,
+        [
+          "--saida", detalhes,
+          "--andamento", andamento,
+          "--lista-entrada", lista,
+          "--numeros", alvosDetalhe.join(","),
+        ],
+        Math.min(SCRAPE_TIMEOUT_MS, 600_000),
+      );
+    } catch (erro) {
+      log("reconciliacao_detalhe_falhou", {
+        run: run.id,
+        detalhe: erro instanceof Error ? erro.message.slice(0, 300) : String(erro),
+      });
+    }
+  }
+
+  const resultadoDetalhe = detalhes.replace(/\.jsonl$/, "-resultado.json");
+  if (existsSync(resultadoDetalhe)) {
+    try {
+      falhasDetalhe = JSON.parse(readFileSync(resultadoDetalhe, "utf8"));
+    } catch {
+      // mantém a falha genérica, se houver
+    }
+  }
+  if (alvosDetalhe.length > 0 && !falhasDetalhe) {
+    falhasDetalhe = { falhas: [{ numero: null, erro: "coletor de detalhe falhou" }] };
+  }
+  let caminhoFalhas = "";
+  if (falhasDetalhe) {
+    caminhoFalhas = join(pasta, "detalhes-falhas.json");
+    writeFileSync(caminhoFalhas, JSON.stringify(falhasDetalhe));
+  }
+
+  // 4) reconciliação somente leitura: detecta e grava o artefato; nunca importa.
+  const argumentos = [
+    "--lista", lista,
+    "--org", org,
+    "--run-id", runId,
+    "--limite", String(limite),
+    ...(alvosDetalhe.length > 0 && existsSync(detalhes) ? ["--detalhes", detalhes] : []),
+    ...(caminhoFalhas ? ["--falhas", caminhoFalhas] : []),
+  ];
+  let resultado;
+  try {
+    const stdout = await executar(scriptReconciliar, argumentos, Math.min(SCRAPE_TIMEOUT_MS, 600_000));
+    resultado = ultimoDocumentoJson(stdout);
+  } catch (erro) {
+    // Saída 1 com resumo no stdout é resultado, não crash: preserva o motivo.
+    if (!erro?.stdout) throw erro;
+    resultado = ultimoDocumentoJson(erro.stdout);
+  }
+
+  resultado.detalhes_pedidos = alvosDetalhe.length;
+  resultado.detalhes_limite = limiteDetalhes;
+  resultado.detalhes_restantes = Math.max(0, precisaDetalhe.length - alvosDetalhe.length);
+
+  const status = statusDaReconciliacao(resultado);
+  const erros = resultado.verificado
+    ? []
+    : [{ motivo: "reconciliacao", detalhe: resultado.declaracao ?? resultado.status }];
 
   await admin
     .from("mercos_import_runs")
     .update({
-      status: statusDaReconciliacao(resultado),
+      status,
       finished_at: new Date().toISOString(),
       summary: { ...resultado, run_id: runId, aplicar: false },
+      errors: erros,
     })
     .eq("id", run.id)
     .eq("organization_id", org);
 
-  log("reconciliacao_fim", { run: run.id, run_id: runId, status: resultado.status, verificado: resultado.verificado, duracao_ms: resultado.duracao_ms });
+  log("reconciliacao_fim", {
+    run: run.id,
+    run_id: runId,
+    status: resultado.status,
+    verificado: resultado.verificado,
+    detalhes: alvosDetalhe.length,
+    duracao_ms: resultado.duracao_ms,
+  });
   rmSync(pasta, { recursive: true, force: true });
   return resultado;
 }

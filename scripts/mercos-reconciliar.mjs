@@ -41,6 +41,10 @@ const ORG = arg("org", process.env.MERCOS_ORG_ID || "");
 const RUN_ID = arg("run-id", process.env.MERCOS_RUN_ID || "reconciliacao");
 const LIMITE = Number(arg("limite", process.env.MERCOS_RECONCILIAR_LIMITE || "100"));
 const APLICAR = args.includes("--aplicar");
+/** Só devolve os números que precisam de detalhe; não grava artefato. */
+const SOMENTE_PENDENCIAS = args.includes("--somente-pendencias");
+/** Falhas do coletor de detalhe (`{falhas:[{numero,erro}]}`) para nomear o porquê. */
+const FALHAS = arg("falhas", "");
 const JANELA_DIAS = Number(arg("dias", process.env.MERCOS_RECONCILIAR_DIAS || String(PADRAO_JANELA_DIAS)));
 const AGORA = Date.parse(arg("agora", process.env.MERCOS_RECONCILIAR_AGORA || "") || "") || Date.now();
 const URL_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
@@ -108,27 +112,31 @@ const todos = [...porNumero.values()];
 const semData = todos.filter((r) => !Number.isFinite(Date.parse(r.data_emissao || "")));
 
 /**
- * O CENSO JÁ É A JANELA.
+ * O CENSO É A LISTA, NÃO A JANELA — e isso é medido, não suposto.
  *
- * O coletor pede a lista ao ERP com `de`/`ate` — a filtragem por data acontece
- * na ORIGEM. O cartão da lista, porém, não traz a data de emissão (medido em
- * 23/11/2026: 5.930 de 5.930 linhas com `data_emissao: null`), então reaplicar
- * `dentroDaJanela` aqui zerava o censo inteiro e a rodada saía `incompleta`
- * por um motivo que não é falta de cobertura.
+ * O coletor pede `de`/`ate`, mas o Mercos IGNORA o filtro de data: em
+ * 13/10/2026 quatro janelas (1 dia, 1 mês, 6 semanas, 6 anos) devolveram a
+ * mesma página 1 (ver o comentário da varredura em `coletar.mjs`). O cartão da
+ * lista também não traz a data de emissão: em 23/11/2026 eram 5.930 de 5.930
+ * com `data_emissao: null`; em 08/12/2026, 5.858 de 5.858.
  *
- * Regra: quando o `meta.json` do censo declara o período, linha sem data conta
- * como dentro — e o número continua visível em `registros_sem_data`, para
- * ninguém confundir "não filtrado" com "filtrado e vazio". Sem o meta, o
- * comportamento antigo permanece: sem data não entra.
+ * Logo, reaplicar `dentroDaJanela` aqui zeraria o censo inteiro. A cobertura
+ * honesta é: o censo percorreu a lista até o fim (ou até o limite de páginas,
+ * que vira motivo de incompleta), e os números mais novos — que são a janela —
+ * foram comparados. `registros_sem_data` continua visível para ninguém
+ * confundir "não filtrado" com "filtrado e vazio"; `registros_fora_da_janela`
+ * conta só as linhas COM data fora da janela.
  */
-const censoDeclaraJanela = (() => {
+const metaDoCenso = (() => {
   try {
-    const meta = JSON.parse(readFileSync(`${LISTA}.meta.json`, "utf8"));
-    return Boolean(meta?.de && meta?.ate);
+    return JSON.parse(readFileSync(`${LISTA}.meta.json`, "utf8"));
   } catch {
-    return false;
+    return null;
   }
 })();
+const censoDeclaraJanela = Boolean(metaDoCenso?.de && metaDoCenso?.ate);
+/** O coletor parou no teto de páginas: a lista pode estar incompleta. */
+const censoParouNoLimite = metaDoCenso?.parou_por === "limite_paginas";
 const naJanela = todos.filter(
   (r) => dentroDaJanela(r, AGORA, JANELA_DIAS) || (censoDeclaraJanela && semData.includes(r)),
 );
@@ -136,6 +144,8 @@ const naJanela = todos.filter(
 // o pedido de seis meses atrás responderia uma pergunta que ninguém fez. O que
 // interessa é o recente — e é o recente que o dono abre na tela.
 const candidatos = naJanela.sort((a, b) => b.numero - a.numero).slice(0, LIMITE);
+/** O censo é maior que o teto de comparação: os números mais antigos não foram olhados. */
+const censoAcimaDoLimite = todos.length > LIMITE;
 
 const admin = createClient(URL_BASE, CHAVE, { auth: { persistSession: false } });
 
@@ -182,6 +192,29 @@ async function artefatosAnteriores(numeros) {
 
 const numeros = candidatos.map((r) => r.numero);
 const banco = numeros.length ? await linhasPorNumero(numeros) : new Map();
+
+// PRIMEIRA PASSADA: descobre quem precisa de detalhe sem gravar nada. O
+// worker usa esta lista para abrir SÓ esses pedidos e depois roda a
+// reconciliação completa com `--detalhes`.
+if (SOMENTE_PENDENCIAS) {
+  const precisaDetalhe = [];
+  for (const registro of candidatos) {
+    const numero = registro.numero;
+    const nomeLista = registro.cliente_nome || registro.razao_lista || registro.fantasia_lista || null;
+    const classificacao = classificarNumero({
+      numero,
+      nomeLista,
+      documentoLista: registro.cliente_documento || null,
+      linhasBanco: banco.get(numero) ?? [],
+    });
+    if (classificacao.situacao === "ausente" || classificacao.situacao === "colisao") {
+      precisaDetalhe.push(numero);
+    }
+  }
+  process.stdout.write(JSON.stringify({ precisa_detalhe: precisaDetalhe }) + "\n");
+  process.exit(0);
+}
+
 const anteriores = numeros.length ? await artefatosAnteriores(numeros) : new Map();
 
 const resultado = {
@@ -196,7 +229,9 @@ const resultado = {
   censo_lido: todos.length,
   linhas_ilegiveis: LINHAS_ILEGIVEIS,
   registros_sem_data: semData.length,
-  registros_fora_da_janela: todos.length - semData.length - naJanela.length,
+  registros_fora_da_janela: todos.length - naJanela.length,
+  censo_acima_do_limite: censoAcimaDoLimite,
+  censo_parou_no_limite: censoParouNoLimite,
   candidatos: candidatos.length,
   consultados_no_detalhe: 0,
   ausentes_por_numero: [],
@@ -206,6 +241,7 @@ const resultado = {
   importados: [],
   ja_importados: [],
   erros_importacao: 0,
+  erros_detalhe: [],
   ausentes_depois: 0,
   duracao_ms: 0,
 };
@@ -256,7 +292,12 @@ for (const registro of candidatos) {
   // entra na conta de "verificado".
   if (situacao === "ausente") resultado.ausentes_por_numero.push(numero);
   if (situacao === "ignorado_sem_itens") resultado.ignorados_sem_itens.push(numero);
-  if (situacao === "sem_detalhe") resultado.sem_detalhe.push(numero);
+  if (situacao === "sem_detalhe") {
+    // `sem_detalhe` NÃO é valor do check de `mercos_reconciliacoes` e não é
+    // ausência confirmada. Fica no resumo e no motivo, nunca vira linha.
+    resultado.sem_detalhe.push(numero);
+    continue;
+  }
 
   if ((situacao === "ausente" || situacao === "colisao") && APLICAR && detalhe) {
     const { data: importado, error: erroImport } = await admin.rpc("fn_importar_pedido_mercos", {
@@ -280,6 +321,10 @@ for (const registro of candidatos) {
       resultado.ja_importados.push(numero);
     } else {
       resultado.erros_importacao++;
+      resultado.erros_detalhe.push({
+        numero,
+        motivo: (erroImport?.message || "importação recusada").slice(0, 200),
+      });
     }
   }
 
@@ -290,7 +335,10 @@ for (const registro of candidatos) {
   const { error: erroEscrita } = await admin
     .from("mercos_reconciliacoes")
     .upsert(linha, { onConflict: "run_id,numero_mercos" });
-  if (erroEscrita) resultado.erros_importacao++;
+  if (erroEscrita) {
+    resultado.erros_importacao++;
+    resultado.erros_detalhe.push({ numero, motivo: erroEscrita.message.slice(0, 200) });
+  }
 }
 
 const { count: ausentesDepois, error: erroContagem } = await admin
@@ -301,9 +349,27 @@ const { count: ausentesDepois, error: erroContagem } = await admin
   .eq("situacao", "ausente");
 if (erroContagem) {
   resultado.erros_importacao++;
+  resultado.erros_detalhe.push({
+    numero: null,
+    motivo: `contagem de ausentes: ${erroContagem.message.slice(0, 160)}`,
+  });
 } else {
   resultado.ausentes_depois = ausentesDepois ?? 0;
 }
+
+const falhasDoDetalhe = (() => {
+  if (!FALHAS || !existsSync(FALHAS)) return [];
+  try {
+    const bruto = JSON.parse(readFileSync(FALHAS, "utf8"));
+    return Array.isArray(bruto?.falhas)
+      ? bruto.falhas.map((f) => ({ numero: f.numero ?? null, motivo: String(f.erro || f.motivo || "falha na leitura") }))
+      : [];
+  } catch {
+    return [];
+  }
+})();
+const errosDetalhe = [...resultado.erros_detalhe, ...falhasDoDetalhe];
+resultado.erros_detalhe = errosDetalhe;
 
 const cobertura = avaliarCobertura({
   censoEsperado: ESPERADO,
@@ -311,6 +377,12 @@ const cobertura = avaliarCobertura({
   linhasIlegiveis: resultado.linhas_ilegiveis,
   registrosSemData: resultado.registros_sem_data,
   censoDaJanela: censoDeclaraJanela,
+  limiteCenso: LIMITE,
+  censoAcimaDoLimite,
+  censoParouNoLimite,
+  semDetalhe: resultado.sem_detalhe.length,
+  semDetalheNumeros: resultado.sem_detalhe,
+  errosDetalhe,
   erros: resultado.erros_importacao,
 });
 const veredito = avaliarResultado({ cobertura, ausentesDepois: resultado.ausentes_depois });
@@ -339,11 +411,15 @@ const { error: erroRun } = await admin
     atualizado_em: new Date().toISOString(),
   }, { onConflict: "organization_id,run_id" });
 if (erroRun) {
+  const motivo = `gravação do resumo: ${erroRun.message.slice(0, 160)}`;
   resultado.erros_importacao++;
+  resultado.erros_detalhe.push({ numero: null, motivo });
+  resultado.status = "incompleta";
+  resultado.motivos = [...(resultado.motivos ?? []), motivo];
   resultado.verificado = false;
-  resultado.declaracao = "não verificado: falha ao gravar o resumo da rodada";
+  resultado.declaracao = `não verificado: ${resultado.motivos.join("; ")}`;
 }
 
 resultado.duracao_ms = Date.now() - inicio;
 process.stdout.write(JSON.stringify(resultado, null, 2) + "\n");
-if (resultado.erros_importacao > 0 || resultado.status === "incompleta") process.exitCode = 1;
+if (!resultado.verificado || resultado.erros_importacao > 0) process.exitCode = 1;
