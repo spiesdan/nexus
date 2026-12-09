@@ -8,6 +8,22 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.5] — 2026-12-09
+
+### Alterado
+
+- **Publicar a carga não exige mais placa; motorista continua obrigatório** O campo **Placa** deixou de ser obrigatório para pôr a carga na rua. A tela de
+  rota não mostra mais **Falta placa** nem desabilita **Publicar rota** por causa
+  dele: com o motorista preenchido e a separação conferida, a publicação acontece
+  mesmo que o veículo ainda não esteja identificado. O motorista continua
+  obrigatório e a mensagem de bloqueio fala só dele.
+
+  Quando a placa é preenchida, o formato continua validado (Mercosul `ABC1D23` ou
+  antiga `ABC1234`) e a grafia é normalizada. A distribuição por veículo também
+  continua recusando a carga sem placa quando não há veículo da frota escolhido
+  para assumir a capacidade. No romaneio e nas telas, a placa vazia aparece como
+  vazio, sem `undefined` ou `null`.
+
 ## [4.1.4] — 2026-12-08
 
 ### Corrigido
@@ -10501,7 +10517,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.4...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.5...HEAD
+[4.1.5]: https://github.com/spiesdan/nexus/compare/v4.1.4...v4.1.5
 [4.1.4]: https://github.com/spiesdan/nexus/compare/v4.1.3...v4.1.4
 [4.1.3]: https://github.com/spiesdan/nexus/compare/v4.1.2...v4.1.3
 [4.1.2]: https://github.com/spiesdan/nexus/compare/v4.1.1...v4.1.2
