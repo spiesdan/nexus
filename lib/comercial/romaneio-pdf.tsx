@@ -540,8 +540,16 @@ function ConteudoRomaneio({
           <View style={styles.campo}>
             <Text style={styles.rotulo}>Veículo:</Text>
             <Text style={styles.valor}>
-              {[carga.placa, carga.veiculo_tipo, carga.motorista_nome].filter(Boolean).join(" · ") ||
-                "—"}
+              {/* O MOTORISTA NÃO É O VEÍCULO. A placa é opcional desde a
+                  4.1.x; sem separar, a linha imprimia "Veículo: João" quando
+                  só havia motorista. Placa/tipo vazios viram "—", e o nome
+                  entra com prefixo explícito na mesma célula. */}
+              {[
+                [carga.placa, carga.veiculo_tipo].filter(Boolean).join(" · ") || "—",
+                carga.motorista_nome ? `Motorista: ${carga.motorista_nome}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
           </View>
         </View>
