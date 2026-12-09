@@ -8,6 +8,21 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.7] — 2026-12-09
+
+### Corrigido
+
+- **Emissão de NF-e aceita nome de cliente acima de 60 caracteres** A venda avulsa travava com **“Too big: expected string to have <=60 characters”**
+  quando o cliente do cadastro tinha nome acima de 60 caracteres, mesmo com a
+  nota podendo ser emitida: o corte em 60 já acontecia na montagem do XML, na
+  SEFAZ. O limite do contrato passou a ser 200 (o teto do CRM) e a emissão segue
+  normal; o cadastro e o snapshot da nota mantêm o nome completo.
+
+  Todos os limites de texto dos dados fiscais da emissão ganharam mensagem em
+  português nomeando o campo, em vez do texto padrão do Zod em inglês. Quando o
+  nome passa de 60, a tela avisa que a nota fiscal usará os primeiros 60
+  caracteres, que é o que o DANFE/XML leva por exigência da SEFAZ.
+
 ## [4.1.6] — 2026-12-09
 
 ### Alterado
@@ -10536,7 +10551,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.6...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.7...HEAD
+[4.1.7]: https://github.com/spiesdan/nexus/compare/v4.1.6...v4.1.7
 [4.1.6]: https://github.com/spiesdan/nexus/compare/v4.1.5...v4.1.6
 [4.1.5]: https://github.com/spiesdan/nexus/compare/v4.1.4...v4.1.5
 [4.1.4]: https://github.com/spiesdan/nexus/compare/v4.1.3...v4.1.4
