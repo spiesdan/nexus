@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { resolverProvedor } from "@/lib/fiscal/provedor";
 import { montarPayloadSped, type EmitenteSped, type ItemSped } from "@/lib/fiscal/sped-payload";
-import { extrasFiscaisSchema, type ExtrasFiscais } from "@/lib/schemas/fiscal";
+import {
+  avulsaSchema,
+  extrasFiscaisSchema,
+  notaCreateSchema,
+  type ExtrasFiscais,
+} from "@/lib/schemas/fiscal";
 
 /**
  * O CONTRATO SPED — cerca do ATT.txt F3 (fiscal via sidecar).
@@ -308,6 +313,191 @@ describe("extrasFiscaisSchema", () => {
       cobranca: { forma_pagamento: "03", parcelas: 1, dias_entre: 0 },
     });
     expect(r.success).toBe(true);
+  });
+});
+
+describe("avulsa — nome longo não bloqueia a emissão", () => {
+  const item = {
+    descricao: "Pão",
+    ncm: "19059090",
+    quantidade: 1,
+    preco_cents: 1000,
+    desconto_pct: 0,
+  };
+
+  it("121 caracteres passam; o corte em 60 é do XML, não do contrato", () => {
+    const nome = "A".repeat(121);
+    const r = avulsaSchema.safeParse({ cliente_nome: nome, itens: [item] });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.cliente_nome).toBe(nome);
+  });
+
+  it("200 é o teto do CRM, com mensagem em português", () => {
+    const ok = avulsaSchema.safeParse({ cliente_nome: "A".repeat(200), itens: [item] });
+    expect(ok.success).toBe(true);
+
+    const recusado = avulsaSchema.safeParse({ cliente_nome: "A".repeat(201), itens: [item] });
+    expect(recusado.success).toBe(false);
+    if (!recusado.success) {
+      expect(recusado.error.issues[0]?.message).toBe("Nome do cliente: máximo 200 caracteres");
+      expect(recusado.error.issues[0]?.message).not.toMatch(/Too big|expected string/i);
+    }
+  });
+
+  it("NCM com 7 dígitos nomeia o campo em português", () => {
+    const r = extrasFiscaisSchema.safeParse({
+      avulsa: { cliente_nome: "Cliente", itens: [{ ...item, ncm: "1234567" }] },
+    });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues[0]?.message).toBe("NCM tem 8 dígitos");
+      expect(r.error.issues[0]?.message).not.toMatch(/Too big|expected string|Invalid/i);
+    }
+  });
+
+  it("o mesmo payload cheio passa no contrato da emissão e no da pré-validação", () => {
+    const payload = {
+      extras: {
+        avulsa: {
+          cliente_nome: "A".repeat(121),
+          cliente_documento: "42040906991",
+          contato_id: null,
+          frete_cents: 0,
+          itens: [{ ...item }],
+        },
+      },
+    };
+    expect(notaCreateSchema.safeParse(payload).success).toBe(true);
+    // /api/v1/invoices/validar lê `extrasFiscaisSchema`; a emissão, o
+    // `notaCreateSchema`. O mesmo objeto tem de passar nos dois.
+    expect(extrasFiscaisSchema.safeParse(payload.extras).success).toBe(true);
+  });
+});
+
+describe("mensagens dos campos de texto", () => {
+  type Def = {
+    type?: string;
+    shape?: Record<string, unknown>;
+    innerType?: unknown;
+    element?: unknown;
+    options?: unknown[];
+    checks?: Array<{
+      _zod?: {
+        def?: {
+          check?: string;
+          error?: (issue: unknown) => string;
+          minimum?: number;
+          maximum?: number;
+          length?: number;
+          format?: string;
+        };
+      };
+    }>;
+  };
+
+  function defDe(schema: unknown): Def | undefined {
+    return (schema as { _zod?: { def?: Def } })._zod?.def;
+  }
+
+  function varrer(
+    schema: unknown,
+    path: string,
+    vistos: Set<unknown>,
+    achados: Array<{ path: string; check: string; mensagem: string }>,
+  ) {
+    if (!schema || typeof schema !== "object" || vistos.has(schema)) return;
+    vistos.add(schema);
+    const def = defDe(schema);
+    if (!def) return;
+
+    if (def.type === "object") {
+      for (const [chave, filho] of Object.entries(def.shape ?? {})) {
+        varrer(filho, path ? `${path}.${chave}` : chave, vistos, achados);
+      }
+      return;
+    }
+    if (["optional", "nullable", "default", "readonly"].includes(def.type ?? "")) {
+      varrer(def.innerType, path, vistos, achados);
+      return;
+    }
+    if (def.type === "array") {
+      varrer(def.element, path ? `${path}[]` : "[]", vistos, achados);
+      return;
+    }
+    if (def.type === "union") {
+      for (const opcao of def.options ?? []) varrer(opcao, path, vistos, achados);
+      return;
+    }
+    if (def.type === "pipe") {
+      const pipe = def as unknown as { in?: unknown; out?: unknown };
+      varrer(pipe.in, path, vistos, achados);
+      varrer(pipe.out, path, vistos, achados);
+      return;
+    }
+    if (def.type !== "string") return;
+
+    for (const check of def.checks ?? []) {
+      const c = check._zod?.def;
+      if (!c?.check) continue;
+      if (!["min_length", "max_length", "string_format", "length_equals"].includes(c.check)) {
+        continue;
+      }
+      const mensagem = c.error?.({});
+      achados.push({ path, check: c.check, mensagem: mensagem ?? "" });
+    }
+  }
+
+  function mensagensDe(schema: unknown) {
+    const achados: Array<{ path: string; check: string; mensagem: string }> = [];
+    varrer(schema, "", new Set(), achados);
+    return achados;
+  }
+
+  it("nenhum limite de texto fica com a mensagem padrão do Zod", () => {
+    const achados = [
+      ...mensagensDe(extrasFiscaisSchema),
+      ...mensagensDe(avulsaSchema),
+    ];
+    // Trava a premissa: se o walker deixar de achar os checks, o teste não
+    // passa vazio.
+    expect(achados.length).toBeGreaterThan(25);
+
+    const semMensagem = achados.filter(
+      (a) =>
+        !a.mensagem ||
+        /Too (big|small)|expected (string|number|array)|Invalid (input|uuid|string|enum)/i.test(
+          a.mensagem,
+        ),
+    );
+    expect(semMensagem).toEqual([]);
+  });
+
+  it("os campos citados na tela têm a mensagem que o operador lê", () => {
+    const porCampo = Object.fromEntries(
+      mensagensDe(extrasFiscaisSchema).map((a) => [a.path, a.mensagem]),
+    );
+    expect(porCampo["transporte.transportador.endereco"]).toBe(
+      "Endereço do transportador: máximo 60 caracteres",
+    );
+    expect(porCampo["transporte.transportador.municipio"]).toBe(
+      "Município do transportador: máximo 60 caracteres",
+    );
+    expect(porCampo["transporte.volumes.especie"]).toBe(
+      "Espécie do volume: máximo 60 caracteres",
+    );
+    expect(porCampo["transporte.volumes.marca"]).toBe("Marca do volume: máximo 60 caracteres");
+    expect(porCampo["transporte.volumes.numeracao"]).toBe(
+      "Numeração do volume: máximo 60 caracteres",
+    );
+    expect(porCampo["cobranca.descricao"]).toBe(
+      "Descrição da forma de pagamento: máximo 60 caracteres",
+    );
+    expect(porCampo["entrega.complemento"]).toBe(
+      "Complemento do endereço de entrega: máximo 60 caracteres",
+    );
+    expect(porCampo["avulsa.cliente_nome"]).toBe(
+      "Nome do cliente: máximo 200 caracteres",
+    );
   });
 });
 

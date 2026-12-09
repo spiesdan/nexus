@@ -35,6 +35,25 @@ import { randomId } from "@/lib/random-id";
 import { Receipt } from "@/lib/ui/icons";
 
 import type { Produto } from "@/lib/schemas/produtos";
+
+/**
+ * A mensagem que vai para a faixa vermelha. O issue carrega a mensagem do
+ * schema, que é escrita em português; se algum dia chegar o texto padrão do
+ * Zod (inglês, sem o campo), a tela não repete "Too big: expected string…" —
+ * troca por uma frase que diz o que fazer.
+ */
+export function mensagemDaChecagemFiscal(issue: { message?: string } | undefined): string {
+  const mensagem = issue?.message?.trim();
+  if (
+    !mensagem ||
+    /^(too (big|small)|expected (string|number|array|boolean)|invalid (input|uuid|string|enum))/i.test(
+      mensagem,
+    )
+  ) {
+    return "Dados adicionais inválidos. Confira os campos destacados.";
+  }
+  return mensagem;
+}
 import { ProductSearch, type PrecoDeTabela, type UltimoPreco } from "../../pedidos/novo/_produtos";
 import { CustomerSelector } from "../../pedidos/novo/_cliente";
 import type { Textos } from "./textos";
@@ -621,7 +640,7 @@ export function EmitirNota({
       // O motivo não pode ficar só no toast: ele some e o operador não tem
       // onde reler o que faltou. A faixa inline é o anúncio; o botão já está
       // bloqueado pela prontidão do payload.
-      setErroEmissao(checagem.error.issues[0]?.message ?? t("Dados adicionais inválidos."));
+      setErroEmissao(mensagemDaChecagemFiscal(checagem.error.issues[0]));
       return;
     }
     if (emitindoRef.current) return;
@@ -1365,6 +1384,14 @@ export function EmitirNota({
                 clienteAvulso: textos.clienteAvulso,
               }}
             />
+            {avulsa.cliente_nome.trim().length > 60 && (
+              <p
+                data-testid="aviso-nome-60"
+                className="mt-1 text-xs text-muted-foreground"
+              >
+                {t("A nota fiscal usará os primeiros 60 caracteres do nome.")}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">

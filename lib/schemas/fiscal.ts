@@ -106,31 +106,44 @@ export const MAX_DUPLICATAS = 120;
 
 const transportadorSchema = z.object({
   /** xNome, 2..60 (TTransporta). */
-  nome: z.string().trim().min(2, "Nome do transportador curto demais").max(60),
+  nome: z
+    .string()
+    .trim()
+    .min(2, "Nome do transportador curto demais")
+    .max(60, "Nome do transportador: máximo 60 caracteres"),
   /** CPF (11) ou CNPJ (14) — só dígitos. */
   documento: z
     .string()
     .trim()
     .regex(/^\d{11}$|^\d{14}$/, "Documento do transportador: CPF com 11 ou CNPJ com 14 dígitos"),
   /** IE do transportador — opcional no leiaute. */
-  ie: z.string().trim().max(20).optional(),
+  ie: z.string().trim().max(20, "IE do transportador: máximo 20 caracteres").optional(),
   /** xEnder, 1..60. */
-  endereco: z.string().trim().max(60).optional(),
-  municipio: z.string().trim().max(60).optional(),
+  endereco: z.string().trim().max(60, "Endereço do transportador: máximo 60 caracteres").optional(),
+  municipio: z.string().trim().max(60, "Município do transportador: máximo 60 caracteres").optional(),
   uf: z.string().trim().length(2, "UF com 2 letras").toUpperCase().optional(),
 });
 
 const volumesSchema = z.object({
   /** qVol — quantos volumes/transporte. */
-  quantidade: z.number().int().min(1, "Ao menos 1 volume").max(999999),
+  quantidade: z
+    .number()
+    .int()
+    .min(1, "Ao menos 1 volume")
+    .max(999999, "Quantidade de volumes: máximo 999999"),
   /** esp, 1..60 (ex.: CAIXAS). */
-  especie: z.string().trim().min(1).max(60).optional(),
-  marca: z.string().trim().max(60).optional(),
-  numeracao: z.string().trim().max(60).optional(),
+  especie: z
+    .string()
+    .trim()
+    .min(1, "Espécie do volume: informe a espécie")
+    .max(60, "Espécie do volume: máximo 60 caracteres")
+    .optional(),
+  marca: z.string().trim().max(60, "Marca do volume: máximo 60 caracteres").optional(),
+  numeracao: z.string().trim().max(60, "Numeração do volume: máximo 60 caracteres").optional(),
   /** pesoL, em kg. */
-  peso_liquido_kg: z.number().min(0).max(999999).optional(),
+  peso_liquido_kg: z.number().min(0).max(999999, "Peso líquido: máximo 999999 kg").optional(),
   /** pesoB, em kg. */
-  peso_bruto_kg: z.number().min(0).max(999999).optional(),
+  peso_bruto_kg: z.number().min(0).max(999999, "Peso bruto: máximo 999999 kg").optional(),
 });
 
 const transporteSchema = z.object({
@@ -148,19 +161,32 @@ const cobrancaSchema = z
     /** tPag — como a nota é paga. `99` exige `descricao` (xPag). */
     forma_pagamento: z.enum(FORMAS_DE_PAGAMENTO),
     /** xPag: obrigatório quando `forma_pagamento` é `99`. */
-    descricao: z.string().trim().min(2, "Descrição da forma de pagamento").max(60).optional(),
+    descricao: z
+      .string()
+      .trim()
+      .min(2, "Descrição da forma de pagamento")
+      .max(60, "Descrição da forma de pagamento: máximo 60 caracteres")
+      .optional(),
     /**
      * Quantas duplicatas (tag `dup`). 1 = à vista. Acima de 1 vira cobrança
      * a prazo: cada parcela vira uma `dup` e o `indPag` do pagamento é 1.
      */
-    parcelas: z.number().int().min(1).max(MAX_DUPLICATAS),
+    parcelas: z
+      .number()
+      .int()
+      .min(1, "Parcelas: ao menos 1")
+      .max(MAX_DUPLICATAS, `Parcelas: máximo ${MAX_DUPLICATAS}`),
     /** 1º vencimento (AAAA-MM-DD). Obrigatório quando `parcelas > 1`. */
     primeiro_vencimento: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Vencimento no formato AAAA-MM-DD")
       .optional(),
     /** Dias entre um vencimento e o próximo. */
-    dias_entre: z.number().int().min(0).max(365),
+    dias_entre: z
+      .number()
+      .int()
+      .min(0, "Dias entre parcelas: mínimo 0")
+      .max(365, "Dias entre parcelas: máximo 365"),
   })
   .superRefine((v, ctx) => {
     if (v.parcelas > 1 && !v.primeiro_vencimento) {
@@ -181,22 +207,50 @@ const cobrancaSchema = z
 
 const adicionaisSchema = z.object({
   /** infCpl — informação complementar de interesse do contribuinte. */
-  informacoes_complementares: z.string().trim().max(INF_CPL_MAX).optional(),
+  informacoes_complementares: z
+    .string()
+    .trim()
+    .max(INF_CPL_MAX, `Informações complementares: máximo ${INF_CPL_MAX} caracteres`)
+    .optional(),
   /** infAdFisco — de interesse do Fisco. */
-  informacoes_fisco: z.string().trim().max(INF_FISCO_MAX).optional(),
+  informacoes_fisco: z
+    .string()
+    .trim()
+    .max(INF_FISCO_MAX, `Informações ao fisco: máximo ${INF_FISCO_MAX} caracteres`)
+    .optional(),
 });
 
 const entregaSchema = z.object({
   /** xLgr, 2..60 (TLocal). */
-  logradouro: z.string().trim().min(2, "Logradouro curto demais").max(60),
+  logradouro: z
+    .string()
+    .trim()
+    .min(2, "Logradouro curto demais")
+    .max(60, "Logradouro da entrega: máximo 60 caracteres"),
   /** nro, 1..60. */
-  numero: z.string().trim().min(1, "Número do endereço").max(60),
+  numero: z
+    .string()
+    .trim()
+    .min(1, "Número do endereço")
+    .max(60, "Número do endereço de entrega: máximo 60 caracteres"),
   /** xCpl, 1..60. */
-  complemento: z.string().trim().max(60).optional(),
+  complemento: z
+    .string()
+    .trim()
+    .max(60, "Complemento do endereço de entrega: máximo 60 caracteres")
+    .optional(),
   /** xBairro, 2..60. */
-  bairro: z.string().trim().min(2, "Bairro curto demais").max(60),
+  bairro: z
+    .string()
+    .trim()
+    .min(2, "Bairro curto demais")
+    .max(60, "Bairro da entrega: máximo 60 caracteres"),
   /** xMun, 2..60. */
-  municipio: z.string().trim().min(2, "Município curto demais").max(60),
+  municipio: z
+    .string()
+    .trim()
+    .min(2, "Município curto demais")
+    .max(60, "Município da entrega: máximo 60 caracteres"),
   /** cMun — código IBGE de 7 dígitos (TLocal exige). */
   codigo_municipio: z
     .string()
@@ -228,7 +282,12 @@ const entregaSchema = z.object({
  */
 const destinatarioAjusteSchema = z.object({
   /** xNome, 2..60. */
-  nome: z.string().trim().min(2, "Nome curto demais").max(60).optional(),
+  nome: z
+    .string()
+    .trim()
+    .min(2, "Nome curto demais")
+    .max(60, "Nome do destinatário: máximo 60 caracteres")
+    .optional(),
   /** CPF (11) ou CNPJ (14) — só dígitos, como o XML leva. */
   documento: z
     .string()
@@ -239,12 +298,32 @@ const destinatarioAjusteSchema = z.object({
    * IE do destinatário. "ISENTO" é aceito (vira `indIEDest` 2); vazio limpa a
    * IE e leva o destinatário para não contribuinte (9).
    */
-  ie: z.string().trim().max(20).optional(),
-  logradouro: z.string().trim().min(2, "Logradouro curto demais").max(60).optional(),
-  numero: z.string().trim().min(1, "Informe o número").max(60).optional(),
-  complemento: z.string().trim().max(60).optional(),
-  bairro: z.string().trim().min(2, "Bairro curto demais").max(60).optional(),
-  cidade: z.string().trim().min(2, "Município curto demais").max(60).optional(),
+  ie: z.string().trim().max(20, "IE do destinatário: máximo 20 caracteres").optional(),
+  logradouro: z
+    .string()
+    .trim()
+    .min(2, "Logradouro curto demais")
+    .max(60, "Logradouro: máximo 60 caracteres")
+    .optional(),
+  numero: z
+    .string()
+    .trim()
+    .min(1, "Informe o número")
+    .max(60, "Número do endereço: máximo 60 caracteres")
+    .optional(),
+  complemento: z.string().trim().max(60, "Complemento do endereço: máximo 60 caracteres").optional(),
+  bairro: z
+    .string()
+    .trim()
+    .min(2, "Bairro curto demais")
+    .max(60, "Bairro: máximo 60 caracteres")
+    .optional(),
+  cidade: z
+    .string()
+    .trim()
+    .min(2, "Município curto demais")
+    .max(60, "Município: máximo 60 caracteres")
+    .optional(),
   uf: z.string().trim().length(2, "UF com 2 letras").toUpperCase().optional(),
   /** CEP de 8 dígitos, sem hífen (o formulário tira a máscara). */
   cep: z
@@ -270,9 +349,14 @@ export type AjusteDoDestinatario = z.infer<typeof destinatarioAjusteSchema>;
  * verdade para as próximas.
  */
 const itemAjusteSchema = z.object({
-  order_item_id: z.string().uuid(),
+  order_item_id: z.string().uuid("Item do pedido inválido"),
   /** xProd, 1..120. */
-  descricao: z.string().trim().min(1, "Informe a descrição").max(120).optional(),
+  descricao: z
+    .string()
+    .trim()
+    .min(1, "Informe a descrição")
+    .max(120, "Descrição do item: máximo 120 caracteres")
+    .optional(),
   /** NCM: 8 dígitos. */
   ncm: z
     .string()
@@ -286,7 +370,12 @@ const itemAjusteSchema = z.object({
     .regex(/^\d{4}$/, "CFOP tem 4 dígitos")
     .optional(),
   /** uCom/uTrib, 1..6. */
-  unidade: z.string().trim().min(1, "Informe a unidade").max(6).optional(),
+  unidade: z
+    .string()
+    .trim()
+    .min(1, "Informe a unidade")
+    .max(6, "Unidade: máximo 6 caracteres")
+    .optional(),
 });
 
 export type AjusteDoItem = z.infer<typeof itemAjusteSchema>;
@@ -298,11 +387,21 @@ export type AjusteDoItem = z.infer<typeof itemAjusteSchema>;
  */
 const itemAvulsaSchema = z.object({
   /** Vínculo com o catálogo quando o item nasceu de um produto cadastrado. */
-  product_id: z.string().uuid().nullable().optional(),
+  product_id: z.string().uuid("Produto inválido").nullable().optional(),
   /** Código do produto — atalho de resolução de NCM/CFOP/unidade no catálogo. */
-  codigo: z.string().trim().min(1, "Código do produto").max(60).optional(),
+  codigo: z
+    .string()
+    .trim()
+    .min(1, "Código do produto")
+    .max(60, "Código do produto: máximo 60 caracteres")
+    .optional(),
   /** Descrição do item (xProd). */
-  descricao: z.string().trim().min(1, "Informe a descrição").max(120).optional(),
+  descricao: z
+    .string()
+    .trim()
+    .min(1, "Informe a descrição")
+    .max(120, "Descrição do item: máximo 120 caracteres")
+    .optional(),
   /** NCM: 8 dígitos. */
   ncm: z
     .string()
@@ -316,10 +415,27 @@ const itemAvulsaSchema = z.object({
     .regex(/^\d{4}$/, "CFOP tem 4 dígitos")
     .optional(),
   /** uCom/uTrib, 1..6. */
-  unidade: z.string().trim().min(1, "Informe a unidade").max(6).optional(),
-  quantidade: z.number().int().min(1, "quantidade precisa ser ao menos 1").max(999999),
-  preco_cents: z.number().int().min(0, "preço não pode ser negativo").max(2_000_000_000),
-  desconto_pct: z.number().min(0).max(100).default(0),
+  unidade: z
+    .string()
+    .trim()
+    .min(1, "Informe a unidade")
+    .max(6, "Unidade: máximo 6 caracteres")
+    .optional(),
+  quantidade: z
+    .number()
+    .int()
+    .min(1, "quantidade precisa ser ao menos 1")
+    .max(999999, "Quantidade: máximo 999999"),
+  preco_cents: z
+    .number()
+    .int()
+    .min(0, "preço não pode ser negativo")
+    .max(2_000_000_000, "Preço: máximo R$ 20.000.000,00"),
+  desconto_pct: z
+    .number()
+    .min(0, "Desconto: mínimo 0%")
+    .max(100, "Desconto: máximo 100%")
+    .default(0),
 });
 
 /** Um item da venda avulsa, pronto para a NF-e. */
@@ -333,9 +449,19 @@ export type ItemAvulsa = z.infer<typeof itemAvulsaSchema>;
 export const avulsaSchema = z
   .object({
     /** Contato do cadastro quando o cliente já existe no CRM (opcional). */
-    contato_id: z.string().uuid().nullable().optional(),
-    /** Nome do destinatário na venda (xNome) — obrigatório sem contato cadastrado. */
-    cliente_nome: z.string().trim().min(2, "Nome curto demais").max(60).optional(),
+    contato_id: z.string().uuid("Contato inválido").nullable().optional(),
+    /**
+     * Nome do destinatário na venda (xNome) — obrigatório sem contato
+     * cadastrado. O teto é o do CRM (200), não o do XML: o corte em 60 é da
+     * SEFAZ e acontece na montagem do XML. Barrar aqui impedia a emissão de
+     * clientes reais com nome longo sem proteger o documento.
+     */
+    cliente_nome: z
+      .string()
+      .trim()
+      .min(2, "Nome curto demais")
+      .max(200, "Nome do cliente: máximo 200 caracteres")
+      .optional(),
     /** CPF (11) ou CNPJ (14) — só dígitos, como o XML leva. */
     cliente_documento: z
       .string()
@@ -345,7 +471,10 @@ export const avulsaSchema = z
     /** Frete em centavos — entra no vNF. */
     frete_cents: z.number().int().min(0).default(0),
     /** Itens vendidos no balcão. */
-    itens: z.array(itemAvulsaSchema).min(1, "A venda avulsa precisa de ao menos 1 item").max(50),
+    itens: z
+      .array(itemAvulsaSchema)
+      .min(1, "A venda avulsa precisa de ao menos 1 item")
+      .max(50, "A venda avulsa aceita no máximo 50 itens"),
   })
   .superRefine((v, ctx) => {
     if (!v.contato_id && !v.cliente_nome) {
@@ -368,7 +497,10 @@ export const extrasFiscaisSchema = z
     entrega: entregaSchema.optional(),
     /** Correções feitas NA NOTA depois de uma rejeição (ver `ajusteDaNotaSchema`). */
     destinatario: destinatarioAjusteSchema.optional(),
-    itens: z.array(itemAjusteSchema).max(500).optional(),
+    itens: z
+      .array(itemAjusteSchema)
+      .max(500, "A nota aceita no máximo 500 ajustes de item")
+      .optional(),
     /**
      * NF-e AVULSA (venda sem pedido): o fato da venda em si, que não vem de um
      * `commercial_orders`. Enquanto o campo está ausente a emissão é sempre de
@@ -388,7 +520,7 @@ export const extrasFiscaisSchema = z
     /** Chave (44 dígitos) da NF-e devolvida — obrigatória quando `finalidade = 4`. */
     ref_nfe: z
       .string()
-      .regex(/^\d{44}$/)
+      .regex(/^\d{44}$/, "Chave da NF-e: 44 dígitos")
       .optional(),
   })
   .refine((v) => v.finalidade !== 4 || (v.ref_nfe ?? "").length === 44, {
