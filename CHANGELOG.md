@@ -8,6 +8,25 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.1.6] — 2026-12-09
+
+### Alterado
+
+- **Pedido concluído no ERP aparece como Em aberto e leva à expedição** O pedido que fecha a venda no ERP deixa de ser chamado de **Concluído** na
+  tela. Ele aparece como **Em aberto** na lista, no filtro, na pill, na ficha e
+  nas compras do cliente, porque ainda falta o passo que importa: entrar numa
+  carga. O dado continua o mesmo (`concluido`) e nada é reescrito no banco.
+
+  Na ficha, a pill **Em aberto** vem acompanhada de **Concluído no Mercos** (ou
+  **Concluído no ERP**, quando o pedido é local), para não apagar de onde veio o
+  fechamento. O próximo passo é **Incluir na expedição**, um link para a fila de
+  montagem da carga — não um botão que muda o status sem carga. Quando o pedido
+  entra numa carga, ele vira **Expedido** e sai do filtro **Em aberto**.
+
+  A pill deixou o verde (que lia como fluxo terminado) e usa o tom de espera.
+  Nenhuma regra, CHECK ou transição mudou; o filtro **Em aberto** continua
+  devolvendo exatamente os mesmos pedidos que o filtro por `concluido` devolvia.
+
 ## [4.1.5] — 2026-12-09
 
 ### Alterado
@@ -10517,7 +10536,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.5...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.6...HEAD
+[4.1.6]: https://github.com/spiesdan/nexus/compare/v4.1.5...v4.1.6
 [4.1.5]: https://github.com/spiesdan/nexus/compare/v4.1.4...v4.1.5
 [4.1.4]: https://github.com/spiesdan/nexus/compare/v4.1.3...v4.1.4
 [4.1.3]: https://github.com/spiesdan/nexus/compare/v4.1.2...v4.1.3
