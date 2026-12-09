@@ -433,6 +433,36 @@ describe("PATCH /api/v1/shipments/[id]/rota/distribuicao", () => {
     expect(corpo.data.restricoes_nao_aplicadas).toContain("capacidade_sem_dado_do_veiculo");
   });
 
+  it("recusa veículo legado quando a carga não tem placa", async () => {
+    vi.mocked(carregarCargaComParadas).mockResolvedValue(
+      dadosDaCarga({ carga: { placa: null } }) as never,
+    );
+    const { PATCH } = await import("@/app/api/v1/shipments/[id]/rota/distribuicao/route");
+    const res = await PATCH(
+      patch({
+        versao_base: 1,
+        veiculos: [{ veiculo_id: null, paradas: ["c1", "c2"] }],
+        saida_prevista: null,
+      }),
+      { params: Promise.resolve({ id: CARGA }) },
+    );
+
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { message: string } };
+    expect(corpo.error.message).toContain("não tem placa");
+    expect(corpo.error.message).toContain("veículo da frota");
+  });
+
+  it("sem placa na carga, veículo escolhido da frota funciona", async () => {
+    vi.mocked(carregarCargaComParadas).mockResolvedValue(
+      dadosDaCarga({ carga: { placa: null } }) as never,
+    );
+    const { PATCH } = await import("@/app/api/v1/shipments/[id]/rota/distribuicao/route");
+    const res = await PATCH(patch(corpoValido), { params: Promise.resolve({ id: CARGA }) });
+
+    expect(res.status).toBe(200);
+  });
+
   it("recusa carga concluída (histórico não muda)", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue(
       dadosDaCarga({ carga: { status: "concluida" } }) as never,

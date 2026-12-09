@@ -1,5 +1,5 @@
 /**
- * Publicar (iniciar) exige motorista e placa; finalizar não retroage.
+ * Publicar (iniciar) exige motorista; placa é opcional. Finalizar não retroage.
  *
  * A rota /rota/iniciar é o ato de publicar. O guard roda só no ramo `iniciar`
  * e só com a carga `montando`: carga que já saiu não é bloqueada por um campo
@@ -77,19 +77,29 @@ beforeEach(() => {
 });
 
 describe("transição iniciar — equipe", () => {
-  it("sem motorista/placa devolve 422 nomeando os campos e não atualiza", async () => {
+  it("sem motorista devolve 422 nomeando só o motorista e não atualiza", async () => {
     const { cliente, updates } = supabaseFalso();
     vi.mocked(createClient).mockResolvedValue(cliente as never);
     vi.mocked(carregarCargaComParadas).mockResolvedValue(
-      carga({ motorista_nome: null, placa: " " }) as never,
+      carga({ motorista_nome: null, placa: "ABC1D23" }) as never,
     );
 
     const res = await transicaoDeRota(req(), CARGA, "iniciar");
     expect(res.status).toBe(422);
     const corpo = (await res.json()) as { error: { message: string; details: { campos: string[] } } };
     expect(corpo.error.message).toContain("motorista");
-    expect(corpo.error.details.campos).toEqual(["motorista_nome", "placa"]);
+    expect(corpo.error.message).not.toContain("placa");
+    expect(corpo.error.details.campos).toEqual(["motorista_nome"]);
     expect(updates).toHaveLength(0);
+  });
+
+  it("placa vazia com motorista preenchido inicia (placa é opcional)", async () => {
+    vi.mocked(carregarCargaComParadas).mockResolvedValue(
+      carga({ motorista_nome: "João", placa: null }) as never,
+    );
+    const res = await transicaoDeRota(req(), CARGA, "iniciar");
+    expect(res.status).toBe(200);
+    expect(avisarClientesDaCarga).toHaveBeenCalled();
   });
 
   it("texto legado não vazio passa e inicia", async () => {
@@ -101,7 +111,7 @@ describe("transição iniciar — equipe", () => {
     expect(avisarClientesDaCarga).toHaveBeenCalled();
   });
 
-  it("finalizar não é bloqueado por motorista/placa ausentes (não retroage)", async () => {
+  it("finalizar não é bloqueado por motorista ausente (não retroage)", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
       carga: { id: CARGA, status: "em_rota", motorista_nome: null, placa: null },
       itens: [{ status: "entregue", separado_em: "2026-11-28T10:00:00Z" }],

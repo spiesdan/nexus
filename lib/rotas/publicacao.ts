@@ -66,28 +66,27 @@ export function seloDaRota(entrada: { statusDaCarga: string }): SeloDaRota {
 /**
  * A EQUIPE QUE O ATO DE PUBLICAR EXIGE — e o motivo por campo.
  *
- * O servidor já recusa (422, `details.campos`) sem motorista e placa; a tela
- * precisa dizer o mesmo ANTES do clique, por campo, para o operador não
- * descobrir a pendência num toast depois de confirmar o aviso ao cliente.
- * Texto legado não vazio vale: a regra é presença, não formato nem UUID.
+ * O servidor já recusa (422, `details.campos`) sem motorista; a tela precisa
+ * dizer o mesmo ANTES do clique, por campo, para o operador não descobrir a
+ * pendência num toast depois de confirmar o aviso ao cliente. A placa é
+ * opcional desde a 4.1.x: vazio não bloqueia; formato inválido continua
+ * bloqueado na prontidão. Texto legado não vazio vale: a regra é presença,
+ * não formato nem UUID.
  */
 
-export type PendenciaDaEquipe = "motorista" | "placa";
+export type PendenciaDaEquipe = "motorista";
 
 export const ROTULO_DA_PENDENCIA: Record<PendenciaDaEquipe, string> = {
   motorista: "Falta motorista",
-  placa: "Falta placa",
 };
 
 export function pendenciasDaEquipe(entrada: {
   motorista?: string | null;
-  placa?: string | null;
 }): PendenciaDaEquipe[] {
   // FONTE ÚNICA: a MESMA função que o servidor usa no publicar/iniciar. Se a
   // regra endurecer lá, o botão endurece aqui no mesmo commit — sem janela em
   // que a tela habilita, o WhatsApp avisa o cliente e o 422 chega depois.
   return camposDeEquipeFaltando({
     motorista_nome: entrada.motorista,
-    placa: entrada.placa,
-  }).map((campo) => (campo === "placa" ? "placa" : "motorista"));
+  }).map(() => "motorista" as const);
 }

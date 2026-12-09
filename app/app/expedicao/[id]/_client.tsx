@@ -697,13 +697,12 @@ export function CargaClient({
     }
     const pendenciasEquipe = pendenciasDaEquipe({
       motorista: carga.motorista_nome,
-      placa: carga.placa,
     });
     if (pendenciasEquipe.length > 0) {
       return {
         tom: "aviso" as const,
         titulo: pendenciasEquipe.map((p) => t(ROTULO_DA_PENDENCIA[p])).join(" · "),
-        detalhe: t("Informe motorista e veículo para liberar a carga."),
+        detalhe: t("Informe o motorista para liberar a carga."),
       };
     }
     return {
@@ -865,11 +864,11 @@ export function CargaClient({
 
   if (secao === "resumo") {
     const semEndereco = pendentes.filter((i) => !i.pedido.endereco_entrega).length;
-    const semMotorista = !carga.motorista_nome?.trim() || !carga.placa?.trim();
+    const semMotorista = !carga.motorista_nome?.trim();
     const pendencias = [
       semEndereco > 0 ? `${semEndereco} ${t("sem endereço")}` : null,
       naoSeparados.length > 0 ? `${naoSeparados.length} ${t("sem separar")}` : null,
-      semMotorista ? t("sem motorista / veículo") : null,
+      semMotorista ? t("sem motorista") : null,
     ].filter(Boolean);
     return (
       <div className={cn("space-y-5 pb-24", ALVOS_DE_TOQUE)}>

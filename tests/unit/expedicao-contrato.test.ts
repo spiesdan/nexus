@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cargaCreateSchema,
+  cargaPatchSchema,
   MOTIVOS_DEVOLUCAO,
   numeroDaCarga,
   ROTULO_DA_CARGA,
@@ -81,6 +82,24 @@ describe("cargaCreateSchema", () => {
 
   it("recusa placa fora do padrão", () => {
     expect(cargaCreateSchema.safeParse({ placa: "XYZ" }).success).toBe(false);
+  });
+});
+
+describe("cargaPatchSchema — placa opcional, formato quando preenchida", () => {
+  it("aceita placa nula (carga sem veículo)", () => {
+    expect(cargaPatchSchema.safeParse({ placa: null }).success).toBe(true);
+    expect(cargaPatchSchema.safeParse({ motorista_nome: "João" }).success).toBe(true);
+  });
+
+  it("normaliza a placa válida", () => {
+    const r = cargaPatchSchema.safeParse({ placa: "abc 1d23" });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.placa).toBe("ABC1D23");
+  });
+
+  it("continua recusando placa inválida preenchida", () => {
+    expect(cargaPatchSchema.safeParse({ placa: "XYZ" }).success).toBe(false);
+    expect(cargaPatchSchema.safeParse({ placa: "ABC@123" }).success).toBe(false);
   });
 });
 

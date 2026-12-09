@@ -131,7 +131,7 @@ async function main(): Promise<void> {
   });
   // Pedido da carga SEM EQUIPE: `em_analise` NÃO entra na fila elegível, então
   // o 205 da captura continua 205. Ele existe para o estado bloqueado do
-  // publicar (Falta motorista/Falta placa) aparecer na imagem.
+  // publicar (Falta motorista) aparecer na imagem.
   const PEDIDO_SEM_EQUIPE = PRIMEIRO_PEDIDO + TOTAL_DE_PEDIDOS;
   pedidos.push({
     organization_id: orgId,

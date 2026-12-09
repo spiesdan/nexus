@@ -541,7 +541,7 @@ function ConteudoRomaneio({
             <Text style={styles.rotulo}>Veículo:</Text>
             <Text style={styles.valor}>
               {[carga.placa, carga.veiculo_tipo, carga.motorista_nome].filter(Boolean).join(" · ") ||
-                "sem veículo definido"}
+                "—"}
             </Text>
           </View>
         </View>

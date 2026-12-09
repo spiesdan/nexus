@@ -23,7 +23,7 @@ describe("cabeçalho com próxima ação", () => {
 
   it("sem equipe o banner não diz que a carga está pronta", () => {
     expect(client).toContain("pendenciasDaEquipe({");
-    expect(client).toContain('t("Informe motorista e veículo para liberar a carga.")');
+    expect(client).toContain('t("Informe o motorista para liberar a carga.")');
     expect(client.indexOf("pendenciasDaEquipe({")).toBeLessThan(
       client.indexOf('titulo: t("Pronta para sair")'),
     );

@@ -2,7 +2,8 @@
  * FAIXA DE EXCEÇÕES DO DESPACHO — o que exige ação AGORA.
  *
  * Só dado que o banco já tem: status da carga, `endereco_entrega` nulo,
- * placa/motorista vazios, `rota_em` nulo e idade (`created_at`). Nenhuma
+ * motorista vazio, `rota_em` nulo e idade (`created_at`). A placa não entra:
+ * desde a 4.1.x ela é opcional para a carga sair. Nenhuma
  * métrica inventada, nenhuma contagem dupla: uma carga entra em cada família
  * no máximo uma vez, e a ordem é por urgência (em rota primeiro).
  */
@@ -132,17 +133,18 @@ export function calcularExcecoesDoDespacho({
       grupos.montagem_parada.add(carga.id);
     }
 
-    // 4. Montando sem escala: a rota não pode ser publicada assim.
-    if (carga.status === "montando" && (!carga.placa?.trim() || !carga.motorista_nome?.trim())) {
+    // 4. Montando sem motorista: a rota não pode ser publicada assim. A placa
+    //    é opcional — carga com veículo ainda não cadastrado sai normalmente.
+    if (carga.status === "montando" && !carga.motorista_nome?.trim()) {
       grupos.sem_motorista_veiculo.add(carga.id);
     }
 
-    // 5. Pronta para sair: tudo conferido, escala completa e sem os problemas acima.
+    // 5. Pronta para sair: tudo conferido, escala completa e sem os problemas
+    //    acima. A placa não entra: a régua de saída é a mesma do publicar.
     if (
       carga.status === "montando" &&
       cargaItens.length > 0 &&
       cargaItens.every((i) => Boolean(i.separado_em)) &&
-      carga.placa?.trim() &&
       carga.motorista_nome?.trim() &&
       !grupos.sem_localizacao.has(carga.id)
     ) {
@@ -154,7 +156,7 @@ export function calcularExcecoesDoDespacho({
     ["precisa_atencao", "Precisa de atenção", true],
     ["montagem_parada", `Montagem parada há mais de ${HORAS_DE_MONTAGEM_PARADA}h`, true],
     ["sem_localizacao", "Sem localização", true],
-    ["sem_motorista_veiculo", "Sem motorista / veículo", false],
+    ["sem_motorista_veiculo", "Sem motorista", false],
     ["prontas_para_sair", "Prontas para sair", false],
   ];
   return ordem.map(([chave, rotulo, urgente]) => ({

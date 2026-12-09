@@ -39,7 +39,7 @@ export async function transicaoDeRota(
     // Publicar/iniciar é o ato em que a equipe precisa estar completa.
     const faltandoEquipe = camposDeEquipeFaltando(d.carga);
     if (faltandoEquipe.length > 0) {
-      return fail("validation_failed", mensagemEquipeFaltando(faltandoEquipe), 422, {
+      return fail("validation_failed", mensagemEquipeFaltando(), 422, {
         requestId,
         details: { campos: faltandoEquipe },
       });
