@@ -116,7 +116,7 @@ export async function PATCH(
   // fiscais/logísticas depois. `entregue` e `cancelado` são terminais.
   //
   // `rascunho→concluido` e `em_analise→concluido` ficam de propósito: o botão
-  // "Marcar como concluído" fecha o pedido direto de quem está em orçamento.
+  // "Concluir no ERP" fecha o pedido direto de quem está em orçamento.
   let statusAnterior: string | null = null;
   if (parsed.data.status) {
     const { data: atual } = await supabase

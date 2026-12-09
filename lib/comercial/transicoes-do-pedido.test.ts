@@ -1,6 +1,6 @@
 /**
  * A máquina de estados do pedido — o vocabulário Mercos, com a porta do
- * "Marcar como concluído".
+ * "Concluir no ERP".
  *
  * O que este teste prende: as transições que o produto permite e as que ele
  * passou a recusar. Antes, PATCH de `agent` levava `entregue` de volta para
@@ -21,7 +21,7 @@ describe("podeTransicionar", () => {
     expect(podeTransicionar("aprovado", "concluido")).toBe(true);
   });
 
-  it("o botão 'Marcar como concluído' fecha direto do orçamento e da análise", () => {
+  it("o botão 'Concluir no ERP' fecha direto do orçamento e da análise", () => {
     expect(podeTransicionar("rascunho", "concluido")).toBe(true);
     expect(podeTransicionar("em_analise", "concluido")).toBe(true);
   });

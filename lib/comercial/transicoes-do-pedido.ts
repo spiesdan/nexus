@@ -7,7 +7,7 @@
  * qualquer status — `entregue → rascunho` e `cancelado → aprovado` passavam.
  *
  * `rascunho → concluido` e `em_analise → concluido` são permitidos de propósito:
- * é o botão **"Marcar como concluído"**, que fecha o pedido direto de quem
+ * é o botão **"Concluir no ERP"**, que fecha o pedido direto de quem
  * ainda está em orçamento.
  *
  * `entregue` e `cancelado` são terminais. Cancelar um pedido entregue é o fluxo

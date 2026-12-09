@@ -69,19 +69,20 @@ const PROXIMO_STATUS: Partial<Record<StatusDoPedido, StatusDoPedido>> = {
   rascunho: "aprovado",
   em_analise: "aprovado",
   aprovado: "faturado",
-  concluido: "expedido",
+  // `concluido` NÃO avança por aqui: sair de "Em aberto" é entrar numa carga,
+  // e quem faz isso é a Expedição. O próximo passo da ficha é um link para a
+  // fila, não um PATCH para `expedido` sem carga.
   faturado: "expedido",
   expedido: "entregue",
 };
 
-/** Onde "Marcar como concluído" aparece: o pedido ainda está em negociação. */
+/** Onde "Concluir no ERP" aparece: o pedido ainda está em negociação. */
 const PODE_CONCLUIR: StatusDoPedido[] = ["rascunho", "em_analise", "aprovado"];
 
 const ROTULO_ACAO_AVANCAR: Partial<Record<StatusDoPedido, string>> = {
   rascunho: "Aprovar pedido",
   em_analise: "Aprovar pedido",
   aprovado: "Faturar pedido",
-  concluido: "Expedir pedido",
   faturado: "Expedir pedido",
   expedido: "Marcar entregue",
 };
@@ -698,13 +699,15 @@ export function DetalheDoPedido({
   }
 
   /**
-   * CONCLUIR O PEDIDO — o ato que fecha a venda no vocabulário do Mercos.
+   * CONCLUIR NO ERP — o ato que fecha a venda e deixa o pedido pronto para a
+   * expedição.
    *
    * O caminho "natural" (`aprovado → faturado → expedido → entregue`) pressupõe
-   * nota e depósito. Nem toda venda passa por ali: quem vendeu e recebeu fecha o
-   * pedido como **Concluído** e segue. O status já existia no vocabulário e no
-   * CHECK do banco, mas nenhuma tela chegava nele — o pedido encalhava em
-   * "Aprovado" sem próxima ação.
+   * nota e depósito. Nem toda venda passa por ali: quem vendeu e recebeu fecha a
+   * venda no ERP e o pedido fica **Em aberto** — aguardando entrar numa carga.
+   * O dado (`concluido`) já existia no vocabulário e no CHECK do banco; o que
+   * mudou foi a tela parar de chamá-lo de "Concluído" e fingir que o fluxo
+   * tinha terminado.
    *
    * As travas são as mesmas da aprovação (teto de desconto e alçada de gerente):
    * concluir também compromete a venda, e passar por cima da alçada seria um
@@ -716,17 +719,17 @@ export function DetalheDoPedido({
     // clique sem confirmação — o mesmo ato que a aprovação pede alçada, feito
     // sem o operador ler o que estava fechando.
     const ok = await confirmar({
-      title: t("Concluir este pedido?"),
+      title: t("Concluir no ERP?"),
       description: t(
-        "A venda é fechada agora. Depois disso o pedido só avança para faturamento, expedição ou cancelamento — não volta para orçamento ou aprovação.",
+        "A venda é fechada no ERP e o pedido fica Em aberto, aguardando entrar numa carga. Depois disso ele só avança para faturamento, expedição ou cancelamento — não volta para orçamento ou aprovação.",
       ),
-      confirmLabel: t("Concluir"),
+      confirmLabel: t("Concluir no ERP"),
       cancelLabel: t("Voltar"),
     });
     if (!ok) return;
     try {
       await apiClient.patch(`/api/v1/commercial-orders/${pedido.id}`, { status: "concluido" });
-      toast.success(t("Pedido concluído."));
+      toast.success(t("Venda fechada no ERP. O pedido está em aberto para a expedição."));
       await recarregar();
     } catch (e) {
       showApiError(e);
@@ -1237,6 +1240,13 @@ export function DetalheDoPedido({
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            {podeEditar && statusAtual === "concluido" && (
+              <Button size="sm" asChild data-testid="incluir-na-expedicao">
+                <Link href={`/app/expedicao/nova?q=${pedido.numero}`}>
+                  {t("Incluir na expedição")}
+                </Link>
+              </Button>
+            )}
             {podeEditar && proximo && (
               <Button size="sm" onClick={() => void avancar()}>
                 {t(ROTULO_ACAO_AVANCAR[pedido.status as StatusDoPedido] ?? "Avançar")}
@@ -1244,7 +1254,7 @@ export function DetalheDoPedido({
             )}
             {podeEditar && PODE_CONCLUIR.includes(pedido.status as StatusDoPedido) && (
               <Button size="sm" variant="outline" onClick={() => void concluir()}>
-                {t("Marcar como concluído")}
+                {t("Concluir no ERP")}
               </Button>
             )}
             {/* O ENVIO NO DIA A DIA FICA NA BARRA: manda no WhatsApp do
@@ -1359,6 +1369,12 @@ export function DetalheDoPedido({
 
       <div className="flex flex-wrap items-center gap-3">
         <PillDoStatus status={pedido.status as StatusDoPedido} />
+        {/* "Em aberto" é o rótulo de AÇÃO, não apaga de onde veio o dado. */}
+        {statusAtual === "concluido" && (
+          <span className="text-xs text-muted-foreground">
+            {pedido.origem === "mercos" ? t("Concluído no Mercos") : t("Concluído no ERP")}
+          </span>
+        )}
         <SeloMercos numeroMercos={pedido.numero_mercos} />
       </div>
 
