@@ -262,14 +262,14 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
     expect(res.status).toBe(403);
   });
 
-  it("montando→em_rota sem motorista/placa → 422 nomeando a equipe", async () => {
+  it("montando→em_rota sem motorista → 422 nomeando só o motorista", async () => {
     vi.mocked(requireRole).mockResolvedValue({
       ok: true,
       user: { id: "u1" },
       org: { orgId: ORG_ID, role: "agent" },
     } as never);
     vi.mocked(createClient).mockResolvedValue({
-      from: fake(tabelas("montando", null, [ITEM_PADRAO], { placa: null, motorista_nome: "" })),
+      from: fake(tabelas("montando", null, [ITEM_PADRAO], { placa: "ABC1D23", motorista_nome: "" })),
     } as never);
 
     const res = await patch("s1", { status: "em_rota" });
@@ -278,7 +278,27 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
       error: { message: string; details: { campos: string[] } };
     };
     expect(corpo.error.message).toContain("motorista");
-    expect(corpo.error.details.campos).toEqual(["motorista_nome", "placa"]);
+    expect(corpo.error.message).not.toContain("placa");
+    expect(corpo.error.details.campos).toEqual(["motorista_nome"]);
+  });
+
+  it("montando→em_rota com placa vazia e motorista preenchido → 200", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1" },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(
+        tabelas("montando", null, [{ ...ITEM_PADRAO, separado_em: "2026-12-01T10:00:00Z" }], {
+          placa: null,
+          motorista_nome: "João",
+        }),
+      ),
+    } as never);
+
+    const res = await patch("s1", { status: "em_rota" });
+    expect(res.status).toBe(200);
   });
 
   it("manager cancela rota em andamento", async () => {
@@ -352,6 +372,31 @@ describe("PATCH /api/v1/shipments/[id] — carga concluída", () => {
       placa: { de: "ABC1D23", para: "XYZ9K88" },
       // O fake não traz `veiculo_tipo` na carga anterior → null.
       veiculo_tipo: { de: null, para: "Van" },
+    });
+  });
+
+  it("carga concluída com placa null audita sem quebrar", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1", is_platform_admin: false },
+      org: { orgId: ORG_ID, role: "manager" },
+    } as never);
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(
+        tabelas("concluida", null, [ITEM_PADRAO], { placa: null, motorista_nome: "João" }),
+      ),
+    } as never);
+
+    const res = await editar({ motorista_nome: "Edith", placa: null });
+    expect(res.status).toBe(200);
+
+    const { audit } = await import("@/lib/audit");
+    const registro = vi.mocked(audit).mock.calls.at(-1)?.[0] as unknown as {
+      metadata: { alteracoes: Record<string, unknown> };
+    };
+    expect(registro.metadata.alteracoes).toEqual({
+      motorista_nome: { de: "João", para: "Edith" },
+      placa: { de: null, para: null },
     });
   });
 

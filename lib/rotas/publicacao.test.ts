@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { estadoDaPublicacao, pendenciasDaEquipe, seloDaRota } from "./publicacao";
+import {
+  estadoDaPublicacao,
+  pendenciasDaEquipe,
+  ROTULO_DA_PENDENCIA,
+  seloDaRota,
+} from "./publicacao";
 
 /**
  * PUBLICAR A ROTA — a tabela que decide o que o botão faz.
@@ -101,15 +106,18 @@ describe("estado da publicação da rota", () => {
 
 describe("pendências de equipe para publicar", () => {
   it.each([
-    { rotulo: "sem nada", motorista: null, placa: null, esperado: ["motorista", "placa"] },
-    { rotulo: "só placa", motorista: null, placa: "ABC1D23", esperado: ["motorista"] },
-    { rotulo: "só motorista", motorista: "João", placa: null, esperado: ["placa"] },
-    { rotulo: "equipe completa", motorista: "João", placa: "ABC1D23", esperado: [] },
-  ])("$rotulo", ({ motorista, placa, esperado }) => {
-    expect(pendenciasDaEquipe({ motorista, placa })).toEqual(esperado);
+    { rotulo: "sem motorista", motorista: null, esperado: ["motorista"] },
+    { rotulo: "só motorista (sem placa)", motorista: "João", esperado: [] },
+    { rotulo: "texto legado", motorista: "Motorista antigo", esperado: [] },
+  ])("$rotulo", ({ motorista, esperado }) => {
+    expect(pendenciasDaEquipe({ motorista })).toEqual(esperado);
   });
 
   it("texto legado só com espaços não conta como preenchido", () => {
-    expect(pendenciasDaEquipe({ motorista: "   ", placa: " " })).toEqual(["motorista", "placa"]);
+    expect(pendenciasDaEquipe({ motorista: "   " })).toEqual(["motorista"]);
+  });
+
+  it("não existe mais pendência de placa", () => {
+    expect(Object.keys(ROTULO_DA_PENDENCIA)).toEqual(["motorista"]);
   });
 });

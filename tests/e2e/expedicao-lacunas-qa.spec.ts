@@ -346,7 +346,7 @@ test.describe("bancada no celular — primeiro paint", () => {
   });
 });
 
-test("publicar exige motorista e placa, com motivo por campo", async ({ page }) => {
+test("publicar sem placa; falta motorista bloqueia", async ({ page }) => {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   const nome = `Cliente Equipe ${sufixo}`;
@@ -385,19 +385,13 @@ test("publicar exige motorista e placa, com motivo por campo", async ({ page }) 
   await expect(botao).toBeDisabled();
   const motivo = page.getByTestId("publicar-falta-equipe");
   await expect(motivo).toContainText("Falta motorista");
-  await expect(motivo).toContainText("Falta placa");
+  // A placa é opcional: não existe pendência de placa nem motivo morto.
+  await expect(motivo).not.toContainText("Falta placa");
   // Nem um clique forçado abre a confirmação que promete avisar o cliente.
   await botao.dispatchEvent("click");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  // Só placa: o motivo nomeia só o motorista.
-  await page.request.patch(`/api/v1/shipments/${cargaId}`, { data: { placa: "ABC1D23" } });
-  await page.reload();
-  await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("publicar-falta-equipe")).toContainText("Falta motorista");
-  await expect(page.getByTestId("publicar-rota")).toBeDisabled();
-
-  // Texto legado não vazio: habilita e publica.
+  // Só o motorista, sem placa: habilita e publica.
   await page.request.patch(`/api/v1/shipments/${cargaId}`, {
     data: { motorista_nome: "João" },
   });

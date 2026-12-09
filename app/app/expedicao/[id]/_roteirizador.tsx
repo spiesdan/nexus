@@ -1020,7 +1020,6 @@ export function Roteirizador({
   // que já prometeu avisar o cliente.
   const pendenciasEquipe = pendenciasDaEquipe({
     motorista: rota.carga.motorista_nome,
-    placa: rota.carga.placa,
   });
   const bloqueadoPublicar =
     trabalhando !== null || separacaoPendente || pendenciasEquipe.length > 0;

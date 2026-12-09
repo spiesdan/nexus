@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cargaCreateSchema,
+  cargaPatchSchema,
   MOTIVOS_DEVOLUCAO,
   numeroDaCarga,
   ROTULO_DA_CARGA,
@@ -22,6 +23,7 @@ import {
   totaisPorCondicaoDePagamento,
 } from "@/lib/comercial/romaneio-pdf";
 import { nomeDoArquivoPdf } from "@/lib/comercial/nome-do-pdf";
+import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 
 /**
  * O CONTRATO DA EXPEDIÇÃO — cerca do ATT.txt Fase 3.
@@ -81,6 +83,24 @@ describe("cargaCreateSchema", () => {
 
   it("recusa placa fora do padrão", () => {
     expect(cargaCreateSchema.safeParse({ placa: "XYZ" }).success).toBe(false);
+  });
+});
+
+describe("cargaPatchSchema — placa opcional, formato quando preenchida", () => {
+  it("aceita placa nula (carga sem veículo)", () => {
+    expect(cargaPatchSchema.safeParse({ placa: null }).success).toBe(true);
+    expect(cargaPatchSchema.safeParse({ motorista_nome: "João" }).success).toBe(true);
+  });
+
+  it("normaliza a placa válida", () => {
+    const r = cargaPatchSchema.safeParse({ placa: "abc 1d23" });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.placa).toBe("ABC1D23");
+  });
+
+  it("continua recusando placa inválida preenchida", () => {
+    expect(cargaPatchSchema.safeParse({ placa: "XYZ" }).success).toBe(false);
+    expect(cargaPatchSchema.safeParse({ placa: "ABC@123" }).success).toBe(false);
   });
 });
 
@@ -232,6 +252,68 @@ describe("renderRomaneioPdf", () => {
     expect(buf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     expect(buf.length).toBeGreaterThan(2000);
   });
+
+  it("o campo Veículo não confunde motorista com veículo", async () => {
+    // A placa é opcional: sem separar, a célula imprimia "Veículo: João" quando
+    // só havia motorista. O papel vai na mão do motorista; dizer que o veículo
+    // é uma pessoa é dado errado em documento impresso.
+    async function linhaDoVeiculo(carga: {
+      placa: string | null;
+      veiculo_tipo: string | null;
+      motorista_nome: string | null;
+    }) {
+      const buf = await renderRomaneioPdf(
+        { nome: "Bill Higiene e Limpeza" },
+        {
+          numero: 9,
+          ...carga,
+          paradas: [
+            {
+              sequencia: 1,
+              numero: 90,
+              cliente_nome: "Mercado Central",
+              endereco_entrega: "Rua A, 123",
+              total_cents: 5000,
+              status: "na_carga",
+            },
+          ],
+        },
+      );
+      return (await extractPdfText(buf)).replace(/\s+/g, " ");
+    }
+
+    const soMotorista = await linhaDoVeiculo({
+      placa: null,
+      veiculo_tipo: null,
+      motorista_nome: "João",
+    });
+    expect(soMotorista).toContain("Veículo: — · Motorista: João");
+    expect(soMotorista).not.toContain("Veículo: João");
+
+    const semNada = await linhaDoVeiculo({
+      placa: null,
+      veiculo_tipo: null,
+      motorista_nome: null,
+    });
+    expect(semNada).toContain("Veículo: —");
+    expect(semNada).not.toContain("Motorista:");
+
+    const comPlaca = await linhaDoVeiculo({
+      placa: "ABC1D23",
+      veiculo_tipo: null,
+      motorista_nome: "João",
+    });
+    expect(comPlaca).toContain("Veículo: ABC1D23 · Motorista: João");
+    expect(comPlaca.indexOf("ABC1D23")).toBeLessThan(comPlaca.indexOf("Motorista:"));
+
+    const comTipo = await linhaDoVeiculo({
+      placa: null,
+      veiculo_tipo: "HR",
+      motorista_nome: "João",
+    });
+    expect(comTipo).toContain("Veículo: HR · Motorista: João");
+    expect(comTipo).not.toContain("Veículo: João");
+  }, 30000);
 
   it("checklist por cliente: itens com quantidade para carregar na carga", async () => {
     const buf = await renderRomaneioPdf(

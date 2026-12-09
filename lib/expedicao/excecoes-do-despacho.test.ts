@@ -40,6 +40,62 @@ describe("exceções do despacho", () => {
     expect(porChave.prontas_para_sair!.cargaIds).toEqual(["mont2"]);
   });
 
+  it("motorista sem placa não é 'sem motorista' e já pode sair", () => {
+    const semPlaca = calcularExcecoesDoDespacho({
+      cargas: [
+        {
+          id: "semPlaca",
+          status: "montando",
+          placa: null,
+          motorista_nome: "Ana",
+          rota_em: null,
+          created_at: "2026-11-24T10:00:00Z",
+        },
+      ],
+      itens: [
+        {
+          shipment_id: "semPlaca",
+          order_id: "p",
+          status: "na_carga",
+          separado_em: "2026-11-24T09:00:00Z",
+        },
+      ],
+      enderecosPorPedido: new Map([["p", "Rua A, 10 — Mafra/SC"]]),
+      agora,
+    });
+    expect(semPlaca.find((e) => e.chave === "sem_motorista_veiculo")!.cargaIds).toEqual([]);
+    expect(semPlaca.find((e) => e.chave === "prontas_para_sair")!.cargaIds).toEqual(["semPlaca"]);
+  });
+
+  it("sem motorista e com placa ainda é 'sem motorista'", () => {
+    const semMotorista = calcularExcecoesDoDespacho({
+      cargas: [
+        {
+          id: "semMotorista",
+          status: "montando",
+          placa: "ABC1D23",
+          motorista_nome: null,
+          rota_em: null,
+          created_at: "2026-11-24T10:00:00Z",
+        },
+      ],
+      itens: [
+        {
+          shipment_id: "semMotorista",
+          order_id: "p",
+          status: "na_carga",
+          separado_em: "2026-11-24T09:00:00Z",
+        },
+      ],
+      enderecosPorPedido: new Map([["p", "Rua A, 10 — Mafra/SC"]]),
+      agora,
+    });
+    expect(semMotorista.find((e) => e.chave === "sem_motorista_veiculo")!.cargaIds).toEqual([
+      "semMotorista",
+    ]);
+    expect(semMotorista.find((e) => e.chave === "prontas_para_sair")!.cargaIds).toEqual([]);
+  });
+
   it("zero exceções é estado válido", () => {
     const vazias = calcularExcecoesDoDespacho({ cargas: [], itens: [], enderecosPorPedido: new Map(), agora });
     expect(vazias.every((e) => e.quantidade === 0)).toBe(true);

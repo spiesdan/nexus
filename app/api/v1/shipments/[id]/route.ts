@@ -245,12 +245,12 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
     }
     if (parsed.data.status === "em_rota" && statusAtual === "montando") {
       // Mesma pré-condição do POST /rota/iniciar: o ato de pôr a carga na rua
-      // exige motorista e placa; não há formato novo nem UUID.
+      // exige motorista; a placa é opcional. Não há formato novo nem UUID.
       const faltandoEquipe = camposDeEquipeFaltando(
-        antes.carga as unknown as { motorista_nome?: string | null; placa?: string | null },
+        antes.carga as unknown as { motorista_nome?: string | null },
       );
       if (faltandoEquipe.length > 0) {
-        return fail("validation_failed", mensagemEquipeFaltando(faltandoEquipe), 422, {
+        return fail("validation_failed", mensagemEquipeFaltando(), 422, {
           requestId,
           details: { campos: faltandoEquipe },
         });
