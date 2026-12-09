@@ -7,7 +7,7 @@
  * qualquer status — `entregue → rascunho` e `cancelado → aprovado` passavam.
  *
  * `rascunho → concluido` e `em_analise → concluido` são permitidos de propósito:
- * é o botão **"Marcar como concluído"**, que fecha o pedido direto de quem
+ * é o botão **"Concluir no ERP"**, que fecha o pedido direto de quem
  * ainda está em orçamento.
  *
  * `entregue` e `cancelado` são terminais. Cancelar um pedido entregue é o fluxo
@@ -19,7 +19,10 @@ export const TRANSICOES_DO_PEDIDO: Record<StatusDoPedido, readonly StatusDoPedid
   rascunho: ["em_analise", "aprovado", "concluido", "cancelado"],
   em_analise: ["rascunho", "aprovado", "concluido", "cancelado"],
   aprovado: ["concluido", "faturado", "cancelado"],
-  concluido: ["faturado", "expedido", "cancelado"],
+  // `concluido → expedido` NÃO é transição de PATCH: quem embarca é a carga,
+  // e `app/api/v1/shipments/route.ts` grava `expedido` direto, fora desta
+  // tabela. Aceitar por aqui gravava "expedido" sem carga nenhuma.
+  concluido: ["faturado", "cancelado"],
   faturado: ["expedido", "entregue", "cancelado"],
   expedido: ["entregue", "cancelado"],
   entregue: [],

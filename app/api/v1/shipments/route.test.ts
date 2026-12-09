@@ -24,12 +24,12 @@ const PEDIDO = "33333333-3333-4333-8333-333333333333";
 
 type Chamada = { tabela: string; op: string; args: unknown[] };
 
-function fake() {
+function fake(statusDoPedido = "faturado") {
   const chamadas: Chamada[] = [];
   const resposta = (tabela: string) => {
     if (tabela === "commercial_orders") {
       return {
-        data: [{ id: PEDIDO, numero: 10, status: "faturado", mercos_ultima_mudanca: null }],
+        data: [{ id: PEDIDO, numero: 10, status: statusDoPedido, mercos_ultima_mudanca: null }],
         error: null,
       };
     }
@@ -160,6 +160,34 @@ describe("POST /api/v1/shipments", () => {
         status_comercial_ao_embarcar: "faturado",
       }),
     ]);
+  });
+
+  it("pedido concluido embarca e vira expedido, sem passar pela tabela de PATCH", async () => {
+    const { cliente, chamadas } = fake("concluido");
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+
+    const { POST } = await import("./route");
+    const res = await POST(
+      new NextRequest("http://localhost/api/v1/shipments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ order_ids: [PEDIDO] }),
+      }),
+    );
+    expect(res.status).toBe(201);
+
+    const insercao = chamadas.find((c) => c.tabela === "shipment_orders" && c.op === "insert");
+    expect(insercao?.args[0]).toEqual([
+      expect.objectContaining({
+        order_id: PEDIDO,
+        status_comercial_ao_embarcar: "concluido",
+      }),
+    ]);
+
+    const avanco = chamadas.find(
+      (c) => c.tabela === "commercial_orders" && c.op === "update",
+    );
+    expect(avanco?.args[0]).toEqual({ status: "expedido" });
   });
 });
 

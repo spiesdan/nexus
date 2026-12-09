@@ -3,19 +3,21 @@ import { Globe } from "@/lib/ui/icons";
 import { ROTULO_DO_STATUS, type StatusDoPedido } from "@/lib/schemas/pedidos";
 
 /**
- * Pills de status no molde do Mercos (Em orçamento amarelo, Concluído verde…).
+ * Pills de status no molde do Mercos (Em orçamento amarelo, Em aberto âmbar…).
  * Puro e partilhável entre lista e detalhe — sem "use client".
  *
  * As cores saem das variantes semânticas do `Badge` (tokens dos dois temas),
  * não de hex/escala fixa: as classes `bg-*-100` anteriores lavavam no tema
  * escuro. O mapeamento preserva a convenção Mercos por status.
  */
-const VARIANTE_DO_STATUS: Record<StatusDoPedido, "amber" | "warning" | "sky" | "magenta" | "info" | "success" | "mint" | "neutral"> = {
+export const VARIANTE_DO_STATUS: Record<StatusDoPedido, "amber" | "warning" | "sky" | "magenta" | "info" | "success" | "mint" | "neutral"> = {
   rascunho: "amber",
   em_analise: "warning",
   aprovado: "sky",
   faturado: "magenta",
-  concluido: "success",
+  // "Em aberto" espera a expedição: âmbar é espera, não desfecho. O verde
+  // (`success`) lia como fluxo terminado e escondia que ainda há o que fazer.
+  concluido: "amber",
   expedido: "info",
   entregue: "mint",
   cancelado: "neutral",

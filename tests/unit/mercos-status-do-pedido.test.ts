@@ -57,7 +57,10 @@ describe("status do pedido do Mercos", () => {
     // concluído. O rótulo era "Rascunho" no vocabulário e "Em orçamento" na
     // lista — duas palavras para o mesmo estado.
     expect(ROTULO_DO_STATUS.rascunho).toBe("Em orçamento");
-    expect(ROTULO_DO_STATUS.concluido).toBe("Concluído");
+    // O dado continua `concluido`; a tela diz o que falta (entrar na carga).
+    // "Concluído" fazia o pedido parecer terminal e ele ficava sem expedição.
+    expect(ROTULO_DO_STATUS.concluido).toBe("Em aberto");
+    expect(ROTULO_DO_STATUS.expedido).toBe("Expedido");
   });
 
   it("só devolve status que o CHECK de commercial_orders aceita", () => {

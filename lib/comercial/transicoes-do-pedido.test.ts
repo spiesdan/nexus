@@ -1,6 +1,6 @@
 /**
  * A máquina de estados do pedido — o vocabulário Mercos, com a porta do
- * "Marcar como concluído".
+ * "Concluir no ERP".
  *
  * O que este teste prende: as transições que o produto permite e as que ele
  * passou a recusar. Antes, PATCH de `agent` levava `entregue` de volta para
@@ -21,7 +21,7 @@ describe("podeTransicionar", () => {
     expect(podeTransicionar("aprovado", "concluido")).toBe(true);
   });
 
-  it("o botão 'Marcar como concluído' fecha direto do orçamento e da análise", () => {
+  it("o botão 'Concluir no ERP' fecha direto do orçamento e da análise", () => {
     expect(podeTransicionar("rascunho", "concluido")).toBe(true);
     expect(podeTransicionar("em_analise", "concluido")).toBe(true);
   });
@@ -35,6 +35,15 @@ describe("podeTransicionar", () => {
   it("não se pula de faturado para orçamento nem de expedido para aprovado", () => {
     expect(podeTransicionar("faturado", "rascunho")).toBe(false);
     expect(podeTransicionar("expedido", "aprovado")).toBe(false);
+  });
+
+  it("concluido NÃO vira expedido por PATCH — quem embarca é a carga", () => {
+    expect(podeTransicionar("concluido", "expedido")).toBe(false);
+    expect(podeTransicionar("concluido", "faturado")).toBe(true);
+    expect(podeTransicionar("concluido", "cancelado")).toBe(true);
+    // O caminho legítimo (carga nova) não usa esta tabela: ele grava expedido
+    // direto em app/api/v1/shipments/route.ts.
+    expect(podeTransicionar("faturado", "expedido")).toBe(true);
   });
 
   it("cancelar é permitido de qualquer estado em aberto", () => {

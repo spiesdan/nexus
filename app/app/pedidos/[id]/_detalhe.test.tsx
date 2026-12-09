@@ -242,7 +242,7 @@ describe("ficha do pedido — confirmação das ações com consequência", () =
     confirmarMock.mockResolvedValue(false);
     buscarPorId("rascunho");
 
-    await usuario.click(screen.getByRole("button", { name: "Marcar como concluído" }));
+    await usuario.click(screen.getByRole("button", { name: "Concluir no ERP" }));
 
     expect(confirmarMock).toHaveBeenCalledTimes(1);
     expect(apiClient.patch).not.toHaveBeenCalled();
@@ -256,6 +256,71 @@ describe("ficha do pedido — confirmação das ações com consequência", () =
 
     expect(confirmarMock).not.toHaveBeenCalled();
     await waitFor(() => expect(apiClient.patch).toHaveBeenCalled());
+  });
+});
+
+/**
+ * "EM ABERTO" É O RÓTULO, NÃO O FIM DO FLUXO.
+ *
+ * O dado `concluido` significa "venda fechada no ERP, ainda sem carga". A
+ * ficha mostrava "Concluído" e oferecia "Expedir pedido" por PATCH, sem carga
+ * nenhuma — o pedido parecia terminal e ficava fora da Expedição. Agora a pill
+ * diz "Em aberto", a origem continua visível e o próximo passo é um link para
+ * a fila de montagem.
+ */
+describe("ficha do pedido — concluído no ERP fica em aberto", () => {
+  function renderizar(status: PedidoComercial["status"], origem = "mercos") {
+    return render(
+      <DetalheDoPedido
+        pedido={{ ...pedidoDeTeste(status), origem }}
+        itens={ITENS_ANTIGOS}
+        contato={null}
+        nomeVendedor={null}
+        nomeOrganizacao="Bill Higiene"
+        podeEditar
+        podeExcluir={false}
+        podeSincronizarMercos
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    confirmarMock.mockReset();
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.includes("/timeline")) return { data: [] } as never;
+      if (url.includes("/financeiro/recebiveis")) return { data: [] } as never;
+      if (url.includes("/invoices")) return { data: [] } as never;
+      return { data: { ...pedidoDeTeste("concluido"), itens: ITENS_ANTIGOS } } as never;
+    });
+  });
+
+  it("mostra Em aberto, a origem no Mercos e o link para a expedição", () => {
+    renderizar("concluido");
+
+    expect(screen.getByText("Em aberto")).toBeTruthy();
+    expect(screen.getByText("Concluído no Mercos")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Incluir na expedição" });
+    expect(link.getAttribute("href")).toBe("/app/expedicao/nova?q=19538");
+    // Não há mais o PATCH que "expedia" sem carga, nem o botão que parecia
+    // terminal. A saída é a fila da Expedição.
+    expect(screen.queryByRole("button", { name: "Expedir pedido" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Concluir no ERP" })).toBeNull();
+  });
+
+  it("pedido local concluído diz Concluído no ERP, sem inventar Mercos", () => {
+    renderizar("concluido", "vendedor");
+
+    expect(screen.getByText("Em aberto")).toBeTruthy();
+    expect(screen.getByText("Concluído no ERP")).toBeTruthy();
+    expect(screen.queryByText("Concluído no Mercos")).toBeNull();
+  });
+
+  it("expedido continua Expedido e não ganha o link de incluir de novo", () => {
+    renderizar("expedido");
+
+    expect(screen.getByText("Expedido")).toBeTruthy();
+    expect(screen.queryByText("Concluído no Mercos")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Incluir na expedição" })).toBeNull();
   });
 });
 

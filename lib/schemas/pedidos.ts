@@ -70,7 +70,11 @@ export const ROTULO_DO_STATUS: Record<StatusDoPedido, string> = {
   em_analise: "Em análise",
   aprovado: "Aprovado",
   faturado: "Faturado",
-  concluido: "Concluído",
+  // O DADO é "concluído no ERP"; a TELA diz o que falta fazer com ele. Depois
+  // de fechada a venda, o pedido ainda não entrou em carga — chamá-lo de
+  // "Concluído" fazia parecer que o fluxo tinha terminado e ninguém o levava
+  // para a expedição. "Expedido" é o estado de quem já entrou numa carga.
+  concluido: "Em aberto",
   expedido: "Expedido",
   entregue: "Entregue",
   cancelado: "Cancelado",
