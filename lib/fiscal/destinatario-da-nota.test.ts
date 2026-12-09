@@ -193,6 +193,16 @@ describe("montarDestinatario", () => {
     expect(d.faltando).not.toContain("CPF/CNPJ");
   });
 
+  it("o nome do cadastro acima de 60 chega inteiro ao destinatário — o corte é do XML", () => {
+    const nome = "A".repeat(121);
+    const d = montarDestinatario(
+      { cliente_nome: "Nome curto do pedido" },
+      { ...WANDERLEI, display_name: nome, name: nome },
+    );
+    expect(d.nome).toBe(nome);
+    expect(d.nome).toHaveLength(121);
+  });
+
   it("campo acima de 60 caracteres é nomeado, não cortado", () => {
     const d = montarDestinatario(
       { cliente_nome: "ENDEREÇO LONGO" },

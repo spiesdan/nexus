@@ -21,6 +21,9 @@ import { statusFaturavel } from "@/lib/schemas/fiscal";
 const PEDIDO_ID = "33333333-3333-4333-8333-333333333333";
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const USUARIO_ID = "11111111-1111-4111-8111-111111111111";
+const CONTATO_ID = "77777777-7777-4777-8777-777777777777";
+/** O maior nome medido no cadastro do BOSS tem 121 caracteres. */
+const NOME_LONGO = "A".repeat(121);
 
 const NOTA = {
   id: "nota-1",
@@ -94,6 +97,18 @@ function bancoFalso(
             informacoes_fiscais: informacoesFiscais,
           },
         ],
+        error: null,
+      });
+    }
+    if (tabela === "contacts") {
+      return corrente({
+        data: {
+          id: CONTATO_ID,
+          display_name: NOME_LONGO,
+          name: NOME_LONGO,
+          cnpj: null,
+          tipo_pessoa: "FISICA",
+        },
         error: null,
       });
     }
@@ -375,6 +390,80 @@ describe("informações adicionais do pedido viram o infCpl da nota", () => {
     const { banco, promessa } = emitir("faturado");
     await expect(promessa).resolves.toBeTruthy();
     expect(extrasGravados(banco)).toBeNull();
+  });
+});
+
+describe("venda avulsa — nome longo", () => {
+  it("entra na fila com o nome completo e não escreve no cadastro do contato", async () => {
+    const nome = "A".repeat(121);
+    const banco = bancoFalso("faturado");
+
+    const nota = await emitirNota({
+      supabase: banco as never,
+      admin: banco as never,
+      orgId: ORG_ID,
+      userId: USUARIO_ID,
+      requestId: "req-avulsa-longa",
+      orderId: null,
+      extras: {
+        avulsa: {
+          contato_id: null,
+          cliente_nome: nome,
+          frete_cents: 0,
+          itens: [
+            {
+              descricao: "Pão",
+              ncm: "19059090",
+              quantidade: 1,
+              preco_cents: 1000,
+              desconto_pct: 0,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(nota.id).toBe("nota-1");
+    const insert = banco.escritas.find((e) => e.startsWith("invoices.insert"));
+    expect(insert).toContain(nome);
+    // O cadastro é a verdade do cliente; a nota guarda o snapshot. Emitir não
+    // renomeia o contato nem trunca o nome no banco.
+    expect(banco.escritas.some((e) => e.startsWith("contacts."))).toBe(false);
+  });
+
+  it("o nome de 121 do cadastro vai inteiro ao snapshot, sem update em contacts", async () => {
+    const banco = bancoFalso("faturado");
+
+    await emitirNota({
+      supabase: banco as never,
+      admin: banco as never,
+      orgId: ORG_ID,
+      userId: USUARIO_ID,
+      requestId: "req-avulsa-contato",
+      orderId: null,
+      extras: {
+        avulsa: {
+          contato_id: CONTATO_ID,
+          cliente_nome: "Nome digitado curto",
+          frete_cents: 0,
+          itens: [
+            {
+              descricao: "Pão",
+              ncm: "19059090",
+              quantidade: 1,
+              preco_cents: 1000,
+              desconto_pct: 0,
+            },
+          ],
+        },
+      },
+    });
+
+    const insert = banco.escritas.find((e) => e.startsWith("invoices.insert"));
+    // O snapshot guarda o fato como foi enviado; o cadastro não é reescrito
+    // nem truncado. O nome completo do contato é resolvido no destinatário.
+    expect(insert).toContain("Nome digitado curto");
+    expect(banco.escritas.some((e) => e.startsWith("contacts."))).toBe(false);
   });
 });
 

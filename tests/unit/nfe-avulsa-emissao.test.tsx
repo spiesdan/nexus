@@ -33,7 +33,10 @@ vi.mock("@/components/nexus-ui/forms/ConfirmacaoProvider", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock("@/app/app/pedidos/novo/_cliente", () => ({
   CustomerSelector: ({ aoEscolher }: { aoEscolher: (id: string, nome: string) => void }) => (
-    <button onClick={() => aoEscolher(ID, "Maria da Silva")}>escolher</button>
+    <>
+      <button onClick={() => aoEscolher(ID, "Maria da Silva")}>escolher</button>
+      <button onClick={() => aoEscolher(ID, "A".repeat(121))}>escolher-longo</button>
+    </>
   ),
 }));
 vi.mock("@/app/app/pedidos/novo/_produtos", () => ({
@@ -147,6 +150,49 @@ describe("emissão da NF-e avulsa", () => {
     expect(extras.avulsa).toMatchObject({ cliente_documento: "11111111111" });
     expect(extras.destinatario).toMatchObject({ documento: "11111111111" });
     expect(extras.entrega).toMatchObject({ logradouro: "Rua das Flores", uf: "SC" });
+  });
+
+  it("nome de 121 caracteres não bloqueia: vai inteiro ao /validar e ao POST", async () => {
+    render(<EmitirNota faturados={[]} configInicial={CONFIG} textos={TEXTOS} />);
+
+    fireEvent.click(screen.getByText("NF-e de venda avulsa"));
+    fireEvent.click(screen.getByText("escolher-longo"));
+    await waitFor(() => expect(screen.getByTestId("aviso-nome-60")).toBeVisible());
+
+    fireEvent.click(screen.getByText("adicionar produto"));
+    await screen.findByTestId("nfe-item");
+    fireEvent.change(screen.getByLabelText("Preço (centavos)"), { target: { value: "10" } });
+    expect(screen.getByTestId("nfe-formulario-pronto")).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("nfe-emitir"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+
+    const [rotaValidar, corpoValidar] = post.mock.calls[0] as [
+      string,
+      { extras: { avulsa: { cliente_nome: string } } },
+    ];
+    const [rotaEmissao, corpoEmissao] = post.mock.calls[1] as [
+      string,
+      { extras: { avulsa: { cliente_nome: string } } },
+    ];
+    expect(rotaValidar).toBe("/api/v1/invoices/validar");
+    expect(rotaEmissao).toBe("/api/v1/invoices");
+    expect(corpoValidar.extras.avulsa.cliente_nome).toHaveLength(121);
+    expect(corpoEmissao.extras.avulsa.cliente_nome).toHaveLength(121);
+  });
+
+  it("a faixa não repete a mensagem padrão do Zod em inglês", async () => {
+    const { mensagemDaChecagemFiscal } = await import(
+      "@/app/app/notas/_components/EmitirNota"
+    );
+    expect(
+      mensagemDaChecagemFiscal({
+        message: "Too big: expected string to have <=60 characters",
+      }),
+    ).toBe("Dados adicionais inválidos. Confira os campos destacados.");
+    expect(mensagemDaChecagemFiscal({ message: "NCM tem 8 dígitos" })).toBe(
+      "NCM tem 8 dígitos",
+    );
   });
 
   it("mostra as pendências devolvidas pelo /validar e não enfileira a nota", async () => {
