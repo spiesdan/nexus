@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { PedidosClient } from "@/app/app/pedidos/_client";
 import { PillDoStatus } from "@/app/app/pedidos/_pills";
+import { nexusToast } from "@/components/nexus-ui/feedback/nexus-toast";
 import { apiClient } from "@/lib/api/client";
 import { ROTULO_DO_STATUS, type PedidoComercial } from "@/lib/schemas/pedidos";
 
@@ -107,10 +108,19 @@ const PEDIDO: PedidoComercial = {
   updated_at: "2026-11-12T11:54:09Z",
 };
 
-function montar() {
+function pedido(numero: number, status: PedidoComercial["status"]): PedidoComercial {
+  return {
+    ...PEDIDO,
+    id: `11111111-1111-4111-8111-1111111111${String(numero).slice(-2)}`,
+    numero,
+    status,
+  };
+}
+
+function montar(inicial: PedidoComercial[] = [PEDIDO]) {
   return render(
     <PedidosClient
-      inicial={[PEDIDO]}
+      inicial={inicial}
       iniciais={{
         status: "",
         origem: "",
@@ -159,5 +169,45 @@ describe("pedido concluído no ERP aparece como Em aberto", () => {
       const urls = vi.mocked(apiClient.get).mock.calls.map(([url]) => String(url));
       expect(urls.some((url) => url.includes("status=concluido"))).toBe(true);
     });
+  });
+
+  it("a linha da tabela troca Avançar por Incluir na expedição", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+
+    const link = screen.getByRole("link", { name: "Incluir na expedição" });
+    expect(link.getAttribute("href")).toBe("/app/expedicao/nova?q=19538");
+    expect(screen.queryByRole("button", { name: "Avançar" })).toBeNull();
+  });
+
+  it("o quadro também não oferece Avançar para Em aberto", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Quadro" }));
+
+    expect(screen.getByRole("link", { name: "Incluir na expedição" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Avançar/ })).toBeNull();
+  });
+
+  it("avanço em massa PATCHa só o aprovado e informa o pedido em aberto", async () => {
+    const aprovado = pedido(19539, "aprovado");
+    vi.mocked(apiClient.patch).mockResolvedValue({ data: {} } as never);
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] } as never);
+    montar([PEDIDO, aprovado]);
+    fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+
+    // Primeiro checkbox é o "selecionar todos"; os dois seguintes são as linhas.
+    const caixas = screen.getAllByRole("checkbox");
+    fireEvent.click(caixas[1]!);
+    fireEvent.click(caixas[2]!);
+    fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+
+    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledTimes(1));
+    expect(apiClient.patch).toHaveBeenCalledWith(
+      `/api/v1/commercial-orders/${aprovado.id}`,
+      { status: "faturado" },
+    );
+    expect(vi.mocked(nexusToast.success)).toHaveBeenCalledWith(
+      expect.stringContaining("1 irá para a expedição"),
+    );
   });
 });

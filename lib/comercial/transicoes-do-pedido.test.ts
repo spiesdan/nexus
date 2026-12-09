@@ -37,6 +37,15 @@ describe("podeTransicionar", () => {
     expect(podeTransicionar("expedido", "aprovado")).toBe(false);
   });
 
+  it("concluido NÃO vira expedido por PATCH — quem embarca é a carga", () => {
+    expect(podeTransicionar("concluido", "expedido")).toBe(false);
+    expect(podeTransicionar("concluido", "faturado")).toBe(true);
+    expect(podeTransicionar("concluido", "cancelado")).toBe(true);
+    // O caminho legítimo (carga nova) não usa esta tabela: ele grava expedido
+    // direto em app/api/v1/shipments/route.ts.
+    expect(podeTransicionar("faturado", "expedido")).toBe(true);
+  });
+
   it("cancelar é permitido de qualquer estado em aberto", () => {
     for (const de of ["rascunho", "em_analise", "aprovado", "concluido", "faturado", "expedido"]) {
       expect(podeTransicionar(de, "cancelado"), de).toBe(true);

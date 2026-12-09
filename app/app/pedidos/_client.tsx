@@ -176,7 +176,9 @@ const PROXIMO_STATUS: Partial<Record<StatusDoPedido, StatusDoPedido>> = {
   rascunho: "aprovado",
   em_analise: "aprovado",
   aprovado: "faturado",
-  concluido: "expedido",
+  // `concluido` NÃO avança pela lista: sair de "Em aberto" é entrar numa
+  // carga. Um PATCH direto para `expedido` gravaria um estado falso, sem
+  // carga nenhuma; o caminho é o link "Incluir na expedição".
   faturado: "expedido",
   expedido: "entregue",
 };
@@ -555,12 +557,28 @@ export function PedidosClient({
   }
 
   async function avancarEmMassa() {
-    const alvos = pedidos.filter(
+    const daSelecao = pedidos.filter((p) => selecionados.includes(p.id));
+    // "Em aberto" não avança por status: o caminho dele é entrar numa carga.
+    // Contamos os ignorados para o toast dizer o que fazer com eles, em vez de
+    // somá-los como avançados.
+    const paraExpedicao = daSelecao.filter((p) => p.status === "concluido").length;
+    const alvos = daSelecao.filter(
       (p) =>
-        selecionados.includes(p.id) &&
         PROXIMO_STATUS[p.status as StatusDoPedido] &&
         !(FINALIZADOS as string[]).includes(p.status),
     );
+    const paraExpedicaoTexto =
+      paraExpedicao === 1
+        ? t("1 irá para a expedição — pedido em aberto não avança por aqui.")
+        : t(`${paraExpedicao} irão para a expedição — pedido em aberto não avança por aqui.`);
+    if (alvos.length === 0) {
+      if (paraExpedicao > 0) {
+        toast.info(paraExpedicaoTexto);
+      } else {
+        toast.info(t("Nenhum dos selecionados pode avançar."));
+      }
+      return;
+    }
     let ok = 0;
     for (const p of alvos) {
       try {
@@ -572,7 +590,15 @@ export function PedidosClient({
         showApiError(e);
       }
     }
-    toast.success(t(`${ok} de ${alvos.length} avançados`));
+    toast.success(
+      paraExpedicao > 0
+        ? t(
+            `${ok} de ${alvos.length} avançados · ${
+              paraExpedicao === 1 ? "1 irá para a expedição" : `${paraExpedicao} irão para a expedição`
+            }`,
+          )
+        : t(`${ok} de ${alvos.length} avançados`),
+    );
     await recarregar(filtros);
   }
 
@@ -1431,6 +1457,13 @@ export function PedidosClient({
                     <p className="text-sm font-semibold tabular-nums">
                       {comoMoeda(p.total_cents, p.moeda)}
                     </p>
+                    {podeCriar && p.status === "concluido" && (
+                      <Button size="sm" variant="outline" className="mt-2" asChild>
+                        <Link href={`/app/expedicao/nova?q=${p.numero}`}>
+                          {t("Incluir na expedição")}
+                        </Link>
+                      </Button>
+                    )}
                     {podeCriar && PROXIMO_STATUS[p.status as StatusDoPedido] && (
                       <Button
                         size="sm"
@@ -1552,6 +1585,17 @@ export function PedidosClient({
                         >
                           {aberto ? "−" : "+"}
                         </button>
+                        {podeCriar && p.status === "concluido" && (
+                          <>
+                            <span className="mx-1 text-muted-foreground">·</span>
+                            <Link
+                              href={`/app/expedicao/nova?q=${p.numero}`}
+                              className="underline underline-offset-4"
+                            >
+                              {t("Incluir na expedição")}
+                            </Link>
+                          </>
+                        )}
                         {podeCriar && (
                           <>
                             <span className="mx-1 text-muted-foreground">·</span>
