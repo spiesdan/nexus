@@ -60,7 +60,9 @@ export function consolidarCartas(eventos: EventoDeCarta[]): CartaConsolidada[] {
         numero: carta.invoices?.numero ?? null,
         status: resultado?.status ?? carta.status,
         protocolo: resultado?.protocolo ?? carta.protocolo,
-        mensagem: carta.mensagem,
+        // O motivo do erro mora no resultado (`[1/20] correção<sep>SEFAZ [539]...`).
+        // Mostrar a mensagem da carta original esconderia justamente por que falhou.
+        mensagem: resultado?.mensagem ?? carta.mensagem,
         created_at: carta.created_at,
       };
     });

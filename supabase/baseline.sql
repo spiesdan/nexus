@@ -36057,8 +36057,25 @@ create trigger trg_fiscal_events_append_only
   before update or delete on public.fiscal_events
   for each row execute function public.fn_fiscal_events_append_only();
 
+-- A1 — TRUNCATE não dispara trigger de linha; a ACL fecha essa porta.
+revoke all on public.fiscal_events from service_role;
+grant select, insert on public.fiscal_events to service_role;
+
+-- A2 — retenção fiscal: apagar organização/nota com histórico falha de propósito.
+alter table public.fiscal_events
+  drop constraint if exists fiscal_events_organization_id_fkey;
+alter table public.fiscal_events
+  add constraint fiscal_events_organization_id_fkey
+  foreign key (organization_id) references public.organizations(id) on delete restrict;
+
+alter table public.fiscal_events
+  drop constraint if exists fiscal_events_invoice_id_fkey;
+alter table public.fiscal_events
+  add constraint fiscal_events_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete restrict;
+
 comment on table public.fiscal_events is
-  'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';
+  'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; TRUNCATE é negado por ACL. Apagar organização ou nota com histórico falha por RESTRICT de propósito; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

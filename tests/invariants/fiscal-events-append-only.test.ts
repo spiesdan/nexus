@@ -72,6 +72,27 @@ describe("fiscal_events append-only (0378)", () => {
     expect(erro).toContain("append-only");
   });
 
+  it("TRUNCATE é negado por ACL — trigger de linha não segura TRUNCATE", () => {
+    const erro = sqlRecusado(`
+      set role service_role;
+      truncate public.fiscal_events;
+    `);
+    expect(erro.toLowerCase()).toContain("permission denied");
+  });
+
+  it("as FKs de organização e nota são RESTRICT, não CASCADE", () => {
+    const out = sql(`
+      select confname || '=' || confdeltype
+        from pg_constraint
+       where conname in ('fiscal_events_organization_id_fkey', 'fiscal_events_invoice_id_fkey')
+       order by confname;
+    `);
+    expect(out.split("\n")).toEqual([
+      "fiscal_events_invoice_id_fkey=r",
+      "fiscal_events_organization_id_fkey=r",
+    ]);
+  });
+
   it("o resultado da SEFAZ entra como evento novo e a carta original fica intacta", () => {
     sql(`
       insert into public.fiscal_events

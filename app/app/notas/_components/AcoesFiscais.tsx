@@ -589,6 +589,9 @@ export function AcoesFiscais({
                               ? textos.erro
                               : textos.registrada}
                         </Badge>
+                        {lida?.motivo ? (
+                          <p className="mt-1 max-w-56 text-xs text-destructive">{lida.motivo}</p>
+                        ) : null}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
                         {new Date(c.created_at).toLocaleString(tagIdioma)}

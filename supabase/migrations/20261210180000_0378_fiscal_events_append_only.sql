@@ -60,5 +60,28 @@ create trigger trg_fiscal_events_append_only
   before update or delete on public.fiscal_events
   for each row execute function public.fn_fiscal_events_append_only();
 
+-- A1 — o trigger de linha NÃO segura TRUNCATE. O grant antigo era `all` para
+-- service_role (baseline, bloco de grants), então o mesmo papel que bypassa RLS
+-- podia esvaziar a trilha por TRUNCATE e escapar do append-only. O código só lê
+-- e insere; retirar UPDATE/DELETE/TRUNCATE não quebra nenhum fluxo.
+revoke all on public.fiscal_events from service_role;
+grant select, insert on public.fiscal_events to service_role;
+
+-- A2 — a trilha tem guarda legal de retenção: apagar tenant não pode apagar
+-- nota emitida nem o evento fiscal. RESTRICT explícito (em vez de CASCADE
+-- implícito do Supabase) faz a exclusão falhar de propósito; anonimização de
+-- dado pessoal preserva o documento fiscal.
+alter table public.fiscal_events
+  drop constraint if exists fiscal_events_organization_id_fkey;
+alter table public.fiscal_events
+  add constraint fiscal_events_organization_id_fkey
+  foreign key (organization_id) references public.organizations(id) on delete restrict;
+
+alter table public.fiscal_events
+  drop constraint if exists fiscal_events_invoice_id_fkey;
+alter table public.fiscal_events
+  add constraint fiscal_events_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete restrict;
+
 comment on table public.fiscal_events is
-  'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';
+  'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; TRUNCATE é negado por ACL. Apagar organização ou nota com histórico falha por RESTRICT de propósito; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';

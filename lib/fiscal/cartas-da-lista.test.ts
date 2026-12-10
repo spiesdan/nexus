@@ -66,6 +66,23 @@ describe("consolidarCartas", () => {
     expect(lista[0]?.protocolo).toBe("242260000000002");
   });
 
+  it("o erro do resultado aparece com o motivo, não com o texto da carta", () => {
+    const lista = consolidarCartas([
+      evento({ id: "carta" }),
+      evento({
+        id: "erro",
+        tipo: "carta_correcao_resultado",
+        status: "erro",
+        created_at: "2026-12-10T18:01:00Z",
+        mensagem: montarMensagemCarta(1, "Corrigir o endereço de entrega", "SEFAZ [539]: rejeição"),
+      }),
+    ]);
+
+    expect(lista[0]?.status).toBe("erro");
+    expect(lista[0]?.mensagem).toContain("SEFAZ [539]");
+    expect(lista[0]?.mensagem).not.toBe("Corrigir o endereço de entrega");
+  });
+
   it("resultado de outra nota ou de outra sequência não contamina a carta", () => {
     const lista = consolidarCartas([
       evento({ id: "carta" }),
