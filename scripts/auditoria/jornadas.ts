@@ -81,6 +81,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "evidência visual do relatório diário das 18:00 em Configurações (J15): desligado, ligado com telefone mascarado, editando, salvando, validação, erro e sucesso em 1440/390 — ferramenta de captura, não uma jornada nova",
   "relatorio-diario-settings":
     "a porta de ligar o relatório diário das 18:00 em Configurações (J15): grava destinatário e horário, desliga e religa sem redigitar o telefone, e mostra a recusa da API sem mudar a tela — configuração do produto, não jornada de venda",
+  "capturas-vinculo-telefone":
+    "evidência visual do vínculo telefone↔usuário em Configurações → Segurança (J15): os quatro estados mais carregando e erro em 1440/390, com a API do contrato — ferramenta de captura, não uma jornada nova",
   "captura-mapa-vazio":
     'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
   "pedido-em-orcamento":
