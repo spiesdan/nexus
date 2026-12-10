@@ -18,6 +18,16 @@ export const TOOLS_COMERCIO = declararTools([
     pacotes: ["vender", "atender"],
   },
   {
+    name: "crm_sales_summary",
+    category: "read",
+    rotulo: "Ver o resumo de vendas",
+    explicacao:
+      "Mostra quanto a loja vendeu no dia ou no mês, com quantidade de pedidos e ticket médio, no fuso da organização. Devolve zero quando não houve venda, em vez de estimar.",
+    oQueToca: "Vendas da loja",
+    risco: "seguro",
+    pacotes: ["vender"],
+  },
+  {
     name: "crm_search_products",
     category: "read",
     rotulo: "Procurar produto na loja",
