@@ -1,5 +1,5 @@
 ---
-impacto: correcao
+impacto: nada_mudou
 secao: corrigido
 titulo: Teto de ferramentas sobe para 31 depois de duas entregas no pacote padrão
 ---
