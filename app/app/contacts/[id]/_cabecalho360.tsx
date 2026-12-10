@@ -12,10 +12,12 @@ import type { Contact } from "@/lib/types/contacts";
 import { useResumo360 } from "./_resumo360";
 
 /**
- * Cabeçalho 360°: identidade + fatos comerciais (última compra, acumulado,
- * situação de recompra, negócios em aberto). Responsável NÃO aparece porque o
- * campo não existe no contato — inventar dono seria mentir; negócios em aberto
- * com link cumprem o papel sem falsificar.
+ * Cabeçalho 360°: identidade (nome, email, telefone), tags, situação de
+ * recompra e negócios em aberto. Os números comerciais (última compra,
+ * acumulado) moram na Visão geral desde a PR A (#1165) — repeti-los aqui daria
+ * duas leituras do mesmo fato. Responsável NÃO aparece porque o campo não
+ * existe no contato — inventar dono seria mentir; negócios em aberto com link
+ * cumprem o papel sem falsificar.
  *
  * Título/subtítulo/ação moram no `NexusPageHeader` canônico; as badges e os
  * KPIs ficam num bloco logo abaixo. A tag `<header>` continua envolvendo TUDO

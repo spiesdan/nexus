@@ -150,6 +150,11 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
+  const historicoNoCelular = page.getByTestId("visao-historico");
+  await expect(historicoNoCelular.getByTestId("historico-mobile")).toBeVisible();
+  await expect(historicoNoCelular.locator("table")).toBeHidden();
+  await expect(historicoNoCelular.getByTestId("historico-mobile").locator("li")).toHaveCount(5);
+  await expect(historicoNoCelular).toContainText("1–5 de 7");
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );

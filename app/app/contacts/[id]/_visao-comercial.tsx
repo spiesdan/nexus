@@ -65,6 +65,11 @@ const DEFINICOES = [
   ],
   ["def-ultima", "Última compra", "Data do pedido válido mais recente; o card mostra os itens."],
   [
+    "def-recorrentes",
+    "Produtos recorrentes",
+    'Produto comprado em 2 ou mais ocasiões; frequência = mediana dos intervalos entre compras ("a cada N dias"); top 3 por valor.',
+  ],
+  [
     "def-traco",
     "—",
     "Fonte ausente, não zero. Zero é usado quando existe título e nenhum pagamento.",
@@ -205,12 +210,10 @@ function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
 }
 
 function ProdutosRecorrentes({
-  contactId,
   produtos,
   fuso,
   onVerProdutos,
 }: {
-  contactId: string;
   produtos: ProdutoRecorrente[];
   fuso: string;
   onVerProdutos?: () => void;
@@ -274,15 +277,20 @@ function HistoricoDeCompras({
   compras,
   fuso,
   cliente,
+  onVerPedidos,
 }: {
   contactId: string;
   compras: ComprasValidas;
   fuso: string;
   cliente: string;
+  onVerPedidos?: () => void;
 }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
   const totalPaginas = Math.max(1, Math.ceil(compras.total / Math.max(1, compras.limite)));
+  const primeiroDaPagina =
+    compras.total === 0 ? 0 : (compras.pagina - 1) * compras.limite + 1;
+  const ultimoDaPagina = Math.min(compras.total, compras.pagina * compras.limite);
   return (
     <section
       aria-labelledby="historico-compras"
@@ -295,15 +303,59 @@ function HistoricoDeCompras({
       {compras.compras.length === 0 ? (
         <div className="mt-2 rounded-lg border border-dashed border-border px-4 py-6 text-center">
           <p className="text-sm font-medium text-text">{t("Nenhuma compra válida ainda.")}</p>
-          <Link
-            href={linkDoNovoPedido(contactId)}
-            className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
-          >
-            {t("Criar pedido")}
-          </Link>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4">
+            <Link
+              href={linkDoNovoPedido(contactId)}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
+            >
+              {t("Criar pedido")}
+            </Link>
+            <button
+              type="button"
+              onClick={() => onVerPedidos?.()}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
+            >
+              {t("Ver todos os pedidos")}
+            </button>
+          </div>
         </div>
       ) : (
-        <Table className="mt-2 min-w-[34rem]">
+        <>
+          {/* No celular, duas linhas por compra: data, pedido, status, itens e
+              total sem scroll horizontal. A tabela fica a partir de sm. */}
+          <ul className="mt-2 divide-y divide-border sm:hidden" data-testid="historico-mobile">
+            {compras.compras.map((compra) => {
+              const data = diaNoFuso(compra.data, fuso, tagDoIdioma);
+              const itens =
+                compra.itens == null
+                  ? t("Itens não detalhados")
+                  : `${compra.itens} ${t("itens")}`;
+              return (
+                <li key={compra.id}>
+                  <Link
+                    href={`/app/pedidos/${compra.id}`}
+                    aria-label={`${t("Abrir pedido")} ${compra.numero}, ${data}, ${itens}, ${comoMoeda(compra.totalCents, "BRL")}`}
+                    className="flex min-h-14 flex-col justify-center gap-0.5 py-2.5"
+                  >
+                    <span className="flex items-center justify-between gap-2 text-sm">
+                      <span className="text-muted-foreground tabular-nums">{data}</span>
+                      <span className="font-medium text-accent-ink underline underline-offset-2">
+                        {numeroDoPedido(compra.numero)}
+                      </span>
+                      <Badge variant="neutral" className="capitalize">
+                        {compra.status}
+                      </Badge>
+                    </span>
+                    <span className="flex items-center justify-between gap-2 text-xs text-text-subtle tabular-nums">
+                      <span>{itens}</span>
+                      <span>{comoMoeda(compra.totalCents, "BRL")}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <Table className="mt-2 hidden min-w-[34rem] sm:table">
           <TableCaption className="sr-only">
             {t("Histórico de compras de")} {cliente}, {t("página")} {compras.pagina} {t("de")}{" "}
             {totalPaginas}, {compras.total} {t("compras válidas")}
@@ -355,36 +407,51 @@ function HistoricoDeCompras({
             ))}
           </TableBody>
         </Table>
+        </>
       )}
 
-      {totalPaginas > 1 ? (
+      {compras.compras.length > 0 ? (
         <nav
           aria-label={t("Paginação do histórico")}
           className="mt-3 flex items-center justify-between gap-2"
         >
-          <Link
-            href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
-            aria-disabled={compras.pagina <= 1}
-            className={cn(
-              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
-              compras.pagina <= 1 && "pointer-events-none opacity-50",
-            )}
-          >
-            {t("Anterior")}
-          </Link>
-          <span className="text-xs text-text-subtle tabular-nums">
-            {t("Página")} {compras.pagina} {t("de")} {totalPaginas}
+          {totalPaginas > 1 ? (
+            <Link
+              href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
+              aria-disabled={compras.pagina <= 1}
+              className={cn(
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+                compras.pagina <= 1 && "pointer-events-none opacity-50",
+              )}
+            >
+              {t("Anterior")}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-center text-xs text-text-subtle tabular-nums">
+            {primeiroDaPagina}–{ultimoDaPagina} {t("de")} {compras.total}
+            <span className="mx-1 hidden sm:inline" aria-hidden>
+              ·
+            </span>
+            <span className="block sm:inline">
+              {t("Página")} {compras.pagina} {t("de")} {totalPaginas}
+            </span>
           </span>
-          <Link
-            href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
-            aria-disabled={compras.pagina >= totalPaginas}
-            className={cn(
-              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
-              compras.pagina >= totalPaginas && "pointer-events-none opacity-50",
-            )}
-          >
-            {t("Próxima")}
-          </Link>
+          {totalPaginas > 1 ? (
+            <Link
+              href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
+              aria-disabled={compras.pagina >= totalPaginas}
+              className={cn(
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+                compras.pagina >= totalPaginas && "pointer-events-none opacity-50",
+              )}
+            >
+              {t("Próxima")}
+            </Link>
+          ) : (
+            <span />
+          )}
         </nav>
       ) : null}
     </section>
@@ -561,7 +628,6 @@ export function VisaoComercial({
         <>
           <UltimaCompra dados={dados} />
           <ProdutosRecorrentes
-            contactId={contactId}
             produtos={dados.recorrentes}
             fuso={dados.fuso}
             onVerProdutos={onVerProdutos}
@@ -571,6 +637,7 @@ export function VisaoComercial({
             compras={dados.compras}
             fuso={dados.fuso}
             cliente={dados.nomeCliente}
+            onVerPedidos={onVerPedidos}
           />
         </>
       )}
