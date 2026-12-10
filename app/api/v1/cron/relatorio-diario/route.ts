@@ -60,18 +60,26 @@ async function handle(req: NextRequest): Promise<Response> {
     }
   }
 
+  const semJanela = resultados.filter((r) => r.status === "sem_janela");
   const resumo = {
     organizacoes: resultados.length,
     enviados: resultados.filter((r) => r.status === "enviado").length,
     falharam: resultados.filter((r) => r.status === "falhou").length,
     aguardando: resultados.filter((r) => r.status === "aguardando" || r.status === "em_andamento").length,
     sem_sessao: resultados.filter((r) => r.status === "sem_sessao").length,
-    sem_janela: resultados.filter((r) => r.status === "sem_janela").length,
+    sem_janela: semJanela.length,
     ja_enviados: resultados.filter((r) => r.status === "ja_enviado").length,
+    // O motivo importa tanto quanto a contagem: é o que explica ao dono por que
+    // a mensagem não saiu (canal oficial fora da janela de 24h, por exemplo).
+    motivos_sem_janela: semJanela.map((r) => ({
+      org: r.organizationId,
+      motivo: r.erro ?? "motivo não informado",
+    })),
   };
 
-  if (resumo.enviados > 0 || resumo.falharam > 0) {
-    logger.info("[relatorio-diario.cron] tick", { requestId, ...resumo });
+  if (resumo.enviados > 0 || resumo.falharam > 0 || semJanela.length > 0) {
+    const log = semJanela.length > 0 ? logger.warn : logger.info;
+    log("[relatorio-diario.cron] tick", { requestId, ...resumo });
   }
 
   return ok({ ...resumo, resultados: resultados.map((r) => ({ org: r.organizationId, status: r.status })) }, { requestId });
