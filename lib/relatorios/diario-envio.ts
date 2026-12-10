@@ -367,6 +367,40 @@ export async function enviarRelatorioDiario(args: {
       { conversation_id: conversationId, type: "text", body: textoDoRelatorio(relatorio) },
     );
 
+    // O handler NÃO lança em falha de canal: ele devolve a mensagem com
+    // `status` failed/queued. Gravar "enviado" sem olhar o status transformava
+    // falha em sucesso e travava o retry do dia (a unique org+dia já existia).
+    // Só `sent` e `sending` (aguardando ack) contam como saiu.
+    const enviado = mensagem.status === "sent" || mensagem.status === "sending";
+    if (!enviado) {
+      const fila = (mensagem.metadata as { queued_reason?: string } | null)?.queued_reason;
+      const motivo =
+        mensagem.error_message?.trim() ||
+        fila ||
+        `mensagem ficou com status ${mensagem.status ?? "desconhecido"}`;
+
+      await admin
+        .from("daily_report_sends")
+        .update({
+          status: "falhou",
+          contact_id: contactId,
+          conversation_id: conversationId,
+          message_id: mensagem.id,
+          erro: motivo.slice(0, 500),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", envio.id);
+
+      logger.warn("[relatorio-diario] canal não confirmou o envio", {
+        organizationId,
+        dia,
+        messageId: mensagem.id,
+        status: mensagem.status,
+        erro: motivo,
+      });
+      return { organizationId, status: "falhou", erro: motivo };
+    }
+
     await admin
       .from("daily_report_sends")
       .update({

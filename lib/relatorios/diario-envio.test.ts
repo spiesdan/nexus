@@ -217,7 +217,7 @@ beforeEach(() => {
   vi.mocked(sessaoProntaParaEnvio).mockReset();
   vi.mocked(montarRelatorioDiario).mockReset();
   vi.mocked(montarRelatorioDiario).mockResolvedValue(RELATORIO);
-  vi.mocked(sendMessageHandler).mockResolvedValue({ id: "msg-1" } as never);
+  vi.mocked(sendMessageHandler).mockResolvedValue({ id: "msg-1", status: "sent" } as never);
   vi.mocked(ensureConversation).mockResolvedValue("conv-1");
   vi.mocked(sessaoProntaParaEnvio).mockResolvedValue("sessao-1");
 });
@@ -404,5 +404,58 @@ describe("enviarRelatorioDiario", () => {
     expect(r.status).toBe("falhou");
     expect(r.erro).toContain("provider fora");
     expect(admin.envios[0]).toMatchObject({ status: "falhou", erro: "provider fora" });
+  });
+
+  it("canal devolve failed: registra falha com o motivo e libera o retry do dia", async () => {
+    const admin = adminFalso({ settings: ATIVO, contatoExistente: { id: CONTATO, organization_id: ORG, phone_number: "+5547996751010" } });
+    vi.mocked(sendMessageHandler).mockResolvedValueOnce({
+      id: "msg-failed",
+      status: "failed",
+      error_message: "provider fora",
+    } as never);
+
+    const r = await enviarRelatorioDiario({ admin: admin.client, organizationId: ORG, agora: DEPOIS_DAS_18 });
+
+    expect(r.status).toBe("falhou");
+    expect(r.erro).toContain("provider fora");
+    expect(admin.envios[0]).toMatchObject({
+      status: "falhou",
+      erro: "provider fora",
+      message_id: "msg-failed",
+    });
+
+    // A linha `falhou` é a mesma do dia: o próximo tick tenta de novo.
+    const segundo = await enviarRelatorioDiario({ admin: admin.client, organizationId: ORG, agora: DEPOIS_DAS_18 });
+    expect(segundo.status).toBe("enviado");
+    expect(sendMessageHandler).toHaveBeenCalledTimes(2);
+  });
+
+  it("canal devolve queued: registra falha com o motivo da fila", async () => {
+    const admin = adminFalso({ settings: ATIVO, contatoExistente: { id: CONTATO, organization_id: ORG, phone_number: "+5547996751010" } });
+    vi.mocked(sendMessageHandler).mockResolvedValueOnce({
+      id: "msg-queued",
+      status: "queued",
+      metadata: { queued_reason: "canal_nao_configurado" },
+    } as never);
+
+    const r = await enviarRelatorioDiario({ admin: admin.client, organizationId: ORG, agora: DEPOIS_DAS_18 });
+
+    expect(r.status).toBe("falhou");
+    expect(r.erro).toBe("canal_nao_configurado");
+    expect(admin.envios[0]).toMatchObject({
+      status: "falhou",
+      erro: "canal_nao_configurado",
+      message_id: "msg-queued",
+    });
+  });
+
+  it("status sent continua contando como enviado", async () => {
+    const admin = adminFalso({ settings: ATIVO, contatoExistente: { id: CONTATO, organization_id: ORG, phone_number: "+5547996751010" } });
+    vi.mocked(sendMessageHandler).mockResolvedValueOnce({ id: "msg-ok", status: "sent" } as never);
+
+    const r = await enviarRelatorioDiario({ admin: admin.client, organizationId: ORG, agora: DEPOIS_DAS_18 });
+
+    expect(r.status).toBe("enviado");
+    expect(admin.envios[0]).toMatchObject({ status: "enviado", message_id: "msg-ok", erro: null });
   });
 });
