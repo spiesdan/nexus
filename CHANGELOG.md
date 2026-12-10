@@ -8,6 +8,32 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.4.0] — 2026-12-10
+
+### Adicionado
+
+- **Agente passa a consultar as notas fiscais emitidas** O agente ganha uma leitura fiscal em três modos: sem parâmetro devolve a última
+  nota emitida; com o id da nota abre os itens e os eventos da SEFAZ; com período
+  lista as notas com filtro de status e o total do intervalo. Impostos vêm do XML
+  (ICMS+IPI+PIS+COFINS) e a data de emissão, do fuso da organização. Sem nota ou
+  sem XML, a resposta diz o motivo em vez de estimar; nada emite ou cancela.
+
+  Uma capacidade só, de propósito: três leituras quase iguais custavam três vagas
+  no teto de capacidades por agente e tornavam impossível ligar "Atender" e "Não
+  perder o cliente" juntos.
+
+### Alterado
+
+- **O relatório do dia deixa de vir no pacote Atender** "Ver o relatório do dia" continua na tela e continua vindo com "Vender e mover
+  o funil", mas deixa de vir junto de "Atender e responder". O relatório é o
+  resumo do dia para o dono, não a resposta ao cliente, e a vaga que ele ocupava
+  em Atender é o que mantém a passagem para um humano ("Atender" + "Passar para
+  um humano") dentro do limite de capacidades.
+
+  Quem já tem um agente configurado não perde a capacidade: a lista de
+  capacidades do agente é guardada por versão e não muda sozinha. A diferença
+  aparece em configuração nova.
+
 ## [4.3.0] — 2026-12-10
 
 ### Adicionado
@@ -10622,7 +10648,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.3.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.4.0...HEAD
+[4.4.0]: https://github.com/spiesdan/nexus/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/spiesdan/nexus/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/spiesdan/nexus/compare/v4.1.7...v4.2.0
 [4.1.7]: https://github.com/spiesdan/nexus/compare/v4.1.6...v4.1.7
