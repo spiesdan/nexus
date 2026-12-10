@@ -8,6 +8,16 @@ import { declararTools } from "./tipos";
 
 export const TOOLS_COMERCIO = declararTools([
   {
+    name: "crm_daily_report",
+    category: "read",
+    rotulo: "Ver o relatório do dia",
+    explicacao:
+      "Monta o dia inteiro num resumo: pedidos criados, notas emitidas com impostos, clientes novos, conversas atendidas, vendas por cidade e por forma de pagamento, o mês até agora e as campanhas ativas.",
+    oQueToca: "Operação do dia (vendas, notas, campanhas e atendimento)",
+    risco: "seguro",
+    pacotes: ["vender", "atender"],
+  },
+  {
     name: "crm_list_contact_orders",
     category: "read",
     rotulo: "Ver as compras do cliente",
