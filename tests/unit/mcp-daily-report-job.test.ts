@@ -88,6 +88,15 @@ describe("enviarRelatorioDiario", () => {
     expect(b.eventos.some((e) => e.event_type === "mcp.daily_report.sent" && (e.metadata as { dia: string }).dia === "2026-12-09")).toBe(true);
   });
 
+  it("às 02:03 UTC ainda é o dia anterior em São Paulo", async () => {
+    const b = banco({});
+    const r = await enviarRelatorioDiario(b as never, new Date("2026-12-10T02:03:00Z"));
+    expect(r).toEqual({ enviados: 1, pulados: 0, falhas: 0 });
+    const corpo = JSON.stringify(vi.mocked(sendMessageHandler).mock.calls[0]);
+    expect(corpo).toContain("09/12/2026");
+    expect(b.eventos[0]?.metadata).toMatchObject({ dia: "2026-12-09" });
+  });
+
   it("é idempotente no mesmo dia: segunda execução não envia", async () => {
     const b = banco({ eventos: [{ id: "e0", organization_id: ORG, event_type: "mcp.daily_report.sent", entity_id: CONTATO, metadata: { dia: "2026-12-09" } }] });
     const r = await enviarRelatorioDiario(b as never, new Date("2026-12-09T21:00:00Z"));
