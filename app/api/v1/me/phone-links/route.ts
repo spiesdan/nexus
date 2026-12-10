@@ -1,8 +1,9 @@
 /**
  * POST /api/v1/me/phone-links — ato 1 do vínculo telefone↔usuário.
  *
- * Emite um código de 6 dígitos para o usuário autenticado, ligado a
- * user + organização + sessão de auth. O código é mostrado UMA vez no app; a
+ * Emite um código de 6 dígitos para o owner/admin autenticado, ligado a
+ * user + organização + sessão de auth. É o papel que o vínculo vai autorizar
+ * depois; um agent não precisa (nem deve) vincular telefone. O código é mostrado UMA vez no app; a
  * pessoa o envia pelo WhatsApp para o número da empresa, e o ingest cria o
  * vínculo `pending` (ato 2). A aprovação in-app com MFA é o ato 3, em PR
  * separado.
@@ -46,7 +47,7 @@ const emitirSchema = z.object({
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("viewer", { requestId, resource: "user_phones" });
+  const authz = await requireRole("admin", { requestId, resource: "user_phones" });
   if (!authz.ok) return authz.response;
   const { user, org } = authz;
 

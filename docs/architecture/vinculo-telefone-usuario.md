@@ -8,7 +8,7 @@ não emite sessão.
 
 | Ato | Quem faz | Efeito |
 |---|---|---|
-| 1. Emissão | usuário autenticado, com MFA provada no turno | código de 6 dígitos ligado a `user + org + sessão de auth + validade (10 min)` |
+| 1. Emissão | owner/admin autenticado, com MFA provada no turno | código de 6 dígitos ligado a `user + org + sessão de auth + validade (10 min)` |
 | 2. Recebimento | o telefone P manda o código pelo WhatsApp da empresa | vínculo `pending` em E.164; nada é autorizado |
 | 3. Aprovação | o dono vê o número no app e confirma com MFA de novo | `active`; recusar apaga a linha |
 
