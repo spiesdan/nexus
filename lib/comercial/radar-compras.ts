@@ -1,4 +1,5 @@
 import { contaComoVenda } from "./dashboard";
+import { diaNoFuso, FUSO_PADRAO } from "./inteligencia";
 
 /**
  * RADAR DE RECOMPRA — comportamento de compra a partir dos PEDIDOS REAIS.
@@ -7,9 +8,15 @@ import { contaComoVenda } from "./dashboard";
  * responde "há quanto tempo sem COMPRA VÁLIDA vs o padrão histórico".
  *
  * Venda válida = contaComoVenda (fora rascunho e cancelado) + com cliente +
- * data até hoje (pedido futuro não é compra). Aberto = rascunho, em_analise,
- * aprovado ou expedido (intenção/compromisso em voo). Orçamento = rascunho.
- * Tudo em dias "YYYY-MM-DD" — fuso resolvido por quem chama.
+ * dia comercial até hoje (pedido futuro não é compra). Aberto = rascunho,
+ * em_analise, aprovado ou expedido (intenção/compromisso em voo). Orçamento =
+ * rascunho.
+ *
+ * ⚠️ O DIA É COMERCIAL, NO FUSO DA CONSULTA — nunca `created_at.slice(0, 10)`.
+ * O corte UTC fazia o pedido das 22h em São Paulo nascer no dia seguinte, cair
+ * como "no futuro" em `dia <= hoje` e sumir da ficha do cliente por três horas
+ * toda noite. O instante cru viaja em `created_at` e a conversão acontece aqui,
+ * num lugar só, para nenhum chamador repetir o erro.
  */
 
 export interface PedidoParaRadar {
@@ -18,7 +25,15 @@ export interface PedidoParaRadar {
   total_cents: number;
   status: string;
   origem: string;
-  dia: string;
+  /** Instante do pedido (timestamptz). O dia comercial é derivado no fuso. */
+  created_at: string;
+}
+
+/** O pedido já resolvido para um dia "YYYY-MM-DD" no fuso da consulta. */
+type PedidoComDia = PedidoParaRadar & { dia: string };
+
+function pedidosComDia(pedidos: readonly PedidoParaRadar[], fuso: string): PedidoComDia[] {
+  return pedidos.map((p) => ({ ...p, dia: diaNoFuso(p.created_at, fuso) }));
 }
 
 export type SituacaoRecompra =
@@ -86,7 +101,7 @@ function media(ns: number[]): number | null {
 }
 
 /** Vendas válidas de UM cliente, ordenadas (deduplicadas por id). */
-function vendasDe(pedidos: PedidoParaRadar[], contactId: string, hoje: string): HistoricoCompra["vendas"] {
+function vendasDe(pedidos: PedidoComDia[], contactId: string, hoje: string): HistoricoCompra["vendas"] {
   const vistos = new Set<string>();
   return pedidos
     .filter(
@@ -105,14 +120,17 @@ const EM_ABERTO = ["rascunho", "em_analise", "aprovado", "expedido"];
 
 /**
  * Histórico + classificação de UM cliente. `pedidos` pode conter todos os
- * status e clientes — a função filtra. `hoje` em "YYYY-MM-DD".
+ * status e clientes — a função filtra. `hoje` em "YYYY-MM-DD", no MESMO fuso
+ * em que o dia de cada pedido é derivado (default: São Paulo).
  */
 export function historicoDeCompra(
-  pedidos: PedidoParaRadar[],
+  pedidos: readonly PedidoParaRadar[],
   contactId: string,
   hoje: string,
+  fuso: string = FUSO_PADRAO,
 ): HistoricoCompra {
-  const vendas = vendasDe(pedidos, contactId, hoje);
+  const comDia = pedidosComDia(pedidos, fuso);
+  const vendas = vendasDe(comDia, contactId, hoje);
   const totais = vendas.map((v) => v.total_cents);
   const dias = vendas.map((v) => v.dia);
   // Ocasiões de compra = dias distintos. Pedidos do MESMO dia não fazem
@@ -125,11 +143,11 @@ export function historicoDeCompra(
     if (d > 0) intervalos.push(d);
   }
 
-  const abertos = pedidos.filter(
+  const abertos = comDia.filter(
     (p) => p.contact_id === contactId && EM_ABERTO.includes(p.status) && p.dia <= hoje,
   );
-  const orcamentos = pedidos.filter((p) => p.contact_id === contactId && p.status === "rascunho" && p.dia <= hoje);
-  const cancelados = pedidos.filter((p) => p.contact_id === contactId && p.status === "cancelado");
+  const orcamentos = comDia.filter((p) => p.contact_id === contactId && p.status === "rascunho" && p.dia <= hoje);
+  const cancelados = comDia.filter((p) => p.contact_id === contactId && p.status === "cancelado");
 
   const ultima = dias.length > 0 ? (dias[dias.length - 1] as string) : null;
   const diasSem = ultima ? diasEntre(ultima, hoje) : 0;

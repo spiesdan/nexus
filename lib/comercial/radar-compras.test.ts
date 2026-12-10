@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { historicoDeCompra } from "./radar-compras";
 
 function ped(id: string, dia: string, total: number, status = "faturado", origem = "vendedor"): {
-  id: string; contact_id: string; total_cents: number; status: string; origem: string; dia: string;
+  id: string; contact_id: string; total_cents: number; status: string; origem: string; created_at: string;
 } {
-  return { id, contact_id: "c1", total_cents: total, status, origem, dia };
+  // Meio-dia UTC = mesmo dia em São Paulo: mantém o teste legível em dias.
+  return { id, contact_id: "c1", total_cents: total, status, origem, created_at: `${dia}T12:00:00Z` };
 }
 
 describe("historicoDeCompra", () => {
@@ -110,5 +111,49 @@ describe("historicoDeCompra", () => {
       ped("c", "2026-03-01", 100, "faturado", "vendedor"),
     ];
     expect(historicoDeCompra(pedidos, "c1", "2026-03-10").canal_predominante).toBe("vendedor");
+  });
+});
+
+describe("dia comercial no fuso da consulta", () => {
+  // 2026-12-10T02:00:00Z = 09/12 23:00 em São Paulo. Com o corte UTC antigo
+  // (`created_at.slice(0, 10)`) o pedido nascia em 10/12, caía como "no futuro"
+  // contra hoje=09/12 e sumia da ficha do cliente.
+  const pedidoDaNoite = {
+    id: "noite",
+    contact_id: "c1",
+    total_cents: 12500,
+    status: "faturado",
+    origem: "whatsapp",
+    created_at: "2026-12-10T02:00:00Z",
+  };
+
+  it("pedido às 23h em São Paulo conta no dia comercial, não no dia UTC", () => {
+    const h = historicoDeCompra([pedidoDaNoite], "c1", "2026-12-09", "America/Sao_Paulo");
+    expect(h.situacao).toBe("primeira_compra");
+    expect(h.primeira_compra).toBe("2026-12-09");
+    expect(h.faturamento_cents).toBe(12500);
+  });
+
+  it("não zera o resumo de quem acabou de comprar (regressão do Cliente 360)", () => {
+    const h = historicoDeCompra(
+      [ped("a", "2026-11-01", 10000), pedidoDaNoite],
+      "c1",
+      "2026-12-09",
+      "America/Sao_Paulo",
+    );
+    expect(h.qtd_pedidos).toBe(2);
+    expect(h.faturamento_cents).toBe(22500);
+    expect(h.ultima_compra).toBe("2026-12-09");
+  });
+
+  it("a virada da meia-noite em São Paulo separa os dias", () => {
+    // 03:30Z = 00:30 em São Paulo: já é dia 10.
+    const virada = { ...pedidoDaNoite, id: "virada", created_at: "2026-12-10T03:30:00Z" };
+    expect(historicoDeCompra([virada], "c1", "2026-12-09", "America/Sao_Paulo").situacao).toBe(
+      "novo_sem_compras",
+    );
+    expect(historicoDeCompra([virada], "c1", "2026-12-10", "America/Sao_Paulo").situacao).toBe(
+      "primeira_compra",
+    );
   });
 });

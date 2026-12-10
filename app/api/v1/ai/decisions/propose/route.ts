@@ -21,6 +21,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { brainDoLote } from "@/lib/ai/sales-brain/batch";
 import { proporAcoes, type DecisaoProposta } from "@/lib/ai/orchestrator/run";
 import type { NivelAutonomia } from "@/lib/ai/orchestrator/decide";
+import { fusoDaOrganizacaoNoBanco } from "@/lib/comercial/fuso-da-organizacao";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import type { PedidoParaRadar } from "@/lib/comercial/radar-compras";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +59,8 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const supabase = createAdminClient();
   const orgId = authz.org.orgId;
-  const hoje = new Date().toISOString().slice(0, 10);
+  const fuso = await fusoDaOrganizacaoNoBanco(supabase, orgId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
 
   const { count, error: erroContagem } = await supabase
     .from("commercial_orders")
@@ -94,12 +97,12 @@ export async function POST(req: NextRequest): Promise<Response> {
         total_cents: p.total_cents,
         status: p.status,
         origem: p.origem,
-        dia: p.created_at.slice(0, 10),
+        created_at: p.created_at,
       });
     }
   }
 
-  const recs = brainDoLote(pedidos, hoje).filter((r) => r !== null).slice(0, input.limit);
+  const recs = brainDoLote(pedidos, hoje, fuso).filter((r) => r !== null).slice(0, input.limit);
   const decisoes: DecisaoProposta[] = proporAcoes(recs, nivel);
 
   for (const d of decisoes) {

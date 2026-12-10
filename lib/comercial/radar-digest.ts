@@ -38,12 +38,16 @@ export function contarSituacoes(
 }
 
 /** Classifica todos os contatos com pedido e conta. `hoje` em "YYYY-MM-DD". */
-export function resumirRadar(pedidos: PedidoParaRadar[], hoje: string): ContagemRadar {
+export function resumirRadar(
+  pedidos: PedidoParaRadar[],
+  hoje: string,
+  fuso?: string,
+): ContagemRadar {
   const contatos = new Set<string>();
   for (const p of pedidos) {
     if (p.contact_id) contatos.add(p.contact_id);
   }
-  const historicos = [...contatos].map((id) => historicoDeCompra(pedidos, id, hoje));
+  const historicos = [...contatos].map((id) => historicoDeCompra(pedidos, id, hoje, fuso));
   return contarSituacoes(historicos);
 }
 

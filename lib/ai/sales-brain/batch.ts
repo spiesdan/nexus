@@ -7,7 +7,11 @@ import { ordenarRecomendacoes, recomendar } from "@/lib/ai/sales-brain/recommend
  * Quem chama (API/worker) carrega `commercial_orders` com `organization_id`
  * explícito e passa aqui. Nada de mock: sem pedidos, sem recomendações.
  */
-export function brainDoLote(pedidos: PedidoParaRadar[], hoje: string): ReturnType<typeof recomendar>[] {
+export function brainDoLote(
+  pedidos: PedidoParaRadar[],
+  hoje: string,
+  fuso?: string,
+): ReturnType<typeof recomendar>[] {
   const porContato = new Map<string, PedidoParaRadar[]>();
   for (const p of pedidos) {
     if (!p.contact_id) continue;
@@ -16,7 +20,7 @@ export function brainDoLote(pedidos: PedidoParaRadar[], hoje: string): ReturnTyp
     porContato.set(p.contact_id, lista);
   }
   const recs = [...porContato.entries()].map(([contactId, lista]) =>
-    recomendar(historicoDeCompra(lista, contactId, hoje)),
+    recomendar(historicoDeCompra(lista, contactId, hoje, fuso)),
   );
   return ordenarRecomendacoes(recs.filter((r) => r !== null));
 }

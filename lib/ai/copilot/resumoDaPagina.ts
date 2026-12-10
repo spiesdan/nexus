@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { historicoDeCompra, type PedidoParaRadar } from "@/lib/comercial/radar-compras";
+import { fusoDaOrganizacaoNoBanco } from "@/lib/comercial/fuso-da-organizacao";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import { resumirCliente, resumirPolitica } from "@/lib/ai/copilot/context";
 
 /**
@@ -17,7 +19,8 @@ export async function resumoDaPagina(
   pagina: string,
   contactId?: string,
 ): Promise<string | null> {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const fuso = await fusoDaOrganizacaoNoBanco(supabase, orgId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
 
   if (contactId) {
     const { data: contato } = await supabase
@@ -49,10 +52,10 @@ export async function resumoDaPagina(
         total_cents: p.total_cents,
         status: p.status,
         origem: p.origem,
-        dia: p.created_at.slice(0, 10),
+        created_at: p.created_at,
       }),
     );
-    const h = historicoDeCompra(linhas, contactId, hoje);
+    const h = historicoDeCompra(linhas, contactId, hoje, fuso);
     return `Cliente ${c.display_name ?? c.name ?? "—"}: ${resumirCliente(h)}`;
   }
 

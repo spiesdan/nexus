@@ -29,6 +29,8 @@ import {
   historicoDeCompra as historicoReal,
   type PedidoParaRadar,
 } from "@/lib/comercial/radar-compras";
+import { fusoDaOrganizacaoNoBanco } from "@/lib/comercial/fuso-da-organizacao";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +53,7 @@ function paraRadar(p: LinhaPedido): PedidoParaRadar {
     total_cents: p.total_cents,
     status: p.status,
     origem: p.origem,
-    dia: p.created_at.slice(0, 10),
+    created_at: p.created_at,
   };
 }
 
@@ -64,9 +66,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!(PAGINAS as readonly string[]).includes(pagina)) {
     return fail("validation_failed", "pagina aceita: cliente, radar, pedido, fiscal.", 422, { requestId });
   }
-  const hoje = new Date().toISOString().slice(0, 10);
   const supabase = await createClient();
   const orgId = authz.org.orgId;
+  const fuso = await fusoDaOrganizacaoNoBanco(supabase, orgId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
 
   if (pagina === "cliente") {
     const contactId = req.nextUrl.searchParams.get("contact_id")?.trim() ?? "";
@@ -217,7 +220,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const contagem = contagemVazia();
   const casos: { contact_id: string; situacao: string; atraso_dias: number; dias_sem_compra: number }[] = [];
   for (const [contactId, lista] of porContato) {
-    const h = historicoReal(lista, contactId, hoje);
+    const h = historicoReal(lista, contactId, hoje, fuso);
     contagem[h.situacao] += 1;
     if (h.situacao !== "ok" && h.situacao !== "novo_sem_compras") {
       casos.push({

@@ -4,7 +4,14 @@ import { brainDoLote } from "@/lib/ai/sales-brain/batch";
 import type { PedidoParaRadar } from "@/lib/comercial/radar-compras";
 
 function pedido(contact: string, dia: string, status = "faturado"): PedidoParaRadar {
-  return { id: `${contact}-${dia}`, contact_id: contact, total_cents: 10000, status, origem: "balcao", dia };
+  return {
+    id: `${contact}-${dia}`,
+    contact_id: contact,
+    total_cents: 10000,
+    status,
+    origem: "balcao",
+    created_at: `${dia}T12:00:00Z`,
+  };
 }
 
 describe("sales-brain batch (lote sobre pedidos reais)", () => {
@@ -37,7 +44,7 @@ describe("sales-brain batch (lote sobre pedidos reais)", () => {
       total_cents: 5000,
       status: "aprovado",
       origem: "balcao",
-      dia: "2026-01-01",
+      created_at: "2026-01-01T12:00:00Z",
     };
     expect(brainDoLote([semContato], "2026-09-24")).toEqual([]);
   });

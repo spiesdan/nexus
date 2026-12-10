@@ -8,14 +8,17 @@ import {
   type PedidoParaRadar,
 } from "./radar-digest";
 
-function pedido(over: Partial<PedidoParaRadar> & { id: string }): PedidoParaRadar {
+function pedido(
+  over: Omit<Partial<PedidoParaRadar>, "created_at"> & { id: string; dia?: string },
+): PedidoParaRadar {
+  const { dia = "2026-09-01", ...resto } = over;
   return {
     contact_id: "c1",
     total_cents: 10000,
     status: "entregue",
     origem: "vendedor",
-    dia: "2026-09-01",
-    ...over,
+    created_at: `${dia}T12:00:00Z`,
+    ...resto,
   };
 }
 
