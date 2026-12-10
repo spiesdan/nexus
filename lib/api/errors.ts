@@ -78,6 +78,12 @@ export const ApiErrorCodes = {
    */
   idempotency_in_progress: "idempotency_in_progress",
   /**
+   * Relatório das 18:00: pediram `ativo: true` sem telefone, nem no corpo nem
+   * salvo. 409 porque o pedido está correto e o estado é que não permite; a
+   * tela abre o formulário com o telefone obrigatório.
+   */
+  relatorio_diario_sem_telefone: "relatorio_diario_sem_telefone",
+  /**
    * Contato já existe nesta organização (índice único parcial de telefone,
    * e-mail ou CPF). Era `500 internal_error`: a tela dizia "erro interno" para
    * um caso que o usuário resolve escolhendo outro telefone — ou abrindo a

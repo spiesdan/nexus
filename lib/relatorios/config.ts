@@ -41,6 +41,23 @@ export function lerEstadoDoRelatorio(settings: unknown): EstadoDoRelatorio {
 }
 
 /**
+ * Aplica um PATCH parcial sobre o estado salvo. Campo ausente preserva o valor;
+ * campo presente (inclusive telefone novo) substitui. Não valida combinação —
+ * quem sabe se o telefone existe é o estado resultante, e essa decisão é da rota
+ * (ligar sem telefone é 409, não erro de schema).
+ */
+export function resolverProximoEstado(
+  atual: EstadoDoRelatorio,
+  patch: RelatorioDiarioPatch,
+): EstadoDoRelatorio {
+  return {
+    ativo: patch.ativo ?? atual.ativo,
+    telefone: patch.telefone ?? atual.telefone,
+    nome: patch.nome ?? atual.nome,
+  };
+}
+
+/**
  * Devolve o `settings` inteiro com a chave do relatório substituída.
  *
  * `settings` que não é objeto vira `{}` em vez de lançar: a leitura já falhou
@@ -49,7 +66,7 @@ export function lerEstadoDoRelatorio(settings: unknown): EstadoDoRelatorio {
  */
 export function mesclarRelatorioNosSettings(
   settings: unknown,
-  patch: RelatorioDiarioPatch,
+  estado: EstadoDoRelatorio,
 ): Record<string, unknown> {
   const atuais =
     settings && typeof settings === "object" && !Array.isArray(settings)
@@ -58,9 +75,9 @@ export function mesclarRelatorioNosSettings(
   return {
     ...atuais,
     relatorio_diario: {
-      ativo: patch.ativo,
-      telefone: patch.telefone,
-      nome: patch.nome,
+      ativo: estado.ativo,
+      telefone: estado.telefone,
+      nome: estado.nome,
     },
   };
 }

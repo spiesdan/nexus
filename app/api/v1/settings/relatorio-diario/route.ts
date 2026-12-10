@@ -10,6 +10,11 @@
  * decide para onde sai o faturamento do dia. GET também é admin — mesma tela,
  * mesmo dado, e não há razão para um atendente ler o celular do dono.
  *
+ * PATCH é parcial: aceita `{ ativo?, telefone?, nome? }` e campo ausente
+ * preserva o que está salvo. Desligar ou renomear não exige redigitar o
+ * celular; ligar sem telefone salvo nem enviado é 409, porque o motor não tem
+ * para onde mandar. Corpo vazio é 400 e não toca no banco.
+ *
  * A ESCRITA EM `organizations` VAI PELO ADMIN CLIENT pelo mesmo motivo
  * documentado em `app/api/v1/settings/routing/route.ts`: a única policy de
  * escrita da tabela é `orgs_write_platform_admin`, e o client de sessão casa
@@ -28,7 +33,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { ApiError } from "@/lib/api/types";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { estadoParaTela, lerEstadoDoRelatorio, mesclarRelatorioNosSettings } from "@/lib/relatorios/config";
+import { estadoParaTela, lerEstadoDoRelatorio, mesclarRelatorioNosSettings, resolverProximoEstado } from "@/lib/relatorios/config";
 import { relatorioDiarioPatchSchema, validateRequest } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -71,6 +76,17 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     return fail("internal_error", "Erro interno.", 500, { requestId });
   }
 
+  // Corpo vazio não é "salve o que já está lá": é pedido sem conteúdo. 400 e
+  // nenhuma leitura, para não confundir a tela com um sucesso que não mudou nada.
+  if (input.ativo === undefined && input.telefone === undefined && input.nome === undefined) {
+    return fail(
+      "invalid_request",
+      "Nada a alterar: envie ao menos um de ativo, telefone ou nome.",
+      400,
+      { requestId },
+    );
+  }
+
   const supabase = createAdminClient();
   const { data: orgRow, error: readErr } = await supabase
     .from("organizations")
@@ -82,7 +98,21 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   if (readErr) return fail("internal_error", readErr.message, 500, { requestId });
   if (!orgRow) return fail("not_found", "Organização não encontrada.", 404, { requestId });
 
-  const nextSettings = mesclarRelatorioNosSettings(orgRow.settings, input);
+  const proximo = resolverProximoEstado(lerEstadoDoRelatorio(orgRow.settings), input);
+
+  // Ligar sem telefone não é erro de validação (o corpo pode estar correto: só
+  // `{ ativo: true }`): é conflito com o estado salvo. 409 para a tela abrir o
+  // formulário em vez de mostrar "corpo inválido".
+  if (proximo.ativo && !proximo.telefone) {
+    return fail(
+      "relatorio_diario_sem_telefone",
+      "Ligue o relatório depois de informar o telefone de quem recebe.",
+      409,
+      { requestId },
+    );
+  }
+
+  const nextSettings = mesclarRelatorioNosSettings(orgRow.settings, proximo);
   const { error: updErr } = await supabase
     .from("organizations")
     .update({ settings: nextSettings })
@@ -99,7 +129,7 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     // O telefone NÃO entra no audit: a trilha registra a decisão (ligou,
     // desligou, para quem pelo nome), não o celular do dono. Ver a regra de
     // PII em `AGENTS.md` — log não guarda telefone.
-    metadata: { ativo: input.ativo, nome: input.nome },
+    metadata: { ativo: proximo.ativo, nome: proximo.nome },
   });
 
   return ok(estadoParaTela(lerEstadoDoRelatorio(nextSettings)), { requestId });
