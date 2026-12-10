@@ -18,6 +18,36 @@ export const TOOLS_COMERCIO = declararTools([
     pacotes: ["vender", "atender"],
   },
   {
+    name: "crm_list_orders",
+    category: "read",
+    rotulo: "Listar pedidos da loja",
+    explicacao:
+      "Lista os pedidos de um período, com status, valor, forma de pagamento e contato, para o assistente conferir o que entrou antes de prometer ou repetir uma oferta.",
+    oQueToca: "Pedidos da loja",
+    risco: "seguro",
+    pacotes: ["vender", "atender"],
+  },
+  {
+    name: "crm_stock_summary",
+    category: "read",
+    rotulo: "Ver o estoque",
+    explicacao:
+      "Mostra quantos SKUs são controlados, quantas unidades existem, o que está zerado e o que está abaixo do limiar, para o assistente não prometer o que acabou.",
+    oQueToca: "Estoque da loja",
+    risco: "seguro",
+    pacotes: ["vender"],
+  },
+  {
+    name: "crm_daily_report",
+    category: "read",
+    rotulo: "Ver o relatório do dia",
+    explicacao:
+      "Resume o dia: pedidos, notas, clientes novos, conversas atendidas, vendas por cidade e forma de pagamento, mês até agora e campanhas, com a fonte e a janela usadas.",
+    oQueToca: "Operação do dia",
+    risco: "seguro",
+    pacotes: ["vender"],
+  },
+  {
     name: "crm_sales_summary",
     category: "read",
     rotulo: "Ver o resumo de vendas",

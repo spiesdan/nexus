@@ -16,9 +16,10 @@ import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { resolverFotoDoProduto } from "@/lib/catalogo/foto-do-produto";
 import { fichaDoProduto } from "@/lib/catalogo/ficha-do-produto";
 
-import type { McpToolDefinition } from "../types";
+import type { McpContext, McpToolDefinition } from "../types";
 import { buscarComRelaxamento, normalizar, type Achado } from "@/lib/catalogo/busca";
 import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
+import { contaComoVenda } from "@/lib/comercial/dashboard";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
 import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import { fusoValido } from "@/lib/comercial/visao-do-mes";
@@ -936,6 +937,388 @@ export const commercialCreateOrder: McpToolDefinition<typeof montarPedidoShape> 
       mensagem:
         "Rascunho montado — mostre número e total ao cliente e peça a confirmação. " +
         "Avise que um vendedor confere e aprova em seguida.",
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// pedidos da loja (paginado) — leitura para o relatório e o atendimento
+// ---------------------------------------------------------------------------
+
+const listOrdersInputShape = {
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Data inicial AAAA-MM-DD (default hoje no fuso da organização)."),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Data final AAAA-MM-DD, inclusive (default o mesmo dia de from)."),
+  status: z.string().trim().min(1).max(40).optional().describe("Filtra pelo status do pedido."),
+  limit: z.number().int().min(1).max(50).optional(),
+  cursor: z.string().max(300).optional().describe("Cursor opaco devolvido pela página anterior."),
+};
+
+function proximoDia(data: string): string {
+  const d = new Date(`${data}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function cursorDePedido(p: { ordered_at: string; id: string }): string {
+  return Buffer.from(JSON.stringify({ t: p.ordered_at, id: p.id })).toString("base64url");
+}
+
+function lerCursor(cursor: string): { t: string; id: string } | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { t?: unknown; id?: unknown };
+    return typeof v.t === "string" && typeof v.id === "string" ? { t: v.t, id: v.id } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fusoDaOrganizacao(supabase: McpContext["supabase"], orgId: string): Promise<string> {
+  const { data } = await supabase.from("organizations").select("timezone").eq("id", orgId).maybeSingle();
+  return fusoValido((data as unknown as { timezone?: string | null } | null)?.timezone ?? null);
+}
+
+export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
+  name: "crm_list_orders",
+  description:
+    "Lista pedidos da loja por período, do mais recente para o mais antigo, com status, valor, forma de pagamento, " +
+    "situação de entrega e contato. Paginada por cursor; devolve resumo da página. Nunca aceita organização no input.",
+  inputSchema: listOrdersInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+    const hoje = diaNoFuso(new Date().toISOString(), fuso);
+    const from = input.from ?? hoje;
+    const to = input.to ?? from;
+    if (from > to) throw new Error("periodo_invalido: from é depois de to");
+
+    const limite = input.limit ?? 20;
+    let q = ctx.supabase
+      .from("orders")
+      .select(
+        "id, ordered_at, status, total_cents, payment_method, fulfillment_status, contact_id, contacts(display_name, name)",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .gte("ordered_at", `${from}T00:00:00Z`)
+      .lt("ordered_at", `${proximoDia(to)}T00:00:00Z`)
+      .order("ordered_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limite + 1);
+    if (input.status) q = q.eq("status", input.status);
+    if (input.cursor) {
+      const cursor = lerCursor(input.cursor);
+      if (!cursor) throw new Error("cursor_invalido");
+      q = q.or(`ordered_at.lt.${cursor.t},and(ordered_at.eq.${cursor.t},id.lt.${cursor.id})`);
+    }
+
+    const { data, error } = await q;
+    if (error) throw new Error(`listar_pedidos_falhou: ${error.message}`);
+    const linhas = (data ?? []) as unknown as {
+      id: string;
+      ordered_at: string;
+      status: string;
+      total_cents: number;
+      payment_method: string | null;
+      fulfillment_status: string | null;
+      contact_id: string | null;
+      contacts: { display_name: string | null; name: string | null } | null;
+    }[];
+    const temMais = linhas.length > limite;
+    const pagina = temMais ? linhas.slice(0, limite) : linhas;
+    return {
+      pedidos: pagina.map((p) => ({
+        id: p.id,
+        ordered_at: p.ordered_at,
+        status: p.status,
+        total_cents: p.total_cents,
+        payment_method: p.payment_method,
+        fulfillment_status: p.fulfillment_status,
+        contato: p.contact_id
+          ? {
+              id: p.contact_id,
+              nome: p.contacts?.display_name?.trim() || p.contacts?.name?.trim() || null,
+            }
+          : null,
+      })),
+      resumo: {
+        qtd: pagina.length,
+        total_cents: pagina.reduce((s, p) => s + (p.total_cents ?? 0), 0),
+      },
+      next_cursor: temMais && pagina.length > 0 ? cursorDePedido(pagina[pagina.length - 1]!) : null,
+      janela: { from, to, timezone: fuso },
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// estoque (sem custo)
+// ---------------------------------------------------------------------------
+
+const stockInputShape = {
+  low_only: z.boolean().optional().default(false),
+  limiar: z.number().int().min(0).max(1_000_000).optional().default(5),
+  limit: z.number().int().min(1).max(100).optional().default(20),
+};
+
+export const crmStockSummary: McpToolDefinition<typeof stockInputShape> = {
+  name: "crm_stock_summary",
+  description:
+    "Resume o estoque controlado da loja: SKUs controlados, unidades, zerados e abaixo do limiar, com itens " +
+    "(código, nome, quantidade). Nunca devolve custo nem preço de compra.",
+  inputSchema: stockInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const { data, error } = await ctx.supabase
+      .from("catalog_products")
+      .select("codigo, nome, quantidade, estoque_minimo")
+      .eq("organization_id", ctx.organizationId)
+      .eq("controla_estoque", true)
+      .eq("ativo", true)
+      .order("quantidade", { ascending: true })
+      .order("codigo", { ascending: true });
+    if (error) throw new Error(`listar_estoque_falhou: ${error.message}`);
+
+    const todos = ((data ?? []) as unknown as {
+      codigo: string;
+      nome: string;
+      quantidade: number | null;
+      estoque_minimo: number | null;
+    }[]).map((p) => ({
+      codigo: p.codigo,
+      nome: p.nome,
+      quantidade: p.quantidade ?? 0,
+    }));
+    const limiar = input.limiar;
+    const itens = (input.low_only ? todos.filter((p) => p.quantidade < limiar) : todos).slice(0, input.limit);
+    return {
+      skus_controlados: todos.length,
+      unidades_total: todos.reduce((s, p) => s + p.quantidade, 0),
+      zerados: todos.filter((p) => p.quantidade <= 0).length,
+      abaixo_do_limiar: todos.filter((p) => p.quantidade < limiar).length,
+      limiar,
+      itens,
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// relatório diário
+// ---------------------------------------------------------------------------
+
+const dailyInputShape = {
+  data: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Dia AAAA-MM-DD (default hoje no fuso da organização)."),
+};
+
+/** "1.234,56" ou "1234.56" → centavos; null se não der para ler. */
+function centavosDoXml(valor: string | undefined): number | null {
+  if (!valor) return null;
+  const limpo = valor.replace(/[^\d.,-]/g, "");
+  if (!limpo) return null;
+  const normalizado = limpo.includes(",")
+    ? limpo.replace(/\./g, "").replace(",", ".")
+    : limpo;
+  const n = Number(normalizado);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+function impostosDoXml(xml: string | null): { cents: number | null; motivo: string | null } {
+  if (!xml) return { cents: null, motivo: "xml_ausente" };
+  const bloco = /<ICMSTot>([\s\S]*?)<\/ICMSTot>/.exec(xml)?.[1];
+  if (!bloco) return { cents: null, motivo: "xml_sem_ICMSTot" };
+  const campos = ["vICMS", "vIPI", "vPIS", "vCOFINS"] as const;
+  let soma = 0;
+  for (const campo of campos) {
+    const valor = new RegExp(`<${campo}>([^<]+)</${campo}>`).exec(bloco)?.[1];
+    const cents = centavosDoXml(valor);
+    if (cents === null) return { cents: null, motivo: `xml_sem_${campo}` };
+    soma += cents;
+  }
+  return { cents: soma, motivo: null };
+}
+
+export const crmDailyReport: McpToolDefinition<typeof dailyInputShape> = {
+  name: "crm_daily_report",
+  description:
+    "Monta o relatório do dia: atividade (pedidos, notas, clientes novos, conversas), vendas por cidade e forma " +
+    "de pagamento, mês até agora, notas com impostos do XML e campanhas. Devolve a fonte e a janela usadas; " +
+    "campo sem dado vem zerado ou null com motivo, nunca estimado.",
+  inputSchema: dailyInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+    const data = input.data ?? diaNoFuso(new Date().toISOString(), fuso);
+    const inicio = `${data}T00:00:00Z`;
+    const fim = `${proximoDia(data)}T00:00:00Z`;
+    const mes = data.slice(0, 7);
+    const inicioMes = `${mes}-01T00:00:00Z`;
+    // O mês até hoje usa a mesma fonte da home (commercial_orders), mas sem
+    // carregar a janela de 13 meses: só o mês pedido.
+    const proximoMes = (() => {
+      const [ano = 1970, m = 1] = mes.split("-").map(Number);
+      const d = new Date(Date.UTC(ano, m, 1));
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    })();
+
+    const [
+      { data: pedidosDia, error: erroPedidos },
+      { count: clientesNovos },
+      { count: conversasAtendidas },
+      { data: notas, error: erroNotas },
+      { data: campanhas },
+      { data: fila },
+      { data: mesPedidos },
+    ] = await Promise.all([
+      ctx.supabase
+        .from("orders")
+        .select("id, total_cents, payment_method, contact_id, contacts(cidade, uf)")
+        .eq("organization_id", ctx.organizationId)
+        .gte("ordered_at", inicio)
+        .lt("ordered_at", fim),
+      ctx.supabase
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", ctx.organizationId)
+        .gte("created_at", inicio)
+        .lt("created_at", fim),
+      ctx.supabase
+        .from("conversations")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", ctx.organizationId)
+        .gte("last_outbound_at", inicio)
+        .lt("last_outbound_at", fim),
+      ctx.supabase
+        .from("invoices")
+        .select("status, total_cents, xml")
+        .eq("organization_id", ctx.organizationId)
+        .gte("created_at", inicio)
+        .lt("created_at", fim),
+      ctx.supabase
+        .from("automatic_sales_campaigns")
+        .select("cidade, uf, status")
+        .eq("organization_id", ctx.organizationId)
+        .eq("status", "active"),
+      ctx.supabase
+        .from("automatic_sales_queue")
+        .select("contact_id")
+        .eq("organization_id", ctx.organizationId)
+        .eq("dia", data),
+      ctx.supabase
+        .from("commercial_orders")
+        .select("total_cents, status")
+        .eq("organization_id", ctx.organizationId)
+        .gte("created_at", inicioMes)
+        .lt("created_at", `${proximoMes}-01T00:00:00Z`),
+    ]);
+    if (erroPedidos) throw new Error(`ler_pedidos_falhou: ${erroPedidos.message}`);
+    if (erroNotas) throw new Error(`ler_notas_falhou: ${erroNotas.message}`);
+
+    const pedidos = (pedidosDia ?? []) as unknown as {
+      total_cents: number;
+      payment_method: string | null;
+      contact_id: string | null;
+      contacts: { cidade: string | null; uf: string | null } | null;
+    }[];
+    const totalVendas = pedidos.reduce((s, p) => s + (p.total_cents ?? 0), 0);
+    const porCidade = new Map<string, { cidade: string; total_cents: number; qtd: number }>();
+    const porForma = new Map<string, { forma: string; total_cents: number; qtd: number }>();
+    for (const p of pedidos) {
+      const cidade = p.contacts?.cidade?.trim() || "Sem cidade";
+      const c = porCidade.get(cidade) ?? { cidade, total_cents: 0, qtd: 0 };
+      c.total_cents += p.total_cents ?? 0;
+      c.qtd += 1;
+      porCidade.set(cidade, c);
+      const forma = p.payment_method?.trim() || "Sem forma";
+      const f = porForma.get(forma) ?? { forma, total_cents: 0, qtd: 0 };
+      f.total_cents += p.total_cents ?? 0;
+      f.qtd += 1;
+      porForma.set(forma, f);
+    }
+
+    const listaNotas = (notas ?? []) as unknown as { status: string; total_cents: number; xml: string | null }[];
+    const porStatusNota = new Map<string, { status: string; qtd: number; total_cents: number }>();
+    let impostos = 0;
+    let impostosMotivo: string | null = null;
+    for (const n of listaNotas) {
+      const s = porStatusNota.get(n.status) ?? { status: n.status, qtd: 0, total_cents: 0 };
+      s.qtd += 1;
+      s.total_cents += n.total_cents ?? 0;
+      porStatusNota.set(n.status, s);
+      const imp = impostosDoXml(n.xml);
+      if (imp.cents === null) impostosMotivo = imp.motivo;
+      else impostos += imp.cents;
+    }
+
+    const listaCampanhas = (campanhas ?? []) as unknown as { cidade: string; uf: string | null; status: string }[];
+    const campanhasPorCidade = new Map<string, { cidade: string; uf: string | null; qtd: number }>();
+    for (const c of listaCampanhas) {
+      const chave = `${c.cidade}|${c.uf ?? ""}`;
+      const item = campanhasPorCidade.get(chave) ?? { cidade: c.cidade, uf: c.uf, qtd: 0 };
+      item.qtd += 1;
+      campanhasPorCidade.set(chave, item);
+    }
+    const abordados = new Set(
+      ((fila ?? []) as unknown as { contact_id: string | null }[]).map((f) => f.contact_id).filter(Boolean),
+    );
+
+    const mesValido = ((mesPedidos ?? []) as unknown as { total_cents: number; status: string }[]).filter(
+      (p) => contaComoVenda(p.status),
+    );
+
+    return {
+      data,
+      timezone: fuso,
+      atividade: {
+        pedidos_criados: pedidos.length,
+        notas_emitidas: listaNotas.length,
+        clientes_novos: clientesNovos ?? 0,
+        conversas_atendidas: conversasAtendidas ?? 0,
+      },
+      vendas: {
+        total_cents: totalVendas,
+        qtd: pedidos.length,
+        por_cidade: [...porCidade.values()].sort((a, b) => b.total_cents - a.total_cents),
+        por_forma_pagamento: [...porForma.values()].sort((a, b) => b.total_cents - a.total_cents),
+      },
+      mes_ate_agora: {
+        total_cents: mesValido.reduce((s, p) => s + p.total_cents, 0),
+        qtd: mesValido.length,
+      },
+      notas: {
+        qtd: listaNotas.length,
+        total_cents: listaNotas.reduce((s, n) => s + n.total_cents, 0),
+        impostos_cents: impostosMotivo ? null : impostos,
+        impostos_motivo: impostosMotivo,
+        por_status: [...porStatusNota.values()],
+      },
+      campanhas: {
+        ativas: listaCampanhas.length,
+        por_cidade: [...campanhasPorCidade.values()],
+        contatos_abordados_hoje: abordados.size,
+      },
+      fonte: {
+        atividade: "orders/contacts/conversations/invoices/automatic_sales_*",
+        vendas: "orders",
+        mes_ate_agora: "commercial_orders (home)",
+        notas: "invoices (XML ICMSTot)",
+      },
+      janela: { data, inicio, fim, timezone: fuso },
     };
   },
 };
