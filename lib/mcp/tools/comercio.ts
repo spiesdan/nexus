@@ -16,12 +16,13 @@ import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { resolverFotoDoProduto } from "@/lib/catalogo/foto-do-produto";
 import { fichaDoProduto } from "@/lib/catalogo/ficha-do-produto";
 
-import type { McpToolDefinition } from "../types";
+import type { McpContext, McpToolDefinition } from "../types";
 import { buscarComRelaxamento, normalizar, type Achado } from "@/lib/catalogo/busca";
 import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
 import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import { fusoValido } from "@/lib/comercial/visao-do-mes";
+import { extremosDoPeriodo } from "@/lib/comercial/janela-do-dia";
 import { precoDeVitrine } from "@/lib/schemas/produtos";
 
 // ---------------------------------------------------------------------------
@@ -936,6 +937,175 @@ export const commercialCreateOrder: McpToolDefinition<typeof montarPedidoShape> 
       mensagem:
         "Rascunho montado — mostre número e total ao cliente e peça a confirmação. " +
         "Avise que um vendedor confere e aprova em seguida.",
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// pedidos da loja (paginado) — leitura para o relatório e o atendimento
+// ---------------------------------------------------------------------------
+
+const listOrdersInputShape = {
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Data inicial AAAA-MM-DD (default hoje no fuso da organização)."),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Data final AAAA-MM-DD, inclusive (default o mesmo dia de from)."),
+  status: z.string().trim().min(1).max(40).optional().describe("Filtra pelo status do pedido."),
+  limit: z.number().int().min(1).max(50).optional(),
+  cursor: z.string().max(300).optional().describe("Cursor opaco devolvido pela página anterior."),
+};
+
+function cursorDePedido(p: { ordered_at: string; id: string }): string {
+  return Buffer.from(JSON.stringify({ t: p.ordered_at, id: p.id })).toString("base64url");
+}
+
+function lerCursor(cursor: string): { t: string; id: string } | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { t?: unknown; id?: unknown };
+    return typeof v.t === "string" && typeof v.id === "string" ? { t: v.t, id: v.id } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fusoDaOrganizacao(supabase: McpContext["supabase"], orgId: string): Promise<string> {
+  const { data } = await supabase.from("organizations").select("timezone").eq("id", orgId).maybeSingle();
+  return fusoValido((data as unknown as { timezone?: string | null } | null)?.timezone ?? null);
+}
+
+export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
+  name: "crm_list_orders",
+  description:
+    "Lista pedidos da loja por período, do mais recente para o mais antigo, com status, valor, forma de pagamento, " +
+    "situação de entrega e contato. Paginada por cursor; devolve resumo da página. Nunca aceita organização no input.",
+  inputSchema: listOrdersInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+    const hoje = diaNoFuso(new Date().toISOString(), fuso);
+    const from = input.from ?? hoje;
+    const to = input.to ?? from;
+    if (from > to) throw new Error("periodo_invalido: from é depois de to");
+    // O dia é o do fuso da org, não o de UTC: às 23h de São Paulo ainda é hoje,
+    // mesmo que em UTC já seja amanhã. `ate` é exclusivo (início do dia seguinte).
+    const janela = extremosDoPeriodo(from, to, fuso);
+    if (!janela.de || !janela.ate) throw new Error("data_invalida: use um dia existente em AAAA-MM-DD");
+
+    const limite = input.limit ?? 20;
+    let q = ctx.supabase
+      .from("orders")
+      .select(
+        "id, ordered_at, status, total_cents, payment_method, fulfillment_status, contact_id, contacts(display_name, name)",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .gte("ordered_at", janela.de)
+      .lt("ordered_at", janela.ate)
+      .order("ordered_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limite + 1);
+    if (input.status) q = q.eq("status", input.status);
+    if (input.cursor) {
+      const cursor = lerCursor(input.cursor);
+      if (!cursor) throw new Error("cursor_invalido");
+      q = q.or(`ordered_at.lt.${cursor.t},and(ordered_at.eq.${cursor.t},id.lt.${cursor.id})`);
+    }
+
+    const { data, error } = await q;
+    if (error) throw new Error(`listar_pedidos_falhou: ${error.message}`);
+    const linhas = (data ?? []) as unknown as {
+      id: string;
+      ordered_at: string;
+      status: string;
+      total_cents: number;
+      payment_method: string | null;
+      fulfillment_status: string | null;
+      contact_id: string | null;
+      contacts: { display_name: string | null; name: string | null } | null;
+    }[];
+    const temMais = linhas.length > limite;
+    const pagina = temMais ? linhas.slice(0, limite) : linhas;
+    return {
+      pedidos: pagina.map((p) => ({
+        id: p.id,
+        ordered_at: p.ordered_at,
+        status: p.status,
+        total_cents: p.total_cents,
+        payment_method: p.payment_method,
+        fulfillment_status: p.fulfillment_status,
+        contato: p.contact_id
+          ? {
+              id: p.contact_id,
+              nome: p.contacts?.display_name?.trim() || p.contacts?.name?.trim() || null,
+            }
+          : null,
+      })),
+      resumo: {
+        qtd: pagina.length,
+        total_cents: pagina.reduce((s, p) => s + (p.total_cents ?? 0), 0),
+      },
+      next_cursor: temMais && pagina.length > 0 ? cursorDePedido(pagina[pagina.length - 1]!) : null,
+      janela: { from, to, timezone: fuso },
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// estoque (sem custo)
+// ---------------------------------------------------------------------------
+
+const stockInputShape = {
+  low_only: z.boolean().optional().default(false),
+  limiar: z.number().int().min(0).max(1_000_000).optional().default(5),
+  limit: z.number().int().min(1).max(100).optional().default(20),
+};
+
+export const crmStockSummary: McpToolDefinition<typeof stockInputShape> = {
+  name: "crm_stock_summary",
+  description:
+    "Resume o estoque controlado da loja: SKUs controlados, unidades, zerados e abaixo do limiar, com itens " +
+    "(código, nome, quantidade). Nunca devolve custo nem preço de compra.",
+  inputSchema: stockInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const { data, error } = await ctx.supabase
+      .from("catalog_products")
+      .select("codigo, nome, quantidade, estoque_minimo")
+      .eq("organization_id", ctx.organizationId)
+      .eq("controla_estoque", true)
+      .eq("ativo", true)
+      .order("quantidade", { ascending: true })
+      .order("codigo", { ascending: true });
+    if (error) throw new Error(`listar_estoque_falhou: ${error.message}`);
+
+    const todos = ((data ?? []) as unknown as {
+      codigo: string;
+      nome: string;
+      quantidade: number | null;
+      estoque_minimo: number | null;
+    }[]).map((p) => ({
+      codigo: p.codigo,
+      nome: p.nome,
+      quantidade: p.quantidade ?? 0,
+    }));
+    const limiar = input.limiar;
+    const itens = (input.low_only ? todos.filter((p) => p.quantidade < limiar) : todos).slice(0, input.limit);
+    return {
+      skus_controlados: todos.length,
+      unidades_total: todos.reduce((s, p) => s + p.quantidade, 0),
+      zerados: todos.filter((p) => p.quantidade <= 0).length,
+      abaixo_do_limiar: todos.filter((p) => p.quantidade < limiar).length,
+      limiar,
+      itens,
     };
   },
 };
