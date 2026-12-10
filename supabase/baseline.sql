@@ -35983,7 +35983,7 @@ create table if not exists public.user_phones (
 comment on table public.user_phones is
   'Telefone verificado de um usuário na organização. Nasce pending no ato 2; active só após aprovação in-app com MFA (ato 3). Não é fator de login.';
 comment on column public.user_phones.verified_session_id is
-  'Sessão de auth em que o código foi recebido — trilha de qual turno provou o número.';
+  'channel_sessions.id do número que recebeu o código — a troca de número da organização não invalida o vínculo.';
 
 create unique index if not exists user_phones_numero_unico_por_org
   on public.user_phones (organization_id, phone_e164)

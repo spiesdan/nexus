@@ -114,13 +114,17 @@ export async function POST(req: NextRequest): Promise<Response> {
       try {
         input = await validateRequest(emitirSchema, req);
       } catch (err) {
-        if (err instanceof ApiError) {
+        // Sem corpo é o caso normal de quem TEM TOTP e chegou aqui só porque a
+        // prova expirou: a resposta certa é o 403 de MFA, não um 400 de JSON.
+        if (err instanceof ApiError && err.code !== "body_malformed") {
           return fail(err.code, err.message, err.status, {
             details: err.details as Record<string, unknown> | undefined,
             requestId,
           });
         }
-        return fail("internal_error", "Erro interno.", 500, { requestId });
+        if (!(err instanceof ApiError)) {
+          return fail("internal_error", "Erro interno.", 500, { requestId });
+        }
       }
 
       if (input.password && (await senhaConfere(user.email, input.password))) {

@@ -67,7 +67,7 @@ create table if not exists public.user_phones (
   phone_e164 text not null check (phone_e164 ~ '^\+\d{8,15}$'),
   status text not null default 'pending' check (status in ('pending', 'active', 'revoked')),
   proof_method text not null default 'whatsapp_code' check (proof_method in ('whatsapp_code')),
-  -- Sessão em que o código foi recebido; a aprovação (ato 3) grava a dela.
+  -- `channel_sessions.id` do número que recebeu o código; histórico na troca de número.
   verified_session_id uuid,
   verified_at timestamptz,
   approved_at timestamptz,
@@ -81,7 +81,7 @@ create table if not exists public.user_phones (
 comment on table public.user_phones is
   'Telefone verificado de um usuário na organização. Nasce pending no ato 2; active só após aprovação in-app com MFA (ato 3). Não é fator de login.';
 comment on column public.user_phones.verified_session_id is
-  'Sessão de auth em que o código foi recebido — trilha de qual turno provou o número.';
+  'channel_sessions.id do número que recebeu o código — a troca de número da organização não invalida o vínculo.';
 
 -- Um número pertence a UMA pessoa por organização, em pending ou active.
 create unique index if not exists user_phones_numero_unico_por_org
