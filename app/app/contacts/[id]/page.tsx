@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
-import { historicoDeCompra } from "@/lib/comercial/radar-compras";
+import { historicoDeCompra, type PedidoParaRadar } from "@/lib/comercial/radar-compras";
 import {
   comprasValidasDoContato,
   contarComprasValidasDoContato,
@@ -49,16 +49,10 @@ export default async function ContactDetailPage({
   const fuso = user.timezone ?? "America/Sao_Paulo";
   const hoje = relogioNoFuso(new Date().toISOString(), fuso).dia;
   const historico = historicoDeCompra(
-    ((pedidos ?? []) as Array<Record<string, unknown>>).map((p) => ({
-      id: p.id as string,
-      contact_id: p.contact_id as string | null,
-      total_cents: p.total_cents as number,
-      status: p.status as string,
-      origem: p.origem as string,
-      dia: (p.created_at as string).slice(0, 10),
-    })),
+    (pedidos ?? []) as unknown as PedidoParaRadar[],
     id,
     hoje,
+    fuso,
   );
   const financeiro = await totalPagoDoContato(supabase, activeOrg.orgId, id);
   const ultimaCompra = await ultimaCompraComItens(supabase, activeOrg.orgId, id);

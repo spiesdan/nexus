@@ -20,6 +20,8 @@ import { type NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { fusoDaOrganizacaoNoBanco } from "@/lib/comercial/fuso-da-organizacao";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import { historicoDeCompra, ROTULO_RECOMPRA, type SituacaoRecompra } from "@/lib/comercial/radar-compras";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -33,7 +35,7 @@ type LinhaPedido = {
   total_cents: number;
   status: string;
   origem: string;
-  dia: string;
+  created_at: string;
   vendedor_user_id: string | null;
 };
 
@@ -59,12 +61,14 @@ export async function GET(req: NextRequest): Promise<Response> {
     return fail("validation_failed", `situacao aceita: ${SITUACOES.join(", ")}, todas.`, 422, { requestId });
   }
   const limit = Math.min(5000, Math.max(1, Number(req.nextUrl.searchParams.get("limit") ?? "200") || 200));
-  const hoje = new Date().toISOString().slice(0, 10);
 
   // Service role + filtro explícito de org (ver docstring): a mesma consulta
   // via RLS de sessão custa 10× por página e estoura qualquer timeout.
   const supabase = createAdminClient();
   const orgId = authz.org.orgId;
+  // "Hoje" e o dia de cada pedido saem do MESMO fuso (o da organização).
+  const fuso = await fusoDaOrganizacaoNoBanco(supabase, orgId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
   const COLS = "id, contact_id, total_cents, status, origem, created_at, vendedor_user_id";
   const TETO_LINHAS = 25000;
 
@@ -109,7 +113,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         total_cents: p.total_cents,
         status: p.status,
         origem: p.origem,
-        dia: p.created_at.slice(0, 10),
+        created_at: p.created_at,
         vendedor_user_id: p.vendedor_user_id ?? null,
       });
     }
@@ -166,7 +170,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const linhas = [...porContato.entries()].map(([contactId, lista]) => {
     // Sem o `vendas` completo: a tela usa `ultimos` + agregados, e o array
     // inteiro por cliente engordava a resposta sem ninguém ler.
-    const { vendas: _omit, ...h } = historicoDeCompra(lista, contactId, hoje);
+    const { vendas: _omit, ...h } = historicoDeCompra(lista, contactId, hoje, fuso);
     const c = nomes.get(contactId) ?? { nome: contactId.slice(0, 8), fone: null, cidade: null, uf: null };
     // Vendedor predominante nos pedidos (para o filtro da tela) — moda simples
     // sobre o que já foi carregado, sem query a mais.

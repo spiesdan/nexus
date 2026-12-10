@@ -12,6 +12,8 @@ import { type NextRequest } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import { brainDoLote } from "@/lib/ai/sales-brain/batch";
 import type { BrainRecomendacao } from "@/lib/ai/sales-brain/recommend";
+import { fusoDaOrganizacaoNoBanco } from "@/lib/comercial/fuso-da-organizacao";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import type { PedidoParaRadar } from "@/lib/comercial/radar-compras";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,10 +35,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     return fail("validation_failed", "prioridade aceita: alta, media, baixa.", 422, { requestId });
   }
   const limit = Math.min(500, Math.max(1, Number(req.nextUrl.searchParams.get("limit") ?? "200") || 200));
-  const hoje = new Date().toISOString().slice(0, 10);
 
   const supabase = createAdminClient();
   const orgId = authz.org.orgId;
+  const fuso = await fusoDaOrganizacaoNoBanco(supabase, orgId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
   const COLS = "id, contact_id, total_cents, status, origem, created_at";
   const TETO_LINHAS = 25000;
 
@@ -77,14 +80,14 @@ export async function GET(req: NextRequest): Promise<Response> {
         total_cents: p.total_cents,
         status: p.status,
         origem: p.origem,
-        dia: p.created_at.slice(0, 10),
+        created_at: p.created_at,
       });
     }
   }
 
   // `brainDoLote` já filtra null na hora, mas o tipo herda `| null` de
   // `recomendar` — estreita aqui para o resto da rota ficar tipado limpo.
-  const recs = brainDoLote(pedidos, hoje).filter((r): r is BrainRecomendacao => r !== null);
+  const recs = brainDoLote(pedidos, hoje, fuso).filter((r): r is BrainRecomendacao => r !== null);
   const filtradas = (prioridade ? recs.filter((r) => r.prioridade === prioridade) : recs).slice(
     0,
     limit,
