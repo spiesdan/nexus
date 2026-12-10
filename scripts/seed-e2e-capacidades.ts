@@ -24,6 +24,8 @@ import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+
+import { TOOLS_DO_SEED } from "../tests/e2e/helpers/capacidades-cenario";
 import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste";
 
 // Este script JÁ respeitava `process.env` (o `.env.local` era só fallback), mas
@@ -107,35 +109,9 @@ async function main(): Promise<void> {
     .limit(1)
     .maybeSingle();
 
-  const TOOLS_LIGADAS = [
-    // As três originais primeiro: o caso do teto desliga `TOOLS_DO_SEED[2]` para
-    // liberar exatamente uma vaga, e a ordem é o que mantém esse índice válido.
-    "crm_get_lead",
-    "crm_move_lead_stage",
-    "crm_list_leads",
-    // ⚠️ AS CINCO ABAIXO ENTRARAM COM O TETO INDO DE 20 PARA 25, e não são enfeite.
-    //
-    // A jornada do teto (issue #162) só existe se o cenário ESTOURAR: eram 3 do
-    // seed + 18 de "Atender" = 21 contra teto 20, e a tela recusava dizendo
-    // "faltam 1 vaga". Com teto 25 essas mesmas 21 passam, a recusa nunca acontece
-    // e o caso vira um clique que sempre dá certo — verde sem medir nada.
-    //
-    // A MESMA aritmética vale a cada subida de teto. "Atender" exige 20 hoje
-    // (19 automáticas + a crítica que o pacote deliberadamente NÃO liga), e com
-    // teto 28 os 8 do seed davam 28 — o teto exato, sem recusa, caso morto.
-    // A nona devolve a margem: 9 + 20 = 29 > 28, recusa por 1 vaga; desligar uma
-    // deixa 8 + 20 = 28, que é o teto exato e passa.
-    //
-    // As escolhidas ficam FORA do pacote "Atender" de propósito — se alguma
-    // estivesse dentro, a união seria menor que a soma e a conta acima não valeria.
-    // Cinco são da família de agenda, que é o assunto do defeito que subiu o teto.
-    "crm_find_free_slots",
-    "crm_list_appointments",
-    "crm_book_appointment",
-    "crm_reschedule_appointment",
-    "crm_list_pipelines",
-    "crm_list_event_types",
-  ];
+  // A lista vem do MESMO módulo que a spec e o gate unitário usam. O seed e o
+  // cenário do teto não podem divergir em silêncio.
+  const TOOLS_LIGADAS = [...TOOLS_DO_SEED];
 
   // REPÕE TODAS AS VERSÕES DRAFT DESTE AGENTE, não só a de maior número.
   //

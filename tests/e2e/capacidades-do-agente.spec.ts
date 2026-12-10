@@ -25,6 +25,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { TETO_TOOLS_POR_AGENTE } from "@/lib/mcp/tools/selecao-por-pacote";
 
 import { loginComoAdmin } from "./helpers/login-admin";
+import { cenarioDoTeto, TOOLS_DO_SEED } from "./helpers/capacidades-cenario";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 // Versionada de propósito: `.superpowers/evidence/` está no `.gitignore`, e o
@@ -62,36 +63,11 @@ function loadCreds(): Creds {
 let creds = loadCreds();
 const AGENTE = creds.capacidades!.agent_id;
 
-/** O que o seed deixa ligado — o cenário conhecido de onde os casos partem. */
-const TOOLS_DO_SEED = [
-  // As três originais primeiro: o caso do teto desliga `TOOLS_DO_SEED[2]` para
-  // liberar exatamente uma vaga, e a ordem é o que mantém esse índice válido.
-  "crm_get_lead",
-  "crm_move_lead_stage",
-  "crm_list_leads",
-  // ⚠️ AS CINCO ABAIXO ENTRARAM COM O TETO INDO DE 20 PARA 25, e não são enfeite.
-  //
-  // A jornada do teto (issue #162) só existe se o cenário ESTOURAR: eram 3 do
-  // seed + 18 de "Atender" = 21 contra teto 20, e a tela recusava dizendo
-  // "faltam 1 vaga". Com teto 25 essas mesmas 21 passam, a recusa nunca acontece
-  // e o caso vira um clique que sempre dá certo — verde sem medir nada.
-  //
-  // A MESMA aritmética vale a cada subida de teto. "Atender" exige 20 hoje
-  // (19 automáticas + a crítica que o pacote deliberadamente NÃO liga), e com
-  // teto 28 os 8 do seed davam 28 — o teto exato, sem recusa, caso morto.
-  // A nona devolve a margem: 9 + 20 = 29 > 28, recusa por 1 vaga; desligar uma
-  // deixa 8 + 20 = 28, que é o teto exato e passa.
-  //
-  // As escolhidas ficam FORA do pacote "Atender" de propósito — se alguma
-  // estivesse dentro, a união seria menor que a soma e a conta acima não valeria.
-  // Cinco são da família de agenda, que é o assunto do defeito que subiu o teto.
-  "crm_find_free_slots",
-  "crm_list_appointments",
-  "crm_book_appointment",
-  "crm_reschedule_appointment",
-  "crm_list_pipelines",
-  "crm_list_event_types",
-];
+/**
+ * O cenário do teto vem de `helpers/capacidades-cenario.ts` — a MESMA lista que
+ * o seed grava e que o gate unitário calcula contra o catálogo real.
+ */
+const CENARIO = cenarioDoTeto();
 
 /** A capacidade que não pode entrar por pacote. */
 const ENVIO = "crm_send_whatsapp_message";
@@ -231,7 +207,14 @@ test.describe("Configurar o que o agente pode fazer", () => {
     // não permitia fazer, sem dizer por quê. Agora recusa e diz quantas vagas
     // faltam, e o operador faz o que a própria tela manda.
     await page.getByTestId("switch-pacote-atender").click();
-    await expect(page.getByTestId("aviso-teto")).toContainText(/faltam? 1 vaga/);
+    // O número EXATO é do unit (`capacidades-cenario-teto` e
+    // `selecao-por-pacote`). Aqui a tela só precisa dizer que falta pelo menos
+    // uma vaga — capturar o número impede o falso verde de "faltam 0 vagas".
+    const aviso = page.getByTestId("aviso-teto");
+    await expect(aviso).toContainText(/faltam (\d+) vaga/);
+    const faltam = /faltam (\d+) vaga/.exec((await aviso.textContent()) ?? "");
+    expect(faltam, "aviso sem o número de vagas").not.toBeNull();
+    expect(Number(faltam![1]), "a recusa precisa faltar ao menos 1 vaga").toBeGreaterThanOrEqual(1);
     await expect(
       page.getByTestId("pacote-atender"),
       "recusar significa NÃO aplicar: pacote meio-ligado seria o pior dos dois mundos",
@@ -241,7 +224,7 @@ test.describe("Configurar o que o agente pode fazer", () => {
     await page.getByTestId("toggle-avancado").click();
     await page.getByTestId("lista-avancada").waitFor({ state: "visible" });
     await page
-      .getByTestId(`capacidade-${TOOLS_DO_SEED[2]}`)
+      .getByTestId(`capacidade-${CENARIO.capacidadeDesligada}`)
       .locator("input[type=checkbox]")
       .click();
     await page.getByTestId("toggle-avancado").click();
