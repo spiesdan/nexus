@@ -77,6 +77,8 @@ CRONS="
 * * * * *|55|api/v1/cron/expedition-notices
 */5 * * * *|90|api/v1/cron/prospecting-fit
 * * * * *|60|api/v1/cron/automatic-sales
+# Relatório diário do MCP: 18:00 America/Sao_Paulo = 21:00 UTC (TZ do scheduler).
+0 21 * * *|180|api/v1/cron/mcp-daily-report
 */2 * * * *|120|api/v1/cron/fiscal-drain
 */5 * * * *|120|api/v1/cron/fiscal-entradas-sync
 */5 * * * *|25|api/v1/cron/storage-redaction?limit=50
