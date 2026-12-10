@@ -127,5 +127,6 @@ multi-campanha-retomada.spec.ts
 capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
 capturas-1052-ficha.spec.ts
+capturas-relatorio-diario.spec.ts
 campanhas-pesquisas.spec.ts
 vinculo-telefone-api.spec.ts

@@ -210,3 +210,32 @@ repositório, que é o que distingue evidência reprodutível de histórica
 (`lib/comercial/conciliacao-carga.ts`, 17 testes) e a regra de pedido fora da
 carga (`lib/meu-dia/fora-da-carga.ts`, 17 testes) não têm imagem porque não têm
 tela — são regras de decisão, e o lugar delas é o teste de unidade.
+
+## 10/12 — A tela que liga o relatório diário das 18:00
+
+O motor entrou na 4.3.0 e não tinha porta: zero organizações com o envio
+ativo. Estas capturas provam a tela de Configurações → Relatório diário nos
+estados pedidos, em 1440 e 390: desligado, ligado com telefone mascarado,
+editando, salvando, erro de validação, erro de leitura, carregando e sucesso.
+
+A API é a do PR #1212; enquanto ela não está na main, o `page.route` devolve o
+contrato dela. O telefone mascarado segue o formato real do `maskPhone`
+(`(**) ****-4321`). Reprodutível por
+`tests/e2e/capturas-relatorio-diario.spec.ts`.
+
+- `evidence/2026-12-10-relatorio-diario/1-carregando-1440.png`
+- `evidence/2026-12-10-relatorio-diario/1-carregando-390.png`
+- `evidence/2026-12-10-relatorio-diario/2-desligado-1440.png`
+- `evidence/2026-12-10-relatorio-diario/2-desligado-390.png`
+- `evidence/2026-12-10-relatorio-diario/3-editando-1440.png`
+- `evidence/2026-12-10-relatorio-diario/3-editando-390.png`
+- `evidence/2026-12-10-relatorio-diario/4-erro-validacao-1440.png`
+- `evidence/2026-12-10-relatorio-diario/4-erro-validacao-390.png`
+- `evidence/2026-12-10-relatorio-diario/5-ligado-1440.png`
+- `evidence/2026-12-10-relatorio-diario/5-ligado-390.png`
+- `evidence/2026-12-10-relatorio-diario/6-salvando-1440.png`
+- `evidence/2026-12-10-relatorio-diario/6-salvando-390.png`
+- `evidence/2026-12-10-relatorio-diario/7-erro-1440.png`
+- `evidence/2026-12-10-relatorio-diario/7-erro-390.png`
+- `evidence/2026-12-10-relatorio-diario/8-sucesso-1440.png`
+- `evidence/2026-12-10-relatorio-diario/8-sucesso-390.png`
