@@ -267,6 +267,51 @@ class ServicoNfe
         }
     }
 
+    /**
+     * Relê a SITUAÇÃO da nota na SEFAZ pela chave (NfeConsultaProtocolo).
+     *
+     * Existe para a escrita fiscal não agir sobre estado velho: antes de
+     * corrigir, cancelar ou mandar CC-e, o app relê a nota aqui e compara com
+     * o estado que a proposta guardou. Consulta negativa (217 "não consta",
+     * 101 "cancelada") é um RESULTADO — volta com `cstat` —, não uma falha;
+     * `ok:false` é só para quando não houve resposta legível.
+     *
+     * O XML completo da nota NÃO sai daqui: só cStat, xMotivo e nProt.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    public function consultar(array $payload): array
+    {
+        $chave = preg_replace('/\D/', '', (string)($payload['chave'] ?? '')) ?? '';
+        if (strlen($chave) !== 44) {
+            return ['ok' => false, 'codigo' => 'VALIDACAO', 'mensagem' => 'Chave de acesso de 44 dígitos é obrigatória.'];
+        }
+        try {
+            $pfx = @file_get_contents($this->certPath);
+            if ($pfx === false) {
+                return ['ok' => false, 'codigo' => 'CERT_NAO_LIDO', 'mensagem' => 'Arquivo de certificado não legível no volume /certs.'];
+            }
+            $cert = Certificate::readPfx($pfx, $this->certSenha);
+            $tools = new Tools($this->montarConfigTools($payload['config'] ?? null), $cert);
+            $tools->model(55);
+            $resp = $tools->sefazConsultaChave($chave);
+            $ret = $this->lerRetornoEvento($resp, 'infProt');
+            if ($ret === null || $ret['cstat'] === '') {
+                return ['ok' => false, 'codigo' => 'RESPOSTA_ILEGIVEL', 'mensagem' => 'A SEFAZ respondeu fora do leiaute esperado.'];
+            }
+            return [
+                'ok' => true,
+                'chave' => $chave,
+                'cstat' => $ret['cstat'],
+                'xmotivo' => $ret['xmotivo'],
+                'protocolo' => $ret['protocolo'],
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+        }
+    }
+
     /** @return array<string,mixed> */
     public function cancelar(array $payload): array
     {

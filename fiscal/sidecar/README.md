@@ -195,6 +195,20 @@ bairro/ município/ UF/ código IBGE de 7 dígitos.
 `{config, certificado_arquivo, certificado_senha, chave, protocolo, justificativa}`
 → `{ok, protocolo_cancelamento}` ou `{ok:false, codigo, mensagem}`.
 
+### POST /consultar
+
+`{config, certificado_arquivo, certificado_senha, chave}`
+→ `{ok, chave, cstat, xmotivo, protocolo}` ou `{ok:false, codigo, mensagem}`.
+
+- Consulta a situação pela chave (NfeConsultaProtocolo). O `protocolo` é o
+  `nProt` de autorização — o mesmo que `/cancelar` exige.
+- Resposta negativa da SEFAZ é **resultado**, não falha: `217` (não consta),
+  `101` (cancelada) e `110` (denegada) voltam com `ok:true` e o `cstat`. O app
+  decide se aquele estado permite a ação.
+- `ok:false` só quando não houve resposta legível (sidecar fora, certificado
+  ilegível, XML fora do leiaute).
+- O XML completo da nota não atravessa: só situação, motivo e protocolo.
+
 ### POST /carta-correcao
 
 `{config, certificado_arquivo, certificado_senha, chave, correcao, sequencia}`

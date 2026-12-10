@@ -10,6 +10,7 @@
  *   POST /emitir   → {ok:true, chave, protocolo, numero, serie, xml, cstat, xmotivo}
  *                     | {ok:false, codigo, mensagem[, recibo]}
  *   POST /cancelar → {ok:true, protocolo_cancelamento} | {ok:false, codigo, mensagem}
+ *   POST /consultar → {ok:true, chave, cstat, xmotivo, protocolo} | {ok:false, codigo, mensagem}
  *   POST /carta-correcao → {ok:true, protocolo, sequencia, cstat, xmotivo} | {ok:false, codigo, mensagem}
  *   POST /inutilizar → {ok:true, protocolo, cstat, xmotivo} | {ok:false, codigo, mensagem}
  *   POST /danfe    → {ok:true, pdf_base64} | {ok:false, codigo, mensagem}
@@ -88,6 +89,13 @@ if ($metodo === 'POST' && $rota === '/cancelar') {
     responder($r['ok'] ? 200 : 422, $r);
 }
 
+if ($metodo === 'POST' && $rota === '/consultar') {
+    $corpo = lerCorpo();
+    $servico = new ServicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
+    $r = $servico->consultar($corpo);
+    responder($r['ok'] ? 200 : 422, $r);
+}
+
 if ($metodo === 'POST' && $rota === '/carta-correcao') {
     $corpo = lerCorpo();
     $servico = new ServicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
@@ -134,4 +142,4 @@ if ($metodo === 'POST' && $rota === '/certificado/metadados') {
     responder($r['ok'] ? 200 : 422, $r);
 }
 
-    responder(404, ['ok' => false, 'codigo' => 'ROTA_DESCONHECIDA', 'mensagem' => 'Use GET /saude, POST /emitir, POST /cancelar, POST /carta-correcao, POST /inutilizar, POST /danfe, POST /distribuicao, POST /manifestar ou POST /certificado/metadados.']);
+    responder(404, ['ok' => false, 'codigo' => 'ROTA_DESCONHECIDA', 'mensagem' => 'Use GET /saude, POST /emitir, POST /cancelar, POST /consultar, POST /carta-correcao, POST /inutilizar, POST /danfe, POST /distribuicao, POST /manifestar ou POST /certificado/metadados.']);
