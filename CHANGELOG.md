@@ -8,6 +8,28 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.2.0] — 2026-12-10
+
+### Adicionado
+
+- **Agente de WhatsApp pode resumir as vendas do dia e do mês** O MCP ganhou a tool de leitura **crm_sales_summary**, que responde quanto a loja
+  vendeu no dia ou no mês, com quantidade de pedidos, ticket médio e o total do
+  mês. Ela usa a mesma agregação do painel e do `/api/v1/home/mes`, no fuso da
+  organização, e devolve zero quando não houve venda em vez de estimar.
+
+  É leitura e exige papel de agente; a organização vem sempre do token, nunca do
+  pedido do modelo. Com isso o agente consegue responder "como foram as vendas
+  hoje" com o número real, em vez de dizer que não tem acesso.
+
+### Corrigido
+
+- **Compra feita à noite conta no dia certo no cliente e no radar** O dia de um pedido era lido em UTC, enquanto "hoje" vinha do fuso da
+  organização. Um pedido feito depois das 21h em São Paulo nascia com a data do
+  dia seguinte, era tratado como "no futuro" e sumia do resumo do cliente, do
+  radar de recompra e das recomendações por três horas toda noite. Agora o dia do
+  pedido é o comercial, no fuso da organização, em todas as telas e relatórios que
+  usam esse histórico.
+
 ## [4.1.7] — 2026-12-09
 
 ### Corrigido
@@ -10551,7 +10573,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.1.7...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/spiesdan/nexus/compare/v4.1.7...v4.2.0
 [4.1.7]: https://github.com/spiesdan/nexus/compare/v4.1.6...v4.1.7
 [4.1.6]: https://github.com/spiesdan/nexus/compare/v4.1.5...v4.1.6
 [4.1.5]: https://github.com/spiesdan/nexus/compare/v4.1.4...v4.1.5
