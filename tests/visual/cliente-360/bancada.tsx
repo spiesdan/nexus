@@ -29,19 +29,37 @@ const historico: HistoricoCompra = {
 };
 
 function Bancada() {
+  // `?estado=vazio` mostra a Visão geral de um contato sem compra válida.
+  const vazio = new URLSearchParams(window.location.search).get("estado") === "vazio";
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-6">
       <VisaoComercial
         contactId="demo"
         dados={{
-          historico,
-          financeiro: {
-            pagoCents: 930_000,
-            qtdTitulos: 9,
-            temTitulo: true,
-            saldoAbertoCents: 318_000,
-          },
-          recorrentes: [
+          historico: vazio
+            ? {
+                ...historico,
+                primeira_compra: "",
+                ultima_compra: "",
+                qtd_pedidos: 0,
+                faturamento_cents: 0,
+                ticket_medio_cents: 0,
+                ticket_mediano_cents: 0,
+                intervalo_medio_dias: null,
+                intervalo_mediano_dias: null,
+                maior_intervalo_dias: null,
+                menor_intervalo_dias: null,
+              }
+            : historico,
+          financeiro: vazio
+            ? { pagoCents: 0, qtdTitulos: 0, temTitulo: false, saldoAbertoCents: 0 }
+            : {
+                pagoCents: 930_000,
+                qtdTitulos: 9,
+                temTitulo: true,
+                saldoAbertoCents: 318_000,
+              },
+          recorrentes: vazio ? [] : [
             {
               codigo: "A",
               nome: "Produto A",
@@ -70,7 +88,9 @@ function Bancada() {
               intervaloMedianoDias: null,
             },
           ],
-          compras: {
+          compras: vazio
+            ? { pagina: 1, limite: 5, total: 0, compras: [] }
+            : {
             pagina: 1,
             limite: 5,
             total: 12,
@@ -102,17 +122,19 @@ function Bancada() {
             ],
           },
           nomeCliente: "Cliente Exemplo",
-          ultimaCompra: {
-            id: "demo-order",
-            data: "2026-11-27T14:00:00Z",
-            numero: 1042,
-            status: "concluido",
-            totalCents: 234_000,
-            itens: [
-              { codigo: "A", nome: "Produto A", quantidade: 2, subtotalCents: 88_000 },
-              { codigo: "B", nome: "Produto B", quantidade: 1, subtotalCents: 146_000 },
-            ],
-          },
+          ultimaCompra: vazio
+            ? null
+            : {
+                id: "demo-order",
+                data: "2026-11-27T14:00:00Z",
+                numero: 1042,
+                status: "concluido",
+                totalCents: 234_000,
+                itens: [
+                  { codigo: "A", nome: "Produto A", quantidade: 2, subtotalCents: 88_000 },
+                  { codigo: "B", nome: "Produto B", quantidade: 1, subtotalCents: 146_000 },
+                ],
+              },
           fuso: "America/Sao_Paulo",
         }}
       />
