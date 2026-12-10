@@ -36164,7 +36164,7 @@ create table if not exists public.fiscal_action_proposals (
   updated_at timestamptz not null default now()
 );
 
--- Coluna nova do spike (o código registra se o consumo veio de fromMe/inbound).
+-- Coluna nova do spike (o consumo é sempre `fromMe`, no self-chat do dono).
 alter table public.fiscal_action_proposals
   add column if not exists consumed_from text;
 
@@ -36198,6 +36198,13 @@ alter table public.fiscal_action_proposals
   add constraint fiscal_action_proposals_consumida_datada check (
     (status = 'consumed' and consumed_at is not null and consumed_from is not null)
     or (status <> 'consumed' and consumed_at is null)
+  );
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_consumed_from_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_consumed_from_check check (
+    consumed_from is null or consumed_from = 'fromMe'
   );
 
 create unique index if not exists fiscal_action_proposals_pendente_por_conversa

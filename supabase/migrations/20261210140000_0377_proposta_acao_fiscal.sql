@@ -45,8 +45,8 @@ create table if not exists public.fiscal_action_proposals (
 
   expires_at timestamptz not null,
   consumed_at timestamptz,
-  -- De onde veio o consumo: o dono digita o código no WhatsApp dele (fromMe)
-  -- ou, excepcionalmente, de outro aparelho da mesma sessão (inbound).
+  -- De onde veio o consumo: SEMPRE `fromMe`, e só no self-chat do número da
+  -- sessão. Inbound não confirma; a mensagem para cliente é recusa.
   consumed_from text,
   attempts integer not null default 0,
   status text not null default 'pending',
@@ -65,8 +65,20 @@ create table if not exists public.fiscal_action_proposals (
   constraint fiscal_action_proposals_consumida_datada check (
     (status = 'consumed' and consumed_at is not null and consumed_from is not null)
     or (status <> 'consumed' and consumed_at is null)
+  ),
+  constraint fiscal_action_proposals_consumed_from_check check (
+    consumed_from is null or consumed_from = 'fromMe'
   )
 );
+
+-- Tabela que já existir (dev que aplicou a 0377 antes deste ajuste) recebe o
+-- CHECK sem recriar nada. `drop` + `add` mantém a migration reaplicável.
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_consumed_from_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_consumed_from_check check (
+    consumed_from is null or consumed_from = 'fromMe'
+  );
 
 -- Uma proposta pendente por conversa. Conversa nula (proposta in-app) não
 -- disputa o índice; a execução in-app usa o id, não o código.

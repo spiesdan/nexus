@@ -166,4 +166,13 @@ describe("RLS de fiscal_action_proposals (0377)", () => {
     `);
     expect(comData).toContain("fiscal_action_proposals_consumida_datada");
   });
+
+  it("confirmação de inbound não é aceita como origem do consumo", () => {
+    const erro = sqlRecusado(`
+      update public.fiscal_action_proposals
+         set status = 'consumed', consumed_at = now(), consumed_from = 'inbound'
+       where id = '${PROPOSTA_A}'::uuid;
+    `);
+    expect(erro).toContain("fiscal_action_proposals_consumed_from_check");
+  });
 });

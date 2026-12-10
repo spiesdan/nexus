@@ -11,7 +11,8 @@
  *     dois cliques/duas entregas do mesmo código produzem UM efeito;
  *   - 3 tentativas erradas matam a proposta; a 4ª já encontra `dead`;
  *   - proposta expirada não consome e não chama nada externo;
- *   - só a sessão do dono confirma (`fromMe`); contato cliente = recusa + evento;
+ *   - só o self-chat do dono confirma; mensagem para cliente e inbound de
+ *     terceiro = recusa + evento (uma vez por proposta), nunca consumo;
  *   - o número solto NÃO é tentativa: a mensagem tem de trazer verbo explícito.
  *
  * O ingest chama `interceptarCodigoDeConfirmacao` antes do INSERT em `messages`
@@ -34,7 +35,7 @@ export const MAX_TENTATIVAS = 3;
 
 export type AcaoFiscal = "corrigir" | "cancelar" | "carta_correcao";
 
-/** De onde veio a confirmação. O caminho do dono é `fromMe`. */
+/** De onde veio a mensagem. Só o self-chat do dono consome; `inbound` nunca. */
 export type OrigemDaConfirmacao = "fromMe" | "inbound";
 
 export type VerboDeConfirmacao = "confirmar" | "cancelar";
@@ -73,6 +74,7 @@ interface PropostaLida {
   action: AcaoFiscal;
   payload: Record<string, unknown> | null;
   estado_antes: Record<string, unknown> | null;
+  created_at: string;
 }
 
 /**
@@ -219,6 +221,10 @@ function hashesIguais(a: string, b: string): boolean {
 /**
  * A recusa também deixa rastro. Recusar em silêncio faria "o dono tentou
  * confirmar e nada aconteceu" indistinguível de "nunca houve tentativa".
+ *
+ * UMA linha por proposta, não por mensagem: `fiscal_events` é trilha imutável
+ * (o trigger de append-only bloqueia UPDATE e DELETE), e um cliente curioso
+ * mandando "confirmo 123456" dez vezes não pode virar dez linhas.
  */
 async function registrarRecusaDeConfirmacao(
   admin: SupabaseClient,
@@ -226,13 +232,25 @@ async function registrarRecusaDeConfirmacao(
   proposta: PropostaLida,
   origem: OrigemDaConfirmacao,
 ): Promise<void> {
+  const { data: jaRegistrada } = await admin
+    .from("fiscal_events")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("invoice_id", proposta.invoice_id)
+    .eq("status", "recusada")
+    .gte("created_at", proposta.created_at)
+    .limit(1);
+
+  if ((jaRegistrada ?? []).length > 0) return;
+
   const { error } = await admin.from("fiscal_events").insert({
     organization_id: organizationId,
     invoice_id: proposta.invoice_id,
     tipo: "erro",
     status: "recusada",
-    mensagem: `Confirmação fiscal recusada: mensagem de ${origem} que não é a sessão do dono. Nada foi transmitido.`,
+    mensagem: `Confirmação fiscal recusada: mensagem de ${origem} que não é o self-chat do dono. Nada foi transmitido.`,
     created_by: null,
+    created_at: new Date().toISOString(),
   });
   if (error) {
     logger.error("fiscal.confirmacao: evento da recusa não gravado", {
@@ -257,8 +275,11 @@ export async function interceptarCodigoDeConfirmacao(args: {
   conversationId: string;
   texto: string | null | undefined;
   origem: OrigemDaConfirmacao;
-  /** Só a sessão do dono confirma. Contato cliente/grupo = recusa + evento. */
-  ehDono: boolean;
+  /**
+   * Só o self-chat do dono confirma. Mensagem enviada para um cliente e
+   * inbound de terceiro redigem o código e recusam, sem consumir.
+   */
+  podeConfirmar: boolean;
   agora?: Date;
 }): Promise<ResultadoDoCodigo | null> {
   const intencao = intencaoDeConfirmacao(args.texto);
@@ -270,7 +291,7 @@ export async function interceptarCodigoDeConfirmacao(args: {
   const { data, error } = await args.admin
     .from("fiscal_action_proposals")
     .select(
-      "id, status, token_hash, token_salt, attempts, expires_at, invoice_id, action, payload, estado_antes",
+      "id, status, token_hash, token_salt, attempts, expires_at, invoice_id, action, payload, estado_antes, created_at",
     )
     .eq("organization_id", args.organizationId)
     .eq("conversation_id", args.conversationId)
@@ -291,10 +312,11 @@ export async function interceptarCodigoDeConfirmacao(args: {
   const proposta = data as unknown as PropostaLida | null;
   if (!proposta) return null;
 
-  // Quem confirma é a SESSÃO DO DONO, nunca o telefone que mandou a mensagem.
-  // O caminho do dono é `fromMe`; um contato cliente escrevendo "confirmo
-  // 123456" para a loja não confirma nada, e o evento registra a recusa.
-  if (!args.ehDono) {
+  // Quem confirma é o SELF-CHAT do dono, não o telefone que recebeu a
+  // mensagem. No `fromMe` a mensagem vai PARA o cliente; se o dono digitar o
+  // código ali, o cliente vê o código e ele deixa de ser segredo. Inbound é
+  // sempre terceiro. Os dois casos redigem e recusam, sem consumir.
+  if (!args.podeConfirmar) {
     await registrarRecusaDeConfirmacao(args.admin, args.organizationId, proposta, args.origem);
     return { interceptado: true, resultado: "recusada", motivo: "origem_nao_dono" };
   }
@@ -357,13 +379,14 @@ export async function interceptarCodigoDeConfirmacao(args: {
   }
 
   // Consumo atômico: só a primeira chamada que casar `consumed_at is null`
-  // recebe a linha; quem perde a corrida não age.
+  // recebe a linha; quem perde a corrida não age. `consumed_from` é sempre
+  // `fromMe`: inbound não chega aqui (é recusa), e o CHECK do banco cobra isso.
   const { data: consumida } = await args.admin
     .from("fiscal_action_proposals")
     .update({
       consumed_at: agora.toISOString(),
       status: "consumed",
-      consumed_from: args.origem,
+      consumed_from: "fromMe",
     })
     .eq("id", proposta.id)
     .eq("organization_id", args.organizationId)

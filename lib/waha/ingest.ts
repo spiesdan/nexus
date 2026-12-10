@@ -168,23 +168,24 @@ interface Session {
   id: string;
   organization_id: string;
   /**
-   * E.164 do número conectado. É o que identifica o SELF-CHAT do `fromMe`: no
-   * self-host o número da empresa é o do próprio dono, então a mensagem com o
-   * código sai como `fromMe` e cairia no fluxo de "operador respondeu do
-   * celular" se não houvesse esta comparação. Ausente em sessão antiga: nesse
-   * caso não se adivinha self-chat.
+   * Número da sessão (o WhatsApp do dono). Só o self-chat desse número é
+   * candidato a confirmar. As rotas de webhook não selecionam esta coluna
+   * hoje, então na prática nada confirma pelo WhatsApp até a tarefa de
+   * vínculo telefone→usuário.
    */
   phone_number?: string | null;
 }
 
 /**
- * A confirmação fiscal só vale vinda da sessão do dono.
+ * A confirmação fiscal só vale no SELF-CHAT do número da sessão.
  *
- * `fromMe` é o caminho normal (o dono digita no próprio WhatsApp). No inbound,
- * o único caso aceitável é a mensagem sair do mesmo número da sessão — contato
- * cliente, grupo ou número desconhecido recusa, mesmo com o código certo.
+ * No `fromMe` a mensagem vai PARA o cliente: digitar "confirmo 123456" ali
+ * mostra o código no WhatsApp dele e ele deixa de ser segredo. Por isso o
+ * único chat aceitável é a conversa da sessão consigo mesma. Inbound nunca
+ * confirma — o ramo de "dono" por telefone foi removido porque a coluna não é
+ * carregada e a afirmação seria falsa.
  */
-function ehSessaoDoDono(session: Session, telefone: string | null): boolean {
+function ehSelfChatDaSessao(session: Session, telefone: string | null): boolean {
   const daSessao = session.phone_number?.trim();
   if (!daSessao || !telefone) return false;
   return canonicalPhoneBR(daSessao) === canonicalPhoneBR(telefone);
@@ -209,14 +210,13 @@ async function interceptarConfirmacaoFiscal(args: {
   conversationId: string;
   texto: string | null | undefined;
   origem: "fromMe" | "inbound";
-  ehDono: boolean;
+  podeConfirmar: boolean;
   externalId: string | null;
 }): Promise<InterceptacaoFiscal> {
   const intencao = intencaoDeConfirmacao(args.texto);
   if (!intencao) return { interceptado: false, confirmacao: null };
 
   let confirmacao: ResultadoDoCodigo | null = null;
-  let falha = false;
   try {
     confirmacao = await interceptarCodigoDeConfirmacao({
       admin: args.admin,
@@ -224,10 +224,9 @@ async function interceptarConfirmacaoFiscal(args: {
       conversationId: args.conversationId,
       texto: args.texto,
       origem: args.origem,
-      ehDono: args.ehDono,
+      podeConfirmar: args.podeConfirmar,
     });
   } catch (err) {
-    falha = true;
     logger.error("waha.ingest: falha ao interceptar código fiscal", {
       organization_id: args.session.organization_id,
       conversation_id: args.conversationId,
@@ -236,18 +235,20 @@ async function interceptarConfirmacaoFiscal(args: {
     // Sem proposta legível, fecha: o código não pode cair em `messages`.
   }
 
-  const interceptado = confirmacao !== null || falha;
-  if (interceptado) {
-    await redigirCodigoNoWebhookLog({
-      admin: args.admin,
-      organizationId: args.session.organization_id,
-      externalId: args.externalId,
-      provider: "waha",
-      codigo: intencao.codigo,
-    });
-  }
+  // Verbo + código é formato reservado: intercepta SEMPRE, mesmo quando não há
+  // proposta viva. A reentrega do mesmo evento depois do consumo não pode
+  // devolver o código ao corpo cru de `webhook_events_log`, e uma mensagem
+  // nesse formato não é conversa para o agente responder. Quem decide consumir
+  // ou recusar é a proposta; a redação não depende dela.
+  await redigirCodigoNoWebhookLog({
+    admin: args.admin,
+    organizationId: args.session.organization_id,
+    externalId: args.externalId,
+    provider: "waha",
+    codigo: intencao.codigo,
+  });
 
-  return { interceptado, confirmacao };
+  return { interceptado: true, confirmacao };
 }
 
 /**
@@ -830,13 +831,16 @@ async function handleInbound(
   // o código entrar em `messages`, no preview da conversa, no log ou no corpo
   // cru de `webhook_events_log` — por isso a interceptação vem ANTES do INSERT
   // e o corpo gravado é redigido.
+  //
+  // Inbound NUNCA confirma: quem escreve de fora não é o self-chat do dono.
+  // O código é redigido e vira recusa (uma linha por proposta), não consumo.
   const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
     admin,
     session,
     conversationId,
     texto,
     origem: "inbound",
-    ehDono: parsed.kind === "phone" && ehSessaoDoDono(session, parsed.phone),
+    podeConfirmar: false,
     externalId: p.id ?? null,
   });
   const interceptado = confirmacaoFiscal.interceptado;
@@ -957,7 +961,7 @@ async function handleInbound(
     logger.info("waha.ingest: código de confirmação fiscal interceptado", {
       organization_id: session.organization_id,
       conversation_id: conversationId,
-      resultado: confirmacaoFiscal.confirmacao?.resultado ?? "falha_na_leitura",
+      resultado: confirmacaoFiscal.confirmacao?.resultado ?? "sem_proposta",
     });
     return;
   }
@@ -1148,20 +1152,25 @@ async function handleOutboundFromUserPhone(
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
   if (!conversationId) return;
 
-  // ── O DONO DIGITA O CÓDIGO NO WHATSAPP DELE (fromMe) ─────────────────────
+  // ── O CÓDIGO NO fromMe: SÓ SELF-CHAT, NUNCA NA CONVERSA DO CLIENTE ───────
   //
-  // Este é o caminho normal da confirmação: o dono recebe a proposta e
-  // responde "confirmo 123456" no próprio aparelho. O evento volta como
-  // `fromMe=true` e cai aqui, não em `handleInbound` — sem esta interceptação,
-  // só o contato cliente conseguiria consumir. A origem fica registrada na
-  // proposta (`consumed_from`) e o código sai do corpo cru do webhook.
+  // No `fromMe` a mensagem vai PARA o cliente. Se o dono digitar o código ali,
+  // o cliente vê "confirmo 123456" e o código deixa de ser segredo. Por isso
+  // só o self-chat do número da sessão pode consumir. Mensagem para cliente
+  // ainda é redigida (o código não pode sobreviver no CRM), mas vira recusa,
+  // não confirmação.
+  //
+  // E enquanto o vínculo telefone→usuário não existir, `session.phone_number`
+  // vem vazio das rotas: o self-chat não é comprovável, então NADA confirma
+  // pelo WhatsApp. A ação fiscal fecha no app com MFA.
+  const ehSelfChat = parsed.kind === "phone" && ehSelfChatDaSessao(session, parsed.phone);
   const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
     admin,
     session,
     conversationId,
     texto: p.body,
     origem: "fromMe",
-    ehDono: true,
+    podeConfirmar: ehSelfChat,
     externalId: p.id ?? null,
   });
   const interceptado = confirmacaoFiscal.interceptado;
@@ -1212,7 +1221,14 @@ async function handleOutboundFromUserPhone(
     return;
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
+  await markConversation(
+    admin,
+    session.organization_id,
+    conversationId,
+    "outbound",
+    interceptado ? CORPO_REDIGIDO : previewFromMessage(p),
+    sentAt,
+  );
 
   // Ver `silenciarBotPorRetomadaHumana` — um humano acabou de responder direto pelo
   // WhatsApp dele, fora do composer/IA; dá a ele uma janela curta de controle da

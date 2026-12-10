@@ -44,6 +44,7 @@ function banco(args: { proposta: Linha; textoOriginal: string }) {
     },
   ];
   const eventos: Linha[] = [];
+  const previews: string[] = [];
 
   const tabela = (linhas: Linha[]) => {
     const filtros: Array<(l: Linha) => boolean> = [];
@@ -118,14 +119,18 @@ function banco(args: { proposta: Linha; textoOriginal: string }) {
       if (nome === "fiscal_events") return tabela(eventos);
       return tabela([]);
     },
-    rpc: async (fn: string) => {
+    rpc: async (fn: string, args?: Record<string, unknown>) => {
       if (fn === "fn_upsert_wa_contact") return { data: "contato-1", error: null };
       if (fn === "fn_upsert_wa_conversation") return { data: "conversa-1", error: null };
+      if (fn === "fn_mark_conversation_message") {
+        previews.push(String(args?.p_preview ?? ""));
+        return { data: null, error: null };
+      }
       return { data: null, error: null };
     },
   };
 
-  return { admin, messages, propostas, webhook, eventos };
+  return { admin, messages, propostas, webhook, eventos, previews };
 }
 
 const SESSION = {
@@ -169,14 +174,14 @@ function envelope(payload: WahaPayload): WahaEnvelope {
 }
 
 describe("código de confirmação fiscal no ingest", () => {
-  it("fromMe consome e não deixa os 6 dígitos em messages, webhook log, audit nem fiscal_events", async () => {
+  it("self-chat do dono consome e não deixa os 6 dígitos em messages, preview, webhook log, audit nem fiscal_events", async () => {
     const { codigo, proposta, textoOriginal } = propostaComCodigo();
-    const { admin, messages, webhook, eventos } = banco({ proposta, textoOriginal });
+    const { admin, messages, webhook, eventos, previews } = banco({ proposta, textoOriginal });
 
     const payload: WahaPayload = {
       id: "ext-1",
       fromMe: true,
-      to: "5511888888888@c.us",
+      to: "5511999999999@c.us",
       body: textoOriginal,
       type: "chat",
       timestamp: 1_760_000_000,
@@ -189,20 +194,22 @@ describe("código de confirmação fiscal no ingest", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]!.body).toBe(CORPO_REDIGIDO);
     expect(JSON.stringify(messages)).not.toContain(codigo);
+    expect(previews).toEqual([CORPO_REDIGIDO]);
+    expect(JSON.stringify(previews)).not.toContain(codigo);
     expect(JSON.stringify(webhook)).not.toContain(codigo);
     expect(webhook[0]!.raw_body).toContain(CORPO_REDIGIDO);
     expect(JSON.stringify(auditoria)).not.toContain(codigo);
     expect(JSON.stringify(eventos)).not.toContain(codigo);
   });
 
-  it("inbound de terceiro não consome, redige e gera evento de recusa", async () => {
+  it("fromMe para cliente não consome, redige o preview e gera recusa", async () => {
     const { codigo, proposta, textoOriginal } = propostaComCodigo({ external_id: "ext-2" });
-    const { admin, messages, webhook, eventos } = banco({ proposta, textoOriginal });
+    const { admin, messages, webhook, eventos, previews } = banco({ proposta, textoOriginal });
 
     const payload: WahaPayload = {
       id: "ext-2",
-      fromMe: false,
-      from: "5511888888888@c.us",
+      fromMe: true,
+      to: "5511888888888@c.us",
       body: textoOriginal,
       type: "chat",
       timestamp: 1_760_000_000,
@@ -215,10 +222,93 @@ describe("código de confirmação fiscal no ingest", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]!.body).toBe(CORPO_REDIGIDO);
     expect(JSON.stringify(messages)).not.toContain(codigo);
+    expect(previews).toEqual([CORPO_REDIGIDO]);
+    expect(JSON.stringify(webhook)).not.toContain(codigo);
+    expect(JSON.stringify(auditoria)).not.toContain(codigo);
+    expect(eventos).toHaveLength(1);
+    expect(eventos[0]!.status).toBe("recusada");
+    expect(JSON.stringify(eventos)).not.toContain(codigo);
+  });
+
+  it("inbound de terceiro não consome, redige e gera evento de recusa", async () => {
+    const { codigo, proposta, textoOriginal } = propostaComCodigo({ external_id: "ext-3" });
+    const { admin, messages, webhook, eventos, previews } = banco({ proposta, textoOriginal });
+
+    const payload: WahaPayload = {
+      id: "ext-3",
+      fromMe: false,
+      from: "5511888888888@c.us",
+      body: textoOriginal,
+      type: "chat",
+      timestamp: 1_760_000_000,
+    };
+
+    await dispatchWahaEvent(admin as never, SESSION as never, envelope(payload), "req-3");
+
+    expect(proposta.status).toBe("pending");
+    expect(proposta.consumed_at).toBeNull();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.body).toBe(CORPO_REDIGIDO);
+    expect(JSON.stringify(messages)).not.toContain(codigo);
+    expect(previews).toEqual([CORPO_REDIGIDO]);
     expect(JSON.stringify(webhook)).not.toContain(codigo);
     expect(JSON.stringify(auditoria)).not.toContain(codigo);
     expect(eventos).toHaveLength(1);
     expect(eventos[0]!.tipo).toBe("erro");
     expect(JSON.stringify(eventos)).not.toContain(codigo);
+  });
+
+  it("sem phone_number na sessão, nem o self-chat consome (vínculo ainda não existe)", async () => {
+    const { codigo, proposta, textoOriginal } = propostaComCodigo({ external_id: "ext-4" });
+    const { admin, propostas, eventos, previews } = banco({ proposta, textoOriginal });
+    const semTelefone = { ...SESSION, phone_number: undefined };
+
+    const payload: WahaPayload = {
+      id: "ext-4",
+      fromMe: true,
+      to: "5511999999999@c.us",
+      body: textoOriginal,
+      type: "chat",
+      timestamp: 1_760_000_000,
+    };
+
+    await dispatchWahaEvent(admin as never, semTelefone as never, envelope(payload), "req-4");
+
+    expect(propostas[0]!.status).toBe("pending");
+    expect(propostas[0]!.consumed_at).toBeNull();
+    expect(eventos).toHaveLength(1);
+    expect(eventos[0]!.status).toBe("recusada");
+    expect(previews).toEqual([CORPO_REDIGIDO]);
+    expect(JSON.stringify(eventos)).not.toContain(codigo);
+  });
+
+  it("reentrega depois do consumo não devolve o código ao webhook log", async () => {
+    const { codigo, proposta, textoOriginal } = propostaComCodigo({
+      external_id: "ext-5",
+      status: "consumed",
+      consumed_at: new Date().toISOString(),
+      consumed_from: "fromMe",
+    });
+    const { admin, messages, webhook, eventos, previews } = banco({ proposta, textoOriginal });
+
+    const payload: WahaPayload = {
+      id: "ext-5",
+      fromMe: true,
+      to: "5511999999999@c.us",
+      body: textoOriginal,
+      type: "chat",
+      timestamp: 1_760_000_000,
+    };
+
+    await dispatchWahaEvent(admin as never, SESSION as never, envelope(payload), "req-5");
+
+    expect(proposta.status).toBe("consumed");
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.body).toBe(CORPO_REDIGIDO);
+    expect(JSON.stringify(messages)).not.toContain(codigo);
+    expect(previews).toEqual([CORPO_REDIGIDO]);
+    expect(JSON.stringify(webhook)).not.toContain(codigo);
+    expect(webhook[0]!.raw_body).toContain(CORPO_REDIGIDO);
+    expect(eventos).toHaveLength(0);
   });
 });

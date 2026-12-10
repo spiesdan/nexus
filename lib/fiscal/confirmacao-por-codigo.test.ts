@@ -41,12 +41,12 @@ function bancoFalso<T extends object>(
   linhas: T[],
   eventos: Record<string, unknown>[] = [],
 ) {
-  const from = () => {
-    const filtros: Array<(l: T) => boolean> = [];
-    let patch: Partial<T> | null = null;
+  const tabela = (base: object[]) => {
+    const filtros: Array<(l: object) => boolean> = [];
+    let patch: Record<string, unknown> | null = null;
     let returning = false;
 
-    const casadas = () => linhas.filter((l) => filtros.every((f) => f(l)));
+    const casadas = () => base.filter((l) => filtros.every((f) => f(l)));
     const builder: Record<string, unknown> = {};
 
     builder.select = () => builder;
@@ -68,12 +68,12 @@ function bancoFalso<T extends object>(
     };
     builder.order = () => builder;
     builder.limit = () => builder;
-    builder.update = (novo: Partial<T>) => {
+    builder.update = (novo: Record<string, unknown>) => {
       patch = novo;
       return builder;
     };
     builder.insert = (linha: Record<string, unknown>) => {
-      eventos.push(linha);
+      base.push(linha);
       return Promise.resolve({ error: null });
     };
     builder.selectDepoisDoUpdate = () => {
@@ -104,6 +104,8 @@ function bancoFalso<T extends object>(
     builder.then = (ok: (v: unknown) => unknown) => Promise.resolve(ok(executar()));
     return builder;
   };
+
+  const from = (nome: string) => tabela(nome === "fiscal_events" ? eventos : linhas);
 
   return { from, eventos } as never;
 }
@@ -174,7 +176,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `confirmo ${codigoDe(p)}`,
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
 
     expect(r?.resultado).toBe("confirmada");
@@ -193,7 +195,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: "confirmo 123456",
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
     expect(r).toBeNull();
   });
@@ -208,7 +210,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `confirmo ${codigoDe(p)}`,
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
 
     expect(r).toBeNull();
@@ -225,7 +227,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `confirmo ${codigoDe(p)}`,
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
 
     expect(r?.resultado).toBe("expirada");
@@ -244,7 +246,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
         conversationId: CONVERSA,
         texto: "confirmo 000000",
         origem: "fromMe",
-        ehDono: true,
+        podeConfirmar: true,
       });
       expect(r?.resultado).toBe("codigo_errado");
       if (r?.resultado !== "codigo_errado") throw new Error("esperava erro");
@@ -261,7 +263,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: "confirmo 000000",
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
     expect(quarto?.resultado).toBe("proposta_morta");
   });
@@ -277,7 +279,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
         conversationId: CONVERSA,
         texto: `confirmo ${codigoDe(p)}`,
         origem: "fromMe",
-        ehDono: true,
+        podeConfirmar: true,
       }),
       interceptarCodigoDeConfirmacao({
         admin,
@@ -285,7 +287,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
         conversationId: CONVERSA,
         texto: `confirmo ${codigoDe(p)}`,
         origem: "fromMe",
-        ehDono: true,
+        podeConfirmar: true,
       }),
     ]);
 
@@ -312,7 +314,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: "150000",
       origem: "inbound",
-      ehDono: false,
+      podeConfirmar: false,
     });
 
     expect(r).toBeNull();
@@ -330,7 +332,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `confirmo ${codigoDe(p)}`,
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
 
     expect(r?.resultado).toBe("confirmada");
@@ -349,7 +351,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `confirmo ${codigoDe(p)}`,
       origem: "inbound",
-      ehDono: false,
+      podeConfirmar: false,
     });
 
     expect(r?.resultado).toBe("recusada");
@@ -359,6 +361,47 @@ describe("interceptarCodigoDeConfirmacao", () => {
     expect(eventos[0]!.tipo).toBe("erro");
     expect(String(eventos[0]!.mensagem)).toContain("recusada");
     expect(JSON.stringify(eventos)).not.toContain(codigoDe(p));
+  });
+
+  it("fromMe para cliente não consome: o código apareceria no WhatsApp dele", async () => {
+    const p = proposta();
+    const eventos: Record<string, unknown>[] = [];
+    const admin = bancoFalso([p], eventos);
+
+    const r = await interceptarCodigoDeConfirmacao({
+      admin,
+      organizationId: ORG,
+      conversationId: CONVERSA,
+      texto: `confirmo ${codigoDe(p)}`,
+      origem: "fromMe",
+      podeConfirmar: false,
+    });
+
+    expect(r?.resultado).toBe("recusada");
+    expect(p.status).toBe("pending");
+    expect(p.consumed_at).toBeNull();
+    expect(eventos).toHaveLength(1);
+  });
+
+  it("recusa é uma linha por proposta, não uma por mensagem", async () => {
+    const p = proposta();
+    const eventos: Record<string, unknown>[] = [];
+    const admin = bancoFalso([p], eventos);
+
+    const pedido = {
+      admin,
+      organizationId: ORG,
+      conversationId: CONVERSA,
+      texto: `confirmo ${codigoDe(p)}`,
+      origem: "inbound" as const,
+      podeConfirmar: false,
+    };
+    await interceptarCodigoDeConfirmacao(pedido);
+    await interceptarCodigoDeConfirmacao(pedido);
+    await interceptarCodigoDeConfirmacao(pedido);
+
+    expect(eventos).toHaveLength(1);
+    expect(p.status).toBe("pending");
   });
 
   it("cancela só vale para proposta de cancelamento", async () => {
@@ -371,7 +414,7 @@ describe("interceptarCodigoDeConfirmacao", () => {
       conversationId: CONVERSA,
       texto: `cancela ${codigoDe(p)}`,
       origem: "fromMe",
-      ehDono: true,
+      podeConfirmar: true,
     });
 
     expect(r?.resultado).toBe("verbo_incompativel");
