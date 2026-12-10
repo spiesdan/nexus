@@ -18,6 +18,12 @@ import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
 import { canonicalPhoneBR, samePhone } from "@/lib/channels/phone-variants";
 import { estamparAtribuicaoDoContato } from "@/lib/leads/atribuicao-de-anuncio";
+import {
+  CORPO_REDIGIDO,
+  codigoDeConfirmacao,
+  interceptarCodigoDeConfirmacao,
+  type ResultadoDoCodigo,
+} from "@/lib/fiscal/confirmacao-por-codigo";
 import { extrairAtribuicaoWaha } from "@/lib/waha/atribuicao-de-anuncio";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { ackToStatus } from "@/lib/types/messaging";
@@ -743,6 +749,40 @@ async function handleInbound(
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
   if (!conversationId) return;
 
+  // ── O CÓDIGO DE CONFIRMAÇÃO FISCAL MORRE AQUI ─────────────────────────────
+  //
+  // Ele é sinal de intenção, não autorização: o consumo só abre a proposta, e
+  // cancelamento/CC-e ainda passam por MFA no app. O que não pode acontecer é
+  // o código entrar em `messages`, no preview da conversa ou no log — por isso
+  // a interceptação vem ANTES do INSERT e o corpo gravado é redigido.
+  //
+  // Se a leitura da proposta falhar, fecha: redige e não consome. Perder uma
+  // confirmação é ruim; gravar o código do dono no histórico é pior.
+  const possivelCodigo = codigoDeConfirmacao(texto) !== null;
+  let confirmacao: ResultadoDoCodigo | null = null;
+  let falhaNaConfirmacao = false;
+  if (possivelCodigo) {
+    try {
+      confirmacao = await interceptarCodigoDeConfirmacao({
+        admin,
+        organizationId: session.organization_id,
+        conversationId,
+        texto,
+      });
+    } catch (err) {
+      falhaNaConfirmacao = true;
+      logger.error("waha.ingest: falha ao interceptar código fiscal", {
+        organization_id: session.organization_id,
+        conversation_id: conversationId,
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  const interceptado = possivelCodigo && (confirmacao !== null || falhaNaConfirmacao);
+  const corpoDaMensagem = interceptado
+    ? CORPO_REDIGIDO
+    : texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null);
+
   const now = new Date().toISOString();
   /**
    * A HORA DA MENSAGEM É A DO WHATSAPP, NÃO A DO WEBHOOK — e vale para os DOIS
@@ -771,7 +811,7 @@ async function handleInbound(
       direction: "inbound",
       status: "delivered",
       ack: p.ack ?? null,
-      body: texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
+      body: corpoDaMensagem,
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
@@ -783,6 +823,7 @@ async function handleInbound(
         raw_type: p.type,
         ack_name: p.ackName,
         ...(localizacao ? { localizacao } : {}),
+        ...(interceptado ? { confirmacao_fiscal: true } : {}),
       },
     })
     .select("id")
@@ -831,7 +872,14 @@ async function handleInbound(
     return;
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "inbound", previewFromMessage(p), sentAt);
+  await markConversation(
+    admin,
+    session.organization_id,
+    conversationId,
+    "inbound",
+    interceptado ? CORPO_REDIGIDO : previewFromMessage(p),
+    sentAt,
+  );
 
   await audit({
     action: "message.received",
@@ -840,6 +888,18 @@ async function handleInbound(
     requestId,
     metadata: { conversation_id: conversationId, type: p.type, external_id: p.id },
   });
+
+  // O código é sinal de intenção, não texto de conversa: depois de consumir a
+  // proposta (ou de redigir uma tentativa), o turno acaba aqui. O agente não
+  // vê o código e não responde a ele.
+  if (interceptado) {
+    logger.info("waha.ingest: código de confirmação fiscal interceptado", {
+      organization_id: session.organization_id,
+      conversation_id: conversationId,
+      resultado: falhaNaConfirmacao ? "erro" : confirmacao?.resultado,
+    });
+    return;
+  }
 
   // ── OS EFEITOS DE NEGÓCIO, agora ATRÁS DO SEAM ──────────────────────────────
   //
