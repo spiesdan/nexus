@@ -49,12 +49,33 @@ function motivoDaRecusa(cstat: string | null, xmotivo: string | null): string {
   return xmotivo ?? "Falha sem motivo.";
 }
 
-/** Transmite a carta já registrada; grava status/protocolo/motivo no evento. */
+/** Transmite a carta já registrada; o desfecho entra como EVENTO NOVO. */
 export async function transmitirCartaRegistrada(
   orgId: string,
   eventoId: string,
-  dados: { chave: string; correcao: string; sequencia: number },
+  dados: {
+    chave: string;
+    correcao: string;
+    sequencia: number;
+    /** Quem disparou a transmissão; vai como ator do evento de resultado. */
+    atorUserId?: string | null;
+  },
 ): Promise<{ evento: EventoCarta | null; motivo?: string }> {
+  const admin = createAdminClient();
+
+  // A carta original é append-only: ela fica `registrada_local` para sempre.
+  // O retorno da SEFAZ entra como linha nova, ligada à mesma nota.
+  const { data: original } = await admin
+    .from("fiscal_events")
+    .select("invoice_id")
+    .eq("id", eventoId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  const nota = original as { invoice_id: string | null } | null;
+  if (!nota) {
+    return { evento: null, motivo: "Evento original da carta não encontrado." };
+  }
+
   const contexto = await carregarContextoSped(orgId);
   const bloqueio = contexto ? motivoDeNaoTransmitir(contexto) : "Sem configuração fiscal para a organização.";
 
@@ -68,16 +89,17 @@ export async function transmitirCartaRegistrada(
     motivo = r.ok ? null : motivoDaRecusa(r.cstat, r.xmotivo);
   }
 
-  const admin = createAdminClient();
   const { data, error } = await admin
     .from("fiscal_events")
-    .update({
+    .insert({
+      organization_id: orgId,
+      invoice_id: nota.invoice_id,
+      tipo: "carta_correcao_resultado",
       status,
       protocolo,
       mensagem: montarMensagemCarta(dados.sequencia, dados.correcao, motivo),
+      created_by: dados.atorUserId ?? null,
     })
-    .eq("id", eventoId)
-    .eq("organization_id", orgId)
     .select(COLUNAS_EVENTO)
     .single();
   if (error || !data) {

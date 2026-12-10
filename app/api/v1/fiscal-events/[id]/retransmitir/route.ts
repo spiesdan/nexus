@@ -86,6 +86,23 @@ export async function POST(
     return falhar("internal_error", "Mensagem da carta ilegível (sequência/correção ausentes).", 500, { requestId });
   }
 
+  // Append-only: a carta original continua `registrada_local`; quem diz que a
+  // transmissão aconteceu é o evento de resultado. Sem esta consulta, a tela
+  // ofereceria "retransmitir" para sempre e a SEFAZ devolveria 573.
+  const { data: resultados } = await admin
+    .from("fiscal_events")
+    .select("mensagem")
+    .eq("organization_id", authz.org.orgId)
+    .eq("invoice_id", atual.invoice_id)
+    .eq("tipo", "carta_correcao_resultado")
+    .eq("status", "transmitida");
+  const jaTransmitida = ((resultados ?? []) as { mensagem: string | null }[]).some(
+    (r) => lerMensagemCarta(r.mensagem ?? "")?.sequencia === carta.sequencia,
+  );
+  if (jaTransmitida) {
+    return falhar("state_conflict", "Carta já transmitida à SEFAZ — não se retransmite.", 409, { requestId });
+  }
+
   const { data: nota } = await admin
     .from("invoices")
     .select("status, chave_acesso")
@@ -105,6 +122,7 @@ export async function POST(
     chave: n.chave_acesso,
     correcao: carta.correcao,
     sequencia: carta.sequencia,
+    atorUserId: authz.user.id,
   });
 
   await audit({

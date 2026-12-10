@@ -20178,7 +20178,9 @@ alter table public.fiscal_events
       'carta_correcao',
       'ajuste',
       -- 0375: nota de 2027 emitida sem o grupo IBSCBS (RTC/cAtivSN ausente).
-      'ibscbs_omitido'
+      'ibscbs_omitido',
+      -- 0378: retorno da SEFAZ para uma CC-e; a carta original fica intacta.
+      'carta_correcao_resultado'
     )
   );
 
@@ -36027,6 +36029,36 @@ drop trigger if exists user_phones_updated_at on public.user_phones;
 create trigger user_phones_updated_at
   before update on public.user_phones
   for each row execute function public.fn_set_updated_at();
+-- ---------------------------------------------------------------------------
+-- APÊNDICE 0378 — FISCAL_EVENTS APPEND-ONLY (idempotente; fonte:
+--    supabase/migrations/20261210180000_0378_fiscal_events_append_only.sql)
+--
+-- Entra ANTES da varredura anon porque cria função. A trilha fiscal deixa de
+-- aceitar UPDATE/DELETE: a transição vira evento novo, e o resultado da CC-e
+-- entra como `carta_correcao_resultado` (vocabulário no bloco único acima).
+-- ---------------------------------------------------------------------------
+create or replace function public.fn_fiscal_events_append_only()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  raise exception
+    'fiscal_events é append-only: a transição de estado vira evento novo (tipo=%, id=%)',
+    old.tipo, old.id
+    using errcode = 'integrity_constraint_violation';
+end;
+$$;
+
+revoke execute on function public.fn_fiscal_events_append_only() from public, anon, authenticated;
+
+drop trigger if exists trg_fiscal_events_append_only on public.fiscal_events;
+create trigger trg_fiscal_events_append_only
+  before update or delete on public.fiscal_events
+  for each row execute function public.fn_fiscal_events_append_only();
+
+comment on table public.fiscal_events is
+  'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
