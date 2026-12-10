@@ -99,6 +99,55 @@ test("cliente 360: resumo comercial bate com o banco e mostra a última compra",
   });
 });
 
+test("cliente 360: sem compra e só rascunho mostram o atalho para Pedidos", async ({ page }) => {
+  const carimbo = Date.now();
+  const sufixo = String(carimbo).slice(-6);
+  await entrar(page);
+  const produtoId = await semearProduto(page, `Produto Vazio ${sufixo}`);
+
+  // 1) Contato sem nenhum pedido.
+  const semPedidoResp = await page.request.post("/api/v1/contacts", {
+    data: { display_name: `Cliente Vazio ${sufixo}`, source: "manual", cidade: "Mafra", uf: "SC" },
+  });
+  expect(semPedidoResp.status(), "não deu para semear o contato vazio").toBe(201);
+  const semPedidoId = ((await semPedidoResp.json()) as { data: { contact: { id: string } } })
+    .data.contact.id;
+
+  await page.goto(`/app/contacts/${semPedidoId}`);
+  const vazio = page.getByTestId("vazio-visao-comercial");
+  await expect(vazio).toBeVisible({ timeout: 30_000 });
+  await expect(vazio).toContainText("Ainda sem compras registradas.");
+  const atalho = vazio.getByRole("button", { name: "Ver todos os pedidos" });
+  await expect(atalho).toBeVisible();
+  await atalho.click();
+  await expect(page.getByRole("tab", { name: "Pedidos" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/app/contacts/${semPedidoId}`));
+
+  // 2) Contato só com rascunho: é vazio de compra válida, mas o atalho existe.
+  const rascunhoResp = await page.request.post("/api/v1/contacts", {
+    data: { display_name: `Cliente Rascunho ${sufixo}`, source: "manual", cidade: "Mafra", uf: "SC" },
+  });
+  expect(rascunhoResp.status(), "não deu para semear o contato com rascunho").toBe(201);
+  const rascunhoId = ((await rascunhoResp.json()) as { data: { contact: { id: string } } }).data
+    .contact.id;
+  await semearPedido(page, `Rascunho ${sufixo}`, {
+    produtoId,
+    contactId: rascunhoId,
+    status: "rascunho",
+    precoCents: 99999,
+  });
+
+  await page.goto(`/app/contacts/${rascunhoId}`);
+  const vazioRascunho = page.getByTestId("vazio-visao-comercial");
+  await expect(vazioRascunho).toBeVisible({ timeout: 30_000 });
+  await expect(vazioRascunho).toContainText("Rascunhos e cancelados não contam como compra");
+  await expect(vazioRascunho.getByRole("button", { name: "Ver todos os pedidos" })).toBeVisible();
+});
+
 test("cliente 360: atalhos do bloco sem título trocam de aba de verdade", async ({ page }) => {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
