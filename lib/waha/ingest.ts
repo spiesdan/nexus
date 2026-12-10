@@ -12,6 +12,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { audit } from "@/lib/audit";
+import { interceptarVinculoDeTelefone, telefoneMascarado } from "@/lib/auth/vinculo-de-telefone";
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
 import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
@@ -636,6 +637,53 @@ async function handleInbound(
   if (!ehEnderecavel(parsed)) {
     await avisarChatNaoReconhecido(admin, session.organization_id, session.id, chatId, "inbound");
     return;
+  }
+
+  // ── VÍNCULO TELEFONE↔USUÁRIO: ANTES de qualquer contato ───────────────────
+  //
+  // O ato 2 do vínculo chega como mensagem do telefone P com o código. Se isto
+  // rodasse depois de `upsertContact`/`upsertConversation`, o número viraria
+  // contato, a conversa nasceria e o lead seria criado — a própria coisa que o
+  // desenho proíbe. Por isso intercepta aqui, com o telefone do remetente em
+  // mãos e antes da primeira escrita de CRM. Quando há código, o retorno é
+  // antecipado: não grava `messages`, não cria preview, não chama o agente.
+  if (parsed.kind === "phone") {
+    const vinculo = await interceptarVinculoDeTelefone({
+      admin,
+      organizationId: session.organization_id,
+      channelSessionId: session.id,
+      telefone: parsed.phone,
+      texto,
+      externalId: p.id ?? null,
+      origem: "inbound",
+    });
+
+    if (vinculo.interceptado) {
+      if (vinculo.resultado === "vinculo_pendente") {
+        await audit({
+          action: "phone_link.received",
+          organizationId: session.organization_id,
+          resourceType: "user_phone",
+          requestId,
+          metadata: {
+            user_id: vinculo.user_id,
+            telefone: telefoneMascarado(vinculo.telefone_e164),
+            external_id: p.id,
+            // Aprovação in-app é o ato 3; até lá, nada autoriza escrita.
+            status: "pending",
+          },
+        });
+      } else if (vinculo.resultado !== "ja_consumido") {
+        await audit({
+          action: "phone_link.refused",
+          organizationId: session.organization_id,
+          resourceType: "user_phone",
+          requestId,
+          metadata: { reason: vinculo.resultado, external_id: p.id },
+        });
+      }
+      return;
+    }
   }
 
   const contactId = await upsertContact(
