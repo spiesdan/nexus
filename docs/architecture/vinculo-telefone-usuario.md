@@ -51,6 +51,13 @@ Aprovar sem exibir o número em E.164 legível não vale. A prova de MFA é
   telefone real vem de `remoteJidAlt`) e para `fromMe` no self-chat: no
   self-host o número da empresa é o do dono, e `fromMe` só intercepta quando o
   chat normaliza para `channel_sessions.phone_number`.
+- **O self-chat depende de `phone_number` gravado.** Onboarding (GET e POST),
+  health e cron persistem o número observado com `gravarNumeroObservadoDaSessao`
+  (mesma regra de validade de `numeroObservadoDaSessao`). Instalação fresca não
+  fica mais com a coluna nula até alguém abrir o detalhe do canal.
+- **Redação que falha não vira 200.** `redigirCodigoNoWebhookLog` aceita
+  `raw_body` nulo e lança `ErroDeRedacaoDoWebhook` se não conseguir gravar; as
+  rotas devolvem 5xx para o provedor reentregar.
 - **Recusa de número já ativo é genérica.** A resposta não distingue "é de
   outro usuário" de "não deu".
 - **3 tentativas erradas matam a proposta.** Só `vincular AB12 123456` conta; o

@@ -33,6 +33,10 @@
  * que ele está de fato atendendo agora.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { logger } from "@/lib/logger";
+
 /** O estado em que o `me` do transporte descreve o aparelho de verdade. */
 const STATUS_EM_QUE_O_NUMERO_VALE = "WORKING";
 
@@ -52,4 +56,50 @@ export function numeroObservadoDaSessao(input: {
   // JID sem parte local (`@c.us`) não descreve aparelho nenhum: manter o que
   // está gravado é melhor que apagar o único dado que a tela tinha.
   return numero || input.gravado;
+}
+
+/**
+ * Persiste o número observado, quando ele VALE.
+ *
+ * O onboarding criava a sessão com `phone_number` nulo e ninguém o preenchia no
+ * pareamento: só o GET de detalhe do canal fazia isso. Numa instalação fresca o
+ * self-chat do `fromMe` (o número da empresa é o do dono) não era reconhecido, e
+ * o código de vínculo virava contato/conversa. Este helper é o caminho único
+ * para onboarding, health e cron — todos reusam a mesma regra de validade.
+ *
+ * Sem observação válida devolve `null` e NÃO apaga o que já estava gravado.
+ */
+export async function gravarNumeroObservadoDaSessao(input: {
+  client: SupabaseClient;
+  organizationId: string;
+  sessionId?: string | null;
+  wahaSessionName?: string | null;
+  jid: string | null | undefined;
+  statusAoVivo: string | null | undefined;
+}): Promise<string | null> {
+  const numero = numeroObservadoDaSessao({
+    jid: input.jid,
+    statusAoVivo: input.statusAoVivo,
+    gravado: null,
+  });
+  if (!numero) return null;
+
+  let query = input.client
+    .from("channel_sessions")
+    .update({ phone_number: numero })
+    .eq("organization_id", input.organizationId);
+  if (input.sessionId) query = query.eq("id", input.sessionId);
+  else if (input.wahaSessionName) query = query.eq("waha_session_name", input.wahaSessionName);
+  else return null;
+
+  const { error } = await query;
+  if (error) {
+    logger.warn("canal: não consegui gravar o número observado da sessão", {
+      organization_id: input.organizationId,
+      session_id: input.sessionId ?? null,
+      detail: error.message,
+    });
+    return null;
+  }
+  return numero;
 }

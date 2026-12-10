@@ -15,6 +15,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { respostaSeFalhaDeRedacao } from "@/lib/waha/erro-de-redacao";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -177,6 +178,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     await dispatchWahaEvent(admin, session, contrato.envelope, requestId);
   } catch (err) {
+    // Redação que falha deixou o código no corpo cru; devolver 200 faria o
+    // provedor riscar o evento como entregue. 5xx pede reentrega.
+    const respostaDeRedacao = respostaSeFalhaDeRedacao(err, requestId);
+    if (respostaDeRedacao) {
+      logger.error("[waha.webhook] redação do código de vínculo falhou", {
+        request_id: requestId,
+      });
+      return respostaDeRedacao;
+    }
     console.error("[waha.webhook] handler failed", err);
   }
 

@@ -36002,6 +36002,9 @@ create unique index if not exists user_phones_um_pendente_por_usuario
   on public.user_phones (organization_id, user_id)
   where status = 'pending';
 
+create index if not exists user_phones_org_phone_idx
+  on public.user_phones (organization_id, phone_e164);
+
 create index if not exists user_phones_org_user_idx
   on public.user_phones (organization_id, user_id, status);
 

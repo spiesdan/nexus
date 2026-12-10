@@ -538,9 +538,17 @@ async function contarTentativaErrada(
  * por `authenticated`. A linha é achada pelo índice `(org, provider,
  * external_id)`, e TODAS as reentregas do mesmo evento perdem o código.
  *
- * Falha aqui não derruba o vínculo: a mensagem já não foi gravada. O erro é
- * logado porque significa que a cópia crua ficou.
+ * Falha aqui NÃO pode virar 200: a cópia crua ficou com o código, e engolir o
+ * erro faz o provedor riscar o evento como entregue. O chamador recebe
+ * `ErroDeRedacaoDoWebhook` e devolve 5xx para haver reentrega.
  */
+export class ErroDeRedacaoDoWebhook extends Error {
+  constructor(motivo: string) {
+    super(`não foi possível redigir o código do webhook: ${motivo}`);
+    this.name = "ErroDeRedacaoDoWebhook";
+  }
+}
+
 export async function redigirCodigoNoWebhookLog(args: {
   admin: SupabaseClient;
   organizationId: string;
@@ -565,10 +573,11 @@ export async function redigirCodigoNoWebhookLog(args: {
       external_id: args.externalId,
       detail: error.message,
     });
-    return;
+    throw new ErroDeRedacaoDoWebhook("leitura falhou");
   }
 
-  const redigirTexto = (texto: string) => texto.split(args.codigo).join("[código de vínculo]");
+  const redigirTexto = (texto: string | null): string | null =>
+    typeof texto === "string" ? texto.split(args.codigo).join("[código de vínculo]") : null;
   const redigirValor = (valor: unknown): unknown => {
     if (typeof valor === "string") return redigirTexto(valor);
     if (Array.isArray(valor)) return valor.map(redigirValor);
@@ -584,7 +593,7 @@ export async function redigirCodigoNoWebhookLog(args: {
 
   for (const linha of (data ?? []) as unknown as Array<{
     id: string;
-    raw_body: string;
+    raw_body: string | null;
     payload_parsed: unknown;
   }>) {
     const { error: erroUpdate } = await args.admin
@@ -602,6 +611,7 @@ export async function redigirCodigoNoWebhookLog(args: {
         external_id: args.externalId,
         detail: erroUpdate.message,
       });
+      throw new ErroDeRedacaoDoWebhook("atualização falhou");
     }
   }
 }

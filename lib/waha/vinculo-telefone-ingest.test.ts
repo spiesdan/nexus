@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 
 import { hashComSegredo } from "@/lib/auth/vinculo-de-telefone";
+import { gravarNumeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { env } from "@/lib/env";
 import { dispatchWahaEvent, type WahaEnvelope } from "@/lib/waha/ingest";
 
@@ -191,5 +192,112 @@ describe("vínculo no ingest", () => {
       phone_e164: "+5511987654321",
       status: "pending",
     });
+  });
+
+  it("sessão recém-criada (phone_number null) grava no onboarding e o self-chat intercepta", async () => {
+    const db = new FakeDb();
+    db.tabelas.channel_sessions = [
+      { id: "sessao-canal-1", organization_id: "org-1", phone_number: null },
+    ];
+    db.tabelas.user_phone_challenges = [desafio()];
+
+    // É o que o GET do onboarding faz ao ver WORKING depois do QR: sem isto a
+    // coluna fica nula e o fromMe do self-chat nunca é reconhecido.
+    const telefone = await gravarNumeroObservadoDaSessao({
+      client: db.client() as never,
+      organizationId: "org-1",
+      sessionId: "sessao-canal-1",
+      jid: "5511987654321@c.us",
+      statusAoVivo: "WORKING",
+    });
+    expect(telefone).toBe("5511987654321");
+    expect(db.tabelas.channel_sessions![0]!.phone_number).toBe("5511987654321");
+
+    await dispatchWahaEvent(
+      db.client() as never,
+      { id: "sessao-canal-1", organization_id: "org-1", phone_number: telefone } as never,
+      envelope({
+        id: "true_5511987654321@c.us_FRESH",
+        from: "5511987654321@c.us",
+        fromMe: true,
+        body: "vincular AB12 123456",
+        type: "chat",
+        timestamp: Math.floor(Date.now() / 1000),
+      }),
+      "req-fresh",
+    );
+
+    expect(db.tabelas.messages ?? []).toHaveLength(0);
+    expect(db.tabelas.user_phone_challenges![0]!.status).toBe("consumed");
+    expect(db.tabelas.user_phones![0]).toMatchObject({
+      user_id: "user-1",
+      phone_e164: "+5511987654321",
+      status: "pending",
+    });
+  });
+
+  it("redige o código no webhook_events_log (raw_body e payload_parsed)", async () => {
+    const db = new FakeDb();
+    db.tabelas.user_phone_challenges = [desafio()];
+    db.tabelas.webhook_events_log = [
+      {
+        id: "log-1",
+        organization_id: "org-1",
+        provider: "waha",
+        external_id: "evt-red",
+        raw_body: JSON.stringify({ payload: { body: "vincular AB12 123456" } }),
+        payload_parsed: { payload: { body: "vincular AB12 123456" } },
+      },
+    ];
+
+    await dispatchWahaEvent(
+      db.client() as never,
+      { id: "sessao-canal-1", organization_id: "org-1", phone_number: "+5531999990000" } as never,
+      envelope({
+        id: "evt-red",
+        from: "5511987654321@c.us",
+        body: "vincular AB12 123456",
+        type: "chat",
+        timestamp: Math.floor(Date.now() / 1000),
+      }),
+      "req-red",
+    );
+
+    const log = db.tabelas.webhook_events_log![0]!;
+    expect(log.raw_body).toContain("[código de vínculo]");
+    expect(log.raw_body).not.toContain("123456");
+    expect(JSON.stringify(log.payload_parsed)).not.toContain("123456");
+  });
+
+  it("raw_body nulo não derruba a redação do payload", async () => {
+    const db = new FakeDb();
+    db.tabelas.user_phone_challenges = [desafio()];
+    db.tabelas.webhook_events_log = [
+      {
+        id: "log-2",
+        organization_id: "org-1",
+        provider: "waha",
+        external_id: "evt-null",
+        raw_body: null,
+        payload_parsed: { payload: { body: "vincular AB12 123456" } },
+      },
+    ];
+
+    await dispatchWahaEvent(
+      db.client() as never,
+      { id: "sessao-canal-1", organization_id: "org-1", phone_number: "+5531999990001" } as never,
+      envelope({
+        id: "evt-null",
+        from: "5511987654321@c.us",
+        body: "vincular AB12 123456",
+        type: "chat",
+        timestamp: Math.floor(Date.now() / 1000),
+      }),
+      "req-null",
+    );
+
+    const log = db.tabelas.webhook_events_log![0]!;
+    expect(log.raw_body).toBeNull();
+    expect(JSON.stringify(log.payload_parsed)).toContain("[código de vínculo]");
   });
 });

@@ -6,9 +6,11 @@ import { env } from "@/lib/env";
 
 import {
   emitirCodigoDeVinculo,
+  ErroDeRedacaoDoWebhook,
   hashComSegredo,
   intencaoDeVinculo,
   interceptarVinculoDeTelefone,
+  redigirCodigoNoWebhookLog,
   telefoneMascarado,
 } from "./vinculo-de-telefone";
 
@@ -179,6 +181,48 @@ function desafio(over: Row = {}): Row {
     ...over,
   };
 }
+
+describe("redação do webhook", () => {
+  it("falha de update vira erro explícito, não sucesso silencioso", async () => {
+    const admin = {
+      from: (tabela: string) =>
+        tabela === "webhook_events_log"
+          ? {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    eq: () => ({
+                      order: () => ({
+                        limit: () =>
+                          Promise.resolve({
+                            data: [{ id: "log-1", raw_body: "vincular AB12 123456", payload_parsed: null }],
+                            error: null,
+                          }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+              update: () => ({
+                eq: () => ({
+                  eq: () => Promise.resolve({ error: { message: "boom" } }),
+                }),
+              }),
+            }
+          : {},
+    } as unknown as SupabaseClient;
+
+    await expect(
+      redigirCodigoNoWebhookLog({
+        admin,
+        organizationId: "org-1",
+        externalId: "evt-1",
+        provider: "canal",
+        codigo: "123456",
+      }),
+    ).rejects.toBeInstanceOf(ErroDeRedacaoDoWebhook);
+  });
+});
 
 describe("emissão", () => {
   it("invalida o pending anterior e grava só o hash", async () => {

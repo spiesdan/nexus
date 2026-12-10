@@ -236,6 +236,12 @@ describe('adapter WAHA', () => {
       expect(h).toEqual({ reachable: true, status: 'STOPPED', detail: null });
     });
 
+    it('WORKING devolve o JID do aparelho para o health gravar phone_number', async () => {
+      stubWaha({ status: 'WORKING', me: { id: '5511987654321@c.us' } });
+      const h = await getAdapter('waha').checkHealth!({ organizationId: ORG, sessionRef: 'org_x' });
+      expect(h.jidDoSessao).toBe('5511987654321@c.us');
+    });
+
     it('500 fica em "não sei" — inventar estado é o que ensina a ignorar o aviso', async () => {
       stubWahaHttp(500);
       const h = await getAdapter('waha').checkHealth!({ organizationId: ORG, sessionRef: 'org_x' });

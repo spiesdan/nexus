@@ -336,6 +336,13 @@ export interface ChannelHealth {
   /** Detalhe do erro, para o corpo do aviso. Nunca credencial. */
   detail: string | null;
   /**
+   * JID do aparelho que a sessão atende AGORA (`5511…@c.us`), quando o canal
+   * expõe. É a observação que o health usa para persistir `phone_number` — sem
+   * ele, instalação nova fica com a coluna nula e o self-chat do `fromMe` não
+   * reconhece o número da empresa.
+   */
+  jidDoSessao?: string | null;
+  /**
    * Qualidade do NÚMERO na plataforma (GREEN/YELLOW/RED/UNKNOWN), quando o
    * canal a expõe. `null`/ausente = este canal não responde essa pergunta.
    *
