@@ -95,6 +95,10 @@ CRONS="
 */5 * * * *|60|api/v1/cron/agenda-google-push
 */15 * * * *|60|api/v1/cron/risk-watcher
 */30 * * * *|60|api/v1/cron/contact-phones
+# Relatório diário do dono: o tick é de 10 min, mas o envio só sai a partir das
+# 18:00 no fuso da organização e uma vez por dia (daily_report_sends). O tick
+# curto dá retry no mesmo dia quando o canal estava fora.
+*/10 * * * *|120|api/v1/cron/relatorio-diario
 17 * * * *|60|api/v1/cron/contact-proposals-watcher
 # 17:00 em Brasília = 20:00 UTC. O scheduler roda com TZ=UTC de propósito
 # (todos os outros crons foram escritos nessa régua); mudar o TZ do contêiner

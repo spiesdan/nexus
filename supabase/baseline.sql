@@ -35888,6 +35888,39 @@ revoke all on function public.fn_frota_grafias_nao_vinculadas(uuid, int) from an
 grant execute on function public.fn_frota_grafias_nao_vinculadas(uuid, int) to authenticated;
 grant execute on function public.fn_frota_grafias_nao_vinculadas(uuid, int) to service_role;
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 0376 — Relatório diário: um envio por organização e por dia
+--
+-- Corpo em `supabase/migrations/20261210120000_0376_relatorio_diario_envios.sql`.
+-- Unique (organization_id, dia) é a idempotência do envio das 18:00; message_id
+-- só existe depois do aceite do provedor. Só service role.
+-- ─────────────────────────────────────────────────────────────────────────────
+create table if not exists public.daily_report_sends (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  dia date not null,
+  status text not null default 'enviando',
+  contact_id uuid references public.contacts(id) on delete set null,
+  conversation_id uuid references public.conversations(id) on delete set null,
+  message_id uuid references public.messages(id) on delete set null,
+  erro text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint daily_report_sends_status_check
+    check (status in ('enviando', 'enviado', 'falhou')),
+  constraint daily_report_sends_org_dia_key unique (organization_id, dia)
+);
+
+create index if not exists daily_report_sends_org_updated_idx
+  on public.daily_report_sends (organization_id, updated_at desc);
+
+alter table public.daily_report_sends enable row level security;
+revoke all on public.daily_report_sends from public, anon, authenticated;
+grant all on public.daily_report_sends to service_role;
+
+comment on table public.daily_report_sends is
+  'Um envio do relatório diário por organização e dia. Unique (organization_id, dia) é a idempotência; message_id só existe depois do aceite do provedor. Só service role.';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES
