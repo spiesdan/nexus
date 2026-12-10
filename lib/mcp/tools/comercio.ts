@@ -18,7 +18,10 @@ import { fichaDoProduto } from "@/lib/catalogo/ficha-do-produto";
 
 import type { McpToolDefinition } from "../types";
 import { buscarComRelaxamento, normalizar, type Achado } from "@/lib/catalogo/busca";
+import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
+import { diaNoFuso } from "@/lib/comercial/inteligencia";
+import { fusoValido } from "@/lib/comercial/visao-do-mes";
 import { precoDeVitrine } from "@/lib/schemas/produtos";
 
 // ---------------------------------------------------------------------------
@@ -61,6 +64,80 @@ export const crmListContactOrders: McpToolDefinition<typeof pedidosInputShape> =
         // deixar o modelo concluir que o cliente nunca comprou.
         ...(p.is_anonymized ? { aviso: "pedido anonimizado a pedido do titular" } : {}),
       })),
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// resumo de vendas da loja
+// ---------------------------------------------------------------------------
+
+const dataIsoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "date usa AAAA-MM-DD")
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, "date inválida");
+
+const resumoDeVendasInputShape = {
+  period: z
+    .enum(["day", "month"])
+    .optional()
+    .default("day")
+    .describe('Período do resumo: "day" (o dia) ou "month" (o mês inteiro). Padrão: day.'),
+  date: dataIsoSchema
+    .optional()
+    .describe("Data de referência no formato AAAA-MM-DD, no fuso da organização. Padrão: hoje."),
+};
+
+export const crmSalesSummary: McpToolDefinition<typeof resumoDeVendasInputShape> = {
+  name: "crm_sales_summary",
+  description:
+    "Resume as vendas da loja: quanto foi vendido, quantos pedidos e o ticket médio no dia ou no mês, " +
+    "além do total do mês. Usa a mesma agregação do painel, no fuso da organização. Devolve zeros " +
+    "quando não há venda; nunca inventa número.",
+  inputSchema: resumoDeVendasInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    const { data: org, error: erroOrg } = await ctx.supabase
+      .from("organizations")
+      .select("timezone")
+      .eq("id", ctx.organizationId)
+      .maybeSingle();
+    if (erroOrg) throw new Error(`ler_timezone_falhou: ${erroOrg.message}`);
+
+    const fuso = fusoValido((org as unknown as { timezone?: string | null } | null)?.timezone ?? null);
+    const hoje = diaNoFuso(new Date().toISOString(), fuso);
+    const dataReferencia = input.date ?? hoje;
+    const mes = dataReferencia.slice(0, 7);
+
+    // A MESMA fonte do /api/v1/home/mes e dos Indicadores. A janela começa no
+    // mês pedido: o resumo não precisa dos 13 meses da home, só do mês e do dia.
+    const { agregados } = await agregadosDoMes({
+      supabase: ctx.supabase,
+      orgId: ctx.organizationId,
+      mes,
+      fuso,
+      hoje,
+      inicioJanela: `${mes}-01`,
+    });
+
+    const doDia = agregados.serieDiaria.find((p) => p.dia === dataReferencia);
+    const doMes = input.period === "month";
+    const vendido = doMes ? agregados.vendidoMes : (doDia?.cents ?? 0);
+    const qtd = doMes ? agregados.qtdMes : (doDia?.qtd ?? 0);
+
+    return {
+      vendido_cents: vendido,
+      qtd_pedidos: qtd,
+      ticket_medio_cents: qtd === 0 ? 0 : Math.round(vendido / qtd),
+      vendido_mes_cents: agregados.vendidoMes,
+      qtd_mes: agregados.qtdMes,
+      data_referencia: dataReferencia,
+      timezone: fuso,
     };
   },
 };

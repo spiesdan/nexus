@@ -27,7 +27,8 @@ export interface AgregadosIndicadores {
   mes: string;
   vendidoMes: number;
   qtdMes: number;
-  serieDiaria: { dia: string; cents: number }[];
+  /** `qtd` é a contagem do dia; o painel usa só `cents`, o resumo MCP usa os dois. */
+  serieDiaria: { dia: string; cents: number; qtd: number }[];
   metaLoja: number | null;
   metasVendedores: Record<string, number>;
   ranking: { vendedorId: string; total: number; qtd: number; ticket: number; clientes: number }[];
@@ -185,7 +186,7 @@ export async function agregadosDoMes(args: {
       mes,
       vendidoMes: totais.total_cents,
       qtdMes: totais.qtd,
-      serieDiaria: serie.map((s) => ({ dia: s.dia, cents: s.total_cents })),
+      serieDiaria: serie.map((s) => ({ dia: s.dia, cents: s.total_cents, qtd: s.qtd })),
       metaLoja,
       metasVendedores,
       ranking,

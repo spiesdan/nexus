@@ -22,6 +22,7 @@ function ag(mes: string, vendasPorDia: number[]): AgregadosIndicadores {
   const serieDiaria = vendasPorDia.map((cents, i) => ({
     dia: `${mes}-${String(i + 1).padStart(2, "0")}`,
     cents,
+    qtd: cents > 0 ? 1 : 0,
   }));
   return {
     mes,
