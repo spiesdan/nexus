@@ -23,9 +23,20 @@ vi.mock("@/lib/automation/start-conversation", () => ({
 vi.mock("@/lib/relatorios/diario", () => ({
   montarRelatorioDiario: vi.fn(),
 }));
+/**
+ * O teste pergunta a CAPACIDADE, não o provider (invariante 1 da doutrina de
+ * canal): o fake de `channel_sessions` devolve um identificador neutro e o
+ * mock decide se o canal entrega texto livre fora da janela. A matriz
+ * provider→capacidade tem teste próprio em `lib/channels/`.
+ */
+vi.mock("@/lib/channels/capabilities", () => ({
+  capabilitiesOf: vi.fn(() => ({ freeformOutsideWindow: true })),
+  DEFAULT_CHANNEL_PROVIDER: "sessao-teste",
+}));
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
+import { capabilitiesOf } from "@/lib/channels/capabilities";
 import { montarRelatorioDiario, type RelatorioDiario } from "@/lib/relatorios/diario";
 import {
   enviarRelatorioDiario,
@@ -148,7 +159,7 @@ function adminFalso(opts: {
         return { data: { id: ORG, timezone: opts.timezone ?? "America/Sao_Paulo", settings: opts.settings }, error: null };
       }
       if (tabela === "channel_sessions" && operacao === "select") {
-        return { data: { id: "sessao-1", provider: opts.provider ?? "waha" }, error: null };
+        return { data: { id: "sessao-1", provider: opts.provider ?? "sessao-teste" }, error: null };
       }
       if (tabela === "conversations" && operacao === "select") {
         return { data: { id: "conv-1", last_inbound_at: opts.ultimoInbound ?? null }, error: null };
@@ -200,6 +211,7 @@ const DEPOIS_DAS_18 = new Date("2026-12-10T21:05:00Z"); // 18:05 em São Paulo
 const ANTES_DAS_18 = new Date("2026-12-10T20:00:00Z"); // 17:00 em São Paulo
 
 beforeEach(() => {
+  vi.mocked(capabilitiesOf).mockReturnValue({ freeformOutsideWindow: true } as never);
   vi.mocked(sendMessageHandler).mockReset();
   vi.mocked(ensureConversation).mockReset();
   vi.mocked(sessaoProntaParaEnvio).mockReset();
@@ -354,10 +366,10 @@ describe("enviarRelatorioDiario", () => {
   });
 
   it("canal oficial com a janela de 24h fechada não finge enviado", async () => {
+    vi.mocked(capabilitiesOf).mockReturnValue({ freeformOutsideWindow: false } as never);
     const admin = adminFalso({
       settings: ATIVO,
       contatoExistente: { id: CONTATO, organization_id: ORG, phone_number: "+5547996751010" },
-      provider: "meta_cloud",
       ultimoInbound: null,
     });
 
@@ -370,10 +382,10 @@ describe("enviarRelatorioDiario", () => {
   });
 
   it("canal oficial com o dono tendo falado nas últimas 24h envia", async () => {
+    vi.mocked(capabilitiesOf).mockReturnValue({ freeformOutsideWindow: false } as never);
     const admin = adminFalso({
       settings: ATIVO,
       contatoExistente: { id: CONTATO, organization_id: ORG, phone_number: "+5547996751010" },
-      provider: "meta_cloud",
       ultimoInbound: "2026-12-10T20:30:00Z",
     });
 
