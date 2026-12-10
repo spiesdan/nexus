@@ -60,6 +60,7 @@ import {
   crmSalesSummary,
   crmSearchProducts,
 } from "./comercio";
+import { crmGetInvoice, crmLastInvoice, crmListInvoices } from "./fiscal";
 import { crmListPrivacyRequests } from "./privacidade";
 import { crmDailyReport } from "./relatorio-diario";
 import {
@@ -133,6 +134,9 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmSendProductPhoto,
   commercialCreateOrder,
   commercialDeliveryStatus,
+  crmLastInvoice,
+  crmGetInvoice,
+  crmListInvoices,
   crmListPrivacyRequests,
   crmDailyReport,
   // read — organizar a operação (W4)
