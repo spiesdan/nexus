@@ -3,7 +3,7 @@
  *
  * A spec e2e de `capacidades-do-agente` só roda na suíte critical. Quando o
  * teto subiu de 30 para 31 e o pacote "Atender" ganhou `crm_daily_report`, a
- * conta 9 + 24 deixou de estourar por 1 e passou a estourar por 2 — a recusa
+ * união deixou de estourar por 1 e passou a estourar por 2 — a recusa
  * continuou correta, mas o texto da tela e o pressuposto de "desligar uma
  * capacidade libera a vaga" quebraram só no push da main.
  *

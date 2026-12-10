@@ -193,14 +193,15 @@ test.describe("Configurar o que o agente pode fazer", () => {
 
     // O TETO ENTRA NA JORNADA (issue #162), e entra antes do clique.
     //
-    // "Atender" exige 18 vagas (17 automáticas + a crítica que o pacote
-    // deliberadamente NÃO liga). Com as 8 do seed dá 26, acima do teto.
+    // "Atender" exige as automáticas mais a crítica que o pacote deliberadamente
+    // NÃO liga; com o seed dá acima do teto.
     //
-    // ⚠️ AS 8 SÃO O QUE MANTÉM ESTE CASO VIVO. Eram 3, e 3 + 18 = 21 estourava o
-    // teto de 20. Quando o teto foi para 25 essas mesmas 21 passaram a caber: a
+    // ⚠️ O SEED É O QUE MANTÉM ESTE CASO VIVO. Eram 3, e 3 + o pacote de então
+    // estourava o teto. Quando o teto subiu, aquela conta passou a caber: a
     // recusa nunca aconteceria e o caso viraria um clique que sempre dá certo —
     // verde sem medir nada, que é o pior desfecho para um teste de recusa.
-    // As 5 novas estão FORA de "Atender", senão a união seria menor que a soma.
+    // As capacidades extras estão FORA de "Atender", senão a união seria menor
+    // que a soma.
     //
     // Antes da correção a tela aceitava o pacote, chegava a 20 exatas e deixava
     // o checkbox da crítica DESABILITADO — prometia uma escolha que o produto
