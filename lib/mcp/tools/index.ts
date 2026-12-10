@@ -55,6 +55,8 @@ import {
   crmGetProductPhotos,
   crmSendProductPhoto,
   crmListContactOrders,
+  crmListOrders,
+  crmStockSummary,
   crmSalesSummary,
   crmSearchProducts,
 } from "./comercio";
@@ -122,6 +124,8 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmGetOrgMemory,
   crmSaveOrgMemory,
   crmListContactOrders,
+  crmListOrders,
+  crmStockSummary,
   crmSalesSummary,
   crmSearchProducts,
   crmGetProductPhotos,
