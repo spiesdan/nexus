@@ -39,7 +39,7 @@ o que o spec realmente abre.
 
 | #   | Jornada (texto do prompt)                                                                  | Specs | `test()` no arquivo | ✓   | ✘   | esperado | pulado |
 | --- | ------------------------------------------------------------------------------------------ | ----- | ------------------- | --- | --- | -------- | ------ |
-| J1  | login, recuperação de acesso, MFA e convite de usuário                                     | 6     | 23                  | 23  | 0   | 0        | 0      |
+| J1  | login, recuperação de acesso, MFA e convite de usuário                                     | 7     | 24                  | 24  | 0   | 0        | 0      |
 | J2  | onboarding do tenant, configuração de funil, equipe, WhatsApp, Nuvemshop e IA              | 2     | 14                  | 14  | 0   | 0        | 0      |
 | J3  | captura, qualificação e atribuição de lead                                                 | 9     | 15                  | 14  | 1   | 0        | 0      |
 | J4  | mover lead entre etapas, agendar próximo passo e registrar resultado                       | 17    | 57                  | 59  | 0   | 0        | 2      |

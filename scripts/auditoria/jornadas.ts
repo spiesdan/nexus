@@ -134,6 +134,10 @@ export const JORNADAS: Jornada[] = [
       "password-recovery",
       "reset-password-mfa",
       "mfa-opcional",
+      // O vínculo telefone-usuário é a prova real da sessão com MFA fresca:
+      // listar só o próprio, aprovar/revogar/recusar exigindo admin + aal2.
+      // É login e MFA, não uma tela de cadastro.
+      "vinculo-telefone-api",
       "invite-lifecycle",
       "signup-journey",
     ],

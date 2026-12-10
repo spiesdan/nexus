@@ -26,11 +26,11 @@ segredo: identifica UMA proposta e permite debitar a tentativa errada nela.
 | Método e rota | Estado | O que faz |
 |---|---|---|
 | `POST /api/v1/me/phone-links` | **neste PR** | emite o código na sessão `aal2`; devolve `{ code, expires_at, instructions }` **uma única vez** |
-| `GET /api/v1/me/phone-links` | PR B | `{ phone_links: [...] }`; item: `id, phone_e164, phone_masked, status, created_at, approved_at, revoked_at, challenge_expires_at` |
-| `POST /api/v1/me/phone-links/approve` | PR B | corpo só `{ id }`; ativa com MFA fresca vinda da SESSÃO (nunca do corpo) |
-| `POST /api/v1/me/phone-links/reject` | PR B | corpo só `{ id }`; apaga o `pending`; sem prova responde erro claro |
-| `POST /api/v1/me/phone-links/revoke` | PR B | corpo só `{ id }`; revoga o próprio vínculo |
-| `POST /api/v1/admin/phone-links/:id/revoke` | PR B | platform admin revoga (celular perdido), rota separada |
+| `GET /api/v1/me/phone-links` | **neste PR** | `{ phone_links: [...] }`; item: `id, phone_e164, phone_masked, status, created_at, approved_at, revoked_at, challenge_expires_at`. Só os do próprio usuário; `no-store`. |
+| `POST /api/v1/me/phone-links/:id/approve` | **neste PR** | corpo só `{ id }`; `pending → active` condicional, com MFA fresca da SESSÃO (nunca do corpo) e papel admin |
+| `POST /api/v1/me/phone-links/:id/reject` | **neste PR** | corpo só `{ id }`; apaga o `pending` do próprio usuário; exige a mesma MFA fresca |
+| `POST /api/v1/me/phone-links/:id/revoke` | **neste PR** | corpo só `{ id }`; `active → revoked` com data e motivo; exige a mesma MFA fresca |
+| `POST /api/v1/admin/phone-links/:id/revoke` | PR seguinte | platform admin revoga (celular perdido), rota separada |
 
 O código **nunca mais é recuperável**: o GET não devolve código, gerar outro mata
 o anterior, e a resposta do POST é `Cache-Control: no-store`. `/challenge` é
@@ -40,6 +40,18 @@ Aprovar sem exibir o número em E.164 legível não vale. A prova de MFA é
 `aal2` fresco da sessão; o corpo nunca carrega código, senha ou fator.
 
 ## Decisões de implementação
+
+- **As três mutações exigem papel `admin` e MFA fresca da sessão**; o GET basta
+  ser membro, porque lista só o que já é do próprio usuário. O corpo carrega só
+  `{ id }`, e o id do corpo precisa bater
+  com o do caminho; organização e usuário saem do cookie resolvido pelo guard.
+  Vínculo de outra pessoa, de outra organização ou inexistente responde o MESMO
+  404, e repetir aprovar/revogar no próprio vínculo é idempotente.
+- **Toda mutação audita** (`phone_link.approved|rejected|revoked`), com o
+  telefone mascarado; o código nunca entra.
+- **A recusa também pede MFA:** apagar um pedido que nasceu de um código vazado
+  é decisão de segurança. A tela do #1209 precisa elevar a sessão antes de
+  recusar e revogar, como já faz para aprovar.
 
 - **`verified_session_id` é a `channel_sessions.id`** do número que recebeu o
   código, não a sessão de auth que o pediu. Se a organização trocar de número,
@@ -69,10 +81,10 @@ Aprovar sem exibir o número em E.164 legível não vale. A prova de MFA é
   `revoked_at`.
 - **MFA fresca:** TOTP provado nos últimos 5 minutos. Quem ainda não cadastrou
   segundo fator reconfirma a senha no mesmo pedido — o mínimo explícito, sem
-  inventar fator que o produto não tem. A aprovação (PR B) exige fator
-  obrigatório no servidor: sem TOTP não há aprovação.
+  inventar fator que o produto não tem. A decisão (aprovar, recusar ou revogar)
+  exige fator obrigatório no servidor: sem TOTP não há mutação.
 - **Um `pending` por usuário/org** e **um número por organização** enquanto
   não revogado (índice `status <> 'revoked'`). A troca de número revoga o antigo
-  no PR B; aqui o recebimento de outro telefone já revoga o `pending` anterior.
+  quando o novo é aprovado; aqui o recebimento de outro telefone já revoga o `pending` anterior.
 - **Segredo dedicado:** `PHONE_LINK_CODE_SECRET` (32+ chars) em `lib/env.ts`.
   Vazio desliga o vínculo em vez de cair para `INTERNAL_SECRET`.
