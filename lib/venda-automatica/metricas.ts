@@ -11,7 +11,7 @@ import { contaComoVenda } from "@/lib/comercial/dashboard";
 import type { FunilDaCampanha } from "@/lib/prospeccao/funil";
 
 import { cotaRestante } from "./elegibilidade";
-import { STATUS_DA_FILA, type StatusDaFila } from "./tipos";
+import { STATUS_DA_FILA, STATUS_QUE_CONSUMEM_COTA, type StatusDaFila } from "./tipos";
 
 export interface ResumoDaCampanha {
   dia: string;
@@ -68,10 +68,9 @@ export function resumoParcialDaFila(linhas: LinhaDaFila[], dia: string, limiteDi
   let leads_criados = 0;
   let oportunidades = 0;
 
-  const CONSUMEM = new Set([
-    "contacting", "contacted", "responded", "qualified_lead", "opportunity",
-    "order", "no_response", "not_interested", "invalid_contact", "failed",
-  ]);
+  // A lista é a do motor (`STATUS_QUE_CONSUMEM_COTA`), não uma cópia local:
+  // o painel e o relatório têm de consumir a MESMA régua de cota.
+  const CONSUMEM = new Set<StatusDaFila>(STATUS_QUE_CONSUMEM_COTA);
 
   for (const l of linhas) {
     por_status[l.status] = (por_status[l.status] ?? 0) + 1;

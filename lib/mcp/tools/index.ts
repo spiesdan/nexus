@@ -61,6 +61,7 @@ import {
   crmSearchProducts,
 } from "./comercio";
 import { crmListPrivacyRequests } from "./privacidade";
+import { crmDailyReport } from "./relatorio-diario";
 import {
   crmArchiveStage,
   crmCreateStage,
@@ -133,6 +134,7 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   commercialCreateOrder,
   commercialDeliveryStatus,
   crmListPrivacyRequests,
+  crmDailyReport,
   // read — organizar a operação (W4)
   crmListStages,
   crmListTags,
