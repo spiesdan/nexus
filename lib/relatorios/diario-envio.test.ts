@@ -255,6 +255,37 @@ describe("textoDoRelatorio", () => {
     expect(texto).toContain("impostos indisponíveis");
     expect(texto).toContain("não têm XML");
   });
+
+  it("mais de 6 cidades: o resto entra somado e a soma fecha com o total", () => {
+    const por_cidade = [
+      { cidade: "Mafra", uf: "SC", total_cents: 1000, qtd: 1 },
+      { cidade: "Rio Negro", uf: "PR", total_cents: 1000, qtd: 1 },
+      { cidade: "Itaiópolis", uf: "SC", total_cents: 1000, qtd: 1 },
+      { cidade: "Papanduva", uf: "SC", total_cents: 1000, qtd: 1 },
+      { cidade: "Canoinhas", uf: "SC", total_cents: 1000, qtd: 1 },
+      { cidade: "Três Barras", uf: "SC", total_cents: 1000, qtd: 1 },
+      { cidade: "Joinville", uf: "SC", total_cents: 500, qtd: 1 },
+      { cidade: "Sem cidade", uf: null, total_cents: 500, qtd: 1 },
+    ];
+    const total = por_cidade.reduce((s, c) => s + c.total_cents, 0);
+    const texto = textoDoRelatorio({
+      ...RELATORIO,
+      vendas: { ...RELATORIO.vendas, total_cents: total, qtd: 8, por_cidade },
+    });
+
+    // Só as cidades viram linha "• ...", então a soma do que aparece no texto
+    // (6 visíveis + a linha de resto) tem de fechar com o total de vendas.
+    const centavos = (linha: string): number => {
+      const m = /R\$\s*([\d.]+,\d{2})/.exec(linha);
+      if (!m) throw new Error(`linha sem valor: ${linha}`);
+      return Math.round(Number(m[1]!.replace(/\./g, "").replace(",", ".")) * 100);
+    };
+    const linhasDeCidade = texto.split("\n").filter((l) => l.startsWith("• "));
+    expect(linhasDeCidade).toHaveLength(7);
+    expect(linhasDeCidade[6]).toBe("• +2 cidades: R$ 10,00");
+    expect(linhasDeCidade.reduce((soma, l) => soma + centavos(l), 0)).toBe(total);
+    expect(texto).toContain(`R$ ${(total / 100).toFixed(2).replace(".", ",")} em 8 pedido(s)`);
+  });
 });
 
 describe("enviarRelatorioDiario", () => {

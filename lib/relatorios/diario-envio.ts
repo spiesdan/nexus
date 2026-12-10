@@ -105,9 +105,18 @@ export function textoDoRelatorio(r: RelatorioDiario): string {
   linhas.push(`*Relatório do dia — ${r.data_referencia}*`);
   linhas.push("");
   linhas.push(`*Vendas:* ${moeda(r.vendas.total_cents)} em ${r.vendas.qtd} pedido(s)`);
-  for (const cidade of r.vendas.por_cidade.slice(0, 6)) {
+  const cidades = r.vendas.por_cidade;
+  const CIDADES_VISIVEIS = 6;
+  for (const cidade of cidades.slice(0, CIDADES_VISIVEIS)) {
     const uf = cidade.uf ? `/${cidade.uf}` : "";
     linhas.push(`• ${cidade.cidade}${uf}: ${moeda(cidade.total_cents)} (${cidade.qtd})`);
+  }
+  // O corte não pode esconder venda: o resto entra somado, para a leitura
+  // fechar com o total do bloco de vendas.
+  const restantes = cidades.slice(CIDADES_VISIVEIS);
+  if (restantes.length > 0) {
+    const totalRestante = restantes.reduce((soma, c) => soma + c.total_cents, 0);
+    linhas.push(`• +${restantes.length} cidades: ${moeda(totalRestante)}`);
   }
   if (r.vendas.por_forma_pagamento.length > 0) {
     linhas.push(
