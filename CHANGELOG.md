@@ -8,6 +8,67 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.5.0] — 2026-12-10
+
+### Adicionado
+
+- **Aprovação, recusa e revogação do telefone vinculado** A tela do vínculo passa a ter a metade que faltava: listar os próprios
+  vínculos, aprovar o número que chegou pelo WhatsApp, recusar um pedido e
+  revogar um número ativo. Aprovar, recusar e revogar exigem papel de
+  administrador e prova de segundo fator feita agora, lida da sessão; o corpo
+  carrega só o id. O vínculo de outra pessoa responde o mesmo "não encontrado"
+  de um id inexistente, e cada mutação fica na auditoria com o telefone
+  mascarado. Sem aprovação, nada autoriza escrita pelo WhatsApp.
+
+- **Vínculo verificado entre o telefone do dono e o usuário** O sistema passa a conseguir vincular o telefone de uma pessoa ao usuário dela
+  de forma verificada: o app gera um código curto com prova de identidade no
+  turno, a pessoa envia o código pelo WhatsApp e o vínculo nasce em estado
+  **pendente de aprovação** no app. Nada é autorizado antes da aprovação: o
+  vínculo não é fator de login, não reseta senha e não substitui a verificação
+  em duas etapas.
+
+  A mensagem é `vincular AB12 123456`: um discriminador público identifica a
+  proposta e o código de 6 dígitos prova a posse. Ela é interceptada antes de
+  virar contato ou conversa — inclusive em chat `@lid` e no self-chat `fromMe` —,
+  e o código não fica no histórico, no preview, no log nem na auditoria. O código
+  aparece uma única vez no app; gerar outro invalida o anterior e o GET nunca o
+  devolve. Um número já vinculado a outra pessoa é recusado com a mesma mensagem
+  de qualquer outra recusa.
+
+### Alterado
+
+- **A carga inteira é separada de uma vez na Expedição** Na ficha da carga em montagem, o cartão "A separar" ganhou o botão
+  **Separar todos**. Um clique marca de uma vez todos os pedidos que ainda estão sem
+  separar, mostra quantos foram separados e atualiza os contadores e badges. O
+  botão some quando não há mais nada pendente e não existe "desmarcar todos": o
+  ajuste fino continua no checkbox de cada pedido.
+
+- **A Visão geral do cliente cabe no celular sem rolar a tabela** O histórico de compras do cliente, na Visão geral, deixa de ser uma tabela
+  larga no celular: cada compra vira duas linhas, com data, pedido, status, itens
+  e total visíveis de uma vez, e a paginação passa a mostrar também o intervalo
+  ("1–5 de 12"). No computador a tabela continua igual.
+
+  A Visão geral também ganha a definição de "produtos recorrentes" no bloco
+  "Como calculamos", o atalho para a aba Pedidos quando não há compra válida e um
+  esqueleto de carregamento com a forma do dossiê, em vez da lista genérica de
+  contatos.
+
+### Corrigido
+
+- **Cenário do teto deriva o seed do catálogo** O e2e do painel de capacidades prendia o cenário em "seed de 8 + Atender de
+  24". Quando o pacote ganhou as tools fiscais e chegou a 27, a união foi para 35
+  e a tela recusou por 4 vagas — a recusa estava certa, o número do teste não.
+
+  O seed agora é derivado: `teto + 1 - tamanho do pacote`, escolhendo capacidades
+  do catálogo que ficam FORA do pacote. Se o pacote cresce, o seed encolhe; se o
+  pacote sozinho já estoura o teto, ou não há nomes suficientes fora dele, o gate
+  unitário reprova com mensagem explícita — problema de produto, não para afrouxar
+  o teste.
+
+  O e2e compara o número do aviso com a margem calculada (1 vaga), mantém o
+  pacote não-meio-ligado e o fluxo de liberar a vaga. Nenhum comportamento de
+  produto mudou.
+
 ## [4.4.0] — 2026-12-10
 
 ### Adicionado
@@ -10648,7 +10709,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.4.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.5.0...HEAD
+[4.5.0]: https://github.com/spiesdan/nexus/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/spiesdan/nexus/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/spiesdan/nexus/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/spiesdan/nexus/compare/v4.1.7...v4.2.0
