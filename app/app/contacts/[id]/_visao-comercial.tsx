@@ -487,14 +487,31 @@ export function VisaoComercial({
         </h2>
 
         {semCompras ? (
-          <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
+          <div
+            className="rounded-lg border border-dashed border-border px-4 py-8 text-center"
+            data-testid="vazio-visao-comercial"
+          >
             <p className="text-sm font-medium text-text">{t("Ainda sem compras registradas.")}</p>
-            <Link
-              href={linkDoNovoPedido(contactId)}
-              className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
-            >
-              {t("Criar pedido")}
-            </Link>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+              {t(
+                "Rascunhos e cancelados não contam como compra; eles ficam na aba Pedidos.",
+              )}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4">
+              <Link
+                href={linkDoNovoPedido(contactId)}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
+              >
+                {t("Criar pedido")}
+              </Link>
+              <button
+                type="button"
+                onClick={() => onVerPedidos?.()}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-accent-ink underline underline-offset-2"
+              >
+                {t("Ver todos os pedidos")}
+              </button>
+            </div>
           </div>
         ) : (
           <>
