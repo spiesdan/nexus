@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 465)
+## Delta de handlers desde o baseline de 17/11 (419 → 466)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -824,6 +824,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Expedição — geocodificação automática | 1 | Dreno da fila `shipment.geocode_requested`/`contact.geocode_requested` do event_log: endereço completo nunca fica sem tentativa, com retry e backoff próprios. | `/api/v1/cron/geocode` |
 
 | Frota — alias de motorista | 1 | P1-4: revisão humana das grafias de `shipments.motorista_nome`; vincula, cria motorista ou ignora, sem reescrever carga. | `/api/v1/fleet/driver-aliases` |
+| Relatórios — diário | 1 | Cron das 18:00 no fuso da organização: envia o relatório do dia no WhatsApp do dono uma vez por dia, com idempotência em `daily_report_sends`. | `/api/v1/cron/relatorio-diario` |
 
 Nenhuma rota removida no período — o delta é só acréscimo.
 
