@@ -189,33 +189,44 @@ test.describe("Configurar o que o agente pode fazer", () => {
     // capacidades de agenda. Literal em asserção transforma decisão de produto
     // em quebra de CI, e faz a próxima pessoa "consertar" o teste em vez de ler
     // por que o número mudou.
-    expect(antes).toMatch(new RegExp(`de ${TETO_TOOLS_POR_AGENTE}$`));
+    //
+    // O agente TEM de começar com o seed do cenário. Se o banco guardou o seed
+    // de uma versão anterior (o tamanho derivado muda quando o pacote muda), a
+    // conta daqui para baixo mediria outra coisa e o erro apareceria longe da
+    // causa. Então falha aqui, dizendo o que rodar.
+    expect(
+      antes,
+      `o agente deveria começar com ${TOOLS_DO_SEED.length} capacidades do cenário; ` +
+        "rode `npx tsx scripts/seed-e2e-capacidades.ts` antes da bateria",
+    ).toBe(`${TOOLS_DO_SEED.length} de ${TETO_TOOLS_POR_AGENTE}`);
 
     // O TETO ENTRA NA JORNADA (issue #162), e entra antes do clique.
     //
-    // "Atender" exige as automáticas mais a crítica que o pacote deliberadamente
-    // NÃO liga; com o seed dá acima do teto.
+    // O CENÁRIO É DERIVADO DO CATÁLOGO. O seed tem as capacidades que faltam
+    // para o pacote "Atender" chegar a teto + 1, e todas ficam FORA dele — se
+    // uma estivesse dentro, a união seria menor que a soma. Quando o pacote
+    // cresceu (tools fiscais), o seed diminuiu na mesma medida; nada de "8 + 24"
+    // escrito aqui. O gate unitário (`capacidades-cenario-teto`) faz a mesma
+    // conta no `verify`, em PR, e reprova se não houver margem. Sem isso, o
+    // caso viraria um clique que sempre dá certo — verde sem medir nada, o pior
+    // desfecho para um teste de recusa.
     //
-    // ⚠️ O SEED É O QUE MANTÉM ESTE CASO VIVO. Eram 3, e 3 + o pacote de então
-    // estourava o teto. Quando o teto subiu, aquela conta passou a caber: a
-    // recusa nunca aconteceria e o caso viraria um clique que sempre dá certo —
-    // verde sem medir nada, que é o pior desfecho para um teste de recusa.
-    // As capacidades extras estão FORA de "Atender", senão a união seria menor
-    // que a soma.
-    //
-    // Antes da correção a tela aceitava o pacote, chegava a 20 exatas e deixava
-    // o checkbox da crítica DESABILITADO — prometia uma escolha que o produto
-    // não permitia fazer, sem dizer por quê. Agora recusa e diz quantas vagas
-    // faltam, e o operador faz o que a própria tela manda.
+    // Antes da correção a tela aceitava o pacote, chegava ao teto exato e
+    // deixava o checkbox da crítica DESABILITADO — prometia uma escolha que o
+    // produto não permitia fazer, sem dizer por quê. Agora recusa e diz quantas
+    // vagas faltam, e o operador faz o que a própria tela manda.
     await page.getByTestId("switch-pacote-atender").click();
-    // O número EXATO é do unit (`capacidades-cenario-teto` e
-    // `selecao-por-pacote`). Aqui a tela só precisa dizer que falta pelo menos
-    // uma vaga — capturar o número impede o falso verde de "faltam 0 vagas".
+    // O número vem do cenário, que o gate unitário prende em exatamente 1 vaga.
+    // A tela precisa dizer o MESMO número: capturar e comparar impede o falso
+    // verde de "faltam 0 vagas" e o de um aviso que arredonda sozinho.
     const aviso = page.getByTestId("aviso-teto");
     await expect(aviso).toContainText(/faltam (\d+) vaga/);
     const faltam = /faltam (\d+) vaga/.exec((await aviso.textContent()) ?? "");
     expect(faltam, "aviso sem o número de vagas").not.toBeNull();
-    expect(Number(faltam![1]), "a recusa precisa faltar ao menos 1 vaga").toBeGreaterThanOrEqual(1);
+    expect(
+      Number(faltam![1]),
+      `a tela deve faltar ${CENARIO.excedente} vaga(s), como o cenário calcula`,
+    ).toBe(CENARIO.excedente);
     await expect(
       page.getByTestId("pacote-atender"),
       "recusar significa NÃO aplicar: pacote meio-ligado seria o pior dos dois mundos",
@@ -313,8 +324,8 @@ test.describe("Configurar o que o agente pode fazer", () => {
     expect(await consumo(page)).toBe(consumoDepoisDeLigar);
 
     // Devolve o estado como encontrou — pelo seed, não pela UI. Desligar
-    // "Vender e mover o funil" levaria junto as três capacidades que já
-    // estavam ligadas (todas pertencem a essa jornada), e o teste deixaria o
+    // "Vender e mover o funil" levaria junto capacidades que já estavam
+    // ligadas (as do seed pertencem a essa jornada), e o teste deixaria o
     // cenário do próximo diferente do que ele espera.
     seed("seed-e2e-capacidades.ts");
     await page.reload();
