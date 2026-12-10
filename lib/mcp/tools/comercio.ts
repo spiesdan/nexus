@@ -23,6 +23,7 @@ import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
 import { diaNoFuso } from "@/lib/comercial/inteligencia";
 import { fusoValido } from "@/lib/comercial/visao-do-mes";
 import { extremosDoPeriodo } from "@/lib/comercial/janela-do-dia";
+import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { precoDeVitrine } from "@/lib/schemas/produtos";
 
 // ---------------------------------------------------------------------------
@@ -1003,7 +1004,7 @@ export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
     let q = ctx.supabase
       .from("orders")
       .select(
-        "id, ordered_at, status, total_cents, payment_method, fulfillment_status, contact_id, contacts(display_name, name)",
+        "id, ordered_at, status, total_cents, payment_method, fulfillment_status, contact_id, contacts(display_name, name, phone_number)",
       )
       .eq("organization_id", ctx.organizationId)
       .gte("ordered_at", janela.de)
@@ -1028,7 +1029,7 @@ export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
       payment_method: string | null;
       fulfillment_status: string | null;
       contact_id: string | null;
-      contacts: { display_name: string | null; name: string | null } | null;
+      contacts: { display_name: string | null; name: string | null; phone_number: string | null } | null;
     }[];
     const temMais = linhas.length > limite;
     const pagina = temMais ? linhas.slice(0, limite) : linhas;
@@ -1043,7 +1044,7 @@ export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
         contato: p.contact_id
           ? {
               id: p.contact_id,
-              nome: p.contacts?.display_name?.trim() || p.contacts?.name?.trim() || null,
+              nome: rotuloDoContato(p.contacts),
             }
           : null,
       })),
