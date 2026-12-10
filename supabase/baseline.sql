@@ -35921,7 +35921,7 @@ grant all on public.daily_report_sends to service_role;
 comment on table public.daily_report_sends is
   'Um envio do relatório diário por organização e dia. Unique (organization_id, dia) é a idempotência; message_id só existe depois do aceite do provedor. Só service role.';
 
--- ---- 0378 — vínculo entre o telefone do dono e o usuário (ato 1/2) ----
+-- ---- 0379 — vínculo entre o telefone do dono e o usuário (ato 1/2) ----
 --
 -- O código curto nasce ligado a user + org + sessão, nunca ao telefone; só o
 -- hash HMAC com salt é gravado. A mensagem do telefone P com o código cria o
@@ -35937,6 +35937,7 @@ create table if not exists public.user_phone_challenges (
   organization_id uuid not null references public.organizations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   session_id uuid,
+  public_id text not null check (public_id ~ '^[0-9A-HJKMNP-TV-Z]{4}$'),
   code_hash text not null,
   code_salt text not null,
   attempts integer not null default 0 check (attempts between 0 and 3),
@@ -35953,6 +35954,9 @@ comment on table public.user_phone_challenges is
 create unique index if not exists user_phone_challenges_um_pendente_por_usuario
   on public.user_phone_challenges (organization_id, user_id)
   where status = 'pending';
+
+create unique index if not exists user_phone_challenges_public_id_unico
+  on public.user_phone_challenges (public_id);
 
 create index if not exists user_phone_challenges_org_status_idx
   on public.user_phone_challenges (organization_id, status, expires_at);
@@ -35977,7 +35981,12 @@ create table if not exists public.user_phones (
   revoked_reason text,
   created_by_user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint user_phones_status_coerente check (
+    (status = 'pending' and verified_at is null and approved_at is null and revoked_at is null)
+    or (status = 'active' and verified_at is not null and approved_at is not null and revoked_at is null)
+    or (status = 'revoked' and revoked_at is not null)
+  )
 );
 
 comment on table public.user_phones is
@@ -35987,7 +35996,7 @@ comment on column public.user_phones.verified_session_id is
 
 create unique index if not exists user_phones_numero_unico_por_org
   on public.user_phones (organization_id, phone_e164)
-  where status in ('pending', 'active');
+  where status <> 'revoked';
 
 create unique index if not exists user_phones_um_pendente_por_usuario
   on public.user_phones (organization_id, user_id)

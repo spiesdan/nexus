@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { env } from "@/lib/env";
 
 import {
   emitirCodigoDeVinculo,
@@ -110,28 +112,36 @@ class FakeDb {
   }
 }
 
-const SEGREDO = "segredo-de-teste-do-vinculo";
-
-beforeAll(() => {
-  process.env.PHONE_LINK_CODE_SECRET = SEGREDO;
-});
+// O módulo lê o segredo de `lib/env.ts`; o setup de teste injeta o placeholder.
+const SEGREDO = env.PHONE_LINK_CODE_SECRET;
 
 describe("intenção de vínculo", () => {
-  it("aceita o verbo explícito com ou sem a palavra telefone", () => {
-    expect(intencaoDeVinculo("vincular 123456")).toEqual({ codigo: "123456", explicita: true });
-    expect(intencaoDeVinculo("VINCULAR TELEFONE 654321")).toEqual({
+  it("só a mensagem explícita com discriminador casa", () => {
+    expect(intencaoDeVinculo("vincular AB12 123456")).toEqual({
+      codigo: "123456",
+      prefixo: "AB12",
+      explicita: true,
+    });
+    expect(intencaoDeVinculo("VINCULAR TELEFONE ab12 654321")).toEqual({
       codigo: "654321",
+      prefixo: "AB12",
       explicita: true,
     });
   });
 
-  it("aceita o código solto, mas marca que a tentativa não é explícita", () => {
-    expect(intencaoDeVinculo(" 123456 ")).toEqual({ codigo: "123456", explicita: false });
+  it("verbo sem discriminador NÃO é intenção de vínculo", () => {
+    expect(intencaoDeVinculo("vincular 123456")).toBeNull();
+  });
+
+  it("discriminador com letra ambígua (I/L/O/U) não casa", () => {
+    expect(intencaoDeVinculo("vincular IL0U 123456")).toBeNull();
+  });
+
+  it("aceita o código solto só para marcá-lo como NÃO explícito", () => {
+    expect(intencaoDeVinculo(" 123456 ")).toEqual({ codigo: "123456", prefixo: null, explicita: false });
   });
 
   it("ignora valor de 5 dígitos, texto e vazio", () => {
-    // Seis dígitos são lidos como código solto; quem decide se é mensagem é o
-    // ingest, quando o número não casa com proposta viva (teste abaixo).
     expect(intencaoDeVinculo("15000")).toBeNull();
     expect(intencaoDeVinculo("vincular amanhã")).toBeNull();
     expect(intencaoDeVinculo(null)).toBeNull();
@@ -159,6 +169,7 @@ function desafio(over: Row = {}): Row {
     organization_id: "org-1",
     user_id: "user-1",
     session_id: "sessao-1",
+    public_id: "AB12",
     code_hash: hashComSegredo("123456", "sal", SEGREDO),
     code_salt: "sal",
     attempts: 0,
@@ -174,7 +185,7 @@ describe("emissão", () => {
     const db = new FakeDb();
     db.tabelas.user_phone_challenges = [desafio({ id: "antigo" })];
 
-    const { codigo, expiraEm } = await emitirCodigoDeVinculo({
+    const { codigo, publicId, expiraEm } = await emitirCodigoDeVinculo({
       admin: db.client(),
       organizationId: "org-1",
       userId: "user-1",
@@ -182,10 +193,12 @@ describe("emissão", () => {
     });
 
     expect(codigo).toMatch(/^\d{6}$/);
+    expect(publicId).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}$/);
     expect(new Date(expiraEm).getTime()).toBeGreaterThan(Date.now());
     const linhas = db.tabelas.user_phone_challenges!;
     expect(linhas.find((l) => l.id === "antigo")?.status).toBe("expired");
     const nova = linhas.find((l) => l.status === "pending")!;
+    expect(nova.public_id).toBe(publicId);
     expect(nova.code_hash).not.toBe(codigo);
     expect(nova.code_salt).toBeTruthy();
   });
@@ -201,9 +214,10 @@ describe("recebimento no ingest", () => {
       organizationId: "org-1",
       channelSessionId: "canal-1",
       telefone: "+5511987654321",
-      texto: "vincular 123456",
+      texto: "vincular AB12 123456",
       externalId: "evt-1",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toMatchObject({ interceptado: true, resultado: "vinculo_pendente" });
@@ -218,7 +232,71 @@ describe("recebimento no ingest", () => {
       proof_method: "whatsapp_code",
       verified_session_id: "canal-1",
     });
+    // A posse do número só é provada no ato 3, nunca no recebimento.
     expect(vinculo.approved_at).toBeUndefined();
+    expect(vinculo.verified_at).toBeUndefined();
+  });
+
+  it("código certo SEM verbo não confirma e segue como mensagem", async () => {
+    const db = new FakeDb();
+    db.tabelas.user_phone_challenges = [desafio()];
+
+    const resultado = await interceptarVinculoDeTelefone({
+      admin: db.client(),
+      organizationId: "org-1",
+      channelSessionId: "canal-1",
+      telefone: "+5511987654321",
+      texto: "123456",
+      externalId: "evt-solto",
+      origem: "inbound",
+      provider: "canal",
+    });
+
+    expect(resultado).toEqual({ interceptado: false });
+    expect(db.tabelas.user_phone_challenges![0]!.status).toBe("pending");
+    expect(db.tabelas.user_phone_challenges![0]!.attempts).toBe(0);
+    expect(db.tabelas.user_phones ?? []).toHaveLength(0);
+  });
+
+  it("prefixo inexistente não debita proposta nenhuma", async () => {
+    const db = new FakeDb();
+    db.tabelas.user_phone_challenges = [desafio()];
+
+    const resultado = await interceptarVinculoDeTelefone({
+      admin: db.client(),
+      organizationId: "org-1",
+      channelSessionId: "canal-1",
+      telefone: "+5511987654321",
+      texto: "vincular ZZZZ 123456",
+      externalId: "evt-prefixo",
+      origem: "inbound",
+      provider: "canal",
+    });
+
+    expect(resultado).toMatchObject({ interceptado: true, resultado: "codigo_errado" });
+    expect(db.tabelas.user_phone_challenges![0]!.attempts).toBe(0);
+  });
+
+  it("proposta vencida vira 'expired' e recusa com o motivo certo", async () => {
+    const db = new FakeDb();
+    db.tabelas.user_phone_challenges = [
+      desafio({ expires_at: new Date(Date.now() - 60_000).toISOString() }),
+    ];
+
+    const resultado = await interceptarVinculoDeTelefone({
+      admin: db.client(),
+      organizationId: "org-1",
+      channelSessionId: "canal-1",
+      telefone: "+5511987654321",
+      texto: "vincular AB12 123456",
+      externalId: "evt-vencido",
+      origem: "inbound",
+      provider: "canal",
+    });
+
+    expect(resultado).toEqual({ interceptado: true, resultado: "codigo_expirado" });
+    expect(db.tabelas.user_phone_challenges![0]!.status).toBe("expired");
+    expect(db.tabelas.user_phones ?? []).toHaveLength(0);
   });
 
   it("reentrega do mesmo código não cria segundo vínculo", async () => {
@@ -230,9 +308,10 @@ describe("recebimento no ingest", () => {
       organizationId: "org-1",
       channelSessionId: "canal-1",
       telefone: "+5511987654321",
-      texto: "123456",
+      texto: "vincular AB12 123456",
       externalId: "evt-1",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toEqual({ interceptado: true, resultado: "ja_consumido" });
@@ -251,9 +330,10 @@ describe("recebimento no ingest", () => {
       organizationId: "org-1",
       channelSessionId: "canal-1",
       telefone: "+5511987654321",
-      texto: "vincular 123456",
+      texto: "vincular AB12 123456",
       externalId: "evt-1",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toEqual({ interceptado: true, resultado: "numero_em_uso" });
@@ -269,9 +349,10 @@ describe("recebimento no ingest", () => {
       organizationId: "org-1",
       channelSessionId: "canal-1",
       telefone: "+5511999990000",
-      texto: "vincular 000000",
+      texto: "vincular AB12 000000",
       externalId: "evt-3",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toMatchObject({
@@ -294,6 +375,7 @@ describe("recebimento no ingest", () => {
       texto: "150000",
       externalId: "evt-preco",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toEqual({ interceptado: false });
@@ -310,9 +392,10 @@ describe("recebimento no ingest", () => {
       organizationId: "org-1",
       channelSessionId: "canal-1",
       telefone: "+5511966665555",
-      texto: "vincular 000000",
+      texto: "vincular AB12 000000",
       externalId: "evt-x",
       origem: "inbound",
+      provider: "canal",
     });
 
     expect(resultado).toMatchObject({ interceptado: true, resultado: "codigo_errado" });

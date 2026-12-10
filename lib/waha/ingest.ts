@@ -16,7 +16,7 @@ import { interceptarVinculoDeTelefone, telefoneMascarado } from "@/lib/auth/vinc
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
 import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
-import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
+import { canonicalPhoneBR, samePhone } from "@/lib/channels/phone-variants";
 import { estamparAtribuicaoDoContato } from "@/lib/leads/atribuicao-de-anuncio";
 import { extrairAtribuicaoWaha } from "@/lib/waha/atribuicao-de-anuncio";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -160,6 +160,14 @@ async function ehEcoDeEnvioNosso(
 interface Session {
   id: string;
   organization_id: string;
+  /**
+   * E.164 do número conectado. É o que identifica o SELF-CHAT do `fromMe`: no
+   * self-host o número da empresa é o do próprio dono, então a mensagem com o
+   * código sai como `fromMe` e cairia no fluxo de "operador respondeu do
+   * celular" se não houvesse esta comparação. Ausente em sessão antiga: nesse
+   * caso não se adivinha self-chat.
+   */
+  phone_number?: string | null;
 }
 
 /**
@@ -614,6 +622,48 @@ async function mensagemIngeridaPorExternalId(
   return data ?? null;
 }
 
+/**
+ * Trilha do vínculo, comum ao inbound e ao `fromMe` do self-chat. O código em
+ * claro nunca entra: só o resultado e o telefone mascarado.
+ */
+async function auditarVinculo(
+  vinculo: Awaited<ReturnType<typeof interceptarVinculoDeTelefone>>,
+  organizationId: string,
+  origem: "inbound" | "fromMe",
+  externalId: string | null,
+  requestId: string,
+): Promise<void> {
+  if (!vinculo.interceptado) return;
+
+  if (vinculo.resultado === "vinculo_pendente") {
+    await audit({
+      action: "phone_link.received",
+      organizationId,
+      resourceType: "user_phone",
+      requestId,
+      metadata: {
+        user_id: vinculo.user_id,
+        telefone: telefoneMascarado(vinculo.telefone_e164),
+        external_id: externalId,
+        origem,
+        // Aprovação in-app é o ato 3; até lá, nada autoriza escrita.
+        status: "pending",
+      },
+    });
+    return;
+  }
+
+  if (vinculo.resultado !== "ja_consumido") {
+    await audit({
+      action: "phone_link.refused",
+      organizationId,
+      resourceType: "user_phone",
+      requestId,
+      metadata: { reason: vinculo.resultado, external_id: externalId, origem },
+    });
+  }
+}
+
 async function handleInbound(
   admin: Admin,
   session: Session,
@@ -647,41 +697,25 @@ async function handleInbound(
   // desenho proíbe. Por isso intercepta aqui, com o telefone do remetente em
   // mãos e antes da primeira escrita de CRM. Quando há código, o retorno é
   // antecipado: não grava `messages`, não cria preview, não chama o agente.
-  if (parsed.kind === "phone") {
+  //
+  // `@lid`: o `from` é opaco, mas o telefone real vem em `remoteJidAlt`
+  // (`telefoneAlternativoDe`). Sem isso a guarda de `phone` deixaria o código
+  // cair no CRM como contato e em `messages.body`.
+  const telefoneDoRemetente = parsed.kind === "phone" ? parsed.phone : telefoneAlternativoDe(p);
+  if (telefoneDoRemetente) {
     const vinculo = await interceptarVinculoDeTelefone({
       admin,
       organizationId: session.organization_id,
       channelSessionId: session.id,
-      telefone: parsed.phone,
+      telefone: telefoneDoRemetente,
       texto,
       externalId: p.id ?? null,
       origem: "inbound",
+      provider: "waha",
     });
 
     if (vinculo.interceptado) {
-      if (vinculo.resultado === "vinculo_pendente") {
-        await audit({
-          action: "phone_link.received",
-          organizationId: session.organization_id,
-          resourceType: "user_phone",
-          requestId,
-          metadata: {
-            user_id: vinculo.user_id,
-            telefone: telefoneMascarado(vinculo.telefone_e164),
-            external_id: p.id,
-            // Aprovação in-app é o ato 3; até lá, nada autoriza escrita.
-            status: "pending",
-          },
-        });
-      } else if (vinculo.resultado !== "ja_consumido") {
-        await audit({
-          action: "phone_link.refused",
-          organizationId: session.organization_id,
-          resourceType: "user_phone",
-          requestId,
-          metadata: { reason: vinculo.resultado, external_id: p.id },
-        });
-      }
+      await auditarVinculo(vinculo, session.organization_id, "inbound", p.id ?? null, requestId);
       return;
     }
   }
@@ -912,6 +946,38 @@ async function handleOutboundFromUserPhone(
   if (!ehEnderecavel(parsed)) {
     await avisarChatNaoReconhecido(admin, session.organization_id, session.id, chatId, "outbound");
     return;
+  }
+
+  // ── VÍNCULO NO SELF-CHAT (fromMe) ─────────────────────────────────────────
+  //
+  // No self-host o número da empresa é o do próprio dono: ele manda o código
+  // para si mesmo, o WAHA entrega como `fromMe` e o caminho de "operador
+  // respondeu do celular" criaria contato/conversa e deixaria o código em
+  // `messages`. Só intercepta quando o chat É o número da sessão — mensagem
+  // fromMe para cliente segue o fluxo normal, sem adivinhação.
+  //
+  // `@lid` também: o telefone do chat vem em `remoteJidAlt` (para fromMe esse
+  // campo é o do CHAT, que no self-chat é o próprio número da empresa).
+  const telefoneDoChat = parsed.phone ?? telefoneAlternativoDe(p);
+  const ehSelfChat = Boolean(
+    session.phone_number && telefoneDoChat && samePhone(telefoneDoChat, session.phone_number),
+  );
+  if (ehSelfChat && telefoneDoChat) {
+    const vinculo = await interceptarVinculoDeTelefone({
+      admin,
+      organizationId: session.organization_id,
+      channelSessionId: session.id,
+      telefone: telefoneDoChat,
+      texto: p.body ?? null,
+      externalId: p.id ?? null,
+      origem: "fromMe",
+      provider: "waha",
+    });
+
+    if (vinculo.interceptado) {
+      await auditarVinculo(vinculo, session.organization_id, "fromMe", p.id ?? null, requestId);
+      return;
+    }
   }
 
   // ECO DO PRÓPRIO ENVIO — não duplicar.

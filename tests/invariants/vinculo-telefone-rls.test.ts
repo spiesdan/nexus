@@ -46,11 +46,11 @@ function semear(): void {
       ('${USER_B1}', '${ORG_B}', 'admin', now());
 
     insert into public.user_phones
-      (organization_id, user_id, phone_e164, status, proof_method, verified_at)
+      (organization_id, user_id, phone_e164, status, proof_method, verified_at, approved_at)
     values
-      ('${ORG_A}', '${USER_A1}', '+5511987650001', 'active', 'whatsapp_code', now()),
-      ('${ORG_A}', '${USER_A2}', '+5511987650002', 'pending', 'whatsapp_code', now()),
-      ('${ORG_B}', '${USER_B1}', '+5511987650003', 'active', 'whatsapp_code', now());
+      ('${ORG_A}', '${USER_A1}', '+5511987650001', 'active', 'whatsapp_code', now(), now()),
+      ('${ORG_A}', '${USER_A2}', '+5511987650002', 'pending', 'whatsapp_code', null, null),
+      ('${ORG_B}', '${USER_B1}', '+5511987650003', 'active', 'whatsapp_code', now(), now());
   `);
 }
 
@@ -119,9 +119,9 @@ describe("vínculo telefone↔usuário · RLS", () => {
   it("a proposta do código é invisível até para o dono do vínculo", () => {
     sql(`
       insert into public.user_phone_challenges
-        (organization_id, user_id, code_hash, code_salt, status, expires_at)
+        (organization_id, user_id, public_id, code_hash, code_salt, status, expires_at)
       values
-        ('${ORG_A}', '${USER_A1}', 'hash', 'salt', 'pending', now() + interval '5 minutes');
+        ('${ORG_A}', '${USER_A1}', 'AB12', 'hash', 'salt', 'pending', now() + interval '5 minutes');
     `);
 
     expect(
@@ -141,12 +141,52 @@ describe("vínculo telefone↔usuário · RLS", () => {
     const erro = erroDe(() =>
       sql(`
         insert into public.user_phones
-          (organization_id, user_id, phone_e164, status, proof_method)
+          (organization_id, user_id, phone_e164, status, proof_method, verified_at, approved_at)
         values
-          ('${ORG_A}', '${USER_A2}', '+5511987650001', 'active', 'whatsapp_code');
+          ('${ORG_A}', '${USER_A2}', '+5511987650001', 'active', 'whatsapp_code', now(), now());
       `),
     );
     expect(erro).toContain("user_phones_numero_unico_por_org");
+  });
+
+  it("duas entregas concorrentes não criam dois pending do mesmo número", () => {
+    semear();
+
+    // A2 já tem pending em +…0002; A1 tenta o MESMO número. O índice não pode
+    // cobrir só `active`, senão dois webhooks simultâneos passam.
+    const erro = erroDe(() =>
+      sql(`
+        insert into public.user_phones
+          (organization_id, user_id, phone_e164, status, proof_method)
+        values
+          ('${ORG_A}', '${USER_A1}', '+5511987650002', 'pending', 'whatsapp_code');
+      `),
+    );
+    expect(erro).toContain("user_phones_numero_unico_por_org");
+  });
+
+  it("o CHECK recusa active sem aprovação e pending já 'verificado'", () => {
+    semear();
+
+    const semAprovacao = erroDe(() =>
+      sql(`
+        insert into public.user_phones
+          (organization_id, user_id, phone_e164, status, proof_method, verified_at)
+        values
+          ('${ORG_A}', '${USER_A1}', '+5511987650007', 'active', 'whatsapp_code', now());
+      `),
+    );
+    expect(semAprovacao).toContain("user_phones_status_coerente");
+
+    const pendingVerificado = erroDe(() =>
+      sql(`
+        insert into public.user_phones
+          (organization_id, user_id, phone_e164, status, proof_method, verified_at)
+        values
+          ('${ORG_A}', '${USER_A1}', '+5511987650008', 'pending', 'whatsapp_code', now());
+      `),
+    );
+    expect(pendingVerificado).toContain("user_phones_status_coerente");
   });
 
   it("um usuário tem no máximo um vínculo pending por organização", () => {

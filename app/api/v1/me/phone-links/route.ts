@@ -152,7 +152,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  let emitido: { codigo: string; expiraEm: string };
+  let emitido: { codigo: string; publicId: string; expiraEm: string };
   try {
     emitido = await emitirCodigoDeVinculo({
       admin,
@@ -179,13 +179,24 @@ export async function POST(req: NextRequest): Promise<Response> {
     },
   });
 
+  // O CÓDIGO APARECE UMA VEZ E SÓ AQUI. Não vai para audit, log, Sentry nem
+  // para o GET; gerar outro invalida este. `instructions` já traz o formato
+  // exigido no WhatsApp (discriminador público + 6 dígitos).
   return ok(
     {
       code: emitido.codigo,
       expires_at: emitido.expiraEm,
       instructions:
-        "Envie pelo WhatsApp da empresa a mensagem: vincular " + emitido.codigo,
+        "Envie pelo WhatsApp da empresa a mensagem: vincular " +
+        emitido.publicId +
+        " " +
+        emitido.codigo,
     },
-    { status: 201, requestId },
+    {
+      status: 201,
+      requestId,
+      // Resposta com segredo curto não pode ficar em cache de proxy/navegador.
+      headers: { "Cache-Control": "no-store" },
+    },
   );
 }

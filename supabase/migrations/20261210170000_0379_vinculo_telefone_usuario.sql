@@ -1,4 +1,4 @@
--- 0378 — o vínculo entre o telefone do dono e o usuário da organização.
+-- 0379 — o vínculo entre o telefone do dono e o usuário da organização.
 --
 -- Três atos: (1) o app emite um código curto ligado a user + org + sessão;
 -- (2) a mensagem do telefone P com o código cria um vínculo `pending`; (3) o
@@ -33,6 +33,11 @@ create table if not exists public.user_phone_challenges (
   user_id uuid not null references auth.users(id) on delete cascade,
   -- Sessão de auth em que o código foi pedido (claim `session_id` do JWT).
   session_id uuid,
+  -- Discriminador PÚBLICO da proposta (4 chars Crockford, sem I/L/O/U). Não é
+  -- segredo: vai na mensagem do WhatsApp (`vincular AB12 123456`) e resolve a
+  -- tentativa para UMA proposta. Sem ele, a tentativa errada não era atribuível
+  -- e o limite de 3 virava rotacionável.
+  public_id text not null check (public_id ~ '^[0-9A-HJKMNP-TV-Z]{4}$'),
   code_hash text not null,
   code_salt text not null,
   attempts integer not null default 0 check (attempts between 0 and 3),
@@ -50,6 +55,11 @@ comment on table public.user_phone_challenges is
 create unique index if not exists user_phone_challenges_um_pendente_por_usuario
   on public.user_phone_challenges (organization_id, user_id)
   where status = 'pending';
+
+-- O prefixo identifica UMA proposta no mundo inteiro. A colisão é tratada por
+-- retry na emissão (4^32 combinações, mas o índice é quem decide).
+create unique index if not exists user_phone_challenges_public_id_unico
+  on public.user_phone_challenges (public_id);
 
 create index if not exists user_phone_challenges_org_status_idx
   on public.user_phone_challenges (organization_id, status, expires_at);
@@ -75,7 +85,15 @@ create table if not exists public.user_phones (
   revoked_reason text,
   created_by_user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  -- Coerência dos carimbos por estado. `verified_at` NÃO é preenchido no ato 2:
+  -- só a aprovação (ato 3) prova a posse do número, e a tela não pode achar que
+  -- um pending já está verificado.
+  constraint user_phones_status_coerente check (
+    (status = 'pending' and verified_at is null and approved_at is null and revoked_at is null)
+    or (status = 'active' and verified_at is not null and approved_at is not null and revoked_at is null)
+    or (status = 'revoked' and revoked_at is not null)
+  )
 );
 
 comment on table public.user_phones is
@@ -83,10 +101,12 @@ comment on table public.user_phones is
 comment on column public.user_phones.verified_session_id is
   'channel_sessions.id do número que recebeu o código — a troca de número da organização não invalida o vínculo.';
 
--- Um número pertence a UMA pessoa por organização, em pending ou active.
+-- Um número pertence a UMA pessoa por organização, em pending ou active. O
+-- predicado `<> 'revoked'` (e não `= 'active'`) é o que impede duas entregas
+-- concorrentes de criarem dois pending do mesmo número.
 create unique index if not exists user_phones_numero_unico_por_org
   on public.user_phones (organization_id, phone_e164)
-  where status = 'active';
+  where status <> 'revoked';
 
 -- Um pending por usuário/org: receber de outro telefone revoga o anterior.
 create unique index if not exists user_phones_um_pendente_por_usuario

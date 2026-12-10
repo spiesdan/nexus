@@ -10,7 +10,10 @@ turno, a pessoa envia o código pelo WhatsApp e o vínculo nasce **pendente de
 aprovação** no app. Nada é autorizado antes da aprovação: o vínculo não é fator
 de login, não reseta senha e não substitui a verificação em duas etapas.
 
-A mensagem com o código é interceptada antes de virar contato ou conversa, e o
-código não fica gravado no histórico, no preview nem no log do canal. Um número
-já vinculado a outra pessoa é recusado com a mesma mensagem de qualquer outra
-recusa.
+A mensagem é `vincular AB12 123456`: um discriminador público identifica a
+proposta e o código de 6 dígitos prova a posse. Ela é interceptada antes de
+virar contato ou conversa — inclusive em chat `@lid` e no self-chat `fromMe` —,
+e o código não fica no histórico, no preview, no log nem na auditoria. O código
+aparece uma única vez no app; gerar outro invalida o anterior e o GET nunca o
+devolve. Um número já vinculado a outra pessoa é recusado com a mesma mensagem
+de qualquer outra recusa.
