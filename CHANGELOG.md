@@ -8,6 +8,55 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.3.0] — 2026-12-10
+
+### Adicionado
+
+- **MCP ganha pedidos paginados e resumo de estoque** O MCP do Nexus ganha duas leituras para o agente de vendas: pedidos da loja
+  paginados por período e cursor, e resumo do estoque controlado sem custo, com
+  SKUs controlados, unidades, zerados e itens abaixo do limiar. As duas filtram
+  pela organização do token e nunca aceitam organização no input.
+
+- **Agente de WhatsApp monta o relatório do dia** O MCP ganhou a tool de leitura **crm_daily_report**, que devolve o dia da
+  operação num resumo só: pedidos criados, notas emitidas com os impostos do XML,
+  clientes novos, conversas atendidas, vendas por cidade e por forma de pagamento,
+  o total do mês até agora e as campanhas ativas com abordagens e respostas.
+
+  As vendas saem da mesma fonte da tela de Pedidos e do resumo de vendas
+  (`commercial_orders`), com rascunho e cancelado fora. O retorno diz a fonte e a
+  janela de cada bloco, e o dia é o comercial, no fuso da organização. Quando o
+  XML da nota não existe, o total de impostos vem nulo com o motivo — nunca zero
+  inventado. A organização vem do token, nunca do pedido do modelo.
+
+- **Relatório do dia às 18:00 no WhatsApp do dono** A instalação pode entregar o relatório do dia no WhatsApp de uma pessoa de
+  confiança, a partir das 18:00 no fuso da organização. O texto é o mesmo da tool
+  `crm_daily_report`: vendas por cidade e forma de pagamento, pedidos criados,
+  notas emitidas com impostos, clientes novos, conversas atendidas, o mês até
+  agora e as campanhas.
+
+  É opt-in por organização (`settings.relatorio_diario` com `ativo`, `telefone` e
+  `nome`); sem essa chave, nada muda e nenhuma mensagem sai. O envio é uma vez por
+  dia (`daily_report_sends`), e um canal que não entrega texto livre fora da janela
+  de 24h fica registrado como não enviado, com o motivo — nunca como enviado.
+
+### Corrigido
+
+- **Cenário do teto de capacidades acompanha o teto de 31** O e2e do painel de capacidades prendia "faltam 1 vaga" em literal. Com o teto
+  em 31 e o pacote Atender em 24, o cenário passou a estourar por 2 e a suíte
+  critical ficou vermelha só no push da main.
+
+  O cenário agora vem de uma fonte única: seed de 8 + Atender (22 automáticas +
+  2 críticas) = 32 contra 31, recusa por 1 vaga; desligar uma do seed deixa 31.
+  O e2e captura o número do aviso e exige pelo menos 1; a margem exata fica no
+  gate unitário, que roda no verify e reprova quando o teto ou o pacote mudarem.
+
+- **Teto de ferramentas sobe para 31 depois de duas entregas no pacote padrão** O #1196 somou pedidos e estoque ao pacote `vender` e o #1198 somou o relatório
+  diário; juntos, `evoluir` passou a exigir 31 vagas contra o teto de 30 e a main
+  ficou vermelha no teste de reserva de vaga. Cada PR passava sozinho. O teto sobe
+  para 31 para o agente do onboarding continuar ganhando alguma jornada nova. A
+  alternativa, tirar o relatório do pacote padrão, foi recusada por ser regressão
+  de produto.
+
 ## [4.2.0] — 2026-12-10
 
 ### Adicionado
@@ -10573,7 +10622,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.2.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/spiesdan/nexus/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/spiesdan/nexus/compare/v4.1.7...v4.2.0
 [4.1.7]: https://github.com/spiesdan/nexus/compare/v4.1.6...v4.1.7
 [4.1.6]: https://github.com/spiesdan/nexus/compare/v4.1.5...v4.1.6
