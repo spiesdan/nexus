@@ -16,4 +16,5 @@ export * from "./offline-devices";
 export * from "./onboarding";
 export * from "./messaging";
 export * from "./routing";
+export * from "./relatorio-diario";
 export * from "./webhooks";

@@ -655,6 +655,11 @@ export const AUDIT_ACTIONS = [
   "settings.payment_method.created",
   "settings.payment_method.updated",
   "settings.payment_method.disabled",
+  /**
+   * O relatório das 18:00 é ligado/desligado por aqui (#1199 ficou com o motor
+   * e sem porta). A trilha registra a decisão; o telefone não entra no audit.
+   */
+  "relatorio_diario.config_changed",
   "sentinel.correction_applied",
   "sentinel.correction_reverted",
   /** Cobrança da instalação vista pelo dono (lista cross-tenant, sem Stripe). */
