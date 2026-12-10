@@ -14,6 +14,6 @@ vínculo ativo com a opção de revogar. Na lista o número aparece mascarado; e
 só é exibido inteiro na confirmação de aprovação. O código não vai para a barra
 de endereço nem para log.
 
-Aprovar ou gerar o código pede prova de identidade na hora: o código do
-aplicativo autenticador para quem já tem verificação em duas etapas, ou a senha
-para quem ainda não tem.
+Aprovar ou gerar o código pede prova de identidade na hora, com o código do
+aplicativo autenticador. Quem ainda não tem a verificação em duas etapas vê o
+caminho para ativá-la antes de vincular; não existe atalho por senha.

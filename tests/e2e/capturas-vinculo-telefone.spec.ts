@@ -33,9 +33,12 @@ async function prepararRota(page: Page) {
   const linha = (status: "pending" | "active") => ({
     id: `vinculo-${status}`,
     phone_e164: NUMERO,
+    phone_masked: NUMERO_MASCARADO,
     status,
     created_at: new Date().toISOString(),
     approved_at: status === "active" ? new Date().toISOString() : null,
+    revoked_at: null,
+    challenge_expires_at: status === "pending" ? new Date(Date.now() + 600_000).toISOString() : null,
   });
 
   await page.route("**/api/v1/me/phone-links", async (route) => {

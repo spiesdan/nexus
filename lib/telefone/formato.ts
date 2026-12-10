@@ -1,12 +1,13 @@
 /**
- * TELEFONE NA TELA — legível para conferir, mascarado para listar.
+ * TELEFONE NA TELA — legível para conferir antes de aprovar.
  *
  * O vínculo de telefone tem duas exigências que puxam em direções opostas:
  *
  *   - para APROVAR, o dono precisa ver o número inteiro e legível. Aprovar sem
  *     ver não vale (é a regra do desenho, não enfeite);
- *   - em qualquer outro lugar, telefone é PII. A listagem mostra mascarado, e
- *     log/auditoria nunca veem o número em claro.
+ *   - em qualquer outro lugar, telefone é PII. A listagem mostra
+ *     `phone_masked`, que vem pronto do servidor: esta camada não recalcula
+ *     mascaramento, para não existirem duas regras de PII.
  *
  * O banco guarda E.164 (`+5511987654321`). Esta camada é só de apresentação:
  * não valida, não normaliza, não decide se o número existe. Número fora do
@@ -47,36 +48,6 @@ export function telefoneLegivel(telefone: string): string {
     grupos.unshift(resto.slice(Math.max(0, fim - 4), fim));
   }
   return `+${ddi} ${grupos.join(" ")}`;
-}
-
-/**
- * `+5511987654321` → `+55 11 *****-4321`.
- *
- * Mantém DDI, DDD e os quatro últimos dígitos: é o suficiente para o dono
- * reconhecer o próprio celular na lista, e insuficiente para o número vazar
- * inteiro numa tela compartilhada ou num print.
- */
-export function telefoneMascarado(telefone: string): string {
-  const legivel = telefoneLegivel(telefone);
-  const posicoesDosDigitos: number[] = [];
-  legivel.split("").forEach((caractere, indice) => {
-    if (/\d/.test(caractere)) posicoesDosDigitos.push(indice);
-  });
-
-  // Menos de 8 dígitos não tem "meio" para esconder com utilidade: mascara tudo.
-  if (posicoesDosDigitos.length < 8) return "***";
-
-  // Ficam visíveis o DDI+DDD (4 primeiros) e os 4 últimos. O resto vira `*`,
-  // preservando os separadores para o número continuar reconhecível.
-  const visiveis = new Set([
-    ...posicoesDosDigitos.slice(0, 4),
-    ...posicoesDosDigitos.slice(-4),
-  ]);
-  const caracteres = legivel.split("");
-  for (const posicao of posicoesDosDigitos) {
-    if (!visiveis.has(posicao)) caracteres[posicao] = "*";
-  }
-  return caracteres.join("");
 }
 
 /**

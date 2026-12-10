@@ -13,8 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { TOTPInput } from "@/components/auth/TOTPInput";
+import { MfaEnrollModal } from "@/components/auth/MfaEnrollModal";
 import { NexusErrorState } from "@/components/nexus-ui/feedback/NexusErrorState";
 import { NexusLoading } from "@/components/nexus-ui/feedback/NexusLoading";
 import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast";
@@ -32,7 +32,7 @@ import {
 import { provarMfaNoTurno } from "@/app/actions/settings/provarMfaNoTurno";
 import { ApiError } from "@/lib/api/types";
 import { copyToClipboard } from "@/lib/clipboard";
-import { codigoEmGrupos, telefoneLegivel, telefoneMascarado } from "@/lib/telefone/formato";
+import { codigoEmGrupos, telefoneLegivel } from "@/lib/telefone/formato";
 
 /**
  * TELEFONE DO WHATSAPP — ato 1 (emitir código) e ato 3 (aprovar/recusar/
@@ -40,20 +40,19 @@ import { codigoEmGrupos, telefoneLegivel, telefoneMascarado } from "@/lib/telefo
  * que pode confirmar minhas ações".
  *
  * Regras que a tela não negocia:
- *   - o número inteiro aparece SÓ no diálogo de aprovação. Na lista, sempre
- *     mascarado (`telefoneMascarado`);
+ *   - o número inteiro aparece SÓ no diálogo de aprovação. Na lista, sempre o
+ *     `phone_masked` que o servidor devolveu;
  *   - o código de vínculo nunca vai para URL, log ou toast. Ele aparece uma
  *     vez, para ser copiado ao WhatsApp;
- *   - aprovar exige prova de identidade AGORA: TOTP para quem tem segundo
- *     fator, senha para quem ainda não tem. Sem isso o endpoint recusa, e a
- *     tela não finge que aprovou;
+ *   - aprovar exige prova de identidade AGORA, e ela mora na SESSÃO (aal2
+ *     fresco), nunca no corpo do pedido. Sem segundo fator cadastrado a tela
+ *     não oferece atalho por senha: manda ativar a verificação em duas etapas;
  *   - nada acontece sozinho: sem vínculo, a tela explica; com pedido
  *     pendente, quem decide é o dono.
  */
 
 interface Prova {
-  codigo?: string;
-  senha?: string;
+  codigo: string;
 }
 
 function mensagemDoErro(erro: unknown, t: (texto: string) => string): string {
@@ -77,7 +76,6 @@ function DialogoDeProva({
   titulo,
   descricao,
   numeroCompleto,
-  mfaEnrolled,
   rotuloConfirmar,
   pendente,
   erro,
@@ -88,7 +86,6 @@ function DialogoDeProva({
   titulo: string;
   descricao: string;
   numeroCompleto?: string;
-  mfaEnrolled: boolean;
   rotuloConfirmar: string;
   pendente: boolean;
   erro: string | null;
@@ -96,17 +93,11 @@ function DialogoDeProva({
   onFechar: () => void;
 }) {
   const t = useT();
+  // A instância é remontada a cada abertura (ver `key` no pai), então o campo
+  // nasce vazio sem `setState` dentro de efeito.
   const [codigo, setCodigo] = useState("");
-  const [senha, setSenha] = useState("");
 
-  useEffect(() => {
-    if (!aberto) {
-      setCodigo("");
-      setSenha("");
-    }
-  }, [aberto]);
-
-  const podeConfirmar = mfaEnrolled ? codigo.length === 6 : senha.length > 0;
+  const podeConfirmar = codigo.length === 6;
 
   return (
     <Dialog open={aberto} onOpenChange={(valor) => (!valor ? onFechar() : undefined)}>
@@ -126,35 +117,16 @@ function DialogoDeProva({
             </div>
           ) : null}
 
-          {mfaEnrolled ? (
-            <div className="space-y-2">
-              <p className="text-sm">{t("Digite o código do seu aplicativo autenticador.")}</p>
-              <TOTPInput
-                value={codigo}
-                onChange={setCodigo}
-                disabled={pendente}
-                autoFocus
-                hasError={Boolean(erro)}
-              />
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-sm">
-                {t(
-                  "Você ainda não tem verificação em duas etapas. Confirme sua senha para continuar.",
-                )}
-              </p>
-              <Input
-                type="password"
-                autoComplete="current-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                disabled={pendente}
-                aria-invalid={Boolean(erro)}
-                placeholder={t("Sua senha")}
-              />
-            </div>
-          )}
+          <div className="space-y-2">
+            <p className="text-sm">{t("Digite o código do seu aplicativo autenticador.")}</p>
+            <TOTPInput
+              value={codigo}
+              onChange={setCodigo}
+              disabled={pendente}
+              autoFocus
+              hasError={Boolean(erro)}
+            />
+          </div>
 
           {erro ? (
             <p role="alert" className="text-sm text-destructive">
@@ -170,9 +142,7 @@ function DialogoDeProva({
           <Button
             type="button"
             disabled={pendente || !podeConfirmar}
-            onClick={() =>
-              onConfirmar(mfaEnrolled ? { codigo } : { senha })
-            }
+            onClick={() => onConfirmar({ codigo })}
           >
             {pendente ? t("Confirmando…") : rotuloConfirmar}
           </Button>
@@ -228,14 +198,13 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
   const [codigoGerado, setCodigoGerado] = useState<CodigoDeVinculo | null>(null);
   const [dialogoDeEmissao, setDialogoDeEmissao] = useState(false);
   const [aprovando, setAprovando] = useState<Vinculo | null>(null);
+  const [ativandoMfa, setAtivandoMfa] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const pendente = vinculos?.find((v) => v.status === "pending") ?? null;
   const ativo = vinculos?.find((v) => v.status === "active") ?? null;
 
   async function provarIdentidade(prova: Prova): Promise<boolean> {
-    if (!mfaEnrolled) return true;
-    if (!prova.codigo) return false;
     const resultado = await provarMfaNoTurno(prova.codigo);
     if (resultado.ok) return true;
     setErro(
@@ -250,7 +219,7 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
     setErro(null);
     if (!(await provarIdentidade(prova))) return;
     try {
-      const resposta = await emitir.mutateAsync(prova.senha);
+      const resposta = await emitir.mutateAsync();
       setCodigoGerado(resposta.data);
       setDialogoDeEmissao(false);
       toast.success(t("Código gerado."));
@@ -264,7 +233,7 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
     setErro(null);
     if (!(await provarIdentidade(prova))) return;
     try {
-      await aprovar.mutateAsync({ id: aprovando.id, senha: prova.senha });
+      await aprovar.mutateAsync(aprovando.id);
       toast.success(t("Telefone vinculado."));
       setAprovando(null);
     } catch (e) {
@@ -338,21 +307,30 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
                 {t("Pedido de vínculo aguardando você")}
               </p>
               <p className="mt-0.5 font-mono text-sm text-muted-foreground">
-                {telefoneMascarado(pendente.phone_e164)}
+                {pendente.phone_masked}
               </p>
             </div>
             <Badge variant="warning">{t("Pendente")}</Badge>
           </div>
+          {!mfaEnrolled ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {t(
+                "Ative a verificação em duas etapas para aprovar este número. A confirmação exige o código do autenticador.",
+              )}
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                setErro(null);
-                setAprovando(pendente);
-              }}
-            >
-              {t("Revisar e aprovar")}
-            </Button>
+            {mfaEnrolled ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setErro(null);
+                  setAprovando(pendente);
+                }}
+              >
+                {t("Revisar e aprovar")}
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="ghost"
@@ -372,7 +350,7 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
             <div>
               <p className="text-sm font-medium">{t("Número vinculado")}</p>
               <p className="mt-0.5 font-mono text-sm text-muted-foreground">
-                {telefoneMascarado(ativo.phone_e164)}
+                {ativo.phone_masked}
               </p>
             </div>
             <Badge variant="success">{t("Ativo")}</Badge>
@@ -423,7 +401,19 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
         </div>
       ) : null}
 
-      {!ativo ? (
+      {!mfaEnrolled ? (
+        <div className="rounded-lg border border-warning-bg bg-warning-bg/40 p-3">
+          <p className="text-sm font-medium">{t("Falta ativar a verificação em duas etapas")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t(
+              "O vínculo do telefone usa a mesma proteção da sua conta: sem o código do autenticador não dá para emitir nem aprovar. Ative primeiro e volte para cá.",
+            )}
+          </p>
+          <Button className="mt-2" size="sm" onClick={() => setAtivandoMfa(true)}>
+            {t("Ativar verificação em duas etapas")}
+          </Button>
+        </div>
+      ) : !ativo ? (
         <Button
           size="sm"
           variant={pendente ? "outline" : "default"}
@@ -452,15 +442,19 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
         </div>
       </div>
 
+      {ativandoMfa ? (
+        <MfaEnrollModal motivo="escolha" onFechar={() => setAtivandoMfa(false)} />
+      ) : null}
+
       {estado}
 
       <DialogoDeProva
+        key={dialogoDeEmissao ? "emissao-aberta" : "emissao-fechada"}
         aberto={dialogoDeEmissao}
         titulo={t("Gerar código de vínculo")}
         descricao={t(
           "Confirme que é você. O código vale por 10 minutos e é mostrado uma única vez.",
         )}
-        mfaEnrolled={mfaEnrolled}
         rotuloConfirmar={t("Gerar código")}
         pendente={emitir.isPending}
         erro={erro}
@@ -472,13 +466,13 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
       />
 
       <DialogoDeProva
+        key={aprovando?.id ?? "aprovacao-fechada"}
         aberto={Boolean(aprovando)}
         titulo={t("Aprovar vínculo do telefone")}
         descricao={t(
           "Confira o número abaixo. Ao aprovar, este telefone passa a poder confirmar ações da sua conta pelo WhatsApp.",
         )}
         numeroCompleto={aprovando?.phone_e164}
-        mfaEnrolled={mfaEnrolled}
         rotuloConfirmar={t("Aprovar este número")}
         pendente={aprovar.isPending}
         erro={erro}

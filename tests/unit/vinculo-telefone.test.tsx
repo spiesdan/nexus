@@ -59,6 +59,14 @@ describe("VinculoDeTelefone", () => {
     listaMock.mockReset();
   });
 
+  it("sem segundo fator, manda ativar a verificação em vez de oferecer atalho por senha", () => {
+    listaMock.mockReturnValue({ isLoading: false, isError: false, refetch: vi.fn(), data: [] });
+    render(wrap(<VinculoDeTelefone mfaEnrolled={false} />));
+
+    expect(screen.getByText(/falta ativar a verificação em duas etapas/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /gerar código de vínculo/i })).not.toBeInTheDocument();
+  });
+
   it("explica o que fazer quando não há vínculo", () => {
     montar({ data: [] });
     expect(screen.getByText(/nenhum telefone vinculado/i)).toBeInTheDocument();
@@ -82,9 +90,11 @@ describe("VinculoDeTelefone", () => {
         {
           id: "v1",
           phone_e164: NUMERO,
+          phone_masked: NUMERO_MASCARADO,
           status: "pending",
           created_at: new Date().toISOString(),
           approved_at: null,
+          revoked_at: null,
         },
       ],
     });
@@ -100,9 +110,11 @@ describe("VinculoDeTelefone", () => {
         {
           id: "v1",
           phone_e164: NUMERO,
+          phone_masked: NUMERO_MASCARADO,
           status: "pending",
           created_at: new Date().toISOString(),
           approved_at: null,
+          revoked_at: null,
         },
       ],
     });
@@ -119,9 +131,11 @@ describe("VinculoDeTelefone", () => {
         {
           id: "v2",
           phone_e164: NUMERO,
+          phone_masked: NUMERO_MASCARADO,
           status: "active",
           created_at: new Date().toISOString(),
           approved_at: new Date().toISOString(),
+          revoked_at: null,
         },
       ],
     });
