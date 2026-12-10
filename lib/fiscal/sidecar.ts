@@ -47,8 +47,22 @@ export async function chamarSidecar<T>(
   corpo: unknown,
   limiteMs = 120000,
 ): Promise<T | null> {
+  const r = await chamarSidecarDetalhado<T>(rota, corpo, limiteMs);
+  return r.corpo;
+}
+
+/**
+ * A mesma chamada, mas com o status HTTP e a marca de falha de transporte.
+ * A política de retry precisa dos dois para separar "a SEFAZ respondeu" de
+ * "não houve resposta" — `chamarSidecar` devolvendo só o corpo perdia isso.
+ */
+export async function chamarSidecarDetalhado<T>(
+  rota: string,
+  corpo: unknown,
+  limiteMs = 120000,
+): Promise<{ corpo: T | null; status: number | null; falhaDeTransporte: boolean }> {
   const cfg = baseESegredo();
-  if ("erro" in cfg) return null;
+  if ("erro" in cfg) return { corpo: null, status: null, falhaDeTransporte: true };
   const controle = new AbortController();
   const limite = setTimeout(() => controle.abort(), limiteMs);
   try {
@@ -58,9 +72,10 @@ export async function chamarSidecar<T>(
       body: JSON.stringify(corpo),
       signal: controle.signal,
     });
-    return (await res.json().catch(() => null)) as T | null;
+    const json = (await res.json().catch(() => null)) as T | null;
+    return { corpo: json, status: res.status, falhaDeTransporte: false };
   } catch {
-    return null;
+    return { corpo: null, status: null, falhaDeTransporte: true };
   } finally {
     clearTimeout(limite);
   }

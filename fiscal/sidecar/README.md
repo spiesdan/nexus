@@ -208,6 +208,15 @@ bairro/ município/ UF/ código IBGE de 7 dígitos.
 - `ok:false` só quando não houve resposta legível (sidecar fora, certificado
   ilegível, XML fora do leiaute).
 - O XML completo da nota não atravessa: só situação, motivo e protocolo.
+- `certificado_arquivo` tem de estar sob `/certs/` (sem `..`); qualquer outro
+  caminho é recusado no construtor, porque o sidecar roda com o segredo e um
+  caminho cru viraria leitura de qualquer arquivo do servidor.
+- Erro interno volta com mensagem fixa (`EXCECAO`); o detalhe técnico (corpo
+  SOAP, caminho) fica só no log local, redigido — nunca em `fiscal_events` nem
+  na tela.
+- Retry (lado do app): só transporte, timeout e 5xx, no máximo 2 tentativas com
+  backoff ≤2 s. Resposta da SEFAZ, inclusive `656`, não se repete; `656` espera
+  60 min e reagenda pela sincronização de entradas.
 
 ### POST /carta-correcao
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chaveLimpa, consultarNotaNaSefaz } from "./consulta";
+import { controleDeConsultas } from "./politica-de-retry";
 
 const CHAVE = "42261135233142000183550010000045761198194996";
 
@@ -21,6 +22,7 @@ const ambienteOriginal = {
 };
 
 beforeEach(() => {
+  controleDeConsultas.resetar();
   process.env.FISCAL_SIDECAR_URL = "http://sidecar:8080";
   process.env.FISCAL_SIDECAR_SECRET = "segredo";
 });
@@ -115,6 +117,35 @@ describe("consultarNotaNaSefaz", () => {
 
     expect(r.ok).toBe(false);
     expect(r.erro).toBe("SEFAZ/sidecar [CERT_NAO_LIDO]: Arquivo de certificado não legível.");
+  });
+
+  it("656 é resposta: não retenta e devolve o cStat para quem agenda a espera", async () => {
+    let chamadas = 0;
+    vi.stubGlobal("fetch", async () => {
+      chamadas++;
+      return new Response(JSON.stringify({ ok: true, cstat: "656", xmotivo: "Consumo indevido" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const r = await consultarNotaNaSefaz(ctx, CHAVE);
+
+    expect(chamadas).toBe(1);
+    expect(r.cstat).toBe("656");
+  });
+
+  it("5xx de transporte retenta no máximo duas vezes e desiste", async () => {
+    let chamadas = 0;
+    vi.stubGlobal("fetch", async () => {
+      chamadas++;
+      return new Response(JSON.stringify({ ok: false }), { status: 503 });
+    });
+
+    const r = await consultarNotaNaSefaz(ctx, CHAVE);
+
+    expect(chamadas).toBe(2);
+    expect(r.ok).toBe(false);
   });
 
   it("chave inválida não chama o sidecar", async () => {

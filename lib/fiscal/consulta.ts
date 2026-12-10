@@ -16,7 +16,13 @@
 
 import type { ContextoEntrada } from "@/lib/fiscal/entrada";
 
-import { chamarSidecar, envelopeDoSidecar } from "./sidecar";
+import {
+  controleDeConsultas,
+  decidirRetry,
+  esperaAntesDaTentativa,
+  MAX_TENTATIVAS,
+} from "./politica-de-retry";
+import { chamarSidecarDetalhado, envelopeDoSidecar } from "./sidecar";
 
 export interface ResultadoConsulta {
   ok: boolean;
@@ -50,6 +56,7 @@ export async function consultarNotaNaSefaz(
     "ambiente" | "cnpj" | "razao" | "ie" | "uf" | "certificadoPath" | "senhaCertificado"
   > & { caminhoDoCertificado?: string | null },
   chave: string | null | undefined,
+  opcoes: { permitirRetry?: boolean } = {},
 ): Promise<ResultadoConsulta> {
   const limpa = chaveLimpa(chave);
   if (!limpa) {
@@ -63,7 +70,21 @@ export async function consultarNotaNaSefaz(
     };
   }
 
-  const corpo = await chamarSidecar<{
+  // A organização é o CNPJ do emitente: a consulta usa o mesmo certificado.
+  const orgKey = ctx.cnpj || "sem-cnpj";
+  const permitido = controleDeConsultas.permitir(orgKey, limpa);
+  if (!permitido.ok) {
+    return {
+      ok: false,
+      erro: `Consulta bloqueada: ${permitido.motivo}`,
+      chave: limpa,
+      cstat: null,
+      xmotivo: null,
+      protocolo: null,
+    };
+  }
+
+  type Corpo = {
     ok?: boolean;
     cstat?: string | null;
     xmotivo?: string | null;
@@ -71,7 +92,26 @@ export async function consultarNotaNaSefaz(
     chave?: string;
     codigo?: string;
     mensagem?: string;
-  }>("/consultar", { ...envelopeDoSidecar(ctx), chave: limpa }, 60000);
+  };
+
+  const permitirRetry = opcoes.permitirRetry !== false;
+  let corpo: Corpo | null = null;
+  for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+    const r = await chamarSidecarDetalhado<Corpo>(
+      "/consultar",
+      { ...envelopeDoSidecar(ctx), chave: limpa },
+      60000,
+    );
+    corpo = r.corpo;
+    if (!permitirRetry || decidirRetry(r) === "parar" || tentativa === MAX_TENTATIVAS) {
+      if (r.falhaDeTransporte) controleDeConsultas.registrarFalhaDeTransporte(orgKey);
+      else controleDeConsultas.registrarSucesso(orgKey);
+      break;
+    }
+    // 656 é resposta da SEFAZ (`deveRetentar` = parar): quem espera 60 min é o
+    // agendamento de `entrada-sync`, não este laço.
+    await new Promise((resolve) => setTimeout(resolve, esperaAntesDaTentativa(tentativa)));
+  }
 
   if (!corpo) {
     return {
