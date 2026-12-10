@@ -393,6 +393,9 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
             <span className="font-mono">vincular {codigoGerado.code}</span>
           </p>
           <ValidadeDoCodigo expiraEm={codigoGerado.expires_at} />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("Se você gerar outro código, este deixa de valer.")}
+          </p>
           <p className="mt-2 text-xs text-muted-foreground">
             {t(
               "O código não cria vínculo sozinho: o número que enviar a mensagem aparece aqui para você aprovar.",
