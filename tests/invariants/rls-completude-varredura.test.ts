@@ -121,6 +121,15 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "pelo org da linha.",
   },
   {
+    tabela: "daily_report_sends",
+    razao:
+      "tests/invariants/relatorio-diario-rls.test.ts (0376) prova, em Postgres, que " +
+      "RLS está ligada sem policy, que authenticated/anon não leem nem escrevem " +
+      "(insert/update/delete negados), que service_role lê as duas organizações e " +
+      "que a unique (organization_id, dia) é a idempotência do envio. Fora de TABLES " +
+      "porque é service-role-only, sem policy de leitura para o usuário semeado.",
+  },
+  {
     tabela: "prospecting_followups",
     razao:
       "tests/invariants/prospect-membresia-campanhas.test.ts (0339) prova, com " +

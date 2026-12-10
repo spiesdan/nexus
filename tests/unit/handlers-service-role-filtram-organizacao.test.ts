@@ -53,6 +53,8 @@ const FORA_DE_UMA_ORGANIZACAO: Readonly<Record<string, string>> = {
   "app/api/v1/cron/expedition-notices/route.ts": "cron: varre todas as organizações por desenho",
   "app/api/v1/cron/prospecting-drain/route.ts": "cron: varre todas as organizações por desenho",
   "app/api/v1/cron/prospecting-send/route.ts": "cron: varre todas as organizações por desenho",
+  "app/api/v1/cron/relatorio-diario/route.ts":
+    "cron: percorre as organizações opt-in e envia o relatório no WhatsApp do dono; o org de cada envio vem da própria linha e o filtro entra no job",
   "app/api/v1/cron/sync-model-catalog/route.ts": "cron: catálogo de modelos é global",
   "app/api/v1/cron/webhook-log-retention/route.ts": "cron: poda global de log de webhook",
   "app/api/v1/system/agent/route.ts": "atualizador da VPS: lê a versão da instalação",
