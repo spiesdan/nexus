@@ -277,7 +277,10 @@ export function RelatorioDiarioCard({ fuso }: { fuso: string | null }) {
 
 /** Ligar sem número salvo é recusa do servidor (409), não erro de formulário. */
 function ehTelefoneObrigatorio(erro: unknown): boolean {
-  return erro instanceof ApiError && erro.status === 409;
+  return (
+    erro instanceof ApiError &&
+    (erro.status === 409 || erro.code === "relatorio_diario_sem_telefone")
+  );
 }
 
 function mensagemDeTelefoneObrigatorio(t: (texto: string) => string): string {
@@ -297,7 +300,12 @@ function errosDaApi(erro: unknown): { nome?: string; telefone?: string; geral?: 
   if (!(erro instanceof ApiError) || erro.code !== "validation_error") return {};
   const detalhes = erro.details;
   if (!detalhes || typeof detalhes !== "object") return {};
-  const campos = detalhes as Record<string, unknown>;
+  // A rota entrega `details.fieldErrors` (`validateRequest`), mas há caminhos
+  // antigos que mandam os campos na raiz. Lê os dois sem quebrar nenhum.
+  const brutos = detalhes as Record<string, unknown>;
+  const campos = (
+    brutos.fieldErrors && typeof brutos.fieldErrors === "object" ? brutos.fieldErrors : brutos
+  ) as Record<string, unknown>;
   const primeiro = (valor: unknown): string | undefined => {
     if (typeof valor === "string") return valor;
     if (Array.isArray(valor) && typeof valor[0] === "string") return valor[0];
@@ -306,5 +314,6 @@ function errosDaApi(erro: unknown): { nome?: string; telefone?: string; geral?: 
   return {
     nome: primeiro(campos.nome),
     telefone: primeiro(campos.telefone),
+    geral: primeiro(campos.ativo),
   };
 }

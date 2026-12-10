@@ -91,7 +91,7 @@ describe("RelatorioDiarioCard", () => {
   it("409 ao ligar mostra o telefone como obrigatório, não erro genérico", async () => {
     montar({ ativo: false, telefone: "+551199999****", nome: "Bill" });
     salvarMock.mockRejectedValueOnce(
-      new ApiError(409, "phone_required", undefined, "req-teste"),
+      new ApiError(409, "relatorio_diario_sem_telefone", undefined, "req-teste"),
     );
 
     fireEvent.click(screen.getByRole("switch", { name: /ligar relatório diário/i }));
@@ -114,6 +114,27 @@ describe("RelatorioDiarioCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^salvar$/i }));
 
     expect(salvarMock).toHaveBeenCalledWith({ ativo: true, nome: "William" });
+  });
+
+  it("erro de validação do servidor em fieldErrors aparece no campo certo", async () => {
+    montar({ ativo: false, telefone: null, nome: null });
+    fireEvent.click(screen.getByRole("button", { name: /configurar quem recebe/i }));
+    fireEvent.change(screen.getByLabelText(/quem recebe/i), { target: { value: "Bill" } });
+    fireEvent.change(screen.getByLabelText(/telefone do whatsapp/i), {
+      target: { value: "47996751010" },
+    });
+    salvarMock.mockRejectedValueOnce(
+      new ApiError(
+        422,
+        "validation_error",
+        { fieldErrors: { telefone: ["Telefone inválido no servidor."] } },
+        "req-teste",
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^salvar$/i }));
+
+    expect(await screen.findByText("Telefone inválido no servidor.")).toBeInTheDocument();
   });
 
   it("telefone inválido não chama o PATCH e aparece como erro de campo", () => {
