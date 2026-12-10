@@ -144,13 +144,13 @@ describe("o teto de capacidades", () => {
     expect(excedeuTeto([...cheio, "estourou"])).toBe(true);
   });
 
-  it("⭐ o teto é 30 — número que envelhece em silêncio precisa de testemunha", () => {
+  it("⭐ o teto é 31 — número que envelhece em silêncio precisa de testemunha", () => {
     // O histórico do teto é de MEDIÇÃO (2026-08-06, 2026-10-04, 2026-10-16), não
     // de gosto. Uma constante sem valor fixado aqui volta a 28 sem que nada
     // reclame, e o defeito volta junto: a tela desabilita o checkbox que o dono
     // quer marcar e ele não descobre o porquê. Quando subir de novo, atualiza
     // aqui E o bloco de medição acima da constante, com a contagem que autorizou.
-    expect(TETO_TOOLS_POR_AGENTE).toBe(30);
+    expect(TETO_TOOLS_POR_AGENTE).toBe(31);
   });
 
   it("⭐ o default do onboarding ainda deixa espaço para o opt-in", () => {
