@@ -77,6 +77,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "evidência visual do seletor de cliente (J10): escolhe e fecha a lista com cliente real — ferramenta de captura no CI, não uma jornada nova",
   "capturas-1052-ficha":
     "evidência visual do envio do PDF no pós-orçamento (J11): pedido aprovado abre o diálogo direto, sem link — ferramenta de captura no CI, não um fluxo novo",
+  "capturas-relatorio-diario":
+    "evidência visual do relatório diário das 18:00 em Configurações (J15): desligado, ligado com telefone mascarado, editando, salvando, validação, erro e sucesso em 1440/390 — ferramenta de captura, não uma jornada nova",
   "captura-mapa-vazio":
     'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
   "pedido-em-orcamento":
