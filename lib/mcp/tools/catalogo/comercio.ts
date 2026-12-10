@@ -15,7 +15,10 @@ export const TOOLS_COMERCIO = declararTools([
       "Monta o dia inteiro num resumo: pedidos criados, notas emitidas com impostos, clientes novos, conversas atendidas, vendas por cidade e por forma de pagamento, o mês até agora e as campanhas ativas.",
     oQueToca: "Operação do dia (vendas, notas, campanhas e atendimento)",
     risco: "seguro",
-    pacotes: ["vender", "atender"],
+    // Resumo do dia para o DONO, não resposta ao cliente: fica só em "Vender"
+    // para "Atender + Escalar" continuar cabendo no teto (Atendimento sem
+    // passagem para humano é o que o dono perde primeiro).
+    pacotes: ["vender"],
   },
   {
     name: "crm_list_contact_orders",
