@@ -58,7 +58,7 @@ test("expedição: separa a carga inteira com um clique e sem duplo envio", asyn
     timeout: 30_000,
   });
   await expect(botao).toBeEnabled();
-  await expect(page.getByText("a rota só sai com tudo conferido")).toBeVisible();
+  await expect(page.getByText("a rota só sai com tudo conferido", { exact: true })).toBeVisible();
 
   let patches = 0;
   page.on("request", (req) => {
@@ -81,7 +81,7 @@ test("expedição: separa a carga inteira com um clique e sem duplo envio", asyn
 
   await expect(page.getByText("2 pedidos separados.")).toBeVisible({ timeout: 30_000 });
   await expect(botao).toHaveCount(0);
-  await expect(page.getByText("tudo conferido")).toBeVisible();
+  await expect(page.getByText("tudo conferido", { exact: true })).toBeVisible();
   expect(patches, "dois cliques no mesmo tique continuam sendo um PATCH").toBe(1);
 
   // A recarga vale para a carga inteira: a pendência some do Resumo também.
