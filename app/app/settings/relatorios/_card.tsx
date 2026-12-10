@@ -57,9 +57,10 @@ export function RelatorioDiarioCard({ fuso }: { fuso: string | null }) {
   async function alternarLigado(ligar: boolean) {
     if (!data) return;
     // Sem telefone configurado, ligar passa pelo formulário: não há para quem
-    // enviar, e o PATCH exige o número completo.
+    // enviar. O PATCH é parcial, mas o servidor recusa ligar sem número (409).
     if (ligar && !cadastrado) {
       abrirEdicao();
+      setErros({ telefone: mensagemDeTelefoneObrigatorio(t) });
       return;
     }
     setErros({});
@@ -67,6 +68,14 @@ export function RelatorioDiarioCard({ fuso }: { fuso: string | null }) {
       await salvar.mutateAsync({ ativo: ligar });
       toast.success(ligar ? t("Relatório diário ligado.") : t("Relatório diário desligado."));
     } catch (erro) {
+      // O telefone salvo pode ter sumido por outra sessão: o 409 é a resposta
+      // do servidor para "ligar sem número". Leva ao formulário, não a um toast
+      // genérico.
+      if (ligar && ehTelefoneObrigatorio(erro)) {
+        abrirEdicao();
+        setErros({ telefone: mensagemDeTelefoneObrigatorio(t) });
+        return;
+      }
       toast.error(mensagemDoErro(erro, t));
     }
   }
@@ -107,6 +116,12 @@ export function RelatorioDiarioCard({ fuso }: { fuso: string | null }) {
       setTelefone("");
       toast.success(t("Relatório diário salvo."));
     } catch (erro) {
+      // O 409 de "ligar sem telefone" vira erro no campo, não na faixa geral:
+      // a ação que a pessoa precisa tomar mora no input do telefone.
+      if (ehTelefoneObrigatorio(erro)) {
+        setErros({ telefone: mensagemDeTelefoneObrigatorio(t) });
+        return;
+      }
       const doCampo = errosDaApi(erro);
       setErros({
         nome: doCampo.nome ?? undefined,
@@ -260,8 +275,18 @@ export function RelatorioDiarioCard({ fuso }: { fuso: string | null }) {
   );
 }
 
+/** Ligar sem número salvo é recusa do servidor (409), não erro de formulário. */
+function ehTelefoneObrigatorio(erro: unknown): boolean {
+  return erro instanceof ApiError && erro.status === 409;
+}
+
+function mensagemDeTelefoneObrigatorio(t: (texto: string) => string): string {
+  return t("Informe o telefone de quem recebe para ligar o relatório.");
+}
+
 function mensagemDoErro(erro: unknown, t: (texto: string) => string): string {
   if (erro instanceof ApiError) {
+    if (ehTelefoneObrigatorio(erro)) return mensagemDeTelefoneObrigatorio(t);
     if (erro.code === "forbidden_role") return t("Só quem administra a empresa pode mudar isso.");
     if (erro.code === "validation_error") return t("Confira os campos e tente de novo.");
   }

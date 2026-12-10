@@ -22,6 +22,7 @@ vi.mock("@/hooks/settings/useRelatorioDiario", async () => {
 });
 
 import { RelatorioDiarioCard } from "@/app/app/settings/relatorios/_card";
+import { ApiError } from "@/lib/api/types";
 
 function wrap(ui: React.ReactNode) {
   return <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>;
@@ -76,6 +77,28 @@ describe("RelatorioDiarioCard", () => {
     montar({ ativo: true, telefone: "+551199999****", nome: "Bill" });
     fireEvent.click(screen.getByRole("switch", { name: /ligar relatório diário/i }));
     expect(salvarMock).toHaveBeenCalledWith({ ativo: false });
+  });
+
+  it("ligar sem telefone configurado abre o formulário e não chama o PATCH", () => {
+    montar({ ativo: false, telefone: null, nome: null });
+    fireEvent.click(screen.getByRole("switch", { name: /ligar relatório diário/i }));
+
+    expect(salvarMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("form-relatorio-diario")).toBeInTheDocument();
+    expect(screen.getByText(/informe o telefone de quem recebe/i)).toBeInTheDocument();
+  });
+
+  it("409 ao ligar mostra o telefone como obrigatório, não erro genérico", async () => {
+    montar({ ativo: false, telefone: "+551199999****", nome: "Bill" });
+    salvarMock.mockRejectedValueOnce(
+      new ApiError(409, "phone_required", undefined, "req-teste"),
+    );
+
+    fireEvent.click(screen.getByRole("switch", { name: /ligar relatório diário/i }));
+
+    expect(salvarMock).toHaveBeenCalledWith({ ativo: true });
+    expect(await screen.findByTestId("form-relatorio-diario")).toBeInTheDocument();
+    expect(screen.getByText(/informe o telefone de quem recebe/i)).toBeInTheDocument();
   });
 
   it("editar o nome não reexibe o telefone e salva sem reenviá-lo", async () => {
