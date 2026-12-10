@@ -117,6 +117,7 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-editar-carga.spec.ts
 expedicao-painel-busca-servidor.spec.ts
 expedicao-nova-barra-mobile.spec.ts
+expedicao-separar-todos.spec.ts
 expedicao-fila-205-elegiveis.spec.ts
 expedicao-rotas-390.spec.ts
 expedicao-mapa-sem-sobreposicao.spec.ts

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Card } from "@/components/ui/card";
 import { PainelDePedidosDisponiveis } from "./_painel-pedidos";
+import { separarCargaInteira } from "./_separar-todos";
 import {
   Dialog,
   DialogContent,
@@ -238,6 +239,9 @@ export function CargaClient({
   /** `null` = foco automático na próxima pendente; `""` = todas fechadas. */
   const [abertaId, setAbertaId] = React.useState<string | null>(null);
   const [concluidasAbertas, setConcluidasAbertas] = React.useState(false);
+  const [separandoTodos, setSeparandoTodos] = React.useState(false);
+  /** Trava síncrona: dois cliques no mesmo tique não viram dois PATCH. */
+  const separandoTodosRef = React.useRef(false);
 
   const recarregar = React.useCallback(async () => {
     setFalhou(false);
@@ -388,6 +392,37 @@ export function CargaClient({
       await recarregar();
     } catch (e) {
       showApiError(e);
+    }
+  }
+
+  /**
+   * A CARGA INTEIRA DE UMA VEZ — o gesto da doca.
+   *
+   * A rota marca só os pendentes e devolve quantos separou. O botão fica
+   * desabilitado durante a chamada: um segundo clique não pode virar um
+   * segundo PATCH. A recarga traz contadores e badges já atualizados.
+   */
+  async function separarTodos() {
+    if (separandoTodosRef.current) return;
+    separandoTodosRef.current = true;
+    setSeparandoTodos(true);
+    try {
+      const resultado = await separarCargaInteira(cargaId);
+      if (resultado.separados > 0) {
+        toast.success(
+          resultado.separados === 1
+            ? t("1 pedido separado.")
+            : `${resultado.separados} ${t("pedidos separados.")}`,
+        );
+      } else {
+        toast.info(t("Nenhum pedido pendente de separação."));
+      }
+      await recarregar();
+    } catch (e) {
+      showApiError(e);
+    } finally {
+      separandoTodosRef.current = false;
+      setSeparandoTodos(false);
     }
   }
 
@@ -1176,6 +1211,19 @@ export function CargaClient({
                   ? t("a rota só sai com tudo conferido")
                   : t("tudo conferido")}
               </p>
+              {carga.status === "montando" && naoSeparados.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-2 min-h-11"
+                  onClick={() => void separarTodos()}
+                  disabled={separandoTodos}
+                  data-testid="separar-todos"
+                >
+                  {separandoTodos ? t("Separando…") : t("Separar todos")}
+                </Button>
+              ) : null}
             </div>
 
             {modo === "operacao" && (

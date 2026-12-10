@@ -49,6 +49,7 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-editar-carga.spec.ts
 expedicao-painel-busca-servidor.spec.ts
 expedicao-nova-barra-mobile.spec.ts
+expedicao-separar-todos.spec.ts
 capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
 capturas-1052-ficha.spec.ts
