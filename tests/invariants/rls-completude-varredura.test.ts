@@ -530,6 +530,23 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "tests/invariants/f17-restantes-do-debito.test.ts — admin da org D lê " +
       "0 linhas da org E e ≥1 da própria org, com seed nas duas orgs.",
   },
+  {
+    tabela: "user_phones",
+    razao:
+      "tests/invariants/vinculo-telefone-rls.test.ts (0379) — `countAs` com " +
+      "`set role authenticated` + JWT: cada pessoa lê só o próprio vínculo, o " +
+      "colega e a outra org leem 0, e insert/update/delete são recusados. " +
+      "Fora de TABLES porque a escrita é só service role.",
+  },
+  {
+    tabela: "user_phone_challenges",
+    razao:
+      "tests/invariants/vinculo-telefone-rls.test.ts (0379) — a proposta do " +
+      "código não tem policy nem grant: `set role authenticated` + JWT do " +
+      "próprio dono recebe `permission denied`, então não há leitura cross-org " +
+      "nem do próprio hash. Fora de TABLES porque a escrita e a leitura são " +
+      "exclusivas do service role.",
+  },
 ];
 
 /**

@@ -136,6 +136,9 @@ export const wahaAdapter: ChannelAdapter = {
         // Vem na MESMA resposta que o estado — ver `ChannelHealth`. Quando o
         // transporte não informa, é `null`: "sem restrição conhecida".
         restricaoDeAlcance: r.restricaoDeAlcance ?? null,
+        // `me.id` é o aparelho pareado; quem decide se ele VALE é
+        // `numeroObservadoDaSessao` (só em WORKING).
+        jidDoSessao: r.me?.id ?? null,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : "erro_desconhecido";

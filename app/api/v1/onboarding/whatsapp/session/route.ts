@@ -5,6 +5,7 @@ import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { CHANNEL_PROVIDER_WAHA } from "@/lib/channels/capabilities";
+import { gravarNumeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import {
   reactivateChannelSession,
   type ChannelReactivationActor,
@@ -122,6 +123,17 @@ export async function GET() {
   const sessionName = defaultSessionName(activeOrg.orgId);
   try {
     const remote = (await waha.getSessionQr(sessionName)) as WahaSessionResponse;
+    // O onboarding é a PRIMEIRA tela que vê `WORKING` depois do QR. Sem gravar
+    // aqui, a instalação fresca fica com `phone_number` nulo e o self-chat do
+    // `fromMe` não intercepta o código de vínculo.
+    const supabase = await createClient();
+    await gravarNumeroObservadoDaSessao({
+      client: supabase,
+      organizationId: activeOrg.orgId,
+      wahaSessionName: sessionName,
+      jid: remote.me?.id,
+      statusAoVivo: remote.status,
+    });
     return ok({ status: remote.status ?? "UNKNOWN", session: sessionName });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "unknown";
@@ -175,8 +187,16 @@ export async function POST(req: Request) {
   }
 
   // 2) Start the session in WAHA. Idempotent — WAHA returns 422 if already started; treat as ok.
+  const supabase = await createClient();
   try {
     const remote = (await waha.startSession(sessionName)) as WahaSessionResponse;
+    await gravarNumeroObservadoDaSessao({
+      client: supabase,
+      organizationId: activeOrg.orgId,
+      sessionId: channelSessionId,
+      jid: remote.me?.id,
+      statusAoVivo: remote.status,
+    });
     // `requestId` também na resposta: é ele que liga o `X-Request-Id` que o
     // operador vê ao evento `channel.reactivated` que a ressurreição gravou.
     return ok(
@@ -188,6 +208,13 @@ export async function POST(req: Request) {
     if (msg.includes("422") || msg.includes("409")) {
       // Session already exists — just fetch status.
       const remote = (await waha.getSessionQr(sessionName)) as WahaSessionResponse;
+      await gravarNumeroObservadoDaSessao({
+        client: supabase,
+        organizationId: activeOrg.orgId,
+        sessionId: channelSessionId,
+        jid: remote.me?.id,
+        statusAoVivo: remote.status,
+      });
       return ok(
         { status: remote.status ?? "RUNNING", session: sessionName, channel_session_id: channelSessionId },
         { requestId },

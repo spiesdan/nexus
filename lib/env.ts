@@ -97,6 +97,23 @@ const schema = z.object({
   INTERNAL_CRON_SECRET: z.string().optional().default(""),
 
   /**
+   * Segredo do HMAC do código de vínculo telefone↔usuário.
+   *
+   * Vazio = recurso DESLIGADO (não emite e não consome, falha fechado). Quando
+   * definido, exige 32+ caracteres de verdade: um valor curto não protege o
+   * hash e recusa o boot em vez de degradar calado. NUNCA cai para
+   * `INTERNAL_SECRET` — um segredo emprestado faria trocar o interno invalidar
+   * os códigos pendentes sem ninguém pedir.
+   */
+  PHONE_LINK_CODE_SECRET: z
+    .string()
+    .optional()
+    .default("")
+    .refine((v) => v.trim() === "" || v.trim().length >= 32, {
+      message: "PHONE_LINK_CODE_SECRET precisa de 32+ caracteres quando definida (vazio desliga o vínculo)",
+    }),
+
+  /**
    * Transformação de imagem do Storage: `on` liga, qualquer outra coisa (e o
    * padrão) deixa DESLIGADA.
    *

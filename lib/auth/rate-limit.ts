@@ -103,6 +103,41 @@ export async function authRateLimited(
 }
 
 /**
+ * Rate limit com MAIS DE UM identificador, cada um com teto próprio.
+ *
+ * O `authRateLimited` cobre IP + um identificador. Fluxos como o vínculo de
+ * telefone precisam de três perguntas diferentes: quantas vezes ESTE usuário
+ * pediu, quantas vezes a ORGANIZAÇÃO pediu e quantas vezes este IP pediu. Um
+ * limite único para os três deixaria a organização inteira no balde do usuário
+ * mais ativo (ou o contrário).
+ *
+ * O IP continua opcional pela mesma razão de `authRateLimited`: sem origem
+ * confiável não há como isolar atacante, e um balde global viraria DoS.
+ */
+export async function authRateLimitedPorIdentificadores(
+  action: string,
+  identificadores: Array<{ rotulo: string; valor: string; limite: number }>,
+  opts: { ip: number; windowSec: number },
+): Promise<boolean> {
+  const ip = await clientIp();
+  if (ip !== null) {
+    const byIp = await checkRateLimit(`auth:${action}:ip:${opaque(ip)}`, opts.ip, opts.windowSec);
+    if (!byIp.allowed) return true;
+  }
+
+  for (const identificador of identificadores) {
+    const bloqueado = await checkRateLimit(
+      `auth:${action}:${identificador.rotulo}:${opaque(identificador.valor)}`,
+      identificador.limite,
+      opts.windowSec,
+    );
+    if (!bloqueado.allowed) return true;
+  }
+
+  return false;
+}
+
+/**
  * Limites por superfície. Números escolhidos para não estorvar uso humano
  * normal e ainda assim tirar o custo-zero do ataque:
  *  - login: quem erra a senha 5 vezes na mesma conta em 5 min quase sempre é
