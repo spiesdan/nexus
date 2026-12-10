@@ -154,6 +154,26 @@ describe("crm_list_orders", () => {
     expect(r.next_cursor).toBeNull();
   });
 
+  it("usa o dia de São Paulo: 23h ainda é hoje e 00h do dia seguinte já é amanhã", async () => {
+    const b = banco({
+      orders: [
+        // 23:30 de 09/12 em São Paulo (02:30 UTC de 10/12): entra no dia 9.
+        { id: "a", ordered_at: "2026-12-10T02:30:00Z", status: "pago", total_cents: 100, payment_method: null, fulfillment_status: null, contact_id: null, contacts: null },
+        // 00:30 de 10/12 em São Paulo (03:30 UTC de 10/12): já é dia 10.
+        { id: "b", ordered_at: "2026-12-10T03:30:00Z", status: "pago", total_cents: 200, payment_method: null, fulfillment_status: null, contact_id: null, contacts: null },
+      ],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const r = (await crmListOrders.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
+    expect(r.pedidos.map((p: { id: string }) => p.id)).toEqual(["a"]);
+    expect(r.resumo).toEqual({ qtd: 1, total_cents: 100 });
+    expect(r.janela).toMatchObject({
+      from: "2026-12-09",
+      to: "2026-12-09",
+      timezone: "America/Sao_Paulo",
+    });
+  });
+
   it("status entra na query", async () => {
     const b = banco({ orders: [] });
     await crmListOrders.handler({ from: "2026-12-09", to: "2026-12-09", status: "pago" }, ctx(b));
@@ -250,6 +270,19 @@ describe("crm_daily_report", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const r = (await crmDailyReport.handler({ data: "2026-12-09" }, ctx(b))) as Record<string, any>;
     expect(r.notas).toMatchObject({ qtd: 1, total_cents: 1000, impostos_cents: 1465, impostos_motivo: null });
+  });
+
+  it("conta o pedido das 02:03 UTC no dia anterior de São Paulo", async () => {
+    const b = banco({
+      orders: [
+        // 23:03 de 09/12 em São Paulo; em UTC já é 10/12.
+        { id: "o-noite", ordered_at: "2026-12-10T02:03:00Z", total_cents: 700, payment_method: "pix", contact_id: null, contacts: null },
+      ],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const r = (await crmDailyReport.handler({ data: "2026-12-09" }, ctx(b))) as Record<string, any>;
+    expect(r.vendas).toMatchObject({ total_cents: 700, qtd: 1 });
+    expect(r.janela).toMatchObject({ inicio: "2026-12-09T03:00:00.000Z", fim: "2026-12-10T03:00:00.000Z" });
   });
 
   it("dia vazio devolve zeros e impostos 0, sem inventar", async () => {

@@ -22,7 +22,8 @@ import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
 import { contaComoVenda } from "@/lib/comercial/dashboard";
 import { criarPedidoComercial } from "@/lib/comercial/criar-pedido";
 import { diaNoFuso } from "@/lib/comercial/inteligencia";
-import { fusoValido } from "@/lib/comercial/visao-do-mes";
+import { fusoValido, intervaloDoMesNoFuso } from "@/lib/comercial/visao-do-mes";
+import { extremosDoPeriodo, janelaDoDia } from "@/lib/comercial/janela-do-dia";
 import { precoDeVitrine } from "@/lib/schemas/produtos";
 
 // ---------------------------------------------------------------------------
@@ -961,12 +962,6 @@ const listOrdersInputShape = {
   cursor: z.string().max(300).optional().describe("Cursor opaco devolvido pela página anterior."),
 };
 
-function proximoDia(data: string): string {
-  const d = new Date(`${data}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 function cursorDePedido(p: { ordered_at: string; id: string }): string {
   return Buffer.from(JSON.stringify({ t: p.ordered_at, id: p.id })).toString("base64url");
 }
@@ -1000,6 +995,10 @@ export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
     const from = input.from ?? hoje;
     const to = input.to ?? from;
     if (from > to) throw new Error("periodo_invalido: from é depois de to");
+    // O dia é o do fuso da org, não o de UTC: às 23h de São Paulo ainda é hoje,
+    // mesmo que em UTC já seja amanhã. `ate` é exclusivo (início do dia seguinte).
+    const janela = extremosDoPeriodo(from, to, fuso);
+    if (!janela.de || !janela.ate) throw new Error("data_invalida: use um dia existente em AAAA-MM-DD");
 
     const limite = input.limit ?? 20;
     let q = ctx.supabase
@@ -1008,8 +1007,8 @@ export const crmListOrders: McpToolDefinition<typeof listOrdersInputShape> = {
         "id, ordered_at, status, total_cents, payment_method, fulfillment_status, contact_id, contacts(display_name, name)",
       )
       .eq("organization_id", ctx.organizationId)
-      .gte("ordered_at", `${from}T00:00:00Z`)
-      .lt("ordered_at", `${proximoDia(to)}T00:00:00Z`)
+      .gte("ordered_at", janela.de)
+      .lt("ordered_at", janela.ate)
       .order("ordered_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(limite + 1);
@@ -1164,17 +1163,20 @@ export const crmDailyReport: McpToolDefinition<typeof dailyInputShape> = {
   handler: async (input, ctx) => {
     const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
     const data = input.data ?? diaNoFuso(new Date().toISOString(), fuso);
-    const inicio = `${data}T00:00:00Z`;
-    const fim = `${proximoDia(data)}T00:00:00Z`;
+    // Janela do dia NO FUSO da organização: às 23h de São Paulo ainda é hoje,
+    // mesmo que o UTC já tenha virado. Sem isto, o relatório das 18h (21h UTC)
+    // conta o dia certo, mas o pedido das 23h caía fora do dia seguinte.
+    const janela = janelaDoDia(data, fuso);
+    if (!janela) throw new Error("data_invalida: use um dia existente em AAAA-MM-DD");
+    const inicio = janela.de;
+    const fim = janela.ate;
     const mes = data.slice(0, 7);
-    const inicioMes = `${mes}-01T00:00:00Z`;
-    // O mês até hoje usa a mesma fonte da home (commercial_orders), mas sem
-    // carregar a janela de 13 meses: só o mês pedido.
-    const proximoMes = (() => {
-      const [ano = 1970, m = 1] = mes.split("-").map(Number);
-      const d = new Date(Date.UTC(ano, m, 1));
-      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-    })();
+    // Mesma correção no acumulado do mês: os limites do mês são os da parede
+    // local, não a meia-noite UTC (que incluiria 3h do mês anterior e perderia
+    // as 3h finais do último dia).
+    const janelaMes = intervaloDoMesNoFuso(mes, fuso);
+    const inicioMes = janelaMes.inicio;
+    const fimMes = janelaMes.fim;
 
     const [
       { data: pedidosDia, error: erroPedidos },
@@ -1224,7 +1226,7 @@ export const crmDailyReport: McpToolDefinition<typeof dailyInputShape> = {
         .select("total_cents, status")
         .eq("organization_id", ctx.organizationId)
         .gte("created_at", inicioMes)
-        .lt("created_at", `${proximoMes}-01T00:00:00Z`),
+        .lt("created_at", fimMes),
     ]);
     if (erroPedidos) throw new Error(`ler_pedidos_falhou: ${erroPedidos.message}`);
     if (erroNotas) throw new Error(`ler_notas_falhou: ${erroNotas.message}`);
