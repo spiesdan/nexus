@@ -20,8 +20,9 @@ import { canonicalPhoneBR, samePhone } from "@/lib/channels/phone-variants";
 import { estamparAtribuicaoDoContato } from "@/lib/leads/atribuicao-de-anuncio";
 import {
   CORPO_REDIGIDO,
-  codigoDeConfirmacao,
+  intencaoDeConfirmacao,
   interceptarCodigoDeConfirmacao,
+  redigirCodigoNoWebhookLog,
   type ResultadoDoCodigo,
 } from "@/lib/fiscal/confirmacao-por-codigo";
 import { extrairAtribuicaoWaha } from "@/lib/waha/atribuicao-de-anuncio";
@@ -174,6 +175,79 @@ interface Session {
    * caso não se adivinha self-chat.
    */
   phone_number?: string | null;
+}
+
+/**
+ * A confirmação fiscal só vale vinda da sessão do dono.
+ *
+ * `fromMe` é o caminho normal (o dono digita no próprio WhatsApp). No inbound,
+ * o único caso aceitável é a mensagem sair do mesmo número da sessão — contato
+ * cliente, grupo ou número desconhecido recusa, mesmo com o código certo.
+ */
+function ehSessaoDoDono(session: Session, telefone: string | null): boolean {
+  const daSessao = session.phone_number?.trim();
+  if (!daSessao || !telefone) return false;
+  return canonicalPhoneBR(daSessao) === canonicalPhoneBR(telefone);
+}
+
+interface InterceptacaoFiscal {
+  interceptado: boolean;
+  confirmacao: ResultadoDoCodigo | null;
+}
+
+/**
+ * Intercepta "verbo + código" antes de qualquer INSERT em `messages` e apaga o
+ * código do corpo cru já arquivado em `webhook_events_log`.
+ *
+ * O verbo é obrigatório: um número solto (preço, quantidade, CEP) segue o fluxo
+ * normal. Se a leitura da proposta falhar, fecha: redige sem consumir — perder
+ * uma confirmação é ruim, gravar o código do dono no histórico é pior.
+ */
+async function interceptarConfirmacaoFiscal(args: {
+  admin: Admin;
+  session: Session;
+  conversationId: string;
+  texto: string | null | undefined;
+  origem: "fromMe" | "inbound";
+  ehDono: boolean;
+  externalId: string | null;
+}): Promise<InterceptacaoFiscal> {
+  const intencao = intencaoDeConfirmacao(args.texto);
+  if (!intencao) return { interceptado: false, confirmacao: null };
+
+  let confirmacao: ResultadoDoCodigo | null = null;
+  let falha = false;
+  try {
+    confirmacao = await interceptarCodigoDeConfirmacao({
+      admin: args.admin,
+      organizationId: args.session.organization_id,
+      conversationId: args.conversationId,
+      texto: args.texto,
+      origem: args.origem,
+      ehDono: args.ehDono,
+    });
+  } catch (err) {
+    falha = true;
+    logger.error("waha.ingest: falha ao interceptar código fiscal", {
+      organization_id: args.session.organization_id,
+      conversation_id: args.conversationId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    // Sem proposta legível, fecha: o código não pode cair em `messages`.
+  }
+
+  const interceptado = confirmacao !== null || falha;
+  if (interceptado) {
+    await redigirCodigoNoWebhookLog({
+      admin: args.admin,
+      organizationId: args.session.organization_id,
+      externalId: args.externalId,
+      provider: "waha",
+      codigo: intencao.codigo,
+    });
+  }
+
+  return { interceptado, confirmacao };
 }
 
 /**
@@ -753,32 +827,19 @@ async function handleInbound(
   //
   // Ele é sinal de intenção, não autorização: o consumo só abre a proposta, e
   // cancelamento/CC-e ainda passam por MFA no app. O que não pode acontecer é
-  // o código entrar em `messages`, no preview da conversa ou no log — por isso
-  // a interceptação vem ANTES do INSERT e o corpo gravado é redigido.
-  //
-  // Se a leitura da proposta falhar, fecha: redige e não consome. Perder uma
-  // confirmação é ruim; gravar o código do dono no histórico é pior.
-  const possivelCodigo = codigoDeConfirmacao(texto) !== null;
-  let confirmacao: ResultadoDoCodigo | null = null;
-  let falhaNaConfirmacao = false;
-  if (possivelCodigo) {
-    try {
-      confirmacao = await interceptarCodigoDeConfirmacao({
-        admin,
-        organizationId: session.organization_id,
-        conversationId,
-        texto,
-      });
-    } catch (err) {
-      falhaNaConfirmacao = true;
-      logger.error("waha.ingest: falha ao interceptar código fiscal", {
-        organization_id: session.organization_id,
-        conversation_id: conversationId,
-        detail: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-  const interceptado = possivelCodigo && (confirmacao !== null || falhaNaConfirmacao);
+  // o código entrar em `messages`, no preview da conversa, no log ou no corpo
+  // cru de `webhook_events_log` — por isso a interceptação vem ANTES do INSERT
+  // e o corpo gravado é redigido.
+  const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
+    admin,
+    session,
+    conversationId,
+    texto,
+    origem: "inbound",
+    ehDono: parsed.kind === "phone" && ehSessaoDoDono(session, parsed.phone),
+    externalId: p.id ?? null,
+  });
+  const interceptado = confirmacaoFiscal.interceptado;
   const corpoDaMensagem = interceptado
     ? CORPO_REDIGIDO
     : texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null);
@@ -896,7 +957,7 @@ async function handleInbound(
     logger.info("waha.ingest: código de confirmação fiscal interceptado", {
       organization_id: session.organization_id,
       conversation_id: conversationId,
-      resultado: falhaNaConfirmacao ? "erro" : confirmacao?.resultado,
+      resultado: confirmacaoFiscal.confirmacao?.resultado ?? "falha_na_leitura",
     });
     return;
   }
@@ -1087,6 +1148,27 @@ async function handleOutboundFromUserPhone(
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
   if (!conversationId) return;
 
+  // ── O DONO DIGITA O CÓDIGO NO WHATSAPP DELE (fromMe) ─────────────────────
+  //
+  // Este é o caminho normal da confirmação: o dono recebe a proposta e
+  // responde "confirmo 123456" no próprio aparelho. O evento volta como
+  // `fromMe=true` e cai aqui, não em `handleInbound` — sem esta interceptação,
+  // só o contato cliente conseguiria consumir. A origem fica registrada na
+  // proposta (`consumed_from`) e o código sai do corpo cru do webhook.
+  const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
+    admin,
+    session,
+    conversationId,
+    texto: p.body,
+    origem: "fromMe",
+    ehDono: true,
+    externalId: p.id ?? null,
+  });
+  const interceptado = confirmacaoFiscal.interceptado;
+  const corpoDoOutbound = interceptado
+    ? CORPO_REDIGIDO
+    : bodyOf(p) ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null);
+
   const now = new Date().toISOString();
   // Mesma regra do inbound: a hora da mensagem manda no fio E na lista.
   const sentAt = p.timestamp ? new Date(p.timestamp * 1000).toISOString() : now;
@@ -1102,7 +1184,7 @@ async function handleOutboundFromUserPhone(
       direction: "outbound",
       status: "sent",
       ack: p.ack ?? null,
-      body: bodyOf(p) ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
+      body: corpoDoOutbound,
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
@@ -1111,6 +1193,7 @@ async function handleOutboundFromUserPhone(
         raw_type: p.type,
         fromMe: true,
         ...(localizacao ? { localizacao } : {}),
+        ...(interceptado ? { confirmacao_fiscal: true } : {}),
       },
     })
     .select("id")

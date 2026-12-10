@@ -10,11 +10,15 @@
  *   - o consumo é atômico (`UPDATE ... WHERE consumed_at IS NULL RETURNING`):
  *     dois cliques/duas entregas do mesmo código produzem UM efeito;
  *   - 3 tentativas erradas matam a proposta; a 4ª já encontra `dead`;
- *   - proposta expirada não consome e não chama nada externo.
+ *   - proposta expirada não consome e não chama nada externo;
+ *   - só a sessão do dono confirma (`fromMe`); contato cliente = recusa + evento;
+ *   - o número solto NÃO é tentativa: a mensagem tem de trazer verbo explícito.
  *
  * O ingest chama `interceptarCodigoDeConfirmacao` antes do INSERT em `messages`
  * e grava um corpo redigido. Sem isso, o código ficaria no histórico, no
- * preview da conversa e no contexto do modelo.
+ * preview da conversa e no contexto do modelo. Como a rota do canal arquiva o
+ * corpo cru ANTES do ingest, `redigirCodigoNoWebhookLog` apaga o código também
+ * de `webhook_events_log` — a tabela é legível por `authenticated`.
  */
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
@@ -30,6 +34,16 @@ export const MAX_TENTATIVAS = 3;
 
 export type AcaoFiscal = "corrigir" | "cancelar" | "carta_correcao";
 
+/** De onde veio a confirmação. O caminho do dono é `fromMe`. */
+export type OrigemDaConfirmacao = "fromMe" | "inbound";
+
+export type VerboDeConfirmacao = "confirmar" | "cancelar";
+
+export interface IntencaoDeConfirmacao {
+  codigo: string;
+  verbo: VerboDeConfirmacao;
+}
+
 export interface PropostaConfirmada {
   id: string;
   invoice_id: string;
@@ -41,6 +55,8 @@ export interface PropostaConfirmada {
 export type ResultadoDoCodigo =
   | { interceptado: true; resultado: "confirmada"; proposta: PropostaConfirmada }
   | { interceptado: true; resultado: "codigo_errado"; tentativas_restantes: number }
+  | { interceptado: true; resultado: "verbo_incompativel" }
+  | { interceptado: true; resultado: "recusada"; motivo: "origem_nao_dono" }
   | {
       interceptado: true;
       resultado: "expirada" | "proposta_morta" | "corrida_perdida" | "sem_secret";
@@ -59,12 +75,115 @@ interface PropostaLida {
   estado_antes: Record<string, unknown> | null;
 }
 
-/** O código é exatamente 6 dígitos; espaço em volta é tolerado. */
-export function codigoDeConfirmacao(texto: string | null | undefined): string | null {
+/**
+ * A intenção tem que ser EXPLÍCITA: verbo + código (`confirmo 123456`,
+ * `confirmar 123456`, `cancela 123456`).
+ *
+ * Um número solto NÃO é tentativa. Na primeira versão qualquer 6 dígitos numa
+ * conversa com proposta pendente era interceptado: o preço "150000" redigia a
+ * mensagem, o agente não respondia, e três números seguidos matavam a proposta.
+ * O verbo é o que separa "o dono está confirmando" de "o cliente mandou um
+ * valor".
+ */
+export function intencaoDeConfirmacao(
+  texto: string | null | undefined,
+): IntencaoDeConfirmacao | null {
   if (typeof texto !== "string") return null;
-  const limpo = texto.trim();
-  return /^\d{6}$/.test(limpo) ? limpo : null;
+  const casou = /^\s*(confirmo|confirmar|cancela|cancelar)\s+(\d{6})\s*$/i.exec(texto);
+  if (!casou) return null;
+  return {
+    codigo: casou[2]!,
+    verbo: /^cancel/i.test(casou[1]!) ? "cancelar" : "confirmar",
+  };
 }
+
+/**
+ * Substitui o código por marcador em QUALQUER lugar onde ele tenha sido
+ * gravado antes do ingest — inclusive `webhook_events_log`, que arquiva o corpo
+ * cru do provedor antes de o handler rodar.
+ */
+function redigirTexto(texto: string, codigo: string): string {
+  return texto.split(codigo).join(CORPO_REDIGIDO);
+}
+
+function redigirValor(valor: unknown, codigo: string): unknown {
+  if (typeof valor === "string") return redigirTexto(valor, codigo);
+  if (Array.isArray(valor)) return valor.map((item) => redigirValor(item, codigo));
+  if (valor && typeof valor === "object") {
+    const saida: Record<string, unknown> = {};
+    for (const [chave, item] of Object.entries(valor as Record<string, unknown>)) {
+      saida[chave] = redigirValor(item, codigo);
+    }
+    return saida;
+  }
+  return valor;
+}
+
+/**
+ * Apaga o código do `webhook_events_log`.
+ *
+ * A rota do canal grava `raw_body` e `payload_parsed` ANTES de chamar o ingest
+ * (route.ts:153-157). Sem esta redação, o código que o dono digitou continuaria
+ * no corpo cru — e essa tabela é legível por `authenticated` (baseline, grant de
+ * SELECT), então o segredo sobreviveria fora de `messages`. A linha é achada
+ * pelo índice `idx_webhook_events_external_id` (org, provider, external_id).
+ *
+ * Falha aqui não derruba a confirmação: o código já foi redigido em `messages`
+ * pelo chamador. O erro é logado porque significa que a cópia crua ficou.
+ */
+export async function redigirCodigoNoWebhookLog(args: {
+  admin: SupabaseClient;
+  organizationId: string;
+  externalId: string | null;
+  provider: string;
+  codigo: string;
+}): Promise<void> {
+  if (!args.externalId) return;
+
+  const { data, error } = await args.admin
+    .from("webhook_events_log")
+    .select("id, raw_body, payload_parsed")
+    .eq("organization_id", args.organizationId)
+    .eq("provider", args.provider)
+    .eq("external_id", args.externalId)
+    .order("received_at", { ascending: false })
+    .limit(20);
+
+  if (error) {
+    logger.error("fiscal.confirmacao: leitura do webhook_events_log falhou", {
+      organization_id: args.organizationId,
+      external_id: args.externalId,
+      detail: error.message,
+    });
+    return;
+  }
+
+  // A reentrega do mesmo evento cria mais de uma linha; TODAS precisam perder o
+  // código. Atualizar só a mais recente deixaria a cópia antiga legível.
+  for (const linha of (data ?? []) as unknown as Array<{
+    id: string;
+    raw_body: string;
+    payload_parsed: unknown;
+  }>) {
+    const { error: erroUpdate } = await args.admin
+      .from("webhook_events_log")
+      .update({
+        raw_body: redigirTexto(linha.raw_body, args.codigo),
+        payload_parsed: redigirValor(linha.payload_parsed, args.codigo),
+      })
+      .eq("id", linha.id)
+      .eq("organization_id", args.organizationId);
+
+    if (erroUpdate) {
+      logger.error("fiscal.confirmacao: redação do webhook_events_log falhou", {
+        organization_id: args.organizationId,
+        external_id: args.externalId,
+        detail: erroUpdate.message,
+      });
+    }
+  }
+}
+
 
 /**
  * O segredo do HMAC. `FISCAL_CODE_SECRET` é o dedicado; `INTERNAL_SECRET` é o
@@ -98,6 +217,33 @@ function hashesIguais(a: string, b: string): boolean {
 }
 
 /**
+ * A recusa também deixa rastro. Recusar em silêncio faria "o dono tentou
+ * confirmar e nada aconteceu" indistinguível de "nunca houve tentativa".
+ */
+async function registrarRecusaDeConfirmacao(
+  admin: SupabaseClient,
+  organizationId: string,
+  proposta: PropostaLida,
+  origem: OrigemDaConfirmacao,
+): Promise<void> {
+  const { error } = await admin.from("fiscal_events").insert({
+    organization_id: organizationId,
+    invoice_id: proposta.invoice_id,
+    tipo: "erro",
+    status: "recusada",
+    mensagem: `Confirmação fiscal recusada: mensagem de ${origem} que não é a sessão do dono. Nada foi transmitido.`,
+    created_by: null,
+  });
+  if (error) {
+    logger.error("fiscal.confirmacao: evento da recusa não gravado", {
+      organization_id: organizationId,
+      proposal_id: proposta.id,
+      detail: error.message,
+    });
+  }
+}
+
+/**
  * Lê a proposta pendente da conversa, compara o código e consome.
  *
  * Devolve `null` quando o texto não é código ou quando não há proposta viva —
@@ -110,10 +256,14 @@ export async function interceptarCodigoDeConfirmacao(args: {
   organizationId: string;
   conversationId: string;
   texto: string | null | undefined;
+  origem: OrigemDaConfirmacao;
+  /** Só a sessão do dono confirma. Contato cliente/grupo = recusa + evento. */
+  ehDono: boolean;
   agora?: Date;
 }): Promise<ResultadoDoCodigo | null> {
-  const codigo = codigoDeConfirmacao(args.texto);
-  if (!codigo) return null;
+  const intencao = intencaoDeConfirmacao(args.texto);
+  if (!intencao) return null;
+  const codigo = intencao.codigo;
 
   const agora = args.agora ?? new Date();
 
@@ -141,8 +291,22 @@ export async function interceptarCodigoDeConfirmacao(args: {
   const proposta = data as unknown as PropostaLida | null;
   if (!proposta) return null;
 
+  // Quem confirma é a SESSÃO DO DONO, nunca o telefone que mandou a mensagem.
+  // O caminho do dono é `fromMe`; um contato cliente escrevendo "confirmo
+  // 123456" para a loja não confirma nada, e o evento registra a recusa.
+  if (!args.ehDono) {
+    await registrarRecusaDeConfirmacao(args.admin, args.organizationId, proposta, args.origem);
+    return { interceptado: true, resultado: "recusada", motivo: "origem_nao_dono" };
+  }
+
   if (proposta.status === "dead" || proposta.attempts >= MAX_TENTATIVAS) {
     return { interceptado: true, resultado: "proposta_morta" };
+  }
+
+  if (intencao.verbo === "cancelar" && proposta.action !== "cancelar") {
+    // O código está certo, o verbo não. Não conta tentativa: não foi erro de
+    // digitação, foi pedido de uma ação que esta proposta não é.
+    return { interceptado: true, resultado: "verbo_incompativel" };
   }
 
   if (new Date(proposta.expires_at).getTime() <= agora.getTime()) {
@@ -196,7 +360,11 @@ export async function interceptarCodigoDeConfirmacao(args: {
   // recebe a linha; quem perde a corrida não age.
   const { data: consumida } = await args.admin
     .from("fiscal_action_proposals")
-    .update({ consumed_at: agora.toISOString(), status: "consumed" })
+    .update({
+      consumed_at: agora.toISOString(),
+      status: "consumed",
+      consumed_from: args.origem,
+    })
     .eq("id", proposta.id)
     .eq("organization_id", args.organizationId)
     .eq("status", "pending")

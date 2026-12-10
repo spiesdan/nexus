@@ -45,6 +45,9 @@ create table if not exists public.fiscal_action_proposals (
 
   expires_at timestamptz not null,
   consumed_at timestamptz,
+  -- De onde veio o consumo: o dono digita o código no WhatsApp dele (fromMe)
+  -- ou, excepcionalmente, de outro aparelho da mesma sessão (inbound).
+  consumed_from text,
   attempts integer not null default 0,
   status text not null default 'pending',
 
@@ -60,7 +63,7 @@ create table if not exists public.fiscal_action_proposals (
   constraint fiscal_action_proposals_attempts_check check (attempts between 0 and 3),
   constraint fiscal_action_proposals_prazo_check check (expires_at > created_at),
   constraint fiscal_action_proposals_consumida_datada check (
-    (status = 'consumed' and consumed_at is not null)
+    (status = 'consumed' and consumed_at is not null and consumed_from is not null)
     or (status <> 'consumed' and consumed_at is null)
   )
 );

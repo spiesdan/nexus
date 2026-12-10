@@ -36157,11 +36157,16 @@ create table if not exists public.fiscal_action_proposals (
   token_salt text not null,
   expires_at timestamptz not null,
   consumed_at timestamptz,
+  consumed_from text,
   attempts integer not null default 0,
   status text not null default 'pending',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Coluna nova do spike (o código registra se o consumo veio de fromMe/inbound).
+alter table public.fiscal_action_proposals
+  add column if not exists consumed_from text;
 
 alter table public.fiscal_action_proposals
   drop constraint if exists fiscal_action_proposals_action_check;
@@ -36191,7 +36196,7 @@ alter table public.fiscal_action_proposals
   drop constraint if exists fiscal_action_proposals_consumida_datada;
 alter table public.fiscal_action_proposals
   add constraint fiscal_action_proposals_consumida_datada check (
-    (status = 'consumed' and consumed_at is not null)
+    (status = 'consumed' and consumed_at is not null and consumed_from is not null)
     or (status <> 'consumed' and consumed_at is null)
   );
 
