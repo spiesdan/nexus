@@ -27,3 +27,4 @@ capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
 capturas-1052-ficha.spec.ts
 campanhas-pesquisas.spec.ts
+relatorio-diario-settings.spec.ts

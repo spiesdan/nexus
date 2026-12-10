@@ -8,6 +8,7 @@ cliente-360-historico.spec.ts
 criador-pedido-acessivel-320.spec.ts
 conversa-vira-lead.spec.ts
 credenciais-de-ia.spec.ts
+relatorio-diario-settings.spec.ts
 distribuicao-atendimento.spec.ts
 entrada-do-endereco.spec.ts
 error-pages.spec.ts

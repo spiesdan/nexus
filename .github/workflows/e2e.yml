@@ -361,6 +361,7 @@ jobs:
         capturas-1054-seletor.spec.ts
         capturas-1052-ficha.spec.ts
         capturas-relatorio-diario.spec.ts
+        relatorio-diario-settings.spec.ts
         meu-dia-alertas.spec.ts
         pedido-idempotencia.spec.ts        agente-marca-consulta.spec.ts agenda-marcar-pela-tela.spec.ts agenda-remarcar-e-cancelar.spec.ts
         agenda-tipos-de-agendamento.spec.ts agenda-grade-interativa.spec.ts
