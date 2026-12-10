@@ -99,6 +99,40 @@ async function prepararRota(page: Page) {
   };
 }
 
+
+/**
+ * Gera o código com TOTP REAL. O código é de uso único e expira em 30s; se a
+ * primeira tentativa cair numa janela já consumida pelo login, tenta de novo
+ * na janela seguinte em vez de reprovar a captura por relógio.
+ */
+async function gerarCodigoComTotp(page: Page): Promise<void> {
+  const segredo = lerCreds().admin_totp?.secret;
+  expect(segredo, "admin_totp ausente em .e2e-creds.json").toBeTruthy();
+  const copiar = page.getByRole("button", { name: /copiar código/i });
+  const dialogo = page.getByRole("dialog");
+
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    if (msUntilNextTotpWindow(agoraNoServidor()) < 4_000) {
+      await page.waitForTimeout(msUntilNextTotpWindow(agoraNoServidor()) + 500);
+    }
+    const codigo = generateTotp(segredo!, agoraNoServidor());
+    const campos = dialogo.getByRole("group", { name: /código de 6 dígitos/i }).locator("input");
+    for (let i = 0; i < 6; i++) {
+      await campos.nth(i).fill(codigo[i]!);
+    }
+    await page.getByRole("button", { name: /^gerar código$/i }).click();
+
+    await Promise.race([
+      copiar.waitFor({ state: "visible", timeout: 20_000 }),
+      dialogo.getByRole("alert").waitFor({ state: "visible", timeout: 20_000 }),
+    ]).catch(() => undefined);
+
+    if (await copiar.isVisible().catch(() => false)) return;
+  }
+
+  throw new Error("não foi possível gerar o código com TOTP real em 3 janelas");
+}
+
 async function capturar(page: Page, nome: string) {
   await page.getByTestId(CARD).scrollIntoViewIfNeeded();
   await page.getByTestId(CARD).screenshot({ path: path.join(PASTA, `${nome}.png`) });
@@ -108,8 +142,21 @@ for (const largura of [1440, 390] as const) {
   test.describe(`vínculo de telefone em ${largura}`, () => {
     test.use({ viewport: { width: largura, height: largura === 390 ? 844 : 1000 } });
 
+    // Login com TOTP real pode esperar a próxima janela de 30s; o default de
+    // 30s do Playwright cobria só o login em dia de sorte.
+    test.setTimeout(180_000);
+
     test.beforeEach(async ({ page }) => {
       mkdirSync(PASTA, { recursive: true });
+      // O indicador de desenvolvimento do Next é um overlay que entraria na
+      // prova; ele não é produto.
+      await page.addInitScript(() => {
+        document.addEventListener("DOMContentLoaded", () => {
+          const estilo = document.createElement("style");
+          estilo.textContent = "nextjs-portal { display: none !important; }";
+          document.head.appendChild(estilo);
+        });
+      });
       await loginComoAdmin(page, lerCreds());
     });
 
@@ -134,16 +181,8 @@ for (const largura of [1440, 390] as const) {
       const botaoGerar = page.getByRole("button", { name: /gerar código de vínculo/i });
       await botaoGerar.focus();
       await page.keyboard.press("Enter");
-      const campo = page.locator('input[autocomplete="one-time-code"]').first();
-      await expect(campo).toBeVisible();
-      if (msUntilNextTotpWindow(agoraNoServidor()) < 4_000) {
-        await page.waitForTimeout(msUntilNextTotpWindow(agoraNoServidor()) + 500);
-      }
-      const segredo = lerCreds().admin_totp?.secret;
-      expect(segredo, "admin_totp ausente em .e2e-creds.json").toBeTruthy();
-      await campo.pressSequentially(generateTotp(segredo!, agoraNoServidor()));
-      await page.getByRole("button", { name: /^gerar código$/i }).click();
-      await expect(page.getByRole("button", { name: /copiar código/i })).toBeVisible();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await gerarCodigoComTotp(page);
       await capturar(page, `3-codigo-gerado-${largura}`);
 
       // 4. Pedido pendente: mascarado na lista, inteiro só na aprovação.
@@ -167,7 +206,11 @@ for (const largura of [1440, 390] as const) {
 
       // 6. Erro de leitura.
       await rota.definir("erro");
-      await expect(page.getByText(/não foi possível ler o vínculo/i)).toBeVisible();
+      // O React Query tenta 3 vezes antes de virar erro: o estado só aparece
+      // depois disso, e 5s não cobrem as esperas entre tentativas.
+      await expect(page.getByText(/não foi possível ler o vínculo/i)).toBeVisible({
+        timeout: 15_000,
+      });
       await capturar(page, `7-erro-${largura}`);
     });
   });
