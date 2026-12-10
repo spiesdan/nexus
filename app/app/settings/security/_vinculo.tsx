@@ -1,0 +1,493 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { TOTPInput } from "@/components/auth/TOTPInput";
+import { NexusErrorState } from "@/components/nexus-ui/feedback/NexusErrorState";
+import { NexusLoading } from "@/components/nexus-ui/feedback/NexusLoading";
+import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast";
+import { useConfirmar } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
+import { useT } from "@/hooks/i18n/useT";
+import {
+  useAprovarVinculo,
+  useEmitirCodigoDeVinculo,
+  useRecusarVinculo,
+  useRevogarVinculo,
+  useVinculosDeTelefone,
+  type CodigoDeVinculo,
+  type VinculoDeTelefone as Vinculo,
+} from "@/hooks/settings/useVinculoDeTelefone";
+import { provarMfaNoTurno } from "@/app/actions/settings/provarMfaNoTurno";
+import { ApiError } from "@/lib/api/types";
+import { copyToClipboard } from "@/lib/clipboard";
+import { codigoEmGrupos, telefoneLegivel, telefoneMascarado } from "@/lib/telefone/formato";
+
+/**
+ * TELEFONE DO WHATSAPP — ato 1 (emitir código) e ato 3 (aprovar/recusar/
+ * revogar) na mesma tela, porque são o mesmo assunto para o dono: "o número
+ * que pode confirmar minhas ações".
+ *
+ * Regras que a tela não negocia:
+ *   - o número inteiro aparece SÓ no diálogo de aprovação. Na lista, sempre
+ *     mascarado (`telefoneMascarado`);
+ *   - o código de vínculo nunca vai para URL, log ou toast. Ele aparece uma
+ *     vez, para ser copiado ao WhatsApp;
+ *   - aprovar exige prova de identidade AGORA: TOTP para quem tem segundo
+ *     fator, senha para quem ainda não tem. Sem isso o endpoint recusa, e a
+ *     tela não finge que aprovou;
+ *   - nada acontece sozinho: sem vínculo, a tela explica; com pedido
+ *     pendente, quem decide é o dono.
+ */
+
+interface Prova {
+  codigo?: string;
+  senha?: string;
+}
+
+function mensagemDoErro(erro: unknown, t: (texto: string) => string): string {
+  if (erro instanceof ApiError) {
+    if (erro.code === "mfa_invalid") return t("Código de verificação inválido. Tente de novo.");
+    if (erro.code === "mfa_locked") return t("Muitas tentativas. Aguarde alguns minutos.");
+    if (erro.code === "rate_limited") return t("Muitas tentativas. Aguarde alguns minutos.");
+    if (erro.code === "numero_em_uso") return t("Este número já está vinculado a outra pessoa.");
+    if (erro.code === "codigo_expirado")
+      return t("O código expirou. Gere um novo e envie de novo pelo WhatsApp.");
+  }
+  return t("Não foi possível concluir agora. Tente novamente.");
+}
+
+/**
+ * Diálogo de prova de identidade — usado para EMITIR o código e para APROVAR
+ * um pedido. A diferença é só o que o botão faz depois da prova.
+ */
+function DialogoDeProva({
+  aberto,
+  titulo,
+  descricao,
+  numeroCompleto,
+  mfaEnrolled,
+  rotuloConfirmar,
+  pendente,
+  erro,
+  onConfirmar,
+  onFechar,
+}: {
+  aberto: boolean;
+  titulo: string;
+  descricao: string;
+  numeroCompleto?: string;
+  mfaEnrolled: boolean;
+  rotuloConfirmar: string;
+  pendente: boolean;
+  erro: string | null;
+  onConfirmar: (prova: Prova) => void;
+  onFechar: () => void;
+}) {
+  const t = useT();
+  const [codigo, setCodigo] = useState("");
+  const [senha, setSenha] = useState("");
+
+  useEffect(() => {
+    if (!aberto) {
+      setCodigo("");
+      setSenha("");
+    }
+  }, [aberto]);
+
+  const podeConfirmar = mfaEnrolled ? codigo.length === 6 : senha.length > 0;
+
+  return (
+    <Dialog open={aberto} onOpenChange={(valor) => (!valor ? onFechar() : undefined)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{titulo}</DialogTitle>
+          <DialogDescription>{descricao}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {numeroCompleto ? (
+            <div className="rounded-lg border border-border bg-surface-elevated px-3 py-2">
+              <p className="text-xs text-muted-foreground">{t("Número que pediu o vínculo")}</p>
+              <p className="mt-0.5 font-mono text-lg font-semibold tracking-tight">
+                {telefoneLegivel(numeroCompleto)}
+              </p>
+            </div>
+          ) : null}
+
+          {mfaEnrolled ? (
+            <div className="space-y-2">
+              <p className="text-sm">{t("Digite o código do seu aplicativo autenticador.")}</p>
+              <TOTPInput
+                value={codigo}
+                onChange={setCodigo}
+                disabled={pendente}
+                autoFocus
+                hasError={Boolean(erro)}
+              />
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm">
+                {t(
+                  "Você ainda não tem verificação em duas etapas. Confirme sua senha para continuar.",
+                )}
+              </p>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                disabled={pendente}
+                aria-invalid={Boolean(erro)}
+                placeholder={t("Sua senha")}
+              />
+            </div>
+          )}
+
+          {erro ? (
+            <p role="alert" className="text-sm text-destructive">
+              {erro}
+            </p>
+          ) : null}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={onFechar} disabled={pendente}>
+            {t("Cancelar")}
+          </Button>
+          <Button
+            type="button"
+            disabled={pendente || !podeConfirmar}
+            onClick={() =>
+              onConfirmar(mfaEnrolled ? { codigo } : { senha })
+            }
+          >
+            {pendente ? t("Confirmando…") : rotuloConfirmar}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Contagem regressiva do código. Sem data localizada: é duração, não data. */
+function ValidadeDoCodigo({ expiraEm }: { expiraEm: string }) {
+  const t = useT();
+  const [restanteMs, setRestanteMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    const alvo = new Date(expiraEm).getTime();
+    const atualizar = () => setRestanteMs(Math.max(0, alvo - Date.now()));
+    atualizar();
+    const intervalo = setInterval(atualizar, 1000);
+    return () => clearInterval(intervalo);
+  }, [expiraEm]);
+
+  if (restanteMs === null) return null;
+
+  if (restanteMs <= 0) {
+    return (
+      <p className="text-xs text-warning-fg" role="status">
+        {t("Este código expirou. Gere outro para continuar.")}
+      </p>
+    );
+  }
+
+  const segundos = Math.ceil(restanteMs / 1000);
+  const minutos = Math.floor(segundos / 60);
+  const resto = String(segundos % 60).padStart(2, "0");
+
+  return (
+    <p className="text-xs text-muted-foreground" role="status">
+      {t("Válido por")} {minutos}:{resto}
+    </p>
+  );
+}
+
+export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
+  const t = useT();
+  const confirmar = useConfirmar();
+  const { data: vinculos, isLoading, isError, refetch } = useVinculosDeTelefone();
+  const emitir = useEmitirCodigoDeVinculo();
+  const aprovar = useAprovarVinculo();
+  const recusar = useRecusarVinculo();
+  const revogar = useRevogarVinculo();
+
+  const [codigoGerado, setCodigoGerado] = useState<CodigoDeVinculo | null>(null);
+  const [dialogoDeEmissao, setDialogoDeEmissao] = useState(false);
+  const [aprovando, setAprovando] = useState<Vinculo | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const pendente = vinculos?.find((v) => v.status === "pending") ?? null;
+  const ativo = vinculos?.find((v) => v.status === "active") ?? null;
+
+  async function provarIdentidade(prova: Prova): Promise<boolean> {
+    if (!mfaEnrolled) return true;
+    if (!prova.codigo) return false;
+    const resultado = await provarMfaNoTurno(prova.codigo);
+    if (resultado.ok) return true;
+    setErro(
+      resultado.error === "mfa_locked"
+        ? t("Muitas tentativas. Aguarde alguns minutos.")
+        : t("Código de verificação inválido. Tente de novo."),
+    );
+    return false;
+  }
+
+  async function emitirCodigo(prova: Prova) {
+    setErro(null);
+    if (!(await provarIdentidade(prova))) return;
+    try {
+      const resposta = await emitir.mutateAsync(prova.senha);
+      setCodigoGerado(resposta.data);
+      setDialogoDeEmissao(false);
+      toast.success(t("Código gerado."));
+    } catch (e) {
+      setErro(mensagemDoErro(e, t));
+    }
+  }
+
+  async function aprovarPedido(prova: Prova) {
+    if (!aprovando) return;
+    setErro(null);
+    if (!(await provarIdentidade(prova))) return;
+    try {
+      await aprovar.mutateAsync({ id: aprovando.id, senha: prova.senha });
+      toast.success(t("Telefone vinculado."));
+      setAprovando(null);
+    } catch (e) {
+      setErro(mensagemDoErro(e, t));
+    }
+  }
+
+  async function recusarPedido(vinculo: Vinculo) {
+    const ok = await confirmar({
+      title: t("Recusar o vínculo deste número?"),
+      description: t(
+        "O pedido é apagado. Se foi você quem enviou o código, vai precisar gerar outro.",
+      ),
+      confirmLabel: t("Recusar"),
+      cancelLabel: t("Voltar"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await recusar.mutateAsync(vinculo.id);
+      toast.success(t("Pedido recusado."));
+    } catch (e) {
+      toast.error(mensagemDoErro(e, t));
+    }
+  }
+
+  async function revogarVinculo(vinculo: Vinculo) {
+    const ok = await confirmar({
+      title: t("Revogar o vínculo deste número?"),
+      description: t(
+        "Você deixa de conseguir confirmar ações pelo WhatsApp com este número. O histórico de vínculos anteriores não é apagado.",
+      ),
+      confirmLabel: t("Revogar"),
+      cancelLabel: t("Voltar"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await revogar.mutateAsync(vinculo.id);
+      toast.success(t("Vínculo revogado."));
+    } catch (e) {
+      toast.error(mensagemDoErro(e, t));
+    }
+  }
+
+  const estado = isLoading ? (
+    <NexusLoading label={t("Carregando o telefone vinculado…")} />
+  ) : isError ? (
+    <NexusErrorState
+      title={t("Não foi possível ler o vínculo do telefone")}
+      description={t("Nada foi alterado. Tente carregar de novo.")}
+      onRetry={() => void refetch()}
+    />
+  ) : (
+    <div className="space-y-3">
+      {/* Vazio */}
+      {!pendente && !ativo ? (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            "Nenhum telefone vinculado. Confirme seu número pelo WhatsApp para poder aprovar ações pelo celular.",
+          )}
+        </p>
+      ) : null}
+
+      {/* Pendente: mascarado aqui, inteiro só no diálogo de aprovação */}
+      {pendente ? (
+        <div className="rounded-lg border border-border bg-surface-elevated p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">
+                {t("Pedido de vínculo aguardando você")}
+              </p>
+              <p className="mt-0.5 font-mono text-sm text-muted-foreground">
+                {telefoneMascarado(pendente.phone_e164)}
+              </p>
+            </div>
+            <Badge variant="warning">{t("Pendente")}</Badge>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                setErro(null);
+                setAprovando(pendente);
+              }}
+            >
+              {t("Revisar e aprovar")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={recusar.isPending}
+              onClick={() => void recusarPedido(pendente)}
+            >
+              {t("Recusar")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Ativo */}
+      {ativo ? (
+        <div className="rounded-lg border border-border bg-surface-elevated p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">{t("Número vinculado")}</p>
+              <p className="mt-0.5 font-mono text-sm text-muted-foreground">
+                {telefoneMascarado(ativo.phone_e164)}
+              </p>
+            </div>
+            <Badge variant="success">{t("Ativo")}</Badge>
+          </div>
+          <div className="mt-3">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={revogar.isPending}
+              onClick={() => void revogarVinculo(ativo)}
+            >
+              {revogar.isPending ? t("Revogando…") : t("Revogar vínculo")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Código recém-gerado: aparece UMA vez; não vai para URL nem log */}
+      {codigoGerado ? (
+        <div className="rounded-lg border border-border bg-surface p-3" aria-live="polite">
+          <p className="text-sm font-medium">{t("Envie este código pelo WhatsApp da empresa")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <span className="font-mono text-2xl font-semibold tracking-[0.2em]">
+              {codigoEmGrupos(codigoGerado.code)}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                if (await copyToClipboard(`vincular ${codigoGerado.code}`)) {
+                  toast.success(t("Código copiado."));
+                }
+              }}
+            >
+              {t("Copiar código")}
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("Mensagem a enviar:")}{" "}
+            <span className="font-mono">vincular {codigoGerado.code}</span>
+          </p>
+          <ValidadeDoCodigo expiraEm={codigoGerado.expires_at} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t(
+              "O código não cria vínculo sozinho: o número que enviar a mensagem aparece aqui para você aprovar.",
+            )}
+          </p>
+        </div>
+      ) : null}
+
+      {!ativo ? (
+        <Button
+          size="sm"
+          variant={pendente ? "outline" : "default"}
+          disabled={emitir.isPending}
+          onClick={() => {
+            setErro(null);
+            setDialogoDeEmissao(true);
+          }}
+        >
+          {codigoGerado ? t("Gerar outro código") : t("Gerar código de vínculo")}
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <Card className="hover-raise space-y-3 p-6" data-testid="cartao-vinculo-telefone">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold">{t("Telefone do WhatsApp")}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t(
+              "Liga este número à sua conta para confirmar ações pelo WhatsApp. Não serve para entrar no sistema: entrar continua sendo e-mail e senha.",
+            )}
+          </p>
+        </div>
+      </div>
+
+      {estado}
+
+      <DialogoDeProva
+        aberto={dialogoDeEmissao}
+        titulo={t("Gerar código de vínculo")}
+        descricao={t(
+          "Confirme que é você. O código vale por 10 minutos e é mostrado uma única vez.",
+        )}
+        mfaEnrolled={mfaEnrolled}
+        rotuloConfirmar={t("Gerar código")}
+        pendente={emitir.isPending}
+        erro={erro}
+        onConfirmar={(prova) => void emitirCodigo(prova)}
+        onFechar={() => {
+          setDialogoDeEmissao(false);
+          setErro(null);
+        }}
+      />
+
+      <DialogoDeProva
+        aberto={Boolean(aprovando)}
+        titulo={t("Aprovar vínculo do telefone")}
+        descricao={t(
+          "Confira o número abaixo. Ao aprovar, este telefone passa a poder confirmar ações da sua conta pelo WhatsApp.",
+        )}
+        numeroCompleto={aprovando?.phone_e164}
+        mfaEnrolled={mfaEnrolled}
+        rotuloConfirmar={t("Aprovar este número")}
+        pendente={aprovar.isPending}
+        erro={erro}
+        onConfirmar={(prova) => void aprovarPedido(prova)}
+        onFechar={() => {
+          setAprovando(null);
+          setErro(null);
+        }}
+      />
+    </Card>
+  );
+}

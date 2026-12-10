@@ -3,6 +3,7 @@ import { requireAuth, isMfaEnrolled, resolveActiveOrg, requiresMfa } from "@/lib
 import { createAdminClient } from "@/lib/supabase/admin";
 import { empresaExigeMfa } from "@/lib/auth/politica-mfa";
 import { SecurityClient } from "./_client";
+import { VinculoDeTelefone } from "./_vinculo";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,8 @@ export default async function SecurityPage() {
         podeExigirDaEquipe={org?.role === "admin"}
         empresaExige={empresaExige}
       />
+
+      <VinculoDeTelefone mfaEnrolled={enrolled} />
     </PaginaDeConfiguracao>
   );
 }
