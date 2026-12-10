@@ -394,6 +394,8 @@ export class WahaClient {
   async getSessionQr(name: string): Promise<{
     qr?: string;
     status: string;
+    /** Aparelho pareado; `me.id` é o JID que o health usa para gravar o número. */
+    me?: { id?: string; pushName?: string };
     restricaoDeAlcance?: RestricaoDeAlcance | null;
   }> {
     const res = await this.fetchComTeto(`${this.baseUrl}/api/sessions/${encodeURIComponent(name)}`, {
@@ -401,8 +403,9 @@ export class WahaClient {
     });
     if (!res.ok) throw new Error(`waha_${res.status}`);
     const corpo = (await res.json()) as unknown;
+    const bruto = corpo as { qr?: string; status: string; me?: { id?: string; pushName?: string } };
     return {
-      ...(corpo as { qr?: string; status: string }),
+      ...bruto,
       restricaoDeAlcance: lerRestricaoDeAlcance(corpo),
     };
   }

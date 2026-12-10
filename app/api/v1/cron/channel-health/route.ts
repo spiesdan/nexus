@@ -52,6 +52,7 @@ import {
   type ChannelSessionRef,
 } from "@/lib/channels";
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
+import { gravarNumeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -130,6 +131,18 @@ async function handle(req: NextRequest): Promise<Response> {
           .eq("id", s.id)
           .eq("organization_id", s.organization_id);
       }
+
+      // O cron também é uma observação válida do aparelho. Antes ele só gravava
+      // status, então uma instalação que nunca abriu o detalhe do canal ficava
+      // com `phone_number` nulo e o self-chat do `fromMe` não interceptava.
+      const numeroObservado = await gravarNumeroObservadoDaSessao({
+        client: admin,
+        organizationId: s.organization_id,
+        sessionId: s.id,
+        jid: saude.jidDoSessao,
+        statusAoVivo: statusFinal,
+      });
+      if (numeroObservado) s.phone_number = numeroObservado;
 
       const apelido = s.display_name ?? s.phone_number ?? "sem nome";
       const desfecho = await sincronizarSaudeDaConexao(

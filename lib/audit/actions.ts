@@ -669,6 +669,14 @@ export const AUDIT_ACTIONS = [
    * volta sozinho, então a trilha é o que permite reconstruir a decisão.
    */
   "contact.duplicate_dismissed",
+  /**
+   * Vínculo telefone↔usuário (ato 1/2). O código NUNCA entra no metadata; o
+   * telefone entra mascarado. Sem a trilha, "quem pediu vincular este número"
+   * não teria resposta depois que o vínculo autoriza escrita.
+   */
+  "phone_link.code_issued",
+  "phone_link.received",
+  "phone_link.refused",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
