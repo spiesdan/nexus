@@ -30,15 +30,18 @@ export const TOOLS_DO_SEED = [
   "crm_get_lead",
   "crm_move_lead_stage",
   "crm_list_leads",
-  // As cinco abaixo são da família de agenda e ficam fora de "Atender".
+  // As quatro abaixo são da família de agenda e ficam fora de "Atender".
   "crm_find_free_slots",
   "crm_list_appointments",
   "crm_book_appointment",
-  "crm_reschedule_appointment",
   "crm_list_pipelines",
   // `crm_list_event_types` saiu quando o teto foi para 31 e o pacote Atender
-  // chegou a 24: 9 do seed + 24 = 33 (faltavam 2). Com 8, a união é 32
-  // (falta 1) e desligar uma deixa 31, o teto exato.
+  // chegou a 24: 9 do seed + 24 = 33 (faltavam 2). Com 8, a união era 32
+  // (falta 1) e desligar uma deixava 31, o teto exato.
+  //
+  // `crm_reschedule_appointment` saiu em 2026-12-10, quando as leituras
+  // fiscais entraram em "Atender" e o pacote foi a 25: 8 do seed + 25 = 33
+  // (faltavam 2). Com 7, a união volta a 32 e desligar uma deixa 31.
 ] as const;
 
 export interface CenarioDoTeto {

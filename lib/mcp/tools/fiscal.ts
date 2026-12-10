@@ -105,7 +105,7 @@ function itensDoXml(xml: string | null): { itens: ItemDoXml[]; motivo: string | 
 // ---------------------------------------------------------------------------
 
 const COLUNAS =
-  "id, numero, serie, status, total_cents, xml, sefaz_xmotivo, erro, protocolo, " +
+  "id, numero, serie, status, total_cents, xml, sefaz_cstat, sefaz_xmotivo, erro, protocolo, " +
   "chave_acesso, created_at, order_id, commercial_orders(contact_id, contacts(display_name, name, phone_number))";
 
 interface LinhaDaNota {
@@ -115,6 +115,7 @@ interface LinhaDaNota {
   status: string;
   total_cents: number;
   xml: string | null;
+  sefaz_cstat: string | null;
   sefaz_xmotivo: string | null;
   erro: string | null;
   protocolo: string | null;
@@ -151,6 +152,7 @@ function notaParaResposta(linha: LinhaDaNota, fuso: string) {
     chave_acesso: linha.chave_acesso,
     status: statusFiscal(linha.status),
     status_origem: linha.status,
+    codigo_sefaz: linha.sefaz_cstat,
     motivo_rejeicao: motivo,
     protocolo: linha.protocolo,
     total_cents: linha.total_cents,
@@ -187,116 +189,154 @@ function lerCursor(cursor: string): { t: string; id: string } | null {
 }
 
 // ---------------------------------------------------------------------------
-// crm_last_invoice
+// crm_invoices — última nota, detalhe e lista na MESMA capacidade
 // ---------------------------------------------------------------------------
 
-const vaziaInputShape = {};
-
-export const crmLastInvoice: McpToolDefinition<typeof vaziaInputShape> = {
-  name: "crm_last_invoice",
-  description:
-    "Mostra a última nota emitida pela organização: número, série, modelo, status, cliente, valor, impostos do " +
-    "XML (ICMS+IPI+PIS+COFINS) e data de emissão no fuso da organização, com o motivo quando rejeitada. " +
-    "Não emite nem cancela nada.",
-  inputSchema: vaziaInputShape,
-  category: "read",
-  requiresRole: "agent",
-  requiresScope: "mcp:read",
-  handler: async (_input, ctx) => {
-    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
-    const { data, error } = await ctx.supabase
-      .from("invoices")
-      .select(COLUNAS)
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(1);
-    if (error) throw new Error(`ler_ultima_nota_falhou: ${error.message}`);
-    const linha = ((data ?? []) as unknown as LinhaDaNota[])[0];
-    if (!linha) {
-      return { nota: null, motivo: "sem_nota", timezone: fuso };
-    }
-    return { nota: notaParaResposta(linha, fuso), timezone: fuso };
-  },
+/**
+ * POR QUE UMA TOOL E NÃO TRÊS.
+ *
+ * Três leituras quase iguais (última, detalhe, lista) custavam três vagas no
+ * teto de capacidades por agente. Medido com o catálogo de 72: "Atender e
+ * responder" ia de 24 para 27, e a união com "Não perder o cliente" de 30 para
+ * 33 contra um teto de 31 — o dono ligava Atendimento e não conseguia mais
+ * ligar Reter. Uma capacidade com três modos custa UMA vaga: Atender fecha em
+ * 25 e a união com Reter em 31, o teto exato. É também o que a razão do teto
+ * pede: três leituras quase iguais de nota fiscal degradam a escolha do modelo.
+ *
+ * O modo é decidido pela entrada, e a descrição diz isso ao modelo:
+ *   - `invoice_id` presente → detalhe (itens do XML + eventos da SEFAZ);
+ *   - qualquer parâmetro de lista (`from`, `to`, `status`, `limit`, `cursor`)
+ *     → lista do período com o total do intervalo;
+ *   - nenhum → a última nota emitida.
+ *
+ * Misturar as duas famílias é erro explícito, não silêncio: entrada ambígua
+ * devolve `entrada_ambigua` em vez de ignorar um dos pedidos do modelo.
+ */
+const entradaDaNotaShape = {
+  invoice_id: z
+    .string()
+    .uuid()
+    .optional()
+    .describe("Id da nota para abrir o detalhe: itens do XML autorizado e os últimos eventos da SEFAZ."),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Primeiro dia da lista, AAAA-MM-DD (padrão: hoje no fuso da organização)."),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("Último dia da lista, AAAA-MM-DD, inclusive (padrão: o mesmo dia de from)."),
+  status: z
+    .enum(["autorizada", "cancelada", "rejeitada", "em_processamento"])
+    .optional()
+    .describe("Filtra a lista pelo status normalizado da nota."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe("Quantas notas por página, de 1 a 50 (padrão 20). Só vale para a lista."),
+  cursor: z.string().max(300).optional().describe("Cursor opaco devolvido pela página anterior da lista."),
 };
 
-// ---------------------------------------------------------------------------
-// crm_get_invoice
-// ---------------------------------------------------------------------------
-
-const buscarNotaInputShape = {
-  id: z.string().uuid().optional().describe("Id da nota. Use sozinho ou com número/série."),
-  numero: z.number().int().positive().optional().describe("Número da nota (nNF)."),
-  serie: z.string().trim().min(1).max(10).optional().describe("Série da nota, quando o número não basta."),
-};
-
-export const crmGetInvoice: McpToolDefinition<typeof buscarNotaInputShape> = {
-  name: "crm_get_invoice",
+export const crmInvoices: McpToolDefinition<typeof entradaDaNotaShape> = {
+  name: "crm_invoices",
   description:
-    "Abre uma nota por id ou por número/série: dados da nota, itens do XML autorizado (código, descrição, " +
-    "quantidade, NCM, CFOP e valor) e os últimos 5 eventos fiscais com a mensagem da SEFAZ. Sem XML, diz o " +
-    "motivo em vez de inventar item.",
-  inputSchema: buscarNotaInputShape,
+    "Lê as notas fiscais emitidas pela organização. Com invoice_id, abre a nota com os itens do XML autorizado " +
+    "e os últimos eventos da SEFAZ. Com from/to, status, limit ou cursor, lista as notas do período com o total " +
+    "do intervalo e o cursor da próxima página. Sem nenhum parâmetro, devolve a última nota emitida. Traz número, " +
+    "série, modelo, status, cliente, valor, impostos do XML (ICMS+IPI+PIS+COFINS) e data de emissão no fuso da " +
+    "organização, com o código e o motivo da SEFAZ quando rejeitada. Não devolve XML nem certificado; não emite, " +
+    "cancela nem corrige nada.",
+  inputSchema: entradaDaNotaShape,
   category: "read",
   requiresRole: "agent",
   requiresScope: "mcp:read",
   handler: async (input, ctx) => {
-    if (!input.id && !input.numero) throw new Error("informe id ou numero da nota");
-    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+    const pedeDetalhe = input.invoice_id !== undefined;
+    const pedeLista =
+      input.from !== undefined ||
+      input.to !== undefined ||
+      input.status !== undefined ||
+      input.limit !== undefined ||
+      input.cursor !== undefined;
 
-    let q = ctx.supabase.from("invoices").select(COLUNAS).eq("organization_id", ctx.organizationId);
-    if (input.id) q = q.eq("id", input.id);
-    if (input.numero) q = q.eq("numero", input.numero);
-    if (input.serie) q = q.eq("serie", input.serie);
-    const { data, error } = await q.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1);
-    if (error) throw new Error(`ler_nota_falhou: ${error.message}`);
-    const linha = ((data ?? []) as unknown as LinhaDaNota[])[0];
-    if (!linha) {
-      return { nota: null, motivo: "sem_nota", timezone: fuso };
+    if (pedeDetalhe && pedeLista) {
+      throw new Error(
+        "entrada_ambigua: use invoice_id para abrir uma nota OU from/to/limit/status/cursor para listar, não os dois",
+      );
     }
-
-    const [{ itens, motivo }, { data: eventos, error: erroEventos }] = await Promise.all([
-      Promise.resolve(itensDoXml(linha.xml)),
-      ctx.supabase
-        .from("fiscal_events")
-        .select("tipo, status, mensagem, protocolo, created_at")
-        .eq("organization_id", ctx.organizationId)
-        .eq("invoice_id", linha.id)
-        .order("created_at", { ascending: false })
-        .limit(5),
-    ]);
-    if (erroEventos) throw new Error(`ler_eventos_fiscais_falhou: ${erroEventos.message}`);
-
-    return {
-      nota: notaParaResposta(linha, fuso),
-      itens,
-      itens_motivo: motivo,
-      eventos: (eventos ?? []) as unknown as {
-        tipo: string;
-        status: string | null;
-        mensagem: string | null;
-        protocolo: string | null;
-        created_at: string;
-      }[],
-      timezone: fuso,
-    };
+    if (pedeDetalhe) return detalharNota(input.invoice_id!, ctx);
+    if (pedeLista) return listarNotas(input, ctx);
+    return ultimaNota(ctx);
   },
 };
 
-// ---------------------------------------------------------------------------
-// crm_list_invoices
-// ---------------------------------------------------------------------------
+/** Modo 1 — nenhum parâmetro: a última nota emitida. */
+async function ultimaNota(ctx: McpContext) {
+  const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+  const { data, error } = await ctx.supabase
+    .from("invoices")
+    .select(COLUNAS)
+    .eq("organization_id", ctx.organizationId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`ler_ultima_nota_falhou: ${error.message}`);
+  const linha = ((data ?? []) as unknown as LinhaDaNota[])[0];
+  if (!linha) {
+    return { modo: "ultima" as const, nota: null, motivo: "sem_nota", timezone: fuso };
+  }
+  return { modo: "ultima" as const, nota: notaParaResposta(linha, fuso), timezone: fuso };
+}
 
-const listarNotasInputShape = {
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Dia inicial AAAA-MM-DD (default hoje no fuso)."),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Dia final AAAA-MM-DD, inclusive."),
-  status: z
-    .enum(["autorizada", "cancelada", "rejeitada", "em_processamento"])
-    .optional()
-    .describe("Filtra pelo status normalizado da nota."),
-  limit: z.number().int().min(1).max(50).optional(),
-  cursor: z.string().max(300).optional().describe("Cursor opaco devolvido pela página anterior."),
-};
+/** Modo 2 — `invoice_id`: a nota com os itens do XML e os eventos da SEFAZ. */
+async function detalharNota(invoiceId: string, ctx: McpContext) {
+  const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+  const { data, error } = await ctx.supabase
+    .from("invoices")
+    .select(COLUNAS)
+    .eq("organization_id", ctx.organizationId)
+    .eq("id", invoiceId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`ler_nota_falhou: ${error.message}`);
+  const linha = ((data ?? []) as unknown as LinhaDaNota[])[0];
+  if (!linha) {
+    return { modo: "detalhe" as const, nota: null, motivo: "sem_nota", timezone: fuso };
+  }
+
+  const [{ itens, motivo }, { data: eventos, error: erroEventos }] = await Promise.all([
+    Promise.resolve(itensDoXml(linha.xml)),
+    ctx.supabase
+      .from("fiscal_events")
+      .select("tipo, status, mensagem, protocolo, created_at")
+      .eq("organization_id", ctx.organizationId)
+      .eq("invoice_id", linha.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+  if (erroEventos) throw new Error(`ler_eventos_fiscais_falhou: ${erroEventos.message}`);
+
+  return {
+    modo: "detalhe" as const,
+    nota: notaParaResposta(linha, fuso),
+    itens,
+    itens_motivo: motivo,
+    eventos: (eventos ?? []) as unknown as {
+      tipo: string;
+      status: string | null;
+      mensagem: string | null;
+      protocolo: string | null;
+      created_at: string;
+    }[],
+    timezone: fuso,
+  };
+}
 
 /** Status brutos que caem em cada status normalizado, para o filtro no banco. */
 const STATUS_BRUTO: Record<string, string[]> = {
@@ -306,76 +346,71 @@ const STATUS_BRUTO: Record<string, string[]> = {
   em_processamento: ["em_emissao", "pendente", "processando"],
 };
 
-export const crmListInvoices: McpToolDefinition<typeof listarNotasInputShape> = {
-  name: "crm_list_invoices",
-  description:
-    "Lista as notas emitidas num período, com filtro de status e paginação por cursor, e devolve o total do " +
-    "intervalo inteiro (não só da página). Datas no fuso da organização; sem nota, devolve zero em vez de estimar.",
-  inputSchema: listarNotasInputShape,
-  category: "read",
-  requiresRole: "agent",
-  requiresScope: "mcp:read",
-  handler: async (input, ctx) => {
-    const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
-    const hoje = diaNoFuso(new Date().toISOString(), fuso);
-    const from = input.from ?? hoje;
-    const to = input.to ?? from;
-    if (from > to) throw new Error("periodo_invalido: from é depois de to");
-    const janela = extremosDoPeriodo(from, to, fuso);
-    if (!janela.de || !janela.ate) throw new Error("data_invalida: use um dia existente em AAAA-MM-DD");
+/** Modo 3 — parâmetro de lista: as notas do período, com o total do intervalo. */
+async function listarNotas(
+  input: { from?: string; to?: string; status?: string; limit?: number; cursor?: string },
+  ctx: McpContext,
+) {
+  const fuso = await fusoDaOrganizacao(ctx.supabase, ctx.organizationId);
+  const hoje = diaNoFuso(new Date().toISOString(), fuso);
+  const from = input.from ?? hoje;
+  const to = input.to ?? from;
+  if (from > to) throw new Error("periodo_invalido: from é depois de to");
+  const janela = extremosDoPeriodo(from, to, fuso);
+  if (!janela.de || !janela.ate) throw new Error("data_invalida: use um dia existente em AAAA-MM-DD");
 
-    const limite = input.limit ?? 20;
-    const statusBrutos = input.status ? (STATUS_BRUTO[input.status] ?? []) : null;
-    let paginaQuery = ctx.supabase
-      .from("invoices")
-      .select(COLUNAS)
-      .eq("organization_id", ctx.organizationId)
-      .gte("created_at", janela.de)
-      .lt("created_at", janela.ate)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(limite + 1);
-    if (statusBrutos) paginaQuery = paginaQuery.in("status", statusBrutos);
-    if (input.cursor) {
-      const cursor = lerCursor(input.cursor);
-      if (!cursor) throw new Error("cursor_invalido");
-      paginaQuery = paginaQuery.or(`created_at.lt.${cursor.t},and(created_at.eq.${cursor.t},id.lt.${cursor.id})`);
-    }
+  const limite = input.limit ?? 20;
+  const statusBrutos = input.status ? (STATUS_BRUTO[input.status] ?? []) : null;
+  let paginaQuery = ctx.supabase
+    .from("invoices")
+    .select(COLUNAS)
+    .eq("organization_id", ctx.organizationId)
+    .gte("created_at", janela.de)
+    .lt("created_at", janela.ate)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limite + 1);
+  if (statusBrutos) paginaQuery = paginaQuery.in("status", statusBrutos);
+  if (input.cursor) {
+    const cursor = lerCursor(input.cursor);
+    if (!cursor) throw new Error("cursor_invalido");
+    paginaQuery = paginaQuery.or(`created_at.lt.${cursor.t},and(created_at.eq.${cursor.t},id.lt.${cursor.id})`);
+  }
 
-    const [{ data, error }, total] = await Promise.all([
-      paginaQuery,
-      somarIntervalo(ctx, janela.de, janela.ate, statusBrutos),
-    ]);
-    if (error) throw new Error(`listar_notas_falhou: ${error.message}`);
+  const [{ data, error }, total] = await Promise.all([
+    paginaQuery,
+    somarIntervalo(ctx, janela.de, janela.ate, statusBrutos),
+  ]);
+  if (error) throw new Error(`listar_notas_falhou: ${error.message}`);
 
-    const linhas = (data ?? []) as unknown as LinhaDaNota[];
-    const temMais = linhas.length > limite;
-    const pagina = temMais ? linhas.slice(0, limite) : linhas;
-    return {
-      notas: pagina.map((n) => {
-        // A lista só olha o dhEmi: impostos e itens ficam na tool de detalhe,
-        // e varrer o XML inteiro de N linhas não se paga aqui.
-        const cliente = n.commercial_orders?.contacts ?? null;
-        return {
-          id: n.id,
-          numero: n.numero,
-          serie: n.serie,
-          status: statusFiscal(n.status),
-          total_cents: n.total_cents,
-          data_emissao: diaNoFuso(tag(n.xml ?? "", "dhEmi") ?? n.created_at, fuso),
-          cliente: cliente
-            ? { id: n.commercial_orders?.contact_id ?? null, nome: rotuloDoContato(cliente) }
-            : null,
-        };
-      }),
-      total_intervalo_cents: total.cents,
-      qtd_intervalo: total.qtd,
-      total_parcial: total.cortado,
-      next_cursor: temMais && pagina.length > 0 ? cursorDeNota(pagina[pagina.length - 1]!) : null,
-      janela: { from, to, timezone: fuso },
-    };
-  },
-};
+  const linhas = (data ?? []) as unknown as LinhaDaNota[];
+  const temMais = linhas.length > limite;
+  const pagina = temMais ? linhas.slice(0, limite) : linhas;
+  return {
+    modo: "lista" as const,
+    notas: pagina.map((n) => {
+      // A lista só olha o dhEmi: impostos e itens ficam no modo detalhe, e
+      // varrer o XML inteiro de N linhas não se paga aqui.
+      const cliente = n.commercial_orders?.contacts ?? null;
+      return {
+        id: n.id,
+        numero: n.numero,
+        serie: n.serie,
+        status: statusFiscal(n.status),
+        total_cents: n.total_cents,
+        data_emissao: diaNoFuso(tag(n.xml ?? "", "dhEmi") ?? n.created_at, fuso),
+        cliente: cliente
+          ? { id: n.commercial_orders?.contact_id ?? null, nome: rotuloDoContato(cliente) }
+          : null,
+      };
+    }),
+    total_intervalo_cents: total.cents,
+    qtd_intervalo: total.qtd,
+    total_parcial: total.cortado,
+    next_cursor: temMais && pagina.length > 0 ? cursorDeNota(pagina[pagina.length - 1]!) : null,
+    janela: { from, to, timezone: fuso },
+  };
+}
 
 /**
  * Soma o intervalo inteiro em páginas de 1000 (o teto de linhas do PostgREST

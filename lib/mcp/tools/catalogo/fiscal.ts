@@ -1,39 +1,24 @@
 /**
  * Capacidades FISCAIS de leitura — as notas emitidas pela organização.
  *
- * Só leitura: consultar a última nota, abrir uma nota com itens e eventos, e
- * listar por período. Emitir, cancelar e corrigir continuam fora do alcance do
- * agente.
+ * Só leitura, numa capacidade só: a mesma tool devolve a última nota, abre uma
+ * nota com itens e eventos, e lista por período. Emitir, cancelar e corrigir
+ * continuam fora do alcance do agente.
+ *
+ * POR QUE UMA ENTRADA E NÃO TRÊS: cada entrada do catálogo ocupa uma vaga no
+ * teto de capacidades por agente. Três leituras quase iguais levavam "Atender"
+ * de 24 para 27 e tornavam impossível somar "Não perder o cliente" (33 contra
+ * teto 31). Com uma, Atender fecha em 25 e a união com Reter em 31.
  */
 import { declararTools } from "./tipos";
 
 export const TOOLS_FISCAL = declararTools([
   {
-    name: "crm_last_invoice",
+    name: "crm_invoices",
     category: "read",
-    rotulo: "Ver a última nota emitida",
+    rotulo: "Consultar as notas fiscais",
     explicacao:
-      "Mostra a última nota fiscal emitida, com número, status, cliente, valor, impostos do XML e o motivo quando rejeitada, para o dono perguntar e o assistente responder sem inventar.",
-    oQueToca: "Notas fiscais",
-    risco: "seguro",
-    pacotes: ["atender"],
-  },
-  {
-    name: "crm_get_invoice",
-    category: "read",
-    rotulo: "Abrir uma nota fiscal",
-    explicacao:
-      "Abre uma nota por número/série ou id, com os itens do XML autorizado e os últimos eventos da SEFAZ, para conferir o que foi vendido e por que a nota parou.",
-    oQueToca: "Notas fiscais",
-    risco: "seguro",
-    pacotes: ["atender"],
-  },
-  {
-    name: "crm_list_invoices",
-    category: "read",
-    rotulo: "Listar notas emitidas",
-    explicacao:
-      "Lista as notas de um período com filtro de status e o total do intervalo, para fechar o dia ou o mês sem somar nota por nota na mão.",
+      "Mostra a última nota emitida, abre uma nota com itens e eventos da SEFAZ, ou lista as notas de um período com o total, para o dono perguntar e o assistente responder sem inventar.",
     oQueToca: "Notas fiscais",
     risco: "seguro",
     pacotes: ["atender"],

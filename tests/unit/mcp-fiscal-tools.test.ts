@@ -1,10 +1,14 @@
 /**
- * Tools FISCAIS de leitura — a nota emitida, sem inventar.
+ * A capacidade FISCAL de leitura — a nota emitida, sem inventar.
  *
  * O que este arquivo prende: fonte `invoices` (não `fiscal_documents`), itens
  * do XML autorizado, impostos do ICMSTot com motivo quando incompleto, status
- * normalizado com motivo de rejeição, total do intervalo inteiro (não só da
- * página), dia no fuso da organização e isolamento por `organization_id`.
+ * normalizado com código e motivo de rejeição, total do intervalo inteiro (não
+ * só da página), dia no fuso da organização e isolamento por `organization_id`.
+ *
+ * E prende o desenho: UMA entrada de catálogo com três modos, não três tools.
+ * Três leituras quase iguais custavam três vagas no teto de capacidades por
+ * agente e tornavam impossível somar "Atender" com "Reter".
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,13 +19,14 @@ vi.mock("@/lib/audit", () => ({
   isServiceRoleConfigured: () => false,
 }));
 
-import { crmGetInvoice, crmLastInvoice, crmListInvoices } from "@/lib/mcp/tools/fiscal";
+import { crmInvoices } from "@/lib/mcp/tools/fiscal";
 import { allTools } from "@/lib/mcp/tools";
 import { TOOL_CATALOG } from "@/lib/mcp/tools/catalogo";
 import type { McpContext } from "@/lib/mcp/types";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const OUTRA = "33333333-3333-4333-8333-333333333333";
+const NOTA_ID = "11111111-1111-4111-8111-111111111111";
 
 type Linha = Record<string, unknown>;
 
@@ -137,12 +142,13 @@ const XML = [
 
 function nota(over: Linha = {}): Linha {
   return {
-    id: "11111111-1111-4111-8111-111111111111",
+    id: NOTA_ID,
     numero: 42,
     serie: "1",
     status: "autorizada",
     total_cents: 3500,
     xml: XML,
+    sefaz_cstat: "100",
     sefaz_xmotivo: null,
     erro: null,
     protocolo: "123456789",
@@ -154,23 +160,46 @@ function nota(over: Linha = {}): Linha {
   };
 }
 
-describe("registro das tools fiscais", () => {
-  it("estão no runtime e no catálogo, são read e não aceitam organização", () => {
-    for (const tool of [crmLastInvoice, crmGetInvoice, crmListInvoices]) {
-      expect(allTools.some((t) => t.name === tool.name)).toBe(true);
-      expect(TOOL_CATALOG.some((t) => t.name === tool.name)).toBe(true);
-      expect(tool.requiresScope).toBe("mcp:read");
-      expect(tool.requiresRole).toBe("agent");
-      expect(Object.keys(tool.inputSchema)).not.toContain("organization_id");
+describe("registro da capacidade fiscal", () => {
+  it("está no runtime e no catálogo, é read e não aceita organização", () => {
+    expect(allTools.some((t) => t.name === crmInvoices.name)).toBe(true);
+    expect(TOOL_CATALOG.some((t) => t.name === crmInvoices.name)).toBe(true);
+    expect(crmInvoices.requiresScope).toBe("mcp:read");
+    expect(crmInvoices.requiresRole).toBe("agent");
+    expect(Object.keys(crmInvoices.inputSchema)).not.toContain("organization_id");
+  });
+
+  it("o catálogo tem UMA entrada fiscal, não três", () => {
+    // A consolidação é a razão do desenho. Se alguém reintroduzir as leituras
+    // separadas, o pacote "Atender" volta a estourar a soma com "Reter" e o
+    // defeito D3 reaparece sem nenhum teste de comportamento reclamar.
+    const fiscais = TOOL_CATALOG.filter((t) => t.name === "crm_invoices");
+    expect(fiscais).toHaveLength(1);
+    for (const antiga of ["crm_last_invoice", "crm_get_invoice", "crm_list_invoices"]) {
+      expect(
+        TOOL_CATALOG.some((t) => t.name === antiga),
+        `${antiga} voltou como entrada separada de catálogo`,
+      ).toBe(false);
     }
+    expect(fiscais[0]!.pacotes).toEqual(["atender"]);
+    expect(fiscais[0]!.risco).toBe("seguro");
+  });
+
+  it("limit só aceita 1..50", () => {
+    const limit = crmInvoices.inputSchema.limit;
+    expect(limit.safeParse(1).success).toBe(true);
+    expect(limit.safeParse(50).success).toBe(true);
+    expect(limit.safeParse(0).success).toBe(false);
+    expect(limit.safeParse(51).success).toBe(false);
   });
 });
 
-describe("crm_last_invoice", () => {
+describe("modo última — sem parâmetro", () => {
   it("traz número, modelo, impostos do XML, cliente e dia de São Paulo", async () => {
     const b = banco({ invoices: [nota()] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmLastInvoice.handler({}, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({}, ctx(b))) as Record<string, any>;
+    expect(r.modo).toBe("ultima");
     expect(r.nota).toMatchObject({
       numero: 42,
       serie: "1",
@@ -186,15 +215,23 @@ describe("crm_last_invoice", () => {
     expect(b.chamadas.some((c) => c.tabela === "invoices" && c.coluna === "organization_id" && c.valor === ORG)).toBe(true);
   });
 
-  it("nota rejeitada devolve o motivo da SEFAZ", async () => {
+  it("nota rejeitada devolve código e motivo da SEFAZ", async () => {
     const b = banco({
-      invoices: [nota({ status: "erro", numero: 43, sefaz_xmotivo: "Rejeição 610: total divergente" })],
+      invoices: [
+        nota({
+          status: "erro",
+          numero: 43,
+          sefaz_cstat: "610",
+          sefaz_xmotivo: "Rejeição 610: total divergente",
+        }),
+      ],
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmLastInvoice.handler({}, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({}, ctx(b))) as Record<string, any>;
     expect(r.nota).toMatchObject({
       status: "rejeitada",
       status_origem: "erro",
+      codigo_sefaz: "610",
       motivo_rejeicao: "Rejeição 610: total divergente",
     });
   });
@@ -202,29 +239,38 @@ describe("crm_last_invoice", () => {
   it("organização sem nota diz que não tem, em vez de estimar", async () => {
     const b = banco({ invoices: [] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmLastInvoice.handler({}, ctx(b))) as Record<string, any>;
-    expect(r).toEqual({ nota: null, motivo: "sem_nota", timezone: "America/Sao_Paulo" });
+    const r = (await crmInvoices.handler({}, ctx(b))) as Record<string, any>;
+    expect(r).toEqual({ modo: "ultima", nota: null, motivo: "sem_nota", timezone: "America/Sao_Paulo" });
   });
 
   it("XML sem ICMSTot devolve impostos null com motivo", async () => {
     const b = banco({ invoices: [nota({ xml: "<infNFe><ide><mod>55</mod></ide></infNFe>" })] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmLastInvoice.handler({}, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({}, ctx(b))) as Record<string, any>;
     expect(r.nota).toMatchObject({ impostos_cents: null, impostos_motivo: "xml_sem_ICMSTot" });
+  });
+
+  it("não devolve o XML nem dado de certificado", async () => {
+    const b = banco({ invoices: [nota()] });
+    const r = await crmInvoices.handler({}, ctx(b));
+    const serializado = JSON.stringify(r);
+    expect(serializado).not.toContain("<infNFe");
+    expect(serializado).not.toContain("certificado");
   });
 });
 
-describe("crm_get_invoice", () => {
-  it("abre por número e devolve itens do XML e os eventos fiscais", async () => {
+describe("modo detalhe — com invoice_id", () => {
+  it("devolve itens do XML e os eventos fiscais", async () => {
     const b = banco({
       invoices: [nota()],
       fiscal_events: [
-        { invoice_id: nota().id, tipo: "autorizacao", status: "100", mensagem: "Autorizado", protocolo: "1", created_at: "2026-12-10T02:31:00Z" },
-        { invoice_id: nota().id, tipo: "envio", status: "enviada", mensagem: null, protocolo: null, created_at: "2026-12-10T02:30:00Z" },
+        { invoice_id: NOTA_ID, tipo: "autorizacao", status: "100", mensagem: "Autorizado", protocolo: "1", created_at: "2026-12-10T02:31:00Z" },
+        { invoice_id: NOTA_ID, tipo: "envio", status: "enviada", mensagem: null, protocolo: null, created_at: "2026-12-10T02:30:00Z" },
       ],
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmGetInvoice.handler({ numero: 42, serie: "1" }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ invoice_id: NOTA_ID }, ctx(b))) as Record<string, any>;
+    expect(r.modo).toBe("detalhe");
     expect(r.itens).toHaveLength(2);
     expect(r.itens[0]).toMatchObject({
       numero_item: 1,
@@ -244,18 +290,27 @@ describe("crm_get_invoice", () => {
   it("nota sem XML diz o motivo e não inventa item", async () => {
     const b = banco({ invoices: [nota({ xml: null })] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmGetInvoice.handler({ id: nota().id as string }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ invoice_id: NOTA_ID }, ctx(b))) as Record<string, any>;
     expect(r.itens).toEqual([]);
     expect(r.itens_motivo).toBe("xml_ausente");
   });
 
-  it("sem identificador recusa em vez de varrer o banco", async () => {
+  it("id de outra organização devolve sem_nota", async () => {
+    const b = banco({ invoices: [nota({ id: "alheia", organization_id: OUTRA })] });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const r = (await crmInvoices.handler({ invoice_id: "alheia" }, ctx(b))) as Record<string, any>;
+    expect(r).toEqual({ modo: "detalhe", nota: null, motivo: "sem_nota", timezone: "America/Sao_Paulo" });
+  });
+
+  it("misturar detalhe com parâmetro de lista recusa em vez de ignorar um dos pedidos", async () => {
     const b = banco({ invoices: [nota()] });
-    await expect(crmGetInvoice.handler({}, ctx(b))).rejects.toThrow(/id ou numero/);
+    await expect(crmInvoices.handler({ invoice_id: NOTA_ID, limit: 5 }, ctx(b))).rejects.toThrow(
+      /entrada_ambigua/,
+    );
   });
 });
 
-describe("crm_list_invoices", () => {
+describe("modo lista — com from/to", () => {
   it("pagina por cursor e soma o intervalo inteiro, não só a página", async () => {
     const b = banco({
       invoices: [
@@ -265,7 +320,8 @@ describe("crm_list_invoices", () => {
       ],
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmListInvoices.handler({ from: "2026-12-09", to: "2026-12-09", limit: 2 }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09", limit: 2 }, ctx(b))) as Record<string, any>;
+    expect(r.modo).toBe("lista");
     expect(r.notas.map((n: { id: string }) => n.id)).toEqual(["n3", "n2"]);
     expect(r.total_intervalo_cents).toBe(6000);
     expect(r.qtd_intervalo).toBe(3);
@@ -275,7 +331,7 @@ describe("crm_list_invoices", () => {
 
   it("filtra rejeitadas pelos status brutos do banco", async () => {
     const b = banco({ invoices: [nota({ status: "denegada", sefaz_xmotivo: "denegada" })] });
-    await crmListInvoices.handler({ from: "2026-12-09", to: "2026-12-09", status: "rejeitada" }, ctx(b));
+    await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09", status: "rejeitada" }, ctx(b));
     const filtro = b.chamadas.find((c) => c.tabela === "invoices" && c.metodo === "in" && c.coluna === "status");
     expect(filtro?.valor).toEqual(["denegada", "erro", "rejeitada"]);
   });
@@ -288,14 +344,14 @@ describe("crm_list_invoices", () => {
       ],
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmListInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
     expect(r.notas.map((n: { id: string }) => n.id)).toEqual(["noite"]);
   });
 
   it("período vazio devolve zero", async () => {
     const b = banco({ invoices: [] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmListInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
     expect(r.notas).toEqual([]);
     expect(r.total_intervalo_cents).toBe(0);
     expect(r.qtd_intervalo).toBe(0);
@@ -305,7 +361,7 @@ describe("crm_list_invoices", () => {
   it("não lê nota de outra organização", async () => {
     const b = banco({ invoices: [nota({ id: "alheia", organization_id: OUTRA })] });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const r = (await crmListInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
+    const r = (await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
     expect(r.notas).toEqual([]);
     expect(r.total_intervalo_cents).toBe(0);
   });
