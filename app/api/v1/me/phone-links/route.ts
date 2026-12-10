@@ -33,6 +33,7 @@ import { authRateLimitedPorIdentificadores } from "@/lib/auth/rate-limit";
 import { senhaConfere } from "@/lib/auth/reconfirmar-senha";
 import { requireRole } from "@/lib/auth/require-role";
 import { emitirCodigoDeVinculo } from "@/lib/auth/vinculo-de-telefone";
+import { listarVinculosDoUsuario } from "@/lib/auth/vinculos-do-usuario";
 import { validateRequest } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -199,4 +200,30 @@ export async function POST(req: NextRequest): Promise<Response> {
       headers: { "Cache-Control": "no-store" },
     },
   );
+}
+
+/**
+ * GET /api/v1/me/phone-links — os vínculos do PRÓPRIO usuário.
+ *
+ * Sem MFA fresca de propósito: listar o que já é seu não autoriza nada. A
+ * consulta filtra organização e usuário na própria cadeia; não existe parâmetro
+ * de usuário no caminho nem no corpo. `no-store` porque a resposta tem telefone
+ * (PII), mesmo mascarado na lista.
+ */
+export async function GET(): Promise<Response> {
+  const requestId = randomUUID();
+  const authz = await requireRole("viewer", { requestId, resource: "user_phones" });
+  if (!authz.ok) return authz.response;
+  const { user, org } = authz;
+
+  try {
+    const phone_links = await listarVinculosDoUsuario({
+      admin: createAdminClient(),
+      organizationId: org.orgId,
+      userId: user.id,
+    });
+    return ok({ phone_links }, { requestId, headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return fail("internal_error", "Não foi possível listar os vínculos agora.", 500, { requestId });
+  }
 }

@@ -677,6 +677,9 @@ export const AUDIT_ACTIONS = [
   "phone_link.code_issued",
   "phone_link.received",
   "phone_link.refused",
+  "phone_link.approved",
+  "phone_link.rejected",
+  "phone_link.revoked",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

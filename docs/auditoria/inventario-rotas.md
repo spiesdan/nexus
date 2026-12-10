@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 467)
+## Delta de handlers desde o baseline de 17/11 (419 → 470)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -826,7 +826,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Frota — alias de motorista | 1 | P1-4: revisão humana das grafias de `shipments.motorista_nome`; vincula, cria motorista ou ignora, sem reescrever carga. | `/api/v1/fleet/driver-aliases` |
 | Relatórios — diário | 1 | Cron das 18:00 no fuso da organização: envia o relatório do dia no WhatsApp do dono uma vez por dia, com idempotência em `daily_report_sends`. | `/api/v1/cron/relatorio-diario` |
 
-| Vínculo — telefone | 1 | Emissão do código de vínculo telefone↔usuário (ato 1): owner/admin com MFA provada no turno, código de 6 dígitos guardado só como HMAC com salt, discriminador público curto. | `/api/v1/me/phone-links` |
+| Vínculo — telefone | 4 | Emissão do código (ato 1) e a decisão do dono (ato 3): lista só os próprios vínculos, aprova, recusa e revoga com MFA fresca da sessão; organização e usuário vêm do cookie, nunca do corpo. | `/api/v1/me/phone-links`<br>`/api/v1/me/phone-links/:id/approve`<br>`/api/v1/me/phone-links/:id/reject`<br>`/api/v1/me/phone-links/:id/revoke` |
 
 Nenhuma rota removida no período — o delta é só acréscimo.
 
