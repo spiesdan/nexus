@@ -16,7 +16,7 @@ export const TOOLS_FISCAL = declararTools([
       "Mostra a última nota fiscal emitida, com número, status, cliente, valor, impostos do XML e o motivo quando rejeitada, para o dono perguntar e o assistente responder sem inventar.",
     oQueToca: "Notas fiscais",
     risco: "seguro",
-    pacotes: ["vender", "atender"],
+    pacotes: ["atender"],
   },
   {
     name: "crm_get_invoice",
@@ -26,7 +26,7 @@ export const TOOLS_FISCAL = declararTools([
       "Abre uma nota por número/série ou id, com os itens do XML autorizado e os últimos eventos da SEFAZ, para conferir o que foi vendido e por que a nota parou.",
     oQueToca: "Notas fiscais",
     risco: "seguro",
-    pacotes: ["vender", "atender"],
+    pacotes: ["atender"],
   },
   {
     name: "crm_list_invoices",
@@ -36,6 +36,6 @@ export const TOOLS_FISCAL = declararTools([
       "Lista as notas de um período com filtro de status e o total do intervalo, para fechar o dia ou o mês sem somar nota por nota na mão.",
     oQueToca: "Notas fiscais",
     risco: "seguro",
-    pacotes: ["vender"],
+    pacotes: ["atender"],
   },
 ]);
