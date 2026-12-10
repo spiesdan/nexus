@@ -378,6 +378,7 @@ jobs:
         inbox-quem-manda.spec.ts
         acervo-de-conhecimento.spec.ts
         agenda-kit-visual.spec.ts
+        vinculo-telefone-api.spec.ts
         agenda-conectar-google.spec.ts
         agenda-painel-cabe-na-tela.spec.ts
         agenda-ver-na-agenda.spec.ts
