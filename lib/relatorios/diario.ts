@@ -29,6 +29,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { agregadosDoMes } from "@/lib/comercial/contexto-indicadores";
 import { diaNoFuso, limitesUtcDoDia } from "@/lib/comercial/inteligencia";
 import { fusoValido } from "@/lib/comercial/visao-do-mes";
+import { resumoParcialDaFila, type LinhaDaFila } from "@/lib/venda-automatica/metricas";
+import type { StatusDaFila } from "@/lib/venda-automatica/tipos";
 
 export interface FatiaDeVenda {
   chave: string;
@@ -327,15 +329,20 @@ export async function montarRelatorioDiario(args: {
     atual.qtd += 1;
     porCidadeCampanha.set(chave, atual);
   }
-  const STATUS_ABORDADO = new Set([
-    "contacted",
-    "responded",
-    "no_response",
-    "qualified_lead",
-    "opportunity",
-  ]);
-  const abordados = filaDoDia.filter((linha) => STATUS_ABORDADO.has(linha.status)).length;
-  const respostas = filaDoDia.filter((linha) => linha.status === "responded").length;
+  // A contagem é a MESMA do painel de campanhas: `resumoParcialDaFila` é a
+  // leitura que a tela usa. Regra própria aqui já divergiu (o relatório só
+  // conhecia `responded` e ignorava `order`/`not_interested`), e número de
+  // relatório que não bate com a tela não é número.
+  const linhasDaFila: LinhaDaFila[] = filaDoDia.map((linha) => ({
+    status: linha.status as StatusDaFila,
+    dia,
+    interest_level: null,
+    snapshot: {},
+    lead_id: null,
+  }));
+  const resumoDaFila = resumoParcialDaFila(linhasDaFila, dia, 0);
+  const abordados = resumoDaFila.contatados;
+  const respostas = resumoDaFila.responderam;
 
   return {
     data_referencia: dia,

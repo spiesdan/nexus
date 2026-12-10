@@ -28,6 +28,8 @@ import { crmDailyReport } from "@/lib/mcp/tools/relatorio-diario";
 import { allTools } from "@/lib/mcp/tools";
 import { TOOL_CATALOG } from "@/lib/mcp/tools/catalogo";
 import { impostosDoXml, montarRelatorioDiario } from "@/lib/relatorios/diario";
+import { resumoParcialDaFila } from "@/lib/venda-automatica/metricas";
+import type { StatusDaFila } from "@/lib/venda-automatica/tipos";
 import type { McpContext } from "@/lib/mcp/types";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
@@ -261,6 +263,51 @@ describe("crm_daily_report — o dia inteiro", () => {
     });
     expect(r.notas).toEqual({ qtd: 0, total_cents: 0, impostos_cents: 0, por_status: [] });
     expect(r.campanhas).toEqual({ ativas: 0, por_cidade: [], contatos_abordados_hoje: 0, respostas_hoje: 0 });
+  });
+
+  it("a contagem de campanha é a MESMA do painel, inclusive order e not_interested", async () => {
+    // A sonda do QA: a fila tinha `order`, `not_interested` e `contacted`. O
+    // relatório contava só `contacted` (1/0); o painel conta a régua de cota
+    // (`STATUS_QUE_CONSUMEM_COTA`) e devolve 3/1. O teste falha se as duas
+    // contas divergirem de novo.
+    const fila = [
+      { organization_id: ORG, dia: "2026-12-09", status: "order" },
+      { organization_id: ORG, dia: "2026-12-09", status: "not_interested" },
+      { organization_id: ORG, dia: "2026-12-09", status: "contacted" },
+      { organization_id: ORG, dia: "2026-12-09", status: "queued" },
+      { organization_id: ORG, dia: "2026-12-09", status: "failed" },
+      { organization_id: OUTRA_ORG, dia: "2026-12-09", status: "order" },
+      { organization_id: ORG, dia: "2026-12-08", status: "order" },
+    ];
+    const banco = comOrg(
+      bancoFalso({
+        automatic_sales_campaigns: [
+          { organization_id: ORG, status: "active", cidade: "Mafra", uf: "SC" },
+        ],
+        automatic_sales_queue: fila,
+      }),
+    );
+
+    const r = await montarRelatorioDiario({ supabase: banco.client, orgId: ORG, dia: "2026-12-09" });
+
+    const doPainel = resumoParcialDaFila(
+      fila
+        .filter((l) => l.organization_id === ORG && l.dia === "2026-12-09")
+        .map((l) => ({
+          status: l.status as StatusDaFila,
+          dia: l.dia,
+          interest_level: null,
+          snapshot: {},
+          lead_id: null,
+        })),
+      "2026-12-09",
+      0,
+    );
+
+    expect(doPainel.contatados).toBe(3);
+    expect(doPainel.responderam).toBe(1);
+    expect(r.campanhas.contatos_abordados_hoje).toBe(doPainel.contatados);
+    expect(r.campanhas.respostas_hoje).toBe(doPainel.responderam);
   });
 
   it("nota autorizada sem XML devolve impostos null e diz por quê", async () => {
