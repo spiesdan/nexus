@@ -65,12 +65,19 @@ import { entraPorPacote, type ToolBundle, type ToolRisk } from "./pacotes";
  *    Pacotes medidos hoje: vender 22 (o default do onboarding), atender 20,
  *    organizar 14, escalar 10, reter 5, evoluir 5.
  *
+ *  - 2026-12-10 (catálogo 65→67, teto 30→31): duas entregas sequenciais
+ *    somaram no pacote default. O #1196 trouxe `crm_list_orders` e
+ *    `crm_stock_summary` para `vender`; o #1198 trouxe `crm_daily_report` em
+ *    `vender`+`atender`. Cada PR passava sozinho, e juntos `evoluir` passou a
+ *    exigir 31 contra 30. A opção de tirar o relatório do pacote default foi
+ *    recusada (regressão de produto); o teto sobe para 31.
+ *
  * ⚠️ O QUE FALTA, e é honesto dizer: não há instrumento para observar a
  * degradação que a heurística prevê. O lugar de observá-la é
  * `app/api/v1/ai/agents/[id]/tool-usage` e o log de invocação do run, com
  * "ferramenta errada escolhida" como sinal. Quem for subir de novo mede antes.
  */
-export const TETO_TOOLS_POR_AGENTE = 30;
+export const TETO_TOOLS_POR_AGENTE = 31;
 
 /** O mínimo que a regra precisa saber de uma capacidade. */
 export interface CapacidadeSelecionavel {
