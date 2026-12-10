@@ -50,21 +50,15 @@ test("expedição: separa a carga inteira com um clique e sem duplo envio", asyn
   await page.getByRole("button", { name: /^Confirmar carga/ }).click();
   await page.waitForURL(/\/app\/expedicao\/[0-9a-f-]+$/, { timeout: 30_000 });
 
-  // O botão e a pendência "N sem separar" vivem no Resumo da carga; a ficha
-  // abre em "Pedidos e paradas", onde esse texto não existe. Medir no lugar
-  // errado daria "não achei" e culparia a tela.
-  const urlDaCarga = page.url();
-  await page.goto(`${urlDaCarga}/resumo`);
-  await expect(page.getByRole("heading", { name: /Resumo da carga/ })).toBeVisible({
-    timeout: 30_000,
-  });
-
+  // A ficha abre em "Pedidos e paradas", e é aí que vive o cartão "A separar"
+  // com o botão. A pendência escrita "N sem separar" fica no Resumo, outra aba:
+  // cada coisa se mede no lugar onde o produto a mostra.
   const botao = page.getByTestId("separar-todos");
   await expect(botao, "a carga montando com 2 pendentes mostra o botão").toBeVisible({
     timeout: 30_000,
   });
   await expect(botao).toBeEnabled();
-  await expect(page.getByText("2 sem separar")).toBeVisible();
+  await expect(page.getByText("a rota só sai com tudo conferido")).toBeVisible();
 
   let patches = 0;
   page.on("request", (req) => {
@@ -89,6 +83,13 @@ test("expedição: separa a carga inteira com um clique e sem duplo envio", asyn
   await expect(botao).toHaveCount(0);
   await expect(page.getByText("tudo conferido")).toBeVisible();
   expect(patches, "dois cliques no mesmo tique continuam sendo um PATCH").toBe(1);
+
+  // A recarga vale para a carga inteira: a pendência some do Resumo também.
+  await page.goto(`${page.url()}/resumo`);
+  await expect(page.getByRole("heading", { name: /Resumo da carga/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(/\d+ sem separar/)).toHaveCount(0);
 
   await page.screenshot({
     path: test.info().outputPath("separar-todos-1440.png"),
