@@ -148,7 +148,12 @@ describe("embeds do MCP contra o PostgREST do CI", () => {
     const { status, corpo } = await consultar("invoices", semHint);
     // Se este caso passar a devolver 200, o schema perdeu a segunda ponte e o
     // hint virou decoração: revise o caso e o comentário, não apague o controle.
-    expect(status, `sem o hint, o embed deveria ser ambíguo: ${corpo}`).toBe(400);
+    //
+    // 300 e não 400: o PostgREST v16 responde "Multiple Choices" (300) quando o
+    // embed casa com mais de uma relação; o 400 é de versões/erros de sintaxe.
+    // O invariante é o código PGRST201 no corpo — o status só precisa ser de
+    // recusa, nunca 200.
+    expect(status, `sem o hint, o embed deveria ser ambíguo: ${corpo}`).toBeOneOf([300, 400]);
     expect(corpo, "o erro tem de ser o de relação ambígua (PGRST201)").toContain("PGRST201");
   });
 });
