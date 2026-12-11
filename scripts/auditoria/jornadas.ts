@@ -87,6 +87,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "a jornada do vínculo telefone↔usuário em Configurações → Segurança (J15): o admin aprova com TOTP, recarrega e vê o ativo, revoga e emite o código; o manager não vê o cartão — configuração de conta, não jornada de venda",
   "captura-mapa-vazio":
     'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
+  "pedidos-selecao-do-dia":
+    "contrato transversal da seleção em massa (Pedidos): marcar o dia inteiro na visão de cartões, com estado misto no caminho e contagem anunciada — mede a seleção, não a jornada de venda",
   "pedido-em-orcamento":
     "contrato transversal do rótulo de status (Pedidos): Em orçamento em lista, filtro, ficha e impressão — não é jornada ponta a ponta",
   "o-link-curto-do-orcamento":

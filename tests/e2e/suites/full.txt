@@ -69,6 +69,7 @@ indicadores-painel-sessao.spec.ts
 indicadores-pedidos-por-cidade.spec.ts
 jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
+pedidos-selecao-do-dia.spec.ts
 jornadas-ui-p1-01.spec.ts
 j6-inbox-atender-e-recuperar.spec.ts
 j13-fiscal-homologacao.spec.ts
