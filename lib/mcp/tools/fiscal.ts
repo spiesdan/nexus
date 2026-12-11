@@ -104,9 +104,19 @@ function itensDoXml(xml: string | null): { itens: ItemDoXml[]; motivo: string | 
 // forma comum da nota
 // ---------------------------------------------------------------------------
 
+/**
+ * O `!invoices_order_id_fkey` NÃO é enfeite: sem ele o PostgREST recusa a
+ * consulta inteira. Desde a 0294 existem DOIS caminhos de `invoices` para
+ * `commercial_orders` — a FK direta `invoices.order_id` (pedido principal) e a
+ * junção `invoice_orders` (todos os pedidos da nota, muitos-para-muitos). O
+ * embed sem hint vira `PGRST201`: "more than one relationship was found for
+ * 'invoices' and 'commercial_orders'", e a tool responde erro interno em vez
+ * da nota. O hint fixa a FK direta, que é a que esta leitura sempre quis.
+ */
 const COLUNAS =
   "id, numero, serie, status, total_cents, xml, sefaz_cstat, sefaz_xmotivo, erro, protocolo, " +
-  "chave_acesso, created_at, order_id, commercial_orders(contact_id, contacts(display_name, name, phone_number))";
+  "chave_acesso, created_at, order_id, " +
+  "commercial_orders!invoices_order_id_fkey(contact_id, contacts(display_name, name, phone_number))";
 
 interface LinhaDaNota {
   id: string;
