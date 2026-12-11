@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.6.1] — 2026-12-11
+
+### Corrigido
+
+- **O histórico fiscal não se reescreve mais** A trilha de eventos de nota fiscal passou a ser somente de acréscimo: cada
+  transição é uma linha nova. Antes, o retorno da carta de correção atualizava a
+  própria linha e apagava o fato de a carta ter existido localmente.
+
+  Nada muda no que a tela mostra, exceto o que faltava: a lista continua com uma
+  linha por carta e agora exibe o motivo quando a SEFAZ recusa, em vez de esconder
+  o erro atrás do texto original. Duas retransmissões simultâneas da mesma nota
+  são serializadas: a segunda recebe "em andamento" em vez de virar 573.
+
 ## [4.6.0] — 2026-12-11
 
 ### Adicionado
@@ -10742,7 +10755,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.1...HEAD
+[4.6.1]: https://github.com/spiesdan/nexus/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/spiesdan/nexus/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/spiesdan/nexus/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/spiesdan/nexus/compare/v4.3.0...v4.4.0
