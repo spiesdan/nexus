@@ -11,6 +11,7 @@ indicadores-painel-sessao.spec.ts
 indicadores-pedidos-por-cidade.spec.ts
 jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
+pedidos-selecao-do-dia.spec.ts
 o-link-curto-do-orcamento.spec.ts
 inbox-scope.spec.ts
 sentinel-painel.spec.ts
