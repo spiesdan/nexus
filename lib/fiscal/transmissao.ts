@@ -60,7 +60,9 @@ export async function transmitirCartaRegistrada(
     /** Quem disparou a transmissão; vai como ator do evento de resultado. */
     atorUserId?: string | null;
   },
-): Promise<{ evento: EventoCarta | null; motivo?: string }> {
+  /** Retransmissão: sem configuração não se escreve nem resultado nem outbox. */
+  opcoes?: { recusarSemConfig?: boolean },
+): Promise<{ evento: EventoCarta | null; motivo?: string; semConfig?: boolean }> {
   const admin = createAdminClient();
 
   // A carta original é append-only: ela fica `registrada_local` para sempre.
@@ -78,6 +80,13 @@ export async function transmitirCartaRegistrada(
 
   const contexto = await carregarContextoSped(orgId);
   const bloqueio = contexto ? motivoDeNaoTransmitir(contexto) : "Sem configuração fiscal para a organização.";
+
+  // Só a retransmissão pede esta saída: a criação da carta registra UM evento
+  // explicando por que ela ficou local, mas repetir esse registro a cada
+  // clique empilharia linhas idênticas na trilha append-only.
+  if (bloqueio && opcoes?.recusarSemConfig) {
+    return { evento: null, motivo: bloqueio, semConfig: true };
+  }
 
   let status = "registrada_local";
   let protocolo: string | null = null;
