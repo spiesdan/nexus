@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.6.2] — 2026-12-11
+
+### Corrigido
+
+- **A leitura de notas voltou a responder no WhatsApp** A leitura de notas pela conversa devolvia "a consulta está retornando erro
+  interno do sistema". O agrupamento de pedidos numa nota só (0294) criou um
+  segundo caminho entre a nota e o pedido, e a consulta passou a ser ambígua para
+  o banco: ele recusava em vez de escolher. A consulta agora aponta o pedido
+  principal, que era o que ela sempre quis.
+
+  Nada muda no formato da resposta: número, série, cliente, valor e data
+  continuam iguais. A diferença é que voltam.
+
 ## [4.6.1] — 2026-12-11
 
 ### Corrigido
@@ -10755,7 +10768,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.2...HEAD
+[4.6.2]: https://github.com/spiesdan/nexus/compare/v4.6.1...v4.6.2
 [4.6.1]: https://github.com/spiesdan/nexus/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/spiesdan/nexus/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/spiesdan/nexus/compare/v4.4.0...v4.5.0
