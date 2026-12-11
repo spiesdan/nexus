@@ -21,6 +21,7 @@ import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast"
 import { useConfirmar } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
 import { useT } from "@/hooks/i18n/useT";
 import {
+  ehFaltaDeMfa,
   useAprovarVinculo,
   useEmitirCodigoDeVinculo,
   useRecusarVinculo,
@@ -58,6 +59,12 @@ interface Prova {
 function mensagemDoErro(erro: unknown, t: (texto: string) => string): string {
   if (erro instanceof ApiError) {
     if (erro.code === "mfa_invalid") return t("Código de verificação inválido. Tente de novo.");
+    // A prova venceu entre o diálogo e o POST (ou a sessão foi elevada noutra
+    // aba e voltou a aal1). O diálogo continua aberto: é aqui que se prova de
+    // novo, então a mensagem manda repetir o código em vez de dizer "tente
+    // novamente" sem dizer o quê.
+    if (ehFaltaDeMfa(erro))
+      return t("Sua confirmação expirou. Digite o código do autenticador de novo.");
     if (erro.code === "mfa_locked") return t("Muitas tentativas. Aguarde alguns minutos.");
     if (erro.code === "rate_limited") return t("Muitas tentativas. Aguarde alguns minutos.");
     if (erro.code === "numero_em_uso") return t("Este número já está vinculado a outra pessoa.");
@@ -198,6 +205,14 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
   const [codigoGerado, setCodigoGerado] = useState<CodigoDeVinculo | null>(null);
   const [dialogoDeEmissao, setDialogoDeEmissao] = useState(false);
   const [aprovando, setAprovando] = useState<Vinculo | null>(null);
+  // Recusar e revogar também são decisões de segurança: a API exige a prova na
+  // sessão nas TRÊS mutações (`docs/architecture/vinculo-telefone-usuario.md`).
+  // Sem isto a ação morria em 403 `mfa_required` e sobrava um toast genérico,
+  // sem nenhum caminho para provar de novo.
+  const [pedindoProva, setPedindoProva] = useState<{
+    acao: "recusar" | "revogar";
+    vinculo: Vinculo;
+  } | null>(null);
   const [ativandoMfa, setAtivandoMfa] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -210,7 +225,9 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
     setErro(
       resultado.error === "mfa_locked"
         ? t("Muitas tentativas. Aguarde alguns minutos.")
-        : t("Código de verificação inválido. Tente de novo."),
+        : resultado.error === "mfa_required"
+          ? t("Ative a verificação em duas etapas para confirmar esta ação.")
+          : t("Código de verificação inválido. Tente de novo."),
     );
     return false;
   }
@@ -245,37 +262,54 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
     const ok = await confirmar({
       title: t("Recusar o vínculo deste número?"),
       description: t(
-        "O pedido é apagado. Se foi você quem enviou o código, vai precisar gerar outro.",
+        "O pedido é apagado. Se foi você quem enviou o código, vai precisar gerar outro. A confirmação pede o código do autenticador.",
       ),
-      confirmLabel: t("Recusar"),
+      confirmLabel: t("Continuar"),
       cancelLabel: t("Voltar"),
       danger: true,
     });
     if (!ok) return;
-    try {
-      await recusar.mutateAsync(vinculo.id);
-      toast.success(t("Pedido recusado."));
-    } catch (e) {
-      toast.error(mensagemDoErro(e, t));
-    }
+    setErro(null);
+    setPedindoProva({ acao: "recusar", vinculo });
   }
 
   async function revogarVinculo(vinculo: Vinculo) {
     const ok = await confirmar({
       title: t("Revogar o vínculo deste número?"),
       description: t(
-        "Você deixa de conseguir confirmar ações pelo WhatsApp com este número. O histórico de vínculos anteriores não é apagado.",
+        "Você deixa de conseguir confirmar ações pelo WhatsApp com este número. O histórico de vínculos anteriores não é apagado. A confirmação pede o código do autenticador.",
       ),
-      confirmLabel: t("Revogar"),
+      confirmLabel: t("Continuar"),
       cancelLabel: t("Voltar"),
       danger: true,
     });
     if (!ok) return;
+    setErro(null);
+    setPedindoProva({ acao: "revogar", vinculo });
+  }
+
+  /**
+   * Recusar e revogar DEPOIS da prova — mesmas regras da aprovação: a prova vai
+   * na sessão, nunca no corpo. Se a API devolver `mfa_required`, o diálogo fica
+   * aberto com a mensagem de repetir o código (o `mensagemDoErro` cuida disso),
+   * em vez de fechar e deixar a pessoa sem saída.
+   */
+  async function executarComProva(prova: Prova) {
+    if (!pedindoProva) return;
+    setErro(null);
+    if (!(await provarIdentidade(prova))) return;
+    const { acao, vinculo } = pedindoProva;
     try {
-      await revogar.mutateAsync(vinculo.id);
-      toast.success(t("Vínculo revogado."));
+      if (acao === "recusar") {
+        await recusar.mutateAsync(vinculo.id);
+        toast.success(t("Pedido recusado."));
+      } else {
+        await revogar.mutateAsync(vinculo.id);
+        toast.success(t("Vínculo revogado."));
+      }
+      setPedindoProva(null);
     } catch (e) {
-      toast.error(mensagemDoErro(e, t));
+      setErro(mensagemDoErro(e, t));
     }
   }
 
@@ -482,6 +516,35 @@ export function VinculoDeTelefone({ mfaEnrolled }: { mfaEnrolled: boolean }) {
         onConfirmar={(prova) => void aprovarPedido(prova)}
         onFechar={() => {
           setAprovando(null);
+          setErro(null);
+        }}
+      />
+
+      <DialogoDeProva
+        key={pedindoProva ? `${pedindoProva.acao}-${pedindoProva.vinculo.id}` : "acao-fechada"}
+        aberto={Boolean(pedindoProva)}
+        titulo={
+          pedindoProva?.acao === "revogar"
+            ? t("Revogar o vínculo deste número")
+            : t("Recusar o vínculo deste número")
+        }
+        descricao={
+          pedindoProva?.acao === "revogar"
+            ? t(
+                "Você deixa de conseguir confirmar ações pelo WhatsApp com este número. O histórico não é apagado. Confirme com o código do autenticador.",
+              )
+            : t(
+                "O pedido será apagado. Se foi você quem enviou o código, vai precisar gerar outro. Confirme com o código do autenticador.",
+              )
+        }
+        rotuloConfirmar={
+          pedindoProva?.acao === "revogar" ? t("Revogar vínculo") : t("Recusar pedido")
+        }
+        pendente={recusar.isPending || revogar.isPending}
+        erro={erro}
+        onConfirmar={(prova) => void executarComProva(prova)}
+        onFechar={() => {
+          setPedindoProva(null);
           setErro(null);
         }}
       />

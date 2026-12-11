@@ -23,7 +23,9 @@ import {
  */
 
 test.use({ viewport: { width: 1440, height: 900 } });
-test.setTimeout(300_000);
+// Quatro provas de TOTP no mesmo teste (aprovar, revogar, recusar, emitir), e
+// cada uma espera a janela seguinte de 30 s — o código é de uso único.
+test.setTimeout(480_000);
 
 const CARD = "cartao-vinculo-telefone";
 
@@ -63,13 +65,31 @@ test("admin aprova, revoga e emite o código do próprio telefone", async ({ pag
   await expect(card.getByText("Ativo")).toBeVisible();
   await expect(card.getByText(new RegExp(`\\*+${ultimos4(telefone)}$`))).toBeVisible();
 
-  // Revogar: confirmação e POST real; a tela volta ao vazio.
+  // Revogar: a confirmação destrutiva e a PROVA de MFA, como na aprovação —
+  // a API exige aal2 fresco também aqui.
   await card.getByRole("button", { name: "Revogar vínculo" }).click();
-  await page.getByRole("button", { name: /^Revogar$/ }).click();
+  await page.getByRole("button", { name: /^Continuar$/ }).click();
+  await expect(page.getByRole("dialog")).toContainText(/autenticador/i);
+  await provarComTotp(page, /^Revogar vínculo$/);
   await expect(page.getByText("Vínculo revogado.", { exact: true })).toBeVisible({
     timeout: 20_000,
   });
   await expect(card.getByText(/Nenhum telefone vinculado/)).toBeVisible();
+
+  // Recusar: mesmo caminho de elevação, e o pedido some da tela.
+  await semearVinculo("pending", telefoneDeTeste());
+  await page.reload();
+  await expect(card.getByText("Pedido de vínculo aguardando você")).toBeVisible({
+    timeout: 30_000,
+  });
+  await card.getByRole("button", { name: /^Recusar$/ }).click();
+  await page.getByRole("button", { name: /^Continuar$/ }).click();
+  await expect(page.getByRole("dialog")).toContainText(/autenticador/i);
+  await provarComTotp(page, /^Recusar pedido$/);
+  await expect(page.getByText("Pedido recusado.", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(card.getByText("Pedido de vínculo aguardando você")).toHaveCount(0);
 
   // Ato 1 com a rota real: código de 6 dígitos mostrado UMA vez, sem MFA no corpo.
   await card.getByRole("button", { name: /Gerar código de vínculo/ }).click();
