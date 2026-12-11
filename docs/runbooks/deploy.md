@@ -4,6 +4,12 @@ O caminho normal de deploy **não constrói nada na VPS**: o CI publica a imagem
 GHCR e a VPS só puxa. Construir localmente é exceção de emergência, e tem custo —
 está documentado no fim.
 
+> **Autorização permanente:** o dono autorizou deploy automático na VPS de produção
+> sem aprovação a cada vez. A regra vigente, os freios (CI verde + QA no SHA, backup
+> antes de migration, rollback em até 10 min) e a prova exigida estão em
+> [`AGENTS.md` § Deploy — autorização permanente do dono](../../AGENTS.md).
+> Este runbook é o **como**; o `AGENTS.md` é o **quando pode**.
+
 ---
 
 ## 1. O comando — e por que são DOIS comandos

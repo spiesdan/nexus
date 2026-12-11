@@ -58,6 +58,7 @@ import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import { idsDoLote } from "@/lib/comercial/ids-do-lote";
 import { chaveDoDia } from "@/lib/tempo/dia";
 import { FUSO_PADRAO } from "@/lib/tempo/fusos";
+import { cn } from "@/lib/utils";
 
 import { FiltroPorPeriodo, hojeEmChave } from "./_periodo";
 import {
@@ -244,6 +245,50 @@ function TimelineDoPedido({ id }: { id: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A CAIXA DE SELEÇÃO COM ALVO DE 24 px.
+ *
+ * O `<input type="checkbox">` nativo mede ~13 px. O rótulo ao redor é o alvo
+ * real (24 × 24, o piso do WCAG 2.2 AA para web); a caixa continua pequena
+ * para não engordar a linha. O estado `indeterminate` é do DOM, não do React —
+ * por isso o ref: sem ele o grupo do dia nunca diz "alguns marcados".
+ */
+function CaixaDeSelecao({
+  marcada,
+  parcial = false,
+  aoMudar,
+  rotulo,
+  className,
+}: {
+  marcada: boolean;
+  parcial?: boolean;
+  aoMudar: () => void;
+  rotulo: string;
+  className?: string;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (ref.current) ref.current.indeterminate = parcial;
+  }, [parcial]);
+  return (
+    <label
+      className={cn(
+        "-ml-1.5 grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-muted/60",
+        className,
+      )}
+    >
+      <input
+        ref={ref}
+        type="checkbox"
+        checked={marcada}
+        onChange={aoMudar}
+        aria-label={rotulo}
+        className="h-4 w-4 accent-accent"
+      />
+    </label>
   );
 }
 
@@ -515,6 +560,21 @@ export function PedidosClient({
 
   function alternar(id: string) {
     setSelecionados((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  }
+
+  /**
+   * SELECIONAR O DIA INTEIRO. A visão de tabela já tinha "selecionar todos";
+   * a de cartões não — conferir os 32 pedidos de um dia exigia 32 cliques.
+   * Marca/desmarca só o grupo visível, que é o alcance que o título do dia
+   * anuncia.
+   */
+  function alternarDia(itens: PedidoComercial[]) {
+    const ids = itens.map((p) => p.id);
+    setSelecionados((s) => {
+      const todos = ids.every((id) => s.includes(id));
+      if (todos) return s.filter((id) => !ids.includes(id));
+      return [...new Set([...s, ...ids])];
+    });
   }
 
   async function mudarStatus(id: string, status: StatusDoPedido) {
@@ -1213,6 +1273,12 @@ export function PedidosClient({
       {/* Barra de massa */}
       {podeCriar && selecionados.length > 0 && (
         <Card className="hover-raise flex flex-wrap items-center gap-2 p-3 text-sm">
+          {/* A barra de massa aparecia sem anúncio: quem usa leitor de tela
+              marcava linhas e não sabia quantas. `role=status` + `aria-live`
+              anuncia a contagem sem tirar o foco do que a pessoa está fazendo. */}
+          <span className="sr-only" role="status" aria-live="polite">
+            {selecionados.length} {t("selecionados")}
+          </span>
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-text tabular-nums">
             {selecionados.length}
           </span>
@@ -1307,23 +1373,34 @@ export function PedidosClient({
              */
             const partes = partirDoDia(g.itens);
             const moeda = g.itens[0]?.moeda ?? "BRL";
+            const marcadosNoDia = g.itens.filter((p) => selecionados.includes(p.id)).length;
             return (
               <section key={g.chave} aria-label={g.rotulo}>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
-                  <p className="shrink-0 text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-text-subtle uppercase">
-                    {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
-                        DE 2026") quebrava em duas linhas e empurrava a lista.
-                        "Hoje"/"Ontem" são curtos e ficam inteiros; as datas
-                        viram dd/mm, que diz o mesmo e cabe. */}
-                    <span className="sm:hidden">
-                      {g.curto
-                        ? g.rotulo
-                        : g.chave
-                          ? `${g.chave.slice(8, 10)}/${g.chave.slice(5, 7)}`
-                          : g.rotulo}
-                    </span>
-                    <span className="hidden sm:inline">{g.rotulo}</span>
-                  </p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {podeCriar && (
+                      <CaixaDeSelecao
+                        marcada={marcadosNoDia === g.itens.length && g.itens.length > 0}
+                        parcial={marcadosNoDia > 0 && marcadosNoDia < g.itens.length}
+                        aoMudar={() => alternarDia(g.itens)}
+                        rotulo={`${textos.selecionarTodos} · ${g.rotulo}`}
+                      />
+                    )}
+                    <p className="min-w-0 truncate text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-text-subtle uppercase">
+                      {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
+                          DE 2026") quebrava em duas linhas e empurrava a lista.
+                          "Hoje"/"Ontem" são curtos e ficam inteiros; as datas
+                          viram dd/mm, que diz o mesmo e cabe. */}
+                      <span className="sm:hidden">
+                        {g.curto
+                          ? g.rotulo
+                          : g.chave
+                            ? `${g.chave.slice(8, 10)}/${g.chave.slice(5, 7)}`
+                            : g.rotulo}
+                      </span>
+                      <span className="hidden sm:inline">{g.rotulo}</span>
+                    </p>
+                  </div>
                   {/*
                     LEGÍVEL, não "informação de rodapé". A linha era 11px cinza e
                     o dono pediu maior: é o número que responde "quanto vendi
@@ -1370,18 +1447,25 @@ export function PedidosClient({
                     // dia diferente entre servidor e navegador, que é o #418.
                     const dia = p.created_at ? chaveDoDia(new Date(p.created_at)) : "";
                     const diaCurto = dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : "—";
+                    const marcado = selecionados.includes(p.id);
                     return (
                       <div
                         key={p.id}
-                        className="relative flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40"
+                        // O foco de teclado contorna a LINHA: o anel no número
+                        // do pedido era pequeno demais para dizer onde o Tab
+                        // está numa lista densa. O link suprime o próprio
+                        // outline para não desenhar dois anéis.
+                        className={cn(
+                          "relative flex items-center gap-3 px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-accent-ink",
+                          marcado ? "bg-accent-soft/60" : "hover:bg-muted/40",
+                        )}
                       >
                         {podeCriar && (
-                          <input
-                            type="checkbox"
-                            checked={selecionados.includes(p.id)}
-                            onChange={() => alternar(p.id)}
-                            aria-label={rotuloNumeroDoPedido(p.numero, p.numero_mercos)}
-                            className="relative z-10 shrink-0"
+                          <CaixaDeSelecao
+                            marcada={marcado}
+                            aoMudar={() => alternar(p.id)}
+                            rotulo={rotuloNumeroDoPedido(p.numero, p.numero_mercos)}
+                            className="relative z-10"
                           />
                         )}
                         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -1395,7 +1479,7 @@ export function PedidosClient({
                                   "PED-1 Aprovado CLIENTE R$…". */}
                               <Link
                                 href={`/app/pedidos/${p.id}`}
-                                className="shrink-0 text-sm font-semibold whitespace-nowrap text-accent-ink after:absolute after:inset-0 after:content-['']"
+                                className="shrink-0 text-sm font-semibold whitespace-nowrap text-accent-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-hidden"
                               >
                                 <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} />
                               </Link>
@@ -1406,7 +1490,18 @@ export function PedidosClient({
                               {p.cliente_nome}
                             </p>
                             {detalhe && (
-                              <p className="truncate text-xs text-text-subtle">{detalhe}</p>
+                              // Na linha selecionada o texto secundário sobe um
+                              // degrau: o fundo do accent-soft come parte do
+                              // contraste, e `subtle` cairia para 4,4:1 no tema
+                              // claro (medido no DOM).
+                              <p
+                                className={cn(
+                                  "truncate text-xs",
+                                  marcado ? "text-text-muted" : "text-text-subtle",
+                                )}
+                              >
+                                {detalhe}
+                              </p>
                             )}
                           </div>
                           <div className="shrink-0 text-right">
@@ -1425,7 +1520,12 @@ export function PedidosClient({
                                 O dia NÃO se repete: ele já é o título do grupo
                                 (HOJE, ONTEM…) — por isso só entra quando não há
                                 emissor a dizer. */}
-                            <p className="max-w-44 truncate text-xs text-text-subtle">
+                            <p
+                              className={cn(
+                                "max-w-44 truncate text-xs",
+                                marcado ? "text-text-muted" : "text-text-subtle",
+                              )}
+                            >
                               {emissor ? (
                                 <span>· {emissor}</span>
                               ) : (
@@ -1500,13 +1600,15 @@ export function PedidosClient({
               <TableRow className="bg-stage-2/60 hover:bg-stage-2/60">
                 {podeCriar && (
                   <TableHead className="px-3">
-                    <input
-                      type="checkbox"
-                      checked={selecionados.length === pedidos.length && pedidos.length > 0}
-                      onChange={(e) =>
-                        setSelecionados(e.target.checked ? pedidos.map((p) => p.id) : [])
+                    <CaixaDeSelecao
+                      marcada={selecionados.length === pedidos.length && pedidos.length > 0}
+                      parcial={selecionados.length > 0 && selecionados.length < pedidos.length}
+                      aoMudar={() =>
+                        setSelecionados(
+                          selecionados.length === pedidos.length ? [] : pedidos.map((p) => p.id),
+                        )
                       }
-                      aria-label={textos.selecionarTodos}
+                      rotulo={textos.selecionarTodos}
                     />
                   </TableHead>
                 )}
@@ -1529,11 +1631,10 @@ export function PedidosClient({
                     <TableRow className="row-hover">
                       {podeCriar && (
                         <TableCell>
-                          <input
-                            type="checkbox"
-                            checked={selecionados.includes(p.id)}
-                            onChange={() => alternar(p.id)}
-                            aria-label={rotuloNumeroDoPedido(p.numero, p.numero_mercos)}
+                          <CaixaDeSelecao
+                            marcada={selecionados.includes(p.id)}
+                            aoMudar={() => alternar(p.id)}
+                            rotulo={rotuloNumeroDoPedido(p.numero, p.numero_mercos)}
                           />
                         </TableCell>
                       )}
