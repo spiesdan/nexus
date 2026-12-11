@@ -33,6 +33,7 @@ cliente-360-historico.spec.ts
 criador-pedido-acessivel-320.spec.ts
 conversa-vira-lead.spec.ts
 credenciais-de-ia.spec.ts
+relatorio-diario-settings.spec.ts
 degradacao-silenciosa.spec.ts
 distribuicao-atendimento.spec.ts
 entrada-do-endereco.spec.ts
@@ -127,5 +128,6 @@ multi-campanha-retomada.spec.ts
 capturas-1053-barra.spec.ts
 capturas-1054-seletor.spec.ts
 capturas-1052-ficha.spec.ts
+capturas-relatorio-diario.spec.ts
 campanhas-pesquisas.spec.ts
 vinculo-telefone-api.spec.ts

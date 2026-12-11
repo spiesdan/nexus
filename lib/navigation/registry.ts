@@ -995,6 +995,19 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     minRole: "manager",
   },
   {
+    // O motor do relatório das 18:00 entrou na 4.3.0 sem porta: a única forma
+    // de ligar era UPDATE em `organizations.settings`. Esta é a tela que
+    // transforma o cron em produto. Gate admin porque o PATCH recusa manager e
+    // o dado é o telefone do dono.
+    href: "/app/settings/relatorios",
+    label: "Relatório diário",
+    description: "O resumo das 18:00 no WhatsApp, com quem recebe e o horário.",
+    icon: FileText,
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "admin",
+  },
+  {
     href: "/app/settings/tenant",
     label: "Organização",
     description: "Dados da empresa, retenção de dados e encarregado de LGPD.",
