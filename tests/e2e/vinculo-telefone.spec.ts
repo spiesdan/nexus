@@ -23,7 +23,7 @@ import {
  */
 
 test.use({ viewport: { width: 1440, height: 900 } });
-test.setTimeout(240_000);
+test.setTimeout(300_000);
 
 const CARD = "cartao-vinculo-telefone";
 

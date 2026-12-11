@@ -131,6 +131,10 @@ NEXT_PUBLIC_APP_URL=http://localhost:$E2E_PORT
 # eram iguais (\`e2e-placeholder…\` aqui, \`ci-placeholder…\` lá) — a promessa por
 # coincidência durou até a primeira divergência, que custou 8 specs em 401.
 INTERNAL_SECRET=e2e-placeholder-nao-e-segredo-32b
+# HMAC do código de vínculo de telefone. Vazio DESLIGA o recurso por desenho
+# (lib/auth/vinculo-de-telefone.ts falha fechado), e a emissão do e2e devolvia
+# 500 sem ele — o teste culpava a tela. É placeholder de teste, 32+ caracteres.
+PHONE_LINK_CODE_SECRET=e2e-placeholder-codigo-vinculo-32b
 # As três abaixo são chaves de CIFRA de verdade: o app exige 32 bytes e recusa
 # um rótulo. Medido — com o placeholder, criar credencial de IA devolvia 500
 # ("AI_CRED_AES_KEY deve ter exatamente 32 bytes (lido: 21)") e todo run do
