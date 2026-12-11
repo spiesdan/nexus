@@ -1,12 +1,14 @@
 ---
 impacto: capacidade_nova
 secao: adicionado
-titulo: O sistema relê a situação da nota na SEFAZ antes de mexer nela
+titulo: A leitura da situação da nota na SEFAZ fica pronta para as ações fiscais
 ---
 
-A correção, o cancelamento e a carta de correção passam a reler a nota no
-provedor antes de transmitir. Se a nota mudou desde que a ação foi proposta, a
-execução aborta em vez de agir sobre um estado velho.
+A leitura da situação da nota na SEFAZ entra como pré-requisito: o sistema passa
+a poder reler situação, motivo e protocolo antes de escrever, e as ações de
+correção, cancelamento e carta de correção passam a usá-la no PR seguinte. Se a
+nota mudou desde que a ação foi proposta, a execução aborta em vez de agir sobre
+um estado velho.
 
 A leitura nova (`/consultar` do serviço fiscal) devolve só situação, motivo e
 protocolo, nunca o XML completo da nota. O serviço passou a aceitar certificado
