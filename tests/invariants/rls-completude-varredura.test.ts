@@ -130,6 +130,16 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "porque é service-role-only, sem policy de leitura para o usuário semeado.",
   },
   {
+    tabela: "fiscal_action_proposals",
+    razao:
+      "tests/invariants/fiscal-action-proposals-rls.test.ts (0377) prova, em " +
+      "Postgres, RLS ligada sem policy, zero grants a anon/authenticated, leitura " +
+      "e escrita negadas aos dois papéis e leitura permitida ao service_role. O " +
+      "consumo atômico é provado em lib/fiscal/confirmacao-por-codigo.test.ts. " +
+      "Fora de TABLES porque não há policy de leitura nem de escrita para " +
+      "authenticated.",
+  },
+  {
     tabela: "prospecting_followups",
     razao:
       "tests/invariants/prospect-membresia-campanhas.test.ts (0339) prova, com " +

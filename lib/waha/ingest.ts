@@ -18,6 +18,13 @@ import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
 import { acelerarPipelineDeEventos } from "@/lib/dev/kick-local-pipeline";
 import { canonicalPhoneBR, samePhone } from "@/lib/channels/phone-variants";
 import { estamparAtribuicaoDoContato } from "@/lib/leads/atribuicao-de-anuncio";
+import {
+  CORPO_REDIGIDO,
+  intencaoDeConfirmacao,
+  interceptarCodigoDeConfirmacao,
+  redigirCodigoNoWebhookLog,
+  type ResultadoDoCodigo,
+} from "@/lib/fiscal/confirmacao-por-codigo";
 import { extrairAtribuicaoWaha } from "@/lib/waha/atribuicao-de-anuncio";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { ackToStatus } from "@/lib/types/messaging";
@@ -161,13 +168,87 @@ interface Session {
   id: string;
   organization_id: string;
   /**
-   * E.164 do número conectado. É o que identifica o SELF-CHAT do `fromMe`: no
-   * self-host o número da empresa é o do próprio dono, então a mensagem com o
-   * código sai como `fromMe` e cairia no fluxo de "operador respondeu do
-   * celular" se não houvesse esta comparação. Ausente em sessão antiga: nesse
-   * caso não se adivinha self-chat.
+   * Número da sessão (o WhatsApp do dono). Só o self-chat desse número é
+   * candidato a confirmar. As rotas de webhook não selecionam esta coluna
+   * hoje, então na prática nada confirma pelo WhatsApp até a tarefa de
+   * vínculo telefone→usuário.
    */
   phone_number?: string | null;
+}
+
+/**
+ * A confirmação fiscal só vale no SELF-CHAT do número da sessão.
+ *
+ * No `fromMe` a mensagem vai PARA o cliente: digitar "confirmo 123456" ali
+ * mostra o código no WhatsApp dele e ele deixa de ser segredo. Por isso o
+ * único chat aceitável é a conversa da sessão consigo mesma. Inbound nunca
+ * confirma — o ramo de "dono" por telefone foi removido porque a coluna não é
+ * carregada e a afirmação seria falsa.
+ */
+function ehSelfChatDaSessao(session: Session, telefone: string | null): boolean {
+  const daSessao = session.phone_number?.trim();
+  if (!daSessao || !telefone) return false;
+  return canonicalPhoneBR(daSessao) === canonicalPhoneBR(telefone);
+}
+
+interface InterceptacaoFiscal {
+  interceptado: boolean;
+  confirmacao: ResultadoDoCodigo | null;
+}
+
+/**
+ * Intercepta "verbo + código" antes de qualquer INSERT em `messages` e apaga o
+ * código do corpo cru já arquivado em `webhook_events_log`.
+ *
+ * O verbo é obrigatório: um número solto (preço, quantidade, CEP) segue o fluxo
+ * normal. Se a leitura da proposta falhar, fecha: redige sem consumir — perder
+ * uma confirmação é ruim, gravar o código do dono no histórico é pior.
+ */
+async function interceptarConfirmacaoFiscal(args: {
+  admin: Admin;
+  session: Session;
+  conversationId: string;
+  texto: string | null | undefined;
+  origem: "fromMe" | "inbound";
+  podeConfirmar: boolean;
+  externalId: string | null;
+}): Promise<InterceptacaoFiscal> {
+  const intencao = intencaoDeConfirmacao(args.texto);
+  if (!intencao) return { interceptado: false, confirmacao: null };
+
+  let confirmacao: ResultadoDoCodigo | null = null;
+  try {
+    confirmacao = await interceptarCodigoDeConfirmacao({
+      admin: args.admin,
+      organizationId: args.session.organization_id,
+      conversationId: args.conversationId,
+      texto: args.texto,
+      origem: args.origem,
+      podeConfirmar: args.podeConfirmar,
+    });
+  } catch (err) {
+    logger.error("waha.ingest: falha ao interceptar código fiscal", {
+      organization_id: args.session.organization_id,
+      conversation_id: args.conversationId,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    // Sem proposta legível, fecha: o código não pode cair em `messages`.
+  }
+
+  // Verbo + código é formato reservado: intercepta SEMPRE, mesmo quando não há
+  // proposta viva. A reentrega do mesmo evento depois do consumo não pode
+  // devolver o código ao corpo cru de `webhook_events_log`, e uma mensagem
+  // nesse formato não é conversa para o agente responder. Quem decide consumir
+  // ou recusar é a proposta; a redação não depende dela.
+  await redigirCodigoNoWebhookLog({
+    admin: args.admin,
+    organizationId: args.session.organization_id,
+    externalId: args.externalId,
+    provider: "waha",
+    codigo: intencao.codigo,
+  });
+
+  return { interceptado: true, confirmacao };
 }
 
 /**
@@ -743,6 +824,30 @@ async function handleInbound(
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
   if (!conversationId) return;
 
+  // ── O CÓDIGO DE CONFIRMAÇÃO FISCAL MORRE AQUI ─────────────────────────────
+  //
+  // Ele é sinal de intenção, não autorização: o consumo só abre a proposta, e
+  // cancelamento/CC-e ainda passam por MFA no app. O que não pode acontecer é
+  // o código entrar em `messages`, no preview da conversa, no log ou no corpo
+  // cru de `webhook_events_log` — por isso a interceptação vem ANTES do INSERT
+  // e o corpo gravado é redigido.
+  //
+  // Inbound NUNCA confirma: quem escreve de fora não é o self-chat do dono.
+  // O código é redigido e vira recusa (uma linha por proposta), não consumo.
+  const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
+    admin,
+    session,
+    conversationId,
+    texto,
+    origem: "inbound",
+    podeConfirmar: false,
+    externalId: p.id ?? null,
+  });
+  const interceptado = confirmacaoFiscal.interceptado;
+  const corpoDaMensagem = interceptado
+    ? CORPO_REDIGIDO
+    : texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null);
+
   const now = new Date().toISOString();
   /**
    * A HORA DA MENSAGEM É A DO WHATSAPP, NÃO A DO WEBHOOK — e vale para os DOIS
@@ -771,7 +876,7 @@ async function handleInbound(
       direction: "inbound",
       status: "delivered",
       ack: p.ack ?? null,
-      body: texto ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
+      body: corpoDaMensagem,
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
@@ -783,6 +888,7 @@ async function handleInbound(
         raw_type: p.type,
         ack_name: p.ackName,
         ...(localizacao ? { localizacao } : {}),
+        ...(interceptado ? { confirmacao_fiscal: true } : {}),
       },
     })
     .select("id")
@@ -831,7 +937,14 @@ async function handleInbound(
     return;
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "inbound", previewFromMessage(p), sentAt);
+  await markConversation(
+    admin,
+    session.organization_id,
+    conversationId,
+    "inbound",
+    interceptado ? CORPO_REDIGIDO : previewFromMessage(p),
+    sentAt,
+  );
 
   await audit({
     action: "message.received",
@@ -840,6 +953,18 @@ async function handleInbound(
     requestId,
     metadata: { conversation_id: conversationId, type: p.type, external_id: p.id },
   });
+
+  // O código é sinal de intenção, não texto de conversa: depois de consumir a
+  // proposta (ou de redigir uma tentativa), o turno acaba aqui. O agente não
+  // vê o código e não responde a ele.
+  if (interceptado) {
+    logger.info("waha.ingest: código de confirmação fiscal interceptado", {
+      organization_id: session.organization_id,
+      conversation_id: conversationId,
+      resultado: confirmacaoFiscal.confirmacao?.resultado ?? "sem_proposta",
+    });
+    return;
+  }
 
   // ── OS EFEITOS DE NEGÓCIO, agora ATRÁS DO SEAM ──────────────────────────────
   //
@@ -1027,6 +1152,32 @@ async function handleOutboundFromUserPhone(
   const conversationId = await upsertConversation(admin, session.organization_id, contactId, session.id);
   if (!conversationId) return;
 
+  // ── O CÓDIGO NO fromMe: SÓ SELF-CHAT, NUNCA NA CONVERSA DO CLIENTE ───────
+  //
+  // No `fromMe` a mensagem vai PARA o cliente. Se o dono digitar o código ali,
+  // o cliente vê "confirmo 123456" e o código deixa de ser segredo. Por isso
+  // só o self-chat do número da sessão pode consumir. Mensagem para cliente
+  // ainda é redigida (o código não pode sobreviver no CRM), mas vira recusa,
+  // não confirmação.
+  //
+  // E enquanto o vínculo telefone→usuário não existir, `session.phone_number`
+  // vem vazio das rotas: o self-chat não é comprovável, então NADA confirma
+  // pelo WhatsApp. A ação fiscal fecha no app com MFA.
+  const ehSelfChatFiscal = parsed.kind === "phone" && ehSelfChatDaSessao(session, parsed.phone);
+  const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
+    admin,
+    session,
+    conversationId,
+    texto: p.body,
+    origem: "fromMe",
+    podeConfirmar: ehSelfChatFiscal,
+    externalId: p.id ?? null,
+  });
+  const interceptado = confirmacaoFiscal.interceptado;
+  const corpoDoOutbound = interceptado
+    ? CORPO_REDIGIDO
+    : bodyOf(p) ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null);
+
   const now = new Date().toISOString();
   // Mesma regra do inbound: a hora da mensagem manda no fio E na lista.
   const sentAt = p.timestamp ? new Date(p.timestamp * 1000).toISOString() : now;
@@ -1042,7 +1193,7 @@ async function handleOutboundFromUserPhone(
       direction: "outbound",
       status: "sent",
       ack: p.ack ?? null,
-      body: bodyOf(p) ?? (localizacao ? rotuloDaLocalizacao(localizacao) : null),
+      body: corpoDoOutbound,
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
@@ -1051,6 +1202,7 @@ async function handleOutboundFromUserPhone(
         raw_type: p.type,
         fromMe: true,
         ...(localizacao ? { localizacao } : {}),
+        ...(interceptado ? { confirmacao_fiscal: true } : {}),
       },
     })
     .select("id")
@@ -1069,7 +1221,14 @@ async function handleOutboundFromUserPhone(
     return;
   }
 
-  await markConversation(admin, session.organization_id, conversationId, "outbound", previewFromMessage(p), sentAt);
+  await markConversation(
+    admin,
+    session.organization_id,
+    conversationId,
+    "outbound",
+    interceptado ? CORPO_REDIGIDO : previewFromMessage(p),
+    sentAt,
+  );
 
   // Ver `silenciarBotPorRetomadaHumana` — um humano acabou de responder direto pelo
   // WhatsApp dele, fora do composer/IA; dá a ele uma janela curta de controle da

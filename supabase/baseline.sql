@@ -36077,6 +36077,105 @@ alter table public.fiscal_events
 comment on table public.fiscal_events is
   'Trilha fiscal append-only: cada transição é uma linha nova. UPDATE e DELETE são recusados por trigger; TRUNCATE é negado por ACL. Apagar organização ou nota com histórico falha por RESTRICT de propósito; o resultado da CC-e entra como carta_correcao_resultado e a carta original fica intacta.';
 
+-- ---------------------------------------------------------------------------
+-- 0377 — A PROPOSTA DE ESCRITA FISCAL (spike de confirmação por código)
+--
+-- Apêndice idempotente da migration 0377. O código em claro não é gravado:
+-- `token_hash` é HMAC-SHA256(código, salt da proposta). Service-role-only.
+-- ---------------------------------------------------------------------------
+create table if not exists public.fiscal_action_proposals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  action text not null,
+  payload jsonb not null default '{}'::jsonb,
+  payload_hash text not null,
+  estado_antes jsonb not null,
+  requested_by_user_id uuid not null references auth.users(id) on delete cascade,
+  requested_by_agent_id uuid references public.ai_agents(id) on delete set null,
+  conversation_id uuid references public.conversations(id) on delete cascade,
+  message_id uuid references public.messages(id) on delete set null,
+  token_hash text not null,
+  token_salt text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  consumed_from text,
+  attempts integer not null default 0,
+  status text not null default 'pending',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Coluna nova do spike (o consumo é sempre `fromMe`, no self-chat do dono).
+alter table public.fiscal_action_proposals
+  add column if not exists consumed_from text;
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_action_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_action_check check (
+    action in ('corrigir', 'cancelar', 'carta_correcao')
+  );
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_status_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_status_check check (
+    status in ('pending', 'consumed', 'expired', 'dead')
+  );
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_attempts_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_attempts_check check (attempts between 0 and 3);
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_prazo_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_prazo_check check (expires_at > created_at);
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_consumida_datada;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_consumida_datada check (
+    (status = 'consumed' and consumed_at is not null and consumed_from is not null)
+    or (status <> 'consumed' and consumed_at is null)
+  );
+
+alter table public.fiscal_action_proposals
+  drop constraint if exists fiscal_action_proposals_consumed_from_check;
+alter table public.fiscal_action_proposals
+  add constraint fiscal_action_proposals_consumed_from_check check (
+    consumed_from is null or consumed_from = 'fromMe'
+  );
+
+create unique index if not exists fiscal_action_proposals_pendente_por_conversa
+  on public.fiscal_action_proposals (organization_id, conversation_id)
+  where status = 'pending' and conversation_id is not null;
+
+create index if not exists fiscal_action_proposals_nota_idx
+  on public.fiscal_action_proposals (organization_id, invoice_id, created_at desc);
+
+create index if not exists fiscal_action_proposals_org_idx
+  on public.fiscal_action_proposals (organization_id, created_at desc);
+
+create index if not exists fiscal_action_proposals_vencendo_idx
+  on public.fiscal_action_proposals (expires_at)
+  where status = 'pending';
+
+drop trigger if exists trg_fiscal_action_proposals_updated_at on public.fiscal_action_proposals;
+create trigger trg_fiscal_action_proposals_updated_at
+  before update on public.fiscal_action_proposals
+  for each row execute function public.fn_set_updated_at();
+
+alter table public.fiscal_action_proposals enable row level security;
+
+revoke all on public.fiscal_action_proposals from public, anon, authenticated;
+grant all on public.fiscal_action_proposals to service_role;
+
+comment on table public.fiscal_action_proposals is
+  'Proposta de escrita fiscal do agente (spike): estado anterior, hash do código de confirmação com prazo e consumo atômico. Service-role-only; o código em claro nunca é gravado.';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES
