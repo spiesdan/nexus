@@ -401,7 +401,7 @@ describe("embed de commercial_orders — desambiguado pela FK direta", () => {
   }
 
   it("os três modos carregam o hint no select da nota", async () => {
-    const modos: Record<string, unknown> = {
+    const modos: Record<string, Record<string, unknown>> = {
       ultima: {},
       detalhe: { invoice_id: NOTA_ID },
       lista: { from: "2026-12-09", to: "2026-12-10" },
