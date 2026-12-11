@@ -1163,14 +1163,14 @@ async function handleOutboundFromUserPhone(
   // E enquanto o vínculo telefone→usuário não existir, `session.phone_number`
   // vem vazio das rotas: o self-chat não é comprovável, então NADA confirma
   // pelo WhatsApp. A ação fiscal fecha no app com MFA.
-  const ehSelfChat = parsed.kind === "phone" && ehSelfChatDaSessao(session, parsed.phone);
+  const ehSelfChatFiscal = parsed.kind === "phone" && ehSelfChatDaSessao(session, parsed.phone);
   const confirmacaoFiscal = await interceptarConfirmacaoFiscal({
     admin,
     session,
     conversationId,
     texto: p.body,
     origem: "fromMe",
-    podeConfirmar: ehSelfChat,
+    podeConfirmar: ehSelfChatFiscal,
     externalId: p.id ?? null,
   });
   const interceptado = confirmacaoFiscal.interceptado;
