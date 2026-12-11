@@ -14,7 +14,7 @@ import { audit } from "@/lib/audit";
 import { hashDaRequisicao, reservarIdempotencia } from "@/lib/api/idempotencia";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { lerMensagemCarta } from "@/lib/fiscal/eventos";
+import { carregarContextoSped, lerMensagemCarta, motivoDeNaoTransmitir } from "@/lib/fiscal/eventos";
 import { pegarTravaDeRetransmissao } from "@/lib/fiscal/trava-de-retransmissao";
 import { transmitirCartaRegistrada, type EventoCarta } from "@/lib/fiscal/transmissao";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,10 +32,46 @@ export async function POST(
   const { id } = await params;
   const admin = createAdminClient();
 
+  let reserva: Awaited<ReturnType<typeof reservarIdempotencia>> | null = null;
+
+  /** Qualquer falha depois da reivindicação libera a chave para retry. */
+  const falhar = async (...args: Parameters<typeof fail>): Promise<Response> => {
+    if (reserva?.estado === "livre") await reserva.abortar();
+    return fail(...args);
+  };
+
+  const { data: evento } = await admin
+    .from("fiscal_events")
+    .select("id, invoice_id, tipo, status, mensagem, protocolo, created_at")
+    .eq("id", id)
+    .eq("organization_id", authz.org.orgId)
+    .maybeSingle();
+  const atual = evento as (EventoCarta & { invoice_id: string }) | null;
+  if (!atual) return falhar("not_found", "Evento não encontrado.", 404, { requestId });
+  if (atual.tipo !== "carta_correcao") {
+    return falhar("validation_failed", "Só carta de correção é retransmitida por aqui.", 422, { requestId });
+  }
+  if (atual.status === "transmitida") {
+    return falhar("state_conflict", "Carta já transmitida à SEFAZ — não se retransmite.", 409, { requestId });
+  }
+
+  // A configuração é checada ANTES de reservar a chave: sem emissor não há
+  // retransmissão a fazer, e o clique duplo não pode deixar linha em
+  // `idempotency_keys` nem na trilha fiscal. 422 e não 502: configuração
+  // ausente é estado esperado, e a tela pinta `fiscal_nao_configurado` como
+  // aviso. O 502 de cancel/importar-xmls é o sidecar fora do ar — falha de
+  // serviço, não uma configuração que falta.
+  const contexto = await carregarContextoSped(authz.org.orgId);
+  const bloqueio = contexto
+    ? motivoDeNaoTransmitir(contexto)
+    : "Sem configuração fiscal para a organização.";
+  if (bloqueio) {
+    return fail("fiscal_nao_configurado", `Retransmissão não transmitida: ${bloqueio}`, 422, { requestId });
+  }
+
   // D-03 — mesma chave devolve a MESMA carta transmitida; outro evento com a
   // mesma chave é 409. A sequência da CC-e não se recria: reusa a mesma linha.
   const chave = req.headers.get("Idempotency-Key")?.trim() || null;
-  let reserva: Awaited<ReturnType<typeof reservarIdempotencia>> | null = null;
   if (chave) {
     reserva = await reservarIdempotencia(admin, {
       orgId: authz.org.orgId,
@@ -59,27 +95,6 @@ export async function POST(
     if (reserva.estado === "erro") {
       return fail("internal_error", "Não foi possível reservar a chave de idempotência.", 500, { requestId });
     }
-  }
-
-  /** Qualquer falha depois da reivindicação libera a chave para retry. */
-  const falhar = async (...args: Parameters<typeof fail>): Promise<Response> => {
-    if (reserva?.estado === "livre") await reserva.abortar();
-    return fail(...args);
-  };
-
-  const { data: evento } = await admin
-    .from("fiscal_events")
-    .select("id, invoice_id, tipo, status, mensagem, protocolo, created_at")
-    .eq("id", id)
-    .eq("organization_id", authz.org.orgId)
-    .maybeSingle();
-  const atual = evento as (EventoCarta & { invoice_id: string }) | null;
-  if (!atual) return falhar("not_found", "Evento não encontrado.", 404, { requestId });
-  if (atual.tipo !== "carta_correcao") {
-    return falhar("validation_failed", "Só carta de correção é retransmitida por aqui.", 422, { requestId });
-  }
-  if (atual.status === "transmitida") {
-    return falhar("state_conflict", "Carta já transmitida à SEFAZ — não se retransmite.", 409, { requestId });
   }
 
   // A3 — uma transmissão por nota, mesmo com dois cliques/chaves/réplicas.
@@ -133,12 +148,30 @@ export async function POST(
     return falhar("validation_failed", "Nota sem chave de acesso.", 422, { requestId });
   }
 
-  const { evento: final, motivo } = await transmitirCartaRegistrada(authz.org.orgId, atual.id, {
-    chave: n.chave_acesso,
-    correcao: carta.correcao,
-    sequencia: carta.sequencia,
-    atorUserId: authz.user.id,
-  });
+  const r = await transmitirCartaRegistrada(
+    authz.org.orgId,
+    atual.id,
+    {
+      chave: n.chave_acesso,
+      correcao: carta.correcao,
+      sequencia: carta.sequencia,
+      atorUserId: authz.user.id,
+    },
+    { recusarSemConfig: true },
+  );
+
+  // Defesa em profundidade: a configuração pode sumir entre a checagem acima e
+  // a transmissão. Sem esta saída, a função gravaria um resultado
+  // `registrada_local` — exatamente o evento repetido que este PR elimina.
+  if (r.semConfig) {
+    return falhar(
+      "fiscal_nao_configurado",
+      `Retransmissão não transmitida: ${r.motivo ?? "configuração fiscal ausente."}`,
+      422,
+      { requestId },
+    );
+  }
+  const { evento: final, motivo } = r;
 
   await audit({
     organizationId: authz.org.orgId,
