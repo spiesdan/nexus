@@ -10,6 +10,9 @@
  * Três leituras quase iguais custavam três vagas no teto de capacidades por
  * agente e tornavam impossível somar "Atender" com "Reter".
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
@@ -32,6 +35,8 @@ type Linha = Record<string, unknown>;
 
 function banco(tabelas: Record<string, Linha[]>, timezone = "America/Sao_Paulo") {
   const chamadas: { tabela: string; metodo: string; coluna?: string; valor?: unknown }[] = [];
+  /** Colunas de cada `select` — é onde o hint do embed aparece (ou falta). */
+  const consultas: { tabela: string; colunas: string | undefined }[] = [];
   const from = (tabela: string) => {
     const filtros: ((l: Linha) => boolean)[] = [];
     const ordens: { coluna: string; asc: boolean }[] = [];
@@ -39,7 +44,10 @@ function banco(tabelas: Record<string, Linha[]>, timezone = "America/Sao_Paulo")
     let de = 0;
     let ate = Number.POSITIVE_INFINITY;
     const q: Record<string, unknown> = {};
-    q.select = () => q;
+    q.select = (colunas?: string) => {
+      consultas.push({ tabela, colunas });
+      return q;
+    };
     q.eq = (coluna: string, valor: unknown) => {
       chamadas.push({ tabela, metodo: "eq", coluna, valor });
       filtros.push((l) => l[coluna] === valor);
@@ -107,7 +115,7 @@ function banco(tabelas: Record<string, Linha[]>, timezone = "America/Sao_Paulo")
     };
     return q;
   };
-  return { from, chamadas };
+  return { from, chamadas, consultas };
 }
 
 function ctx(b: ReturnType<typeof banco>): McpContext {
@@ -364,5 +372,65 @@ describe("modo lista — com from/to", () => {
     const r = (await crmInvoices.handler({ from: "2026-12-09", to: "2026-12-09" }, ctx(b))) as Record<string, any>;
     expect(r.notas).toEqual([]);
     expect(r.total_intervalo_cents).toBe(0);
+  });
+});
+
+/**
+ * O EMBED DE `commercial_orders` É AMBÍGUO DESDE A 0294 — e a tool respondia
+ * erro interno em produção por isso.
+ *
+ * A 0294 criou `invoice_orders` (todos os pedidos de uma nota). A partir dali
+ * `invoices` alcança `commercial_orders` por DOIS caminhos: a FK direta
+ * `invoices.order_id` e a junção da 0294. O PostgREST não escolhe por conta
+ * própria — devolve `PGRST201` ("more than one relationship was found for
+ * 'invoices' and 'commercial_orders'") e a tool virava "erro interno do
+ * sistema" no WhatsApp do dono.
+ *
+ * O mock abaixo não fala PostgREST, então ele não reproduz o erro: o que este
+ * bloco prende é o TEXTO do embed. Um teste que pegasse o erro de verdade
+ * precisaria do PostgREST com o schema aplicado; o texto é o que regride sem
+ * aviso, e é barato vigiar.
+ */
+describe("embed de commercial_orders — desambiguado pela FK direta", () => {
+  const HINT = "commercial_orders!invoices_order_id_fkey";
+
+  async function selectsDeNotas(input: Record<string, unknown>): Promise<string[]> {
+    const b = banco({ invoices: [nota()], fiscal_events: [] });
+    await crmInvoices.handler(input as never, ctx(b));
+    return b.consultas.filter((c) => c.tabela === "invoices").map((c) => c.colunas ?? "");
+  }
+
+  it("os três modos carregam o hint no select da nota", async () => {
+    const modos: Record<string, Record<string, unknown>> = {
+      ultima: {},
+      detalhe: { invoice_id: NOTA_ID },
+      lista: { from: "2026-12-09", to: "2026-12-10" },
+    };
+    for (const [modo, entrada] of Object.entries(modos)) {
+      const selects = await selectsDeNotas(entrada);
+      expect(selects.length, `${modo} não consultou invoices`).toBeGreaterThan(0);
+      // O modo lista soma o intervalo em outra consulta, só com `total_cents`;
+      // o embed mora na consulta da página. O que não pode existir é embed sem
+      // hint — é ele que o PostgREST recusa.
+      const comEmbed = selects.filter((c) => c.includes("commercial_orders"));
+      expect(comEmbed.length, `${modo} não pediu o cliente`).toBeGreaterThan(0);
+      for (const colunas of selects) {
+        expect(colunas, `${modo} perdeu o hint do embed: ${colunas}`).not.toMatch(/commercial_orders\(/);
+        if (colunas.includes("commercial_orders")) expect(colunas).toContain(HINT);
+      }
+    }
+  });
+
+  it("o hint aponta uma constraint que existe no schema gerado", async () => {
+    // Se a FK for recriada com outro nome, o hint vira texto morto e a consulta
+    // volta a falhar em runtime — onde o mock não alcança. Aqui ela é conferida
+    // contra `database.types.ts`, que é gerado do banco.
+    const tipos = readFileSync(join(process.cwd(), "lib", "database.types.ts"), "utf8");
+    expect(tipos).toContain('foreignKeyName: "invoices_order_id_fkey"');
+    // E o segundo caminho continua existindo: sem ele o hint seria dispensável.
+    // A junção da 0294 ainda não está no arquivo de tipos (ele é gerado), então
+    // quem a prova aqui é o schema que o self-host aplica.
+    const baseline = readFileSync(join(process.cwd(), "supabase", "baseline.sql"), "utf8");
+    expect(baseline).toContain("create table if not exists public.invoice_orders");
   });
 });
