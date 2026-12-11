@@ -29,6 +29,7 @@
 import * as React from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { cn } from "@/lib/utils";
 
 /** `YYYY-MM-DD` do dia, no fuso do navegador — para os atalhos e o botão do dia. */
 export function hojeEmChave(offsetDias = 0): string {
@@ -59,12 +60,24 @@ export function FiltroPorPeriodo({
     },
   ];
 
+  // O atalho que casa com o intervalo atual fica marcado. É derivado das duas
+  // datas que já estão na tela — não é um segundo estado que possa divergir.
+  const atalhoAtivo = (a: { dias: () => { de: string; ate: string } }) => {
+    const r = a.dias();
+    return de.slice(0, 10) === r.de && ate.slice(0, 10) === r.ate;
+  };
+
   return (
     // Rótulo colado no campo, e não "entre … e …": em 390px a frase quebrava
     // no meio, o "entre" ficava órfão no fim de uma linha e o segundo campo
     // desalinhava do primeiro. Com `<label>` de verdade cada campo diz o que é
     // — inclusive para o leitor de tela, que antes só tinha o `aria-label`.
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div
+      role="group"
+      aria-label={t("Período")}
+      className="flex flex-wrap items-center gap-x-3 gap-y-2"
+    >
+      <span className="text-xs font-medium text-muted-foreground">{t("Período")}</span>
       <label className="flex items-center gap-1.5">
         <span className="text-xs text-muted-foreground">{t("De")}</span>
         <input
@@ -89,17 +102,28 @@ export function FiltroPorPeriodo({
           className="h-9 cursor-pointer rounded-md border border-input bg-surface px-2 text-sm"
         />
       </label>
-      <span className="flex gap-1">
-        {atalhos.map((a) => (
-          <button
-            key={a.rotulo}
-            type="button"
-            onClick={() => aoMudar(a.dias())}
-            className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-accent-ink hover:underline"
-          >
-            {a.rotulo}
-          </button>
-        ))}
+      {/* Os atalhos são CONTROLES, não links de texto: 24 px de altura e um
+          grupo com borda. O ativo diz qual intervalo está na tela. */}
+      <span className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5">
+        {atalhos.map((a) => {
+          const ativo = atalhoAtivo(a);
+          return (
+            <button
+              key={a.rotulo}
+              type="button"
+              aria-pressed={ativo}
+              onClick={() => aoMudar(a.dias())}
+              className={cn(
+                "inline-flex min-h-6 cursor-pointer items-center rounded-md px-2 text-xs font-semibold transition-colors",
+                ativo
+                  ? "bg-accent-soft text-text"
+                  : "text-accent-ink hover:bg-muted",
+              )}
+            >
+              {a.rotulo}
+            </button>
+          );
+        })}
       </span>
     </div>
   );
