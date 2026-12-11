@@ -65,7 +65,18 @@ class ServicoNfe
         $this->itens = $payload['itens'] ?? [];
         $extras = $payload['extras'] ?? null;
         $this->extras = is_array($extras) ? $extras : [];
-        $this->certPath = (string)($payload['certificado_arquivo'] ?? '');
+        $certificado = (string)($payload['certificado_arquivo'] ?? '');
+        // B2 — o caminho vem do app, mas o sidecar roda com o segredo: sem esta
+        // guarda, `certificado_arquivo` vira leitura de QUALQUER arquivo do
+        // servidor (o construtor aceitava caminho cru e `consultar` fazia
+        // file_get_contents nele). Só o volume /certs, e sem `..` no meio.
+        if ($certificado !== '' && (
+            strpos($certificado, '/certs/') !== 0
+            || preg_match('#(^|/)\.\.(/|$)#', $certificado) === 1
+        )) {
+            throw new \InvalidArgumentException('certificado_arquivo precisa estar sob /certs/ (sem .. no caminho).');
+        }
+        $this->certPath = $certificado;
         $this->certSenha = (string)($payload['certificado_senha'] ?? '');
     }
 
@@ -146,7 +157,7 @@ class ServicoNfe
             }
             return ['ok' => false, 'codigo' => 'SEFAZ_' . $cstat, 'mensagem' => $ret['xmotivo']];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
         }
     }
 
@@ -263,7 +274,52 @@ class ServicoNfe
             }
             return ['ok' => true, 'xml' => $xml];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
+        }
+    }
+
+    /**
+     * Relê a SITUAÇÃO da nota na SEFAZ pela chave (NfeConsultaProtocolo).
+     *
+     * Existe para a escrita fiscal não agir sobre estado velho: antes de
+     * corrigir, cancelar ou mandar CC-e, o app relê a nota aqui e compara com
+     * o estado que a proposta guardou. Consulta negativa (217 "não consta",
+     * 101 "cancelada") é um RESULTADO — volta com `cstat` —, não uma falha;
+     * `ok:false` é só para quando não houve resposta legível.
+     *
+     * O XML completo da nota NÃO sai daqui: só cStat, xMotivo e nProt.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    public function consultar(array $payload): array
+    {
+        $chave = preg_replace('/\D/', '', (string)($payload['chave'] ?? '')) ?? '';
+        if (strlen($chave) !== 44) {
+            return ['ok' => false, 'codigo' => 'VALIDACAO', 'mensagem' => 'Chave de acesso de 44 dígitos é obrigatória.'];
+        }
+        try {
+            $pfx = @file_get_contents($this->certPath);
+            if ($pfx === false) {
+                return ['ok' => false, 'codigo' => 'CERT_NAO_LIDO', 'mensagem' => 'Arquivo de certificado não legível no volume /certs.'];
+            }
+            $cert = Certificate::readPfx($pfx, $this->certSenha);
+            $tools = new Tools($this->montarConfigTools($payload['config'] ?? null), $cert);
+            $tools->model(55);
+            $resp = $tools->sefazConsultaChave($chave);
+            $ret = $this->lerRetornoEvento($resp, 'infProt');
+            if ($ret === null || $ret['cstat'] === '') {
+                return ['ok' => false, 'codigo' => 'RESPOSTA_ILEGIVEL', 'mensagem' => 'A SEFAZ respondeu fora do leiaute esperado.'];
+            }
+            return [
+                'ok' => true,
+                'chave' => $chave,
+                'cstat' => $ret['cstat'],
+                'xmotivo' => $ret['xmotivo'],
+                'protocolo' => $ret['protocolo'],
+            ];
+        } catch (\Throwable $e) {
+            return $this->falhaInterna($e);
         }
     }
 
@@ -294,7 +350,7 @@ class ServicoNfe
             }
             return ['ok' => false, 'codigo' => 'SEFAZ_' . $ret['cstat'], 'mensagem' => $ret['xmotivo']];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
         }
     }
 
@@ -343,7 +399,7 @@ class ServicoNfe
             }
             return ['ok' => false, 'codigo' => 'SEFAZ_' . $ret['cstat'], 'mensagem' => $ret['xmotivo'] !== '' ? $ret['xmotivo'] : 'Sem retorno da SEFAZ.'];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
         }
     }
 
@@ -403,7 +459,7 @@ class ServicoNfe
             }
             return ['ok' => false, 'codigo' => 'SEFAZ_' . $ret['cstat'], 'mensagem' => $ret['xmotivo'] !== '' ? $ret['xmotivo'] : 'Sem retorno da SEFAZ.'];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
         }
     }
 
@@ -486,7 +542,7 @@ class ServicoNfe
             }
             return ['ok' => true, 'pdf_base64' => base64_encode($pdf)];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'codigo' => 'EXCECAO', 'mensagem' => substr($e->getMessage(), 0, 500)];
+            return $this->falhaInterna($e);
         }
     }
 
@@ -1322,5 +1378,27 @@ class ServicoNfe
         ];
         $uf = strtoupper(trim($uf));
         return $mapa[$uf] ?? '';
+    }
+
+    /**
+     * B3 — o detalhe técnico fica no log local, nunca na resposta.
+     *
+     * `getMessage()` do sped-nfe carrega corpo SOAP e caminho de arquivo; isso
+     * vazava para `fiscal_events` e para a tela. A resposta é fixa por código;
+     * o log recebe o motivo REDIGIDO (caminho e números longos fora).
+     *
+     * @return array<string,mixed>
+     */
+    private function falhaInterna(\Throwable $e): array
+    {
+        $detalhe = $e->getMessage();
+        $detalhe = preg_replace('#(/[^\s:]+)+\.(pfx|pem|key)#i', '[caminho]', $detalhe) ?? '';
+        $detalhe = preg_replace('/\d{20,}/', '[número]', $detalhe) ?? '';
+        error_log('[fiscal-sidecar] ' . mb_substr($detalhe, 0, 300));
+        return [
+            'ok' => false,
+            'codigo' => 'EXCECAO',
+            'mensagem' => 'Falha interna no sidecar fiscal. Nada foi transmitido; o motivo está no log local.',
+        ];
     }
 }

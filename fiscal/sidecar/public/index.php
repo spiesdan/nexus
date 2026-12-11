@@ -10,6 +10,7 @@
  *   POST /emitir   → {ok:true, chave, protocolo, numero, serie, xml, cstat, xmotivo}
  *                     | {ok:false, codigo, mensagem[, recibo]}
  *   POST /cancelar → {ok:true, protocolo_cancelamento} | {ok:false, codigo, mensagem}
+ *   POST /consultar → {ok:true, chave, cstat, xmotivo, protocolo} | {ok:false, codigo, mensagem}
  *   POST /carta-correcao → {ok:true, protocolo, sequencia, cstat, xmotivo} | {ok:false, codigo, mensagem}
  *   POST /inutilizar → {ok:true, protocolo, cstat, xmotivo} | {ok:false, codigo, mensagem}
  *   POST /danfe    → {ok:true, pdf_base64} | {ok:false, codigo, mensagem}
@@ -45,6 +46,20 @@ function lerCorpo(): array
     return is_array($dec) ? $dec : [];
 }
 
+/**
+ * B2 — o construtor recusa caminho fora de `/certs/`; aqui a exceção vira 422
+ * sanitizado em vez de erro fatal do PHP.
+ */
+function servicoNfe(array $corpo): ServicoNfe
+{
+    try {
+        return new ServicoNfe($corpo);
+    } catch (\InvalidArgumentException $e) {
+        responder(422, ['ok' => false, 'codigo' => 'VALIDACAO', 'mensagem' => $e->getMessage()]);
+        throw new \RuntimeException('inalcançável');
+    }
+}
+
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $rota = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
@@ -69,13 +84,13 @@ if ($segredo === '' || !hash_equals($segredo, $recebido)) {
 }
 
 if ($metodo === 'POST' && $rota === '/emitir') {
-    $servico = new ServicoNfe(lerCorpo());
+    $servico = servicoNfe(lerCorpo());
     $r = $servico->emitir();
     responder($r['ok'] ? 200 : 422, $r);
 }
 
 if ($metodo === 'POST' && $rota === '/previa') {
-    $servico = new ServicoNfe(lerCorpo());
+    $servico = servicoNfe(lerCorpo());
     $r = $servico->previa();
     responder($r['ok'] ? 200 : 422, $r);
 }
@@ -83,21 +98,28 @@ if ($metodo === 'POST' && $rota === '/previa') {
 if ($metodo === 'POST' && $rota === '/cancelar') {
     $corpo = lerCorpo();
     // O certificado chega no mesmo envelope do /emitir (o TS monta igual).
-    $servico = new ServicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
+    $servico = servicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
     $r = $servico->cancelar($corpo);
+    responder($r['ok'] ? 200 : 422, $r);
+}
+
+if ($metodo === 'POST' && $rota === '/consultar') {
+    $corpo = lerCorpo();
+    $servico = servicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
+    $r = $servico->consultar($corpo);
     responder($r['ok'] ? 200 : 422, $r);
 }
 
 if ($metodo === 'POST' && $rota === '/carta-correcao') {
     $corpo = lerCorpo();
-    $servico = new ServicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
+    $servico = servicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
     $r = $servico->cartaCorrecao($corpo);
     responder($r['ok'] ? 200 : 422, $r);
 }
 
 if ($metodo === 'POST' && $rota === '/inutilizar') {
     $corpo = lerCorpo();
-    $servico = new ServicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
+    $servico = servicoNfe($corpo + ['config' => [], 'pedido' => [], 'itens' => []]);
     $r = $servico->inutilizar($corpo);
     responder($r['ok'] ? 200 : 422, $r);
 }
@@ -134,4 +156,4 @@ if ($metodo === 'POST' && $rota === '/certificado/metadados') {
     responder($r['ok'] ? 200 : 422, $r);
 }
 
-    responder(404, ['ok' => false, 'codigo' => 'ROTA_DESCONHECIDA', 'mensagem' => 'Use GET /saude, POST /emitir, POST /cancelar, POST /carta-correcao, POST /inutilizar, POST /danfe, POST /distribuicao, POST /manifestar ou POST /certificado/metadados.']);
+    responder(404, ['ok' => false, 'codigo' => 'ROTA_DESCONHECIDA', 'mensagem' => 'Use GET /saude, POST /emitir, POST /cancelar, POST /consultar, POST /carta-correcao, POST /inutilizar, POST /danfe, POST /distribuicao, POST /manifestar ou POST /certificado/metadados.']);
