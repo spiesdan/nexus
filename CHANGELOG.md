@@ -8,6 +8,39 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.7.0] — 2026-12-11
+
+### Adicionado
+
+- **A leitura da situação da nota na SEFAZ fica pronta para as ações fiscais** A leitura da situação da nota na SEFAZ entra como pré-requisito: o sistema passa
+  a poder reler situação, motivo e protocolo antes de escrever, e as ações de
+  correção, cancelamento e carta de correção passam a usá-la no PR seguinte. Se a
+  nota mudou desde que a ação foi proposta, a execução aborta em vez de agir sobre
+  um estado velho.
+
+  A leitura nova (`/consultar` do serviço fiscal) devolve só situação, motivo e
+  protocolo, nunca o XML completo da nota. O serviço passou a aceitar certificado
+  apenas sob `/certs/` e a não devolver detalhe técnico da falha (corpo SOAP,
+  caminho de arquivo). Retry, quando houver, é só de transporte/timeout/5xx: uma
+  resposta da SEFAZ não se repete, e `656` espera 60 minutos.
+
+- **A proposta fiscal ganha tabela e o código de confirmação é interceptado** O agente fiscal passa a ter onde registrar uma proposta (nota, ação, estado anterior e prazo) sem gravar o código de confirmação em claro: a tabela guarda só o HMAC com salt. O ingest do WhatsApp reconhece o pedido explícito (`confirmo 123456`, `cancela 123456`) antes de gravar a mensagem, consome a proposta de forma atômica e redige o corpo, o preview e o corpo cru de `webhook_events_log`. Só o self-chat do número da sessão pode consumir: mensagem enviada para cliente e inbound de terceiro são recusa (uma linha por proposta), nunca confirmação. Enquanto o vínculo telefone→usuário não existir, nada confirma pelo WhatsApp; a escrita fiscal fecha no app com MFA. Nada muda para quem usa o produto hoje: a escrita fiscal em si entra depois do spike.
+
+- **Tela para vincular o telefone do WhatsApp à sua conta** Em Configurações → Segurança, a pessoa passa a ver o telefone ligado à conta e
+  a fazer a aprovação do vínculo sem sair do sistema.
+
+  A tela mostra quatro situações: sem vínculo (com o botão para gerar o código),
+  código gerado com a validade em contagem regressiva, pedido pendente com o
+  número em formato legível para conferência e o botão de aprovar ou recusar, e
+  vínculo ativo com a opção de revogar. Na lista o número aparece mascarado; ele
+  só é exibido inteiro na confirmação de aprovação. O código não vai para a barra
+  de endereço nem para log.
+
+  Aprovar, recusar, revogar ou gerar o código pede prova de identidade na hora,
+  com o código do aplicativo autenticador. Quem ainda não tem a verificação em
+  duas etapas vê o caminho para ativá-la antes de vincular; não existe atalho por
+  senha.
+
 ## [4.6.2] — 2026-12-11
 
 ### Corrigido
@@ -10768,7 +10801,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.0...HEAD
+[4.7.0]: https://github.com/spiesdan/nexus/compare/v4.6.2...v4.7.0
 [4.6.2]: https://github.com/spiesdan/nexus/compare/v4.6.1...v4.6.2
 [4.6.1]: https://github.com/spiesdan/nexus/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/spiesdan/nexus/compare/v4.5.0...v4.6.0
