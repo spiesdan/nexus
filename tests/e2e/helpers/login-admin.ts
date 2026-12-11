@@ -26,7 +26,7 @@ import { execNpx } from "../utils/npx";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { agoraNoServidor, generateTotp, medirDeslocamentoRelogio, msUntilNextTotpWindow } from "../utils/totp";
 
@@ -95,8 +95,45 @@ let ultimoCodigoEnviado: string | null = null;
 // `E2E_CLOCK_OFFSET_MS` — a explicação completa (e o sintoma de offset: todo
 // código TOTP recusado, lido como bug de MFA) está lá. Aqui só importa.
 
-async function tentarMfa(page: Page, secret: string, tentativas: number): Promise<boolean> {
+type DesfechoMfa = "ok" | "rotacionado" | "bloqueado" | "falhou";
+
+/**
+ * Segundos que faltam para o teto por usuário do `verifyMfa` liberar a conta,
+ * ou `null` quando não há travamento na tela.
+ *
+ * O teto (`AUTH_LIMITS.mfa`: 10 verificações por usuário em 5 min) é consumido
+ * por TODA verificação, inclusive as que acertam — e a suíte loga o MESMO admin
+ * dezenas de vezes. Em execução rápida o 11º login do bloco encontra a tela já
+ * travada: os dígitos vêm `disabled` e o `alert` diz os segundos restantes.
+ * Medido em 11/12/2026 no `expedicao-adicionar-por-item` (CI): 272s restantes,
+ * e o helper lia isso como "fator rotacionado", re-semeava à toa e reprovava.
+ * Re-semear não pode resolver: o balde é keyed no id do usuário, que o seed
+ * reaproveita. Aqui a espera passa a ser possível.
+ */
+async function segundosAteDesbloquear(page: Page): Promise<number | null> {
+  const alerta = page.getByRole("alert").filter({ hasText: /Muitas tentativas/ });
+  if ((await alerta.count()) === 0) return null;
+  const texto = (await alerta.first().textContent()) ?? "";
+  const segundos = /(\d+)\s*s/.exec(texto)?.[1];
+  return segundos ? Number(segundos) : 0;
+}
+
+/**
+ * Soma tempo ao teste em curso. Fora do Playwright (scripts de captura que
+ * importam este arquivo) não existe teste e não há o que estender.
+ */
+function estenderTimeoutDoTeste(extraMs: number): void {
+  try {
+    test.setTimeout(test.info().timeout + extraMs);
+  } catch {
+    // script avulso: sem teste, sem timeout a estender.
+  }
+}
+
+async function tentarMfa(page: Page, secret: string, tentativas: number): Promise<DesfechoMfa> {
   for (let i = 0; i < tentativas; i++) {
+    if ((await segundosAteDesbloquear(page)) !== null) return "bloqueado";
+
     if (
       msUntilNextTotpWindow(agoraNoServidor()) < 3_000 ||
       generateTotp(secret, agoraNoServidor()) === ultimoCodigoEnviado
@@ -116,30 +153,34 @@ async function tentarMfa(page: Page, secret: string, tentativas: number): Promis
       // estourar um timeout que se lê como "a tela de MFA quebrou". Medido em
       // 19/11/2026 com duas sessões no mesmo Supabase local: 2 de 4 testes
       // pararam nesta linha, com a página de volta no formulário de login.
-      return false;
+      return "rotacionado";
     }
     // O campo desabilita enquanto o código anterior é verificado OU quando o
     // fator foi removido/rotacionado por outro seed. Esperar 10s e clicar num
     // campo disabled queimava 5 min por login (medido no critical da 1.61.1).
-    // Prazo curto: se continuar disabled, devolve `false` para o `loginCom`
-    // re-semear e seguir — com a mensagem dizendo o que aconteceu.
+    // Prazo curto: se continuar disabled, o desfecho diz ao `loginCom` o que
+    // fazer — esperar o teto por usuário (o balde) ou re-semear (o fator).
     for (let espera = 0; espera < 12 && (await digito.isDisabled()); espera++) {
       await page.waitForTimeout(500);
     }
     if (await digito.isDisabled()) {
+      // O disabled tem DUAS causas e elas pedem ações opostas. O alerta de
+      // "Muitas tentativas" é o teto de verificações por usuário: re-semear é
+      // inútil, porque o id não muda. Sem o alerta, o fator é que se foi.
+      if ((await segundosAteDesbloquear(page)) !== null) return "bloqueado";
       console.warn("[e2e] MFA: Dígito 1 continuou disabled; re-semeando as credenciais");
-      return false;
+      return "rotacionado";
     }
     await digito.click();
     await page.keyboard.type(codigo, { delay: 40 });
     try {
       await page.waitForURL(/\/app\//, { timeout: 10_000 });
-      return true;
+      return "ok";
     } catch {
       await page.waitForTimeout(msUntilNextTotpWindow(agoraNoServidor()) + 300);
     }
   }
-  return false;
+  return "falhou";
 }
 
 /**
@@ -157,7 +198,14 @@ async function loginCom(
   let atuais = creds;
   await medirDeslocamentoRelogio();
 
-  for (let volta = 0; volta < 2; volta++) {
+  let resemeou = false;
+  let esperasDeBloqueio = 0;
+  let ultimoDesfecho: DesfechoMfa = "falhou";
+
+  // Quatro voltas: uma tentativa normal, um re-seed e até duas esperas de
+  // janela. O caso que estourou no CI gasta exatamente essas (código errado →
+  // re-seed → bloqueio → espera → login bom).
+  for (let volta = 0; volta < 4; volta++) {
     const email = atuais.users[chaveUser]!.email;
     const secret = atuais[chaveTotp]?.secret;
     if (!secret) {
@@ -189,13 +237,36 @@ async function loginCom(
     await page.waitForURL(/\/(login\/mfa|app\/)/, { timeout: 30_000 });
     if (!/\/login\/mfa/.test(new URL(page.url()).pathname)) return atuais;
 
-    if (await tentarMfa(page, secret!, 3)) return atuais;
+    const desfecho = await tentarMfa(page, secret!, 3);
+    if (desfecho === "ok") return atuais;
+    ultimoDesfecho = desfecho;
 
-    if (volta === 0) {
+    if (desfecho === "bloqueado" && esperasDeBloqueio < 2) {
+      // Teto por usuário do `verifyMfa` (AUTH_LIMITS.mfa: 10 em 5 min) batido
+      // pela própria suíte, que loga o mesmo admin dezenas de vezes. Esperar é
+      // a única saída: o balde é do id, e re-semear não muda o id. O tempo de
+      // espera entra no timeout do teste, senão a espera correta viraria
+      // "timeout" — o defeito que este helper existe para não produzir.
+      const segundos = (await segundosAteDesbloquear(page)) ?? 0;
+      const esperaMs = (Math.max(segundos, 5) + 2) * 1000;
+      esperasDeBloqueio++;
+      estenderTimeoutDoTeste(esperaMs + 5_000);
+      console.warn(
+        `[e2e] MFA: teto por usuário atingido; aguardo ${Math.round(esperaMs / 1000)}s ` +
+          "para a janela liberar (re-semear não ajuda aqui)",
+      );
+      await page.waitForTimeout(esperaMs);
+      ultimoCodigoEnviado = null;
+      volta--; // esperar o teto não gastou tentativa de código
+      continue;
+    }
+
+    if (desfecho !== "bloqueado" && !resemeou) {
       // O segredo em disco não vale mais: outra sessão rodou o seed. Re-semeia
       // UMA vez e tenta de novo — na segunda falha o problema é outro e o teste
       // deve morrer dizendo isso, em vez de re-semear em círculo.
       console.warn("[e2e] MFA rotacionado; re-semeei as credenciais e sigo");
+      resemeou = true;
       atuais = semearCredenciais();
       ultimoCodigoEnviado = null;
     }
@@ -203,7 +274,10 @@ async function loginCom(
 
   expect(
     false,
-    `MFA de ${rotulo} continuou disabled mesmo depois de re-semear as credenciais — não é o fator rotacionado`,
+    ultimoDesfecho === "bloqueado"
+      ? `MFA de ${rotulo} ficou travado pelo teto por usuário (10 verificações em 5 min) ` +
+          "mesmo depois de esperar a janela: a suíte loga a mesma conta rápido demais"
+      : `MFA de ${rotulo} continuou disabled mesmo depois de re-semear as credenciais — não é o fator rotacionado`,
   ).toBe(true);
   return atuais;
 }

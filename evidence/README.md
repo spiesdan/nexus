@@ -239,3 +239,30 @@ contrato dela. O telefone mascarado segue o formato real do `maskPhone`
 - `evidence/2026-12-10-relatorio-diario/7-erro-390.png`
 - `evidence/2026-12-10-relatorio-diario/8-sucesso-1440.png`
 - `evidence/2026-12-10-relatorio-diario/8-sucesso-390.png`
+## 10/12 — A tela do vínculo de telefone do WhatsApp (PR #1209)
+
+Os quatro estados de Configurações → Segurança, em 1440 e 390.
+
+PROVENIÊNCIA: estas imagens foram capturadas em 10/12, antes de a API do
+vínculo entrar na main, com `page.route` devolvendo o contrato de
+`docs/architecture/vinculo-telefone-usuario.md`. O que elas provam é o
+DESENHO dos estados — o número inteiro só na confirmação de aprovação e o
+mascarado na lista. A prova funcional, a partir de 11/12, é o e2e contra a API
+real: `tests/e2e/vinculo-telefone.spec.ts` (aprova com TOTP, recarrega,
+revoga e emite o código), e o spec de captura foi reescrito para dado real,
+gravando em `evidence/2026-12-11-vinculo-telefone/` quando rodado.
+
+- `evidence/2026-12-10-vinculo-telefone/1-carregando-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/1-carregando-390.png`
+- `evidence/2026-12-10-vinculo-telefone/2-sem-vinculo-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/2-sem-vinculo-390.png`
+- `evidence/2026-12-10-vinculo-telefone/3-codigo-gerado-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/3-codigo-gerado-390.png`
+- `evidence/2026-12-10-vinculo-telefone/4-pendente-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/4-pendente-390.png`
+- `evidence/2026-12-10-vinculo-telefone/5-aprovacao-com-numero-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/5-aprovacao-com-numero-390.png`
+- `evidence/2026-12-10-vinculo-telefone/6-ativo-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/6-ativo-390.png`
+- `evidence/2026-12-10-vinculo-telefone/7-erro-1440.png`
+- `evidence/2026-12-10-vinculo-telefone/7-erro-390.png`

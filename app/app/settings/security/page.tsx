@@ -3,6 +3,7 @@ import { requireAuth, isMfaEnrolled, resolveActiveOrg, requiresMfa } from "@/lib
 import { createAdminClient } from "@/lib/supabase/admin";
 import { empresaExigeMfa } from "@/lib/auth/politica-mfa";
 import { SecurityClient } from "./_client";
+import { VinculoDeTelefone } from "./_vinculo";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,12 @@ export default async function SecurityPage() {
         podeExigirDaEquipe={org?.role === "admin"}
         empresaExige={empresaExige}
       />
+
+      {/* Só admin: o POST de emitir/aprovar exige admin, e o telefone é o do
+          dono. Mostrar o cartão a um manager seria um beco com 403 no fim. */}
+      {org?.role === "admin" || user.is_platform_admin ? (
+        <VinculoDeTelefone mfaEnrolled={enrolled} />
+      ) : null}
     </PaginaDeConfiguracao>
   );
 }
