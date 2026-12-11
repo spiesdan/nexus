@@ -69,7 +69,11 @@ export default async function SecurityPage() {
         empresaExige={empresaExige}
       />
 
-      <VinculoDeTelefone mfaEnrolled={enrolled} />
+      {/* Só admin: o POST de emitir/aprovar exige admin, e o telefone é o do
+          dono. Mostrar o cartão a um manager seria um beco com 403 no fim. */}
+      {org?.role === "admin" || user.is_platform_admin ? (
+        <VinculoDeTelefone mfaEnrolled={enrolled} />
+      ) : null}
     </PaginaDeConfiguracao>
   );
 }

@@ -132,3 +132,4 @@ capturas-relatorio-diario.spec.ts
 capturas-vinculo-telefone.spec.ts
 campanhas-pesquisas.spec.ts
 vinculo-telefone-api.spec.ts
+vinculo-telefone.spec.ts

@@ -363,6 +363,7 @@ jobs:
         capturas-relatorio-diario.spec.ts
         relatorio-diario-settings.spec.ts
         capturas-vinculo-telefone.spec.ts
+        vinculo-telefone.spec.ts
         meu-dia-alertas.spec.ts
         pedido-idempotencia.spec.ts        agente-marca-consulta.spec.ts agenda-marcar-pela-tela.spec.ts agenda-remarcar-e-cancelar.spec.ts
         agenda-tipos-de-agendamento.spec.ts agenda-grade-interativa.spec.ts

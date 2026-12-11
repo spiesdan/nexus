@@ -82,7 +82,9 @@ export const TRANSVERSAIS: Record<string, string> = {
   "relatorio-diario-settings":
     "a porta de ligar o relatório diário das 18:00 em Configurações (J15): grava destinatário e horário, desliga e religa sem redigitar o telefone, e mostra a recusa da API sem mudar a tela — configuração do produto, não jornada de venda",
   "capturas-vinculo-telefone":
-    "evidência visual do vínculo telefone↔usuário em Configurações → Segurança (J15): os quatro estados mais carregando e erro em 1440/390, com a API do contrato — ferramenta de captura, não uma jornada nova",
+    "evidência visual do vínculo telefone↔usuário em Configurações → Segurança (J15): os estados da tela em 1440/390 a partir de dado real do banco — ferramenta de captura, não uma jornada nova",
+  "vinculo-telefone":
+    "a jornada do vínculo telefone↔usuário em Configurações → Segurança (J15): o admin aprova com TOTP, recarrega e vê o ativo, revoga e emite o código; o manager não vê o cartão — configuração de conta, não jornada de venda",
   "captura-mapa-vazio":
     'evidência visual do estado sem coordenada na rota (J4): "0 de N no mapa" com as paradas ainda na lista — ferramenta de captura, declarada fora do gate de CI',
   "pedido-em-orcamento":
