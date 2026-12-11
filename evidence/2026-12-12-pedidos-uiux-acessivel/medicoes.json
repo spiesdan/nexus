@@ -1,0 +1,392 @@
+[
+  {
+    "sufixo": "antes",
+    "largura": "1440",
+    "tema": "dark",
+    "misto": {
+      "alvoCheckbox": null,
+      "caixaCheckbox": {
+        "largura": 13,
+        "altura": 13
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "rgba(0, 0, 0, 0)",
+        "fundoResolvido": [
+          21,
+          21,
+          21
+        ],
+        "contrasteCliente": 16.6,
+        "contrasteSecundario": 5.5
+      },
+      "atalhosDePeriodo": []
+    },
+    "todos": null,
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "3px",
+        "estilo": "none",
+        "offset": "0px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "2px"
+      }
+    }
+  },
+  {
+    "sufixo": "antes",
+    "largura": "1440",
+    "tema": "light",
+    "misto": {
+      "alvoCheckbox": null,
+      "caixaCheckbox": {
+        "largura": 13,
+        "altura": 13
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "rgba(0, 0, 0, 0)",
+        "fundoResolvido": [
+          246,
+          247,
+          249
+        ],
+        "contrasteCliente": 16.26,
+        "contrasteSecundario": 4.69
+      },
+      "atalhosDePeriodo": []
+    },
+    "todos": null,
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "3px",
+        "estilo": "none",
+        "offset": "0px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "2px"
+      }
+    }
+  },
+  {
+    "sufixo": "antes",
+    "largura": "390",
+    "tema": "dark",
+    "misto": {
+      "alvoCheckbox": null,
+      "caixaCheckbox": {
+        "largura": 13,
+        "altura": 13
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "rgba(0, 0, 0, 0)",
+        "fundoResolvido": [
+          21,
+          21,
+          21
+        ],
+        "contrasteCliente": 16.6,
+        "contrasteSecundario": 5.5
+      },
+      "atalhosDePeriodo": []
+    },
+    "todos": null,
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "3px",
+        "estilo": "none",
+        "offset": "0px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "2px"
+      }
+    }
+  },
+  {
+    "sufixo": "depois",
+    "largura": "1440",
+    "tema": "dark",
+    "misto": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": true,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.756746 0.027582 -0.12525 / 0.0964706)",
+        "fundoResolvido": [
+          35,
+          35,
+          44
+        ],
+        "contrasteCliente": 14.18,
+        "contrasteSecundario": 4.88
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "true"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "todos": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.756746 0.027582 -0.12525 / 0.0964706)",
+        "fundoResolvido": [
+          35,
+          35,
+          44
+        ],
+        "contrasteCliente": 14.18,
+        "contrasteSecundario": 4.88
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "true"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "-2px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "none",
+        "offset": "2px"
+      }
+    }
+  },
+  {
+    "sufixo": "depois",
+    "largura": "1440",
+    "tema": "light",
+    "misto": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": true,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.942534 0.00671878 -0.0274354 / 0.6)",
+        "fundoResolvido": [
+          238,
+          239,
+          253
+        ],
+        "contrasteCliente": 15.24,
+        "contrasteSecundario": 5.02
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "true"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "todos": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.942534 0.00671878 -0.0274354 / 0.6)",
+        "fundoResolvido": [
+          238,
+          239,
+          253
+        ],
+        "contrasteCliente": 15.24,
+        "contrasteSecundario": 5.02
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "true"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "-2px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "none",
+        "offset": "2px"
+      }
+    }
+  },
+  {
+    "sufixo": "depois",
+    "largura": "390",
+    "tema": "dark",
+    "misto": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": true,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.756746 0.027582 -0.12525 / 0.0964706)",
+        "fundoResolvido": [
+          35,
+          35,
+          44
+        ],
+        "contrasteCliente": 14.18,
+        "contrasteSecundario": 4.88
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "todos": {
+      "alvoCheckbox": {
+        "largura": 24,
+        "altura": 24
+      },
+      "caixaCheckbox": {
+        "largura": 16,
+        "altura": 16
+      },
+      "misto": false,
+      "linhaSelecionada": {
+        "fundo": "oklab(0.756746 0.027582 -0.12525 / 0.0964706)",
+        "fundoResolvido": [
+          35,
+          35,
+          44
+        ],
+        "contrasteCliente": 14.18,
+        "contrasteSecundario": 4.88
+      },
+      "atalhosDePeriodo": [
+        {
+          "rotulo": "Hoje",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Ontem",
+          "pressed": "false"
+        },
+        {
+          "rotulo": "Últimos 7 dias",
+          "pressed": "false"
+        }
+      ]
+    },
+    "foco": {
+      "achou": true,
+      "href": "/app/pedidos/227fb9bc-811d-49cd-9d51-65793eaf6c42",
+      "focusVisibleNoLink": true,
+      "outlineDaLinha": {
+        "largura": "2px",
+        "estilo": "solid",
+        "offset": "-2px"
+      },
+      "outlineDoLink": {
+        "largura": "2px",
+        "estilo": "none",
+        "offset": "2px"
+      }
+    }
+  }
+]

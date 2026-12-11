@@ -23,6 +23,7 @@ indicadores-painel-sessao.spec.ts
 indicadores-pedidos-por-cidade.spec.ts
 jornada-venda.spec.ts
 pedido-em-orcamento.spec.ts
+pedidos-selecao-do-dia.spec.ts
 jornadas-ui-p1-01.spec.ts
 meu-dia-alertas.spec.ts
 meu-dia.spec.ts
