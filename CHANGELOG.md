@@ -8,6 +8,39 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.6.0] — 2026-12-11
+
+### Adicionado
+
+- **Ligar o relatório das 18:00 em Configurações** O relatório diário do #1199 chegou com motor e cron, mas sem porta para ligar:
+  o cron só envia para organizações com `settings.relatorio_diario.ativo`, e
+  nenhuma tinha a chave. Agora o admin da organização configura em
+  `GET`/`PATCH /api/v1/settings/relatorio-diario`: liga ou desliga, informa o
+  telefone de quem recebe (aceito como se digita e gravado em E.164) e o nome.
+
+  O PATCH é parcial: a tela manda só o que mudou. Desligar ou renomear preserva o
+  telefone salvo, sem exigir redigitar o número; ligar sem telefone nem salvo nem
+  enviado responde 409 com mensagem própria, e corpo vazio é 400 sem tocar no
+  banco. O jsonb é atualizado por merge: branding, roteamento, fiscal e as demais
+  chaves de `settings` continuam intactas. A leitura falhar é erro 500 sem gravar,
+  em vez de sobrescrever o objeto com só esta chave.
+
+  O telefone nunca volta inteiro para a tela (só os quatro últimos dígitos) nem
+  entra na trilha de auditoria. Desligar mantém telefone e nome salvos para
+  religar sem redigitar, e não apaga o histórico de `daily_report_sends`: o que já
+  saiu continua registrado.
+
+- **A tela para ligar o relatório diário das 18:00** Em Configurações, a página Relatório diário passa a existir para quem
+  administra a empresa. O cartão mostra se o envio está ligado ou desligado,
+  quem recebe e o horário fixo das 18:00, no fuso da organização.
+
+  Ligar ou desligar é um interruptor; o número aparece mascarado e o campo de
+  edição nasce vazio, porque o telefone completo não volta para a tela. Deixar o
+  telefone em branco mantém o que já está salvo. Nome vazio, nome com mais de 80
+  caracteres e telefone fora do formato aceito são recusados no próprio campo.
+  Carregando, falha de leitura com tentar de novo e confirmação de sucesso também
+  fazem parte do cartão.
+
 ## [4.5.0] — 2026-12-10
 
 ### Adicionado
@@ -10709,7 +10742,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.5.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.6.0...HEAD
+[4.6.0]: https://github.com/spiesdan/nexus/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/spiesdan/nexus/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/spiesdan/nexus/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/spiesdan/nexus/compare/v4.2.0...v4.3.0
