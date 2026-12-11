@@ -387,16 +387,19 @@ que é `INFERIDO`.
 
 ## Deploy — autorização permanente do dono (27/11/2026)
 
-- O dono autorizou **deploy automático na VPS de produção sem pedir aprovação a cada vez**.
-  O DevOps conduz sozinho: CI verde + QA aprovado no SHA → release com tag → `update.sh` →
-  prova (containers, versão, health do app, `/saude` do sidecar fiscal, `307` do domínio e
-  e2e pós-deploy) → relatório.
-- Freios: nada publica com CI vermelho ou sem veredito do QA; **não existe janela de
-  horário** — deploy, merge, release e cobrança valem 24 h por dia, todos os dias (decisão
-  do dono em 07/12/2026); migration exige backup do banco antes; falha em prova = rollback
-  para a tag anterior em até 10 minutos, sem conserto em produção.
-- Política completa (fora do repositório):
-  `/Users/bill/OpenBot/Shared/nexus-expedicao/politica-deploy.md`.
+- **27/11/2026 — autorização de deploy automático:** o dono autorizou **deploy na VPS
+  de produção sem pedir aprovação a cada vez**. O DevOps conduz sozinho: CI verde + QA
+  aprovado no SHA → release com tag → `update.sh` → prova (containers, versão, health do
+  app, `/saude` do sidecar fiscal, `307` do domínio e e2e pós-deploy) → relatório.
+- **07/12/2026 — revogação da janela de horário:** o dono revogou o corte de horário que
+  existia antes. Deploy, merge, release e cobrança valem **24 h por dia, todos os dias**;
+  nenhuma restrição de horário pode ser criada ou aceita.
+- **Freios:** nada publica com CI vermelho ou sem veredito do QA; migration exige backup do
+  banco antes; falha em prova = rollback para a tag anterior em até 10 minutos, sem conserto
+  em produção.
+- **Política operacional do dono**, mantida fora do repositório dos agentes
+  (`Shared/nexus-expedicao/politica-deploy.md`): é a fonte; a regra inline acima é o que
+  vale para quem lê só este repositório.
 - Runbook de produção: [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md).
 
 ## Acompanhamento sem pedido (regra do dono, 04/12/2026)
