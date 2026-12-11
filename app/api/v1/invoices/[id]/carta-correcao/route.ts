@@ -5,10 +5,11 @@
  * corrigir). Texto de 15 a 1000 caracteres, no máximo 20 cartas por nota —
  * a sequência é a ordem de chegada.
  *
- * O evento nasce "registrada_local" e só vira "transmitida" quando a SEFAZ
- * devolve protocolo (cStat 135). Sem sidecar/certificado ele continua local —
- * o status diz a verdade, e o POST de novo (ou a rota de retransmissão) tenta
- * transmitir sem criar carta nova (a sequência não pode mudar).
+ * O evento nasce "registrada_local" e o retorno da SEFAZ entra como evento
+ * NOVO (`carta_correcao_resultado`, 0378) — a trilha é append-only, a carta
+ * original fica intacta. Sem sidecar/certificado ela continua local; o
+ * POST de novo (ou a rota de retransmissão) tenta transmitir de novo sem criar
+ * carta nova (a sequência não pode mudar).
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -89,6 +90,7 @@ export async function POST(
         chave,
         correcao: parsed.data.correcao,
         sequencia,
+        atorUserId: authz.user.id,
       })
     : { evento: null, motivo: "Nota sem chave de acesso." };
 

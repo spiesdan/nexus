@@ -15,6 +15,7 @@ import { hashDaRequisicao, reservarIdempotencia } from "@/lib/api/idempotencia";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { lerMensagemCarta } from "@/lib/fiscal/eventos";
+import { pegarTravaDeRetransmissao } from "@/lib/fiscal/trava-de-retransmissao";
 import { transmitirCartaRegistrada, type EventoCarta } from "@/lib/fiscal/transmissao";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -81,9 +82,40 @@ export async function POST(
     return falhar("state_conflict", "Carta já transmitida à SEFAZ — não se retransmite.", 409, { requestId });
   }
 
+  // A3 — uma transmissão por nota, mesmo com dois cliques/chaves/réplicas.
+  // A trava é de SESSÃO e vive até o fim do request; sem serialização não há
+  // como garantir que a segunda chamada não chegue à SEFAZ (573).
+  const trava = await pegarTravaDeRetransmissao(atual.invoice_id);
+  if (!trava.ok) {
+    if (trava.motivo === "ocupado") {
+      return falhar("conflict", "Outra retransmissão desta nota está em andamento.", 409, { requestId });
+    }
+    return falhar("unavailable", "Sem pool de banco para serializar a retransmissão (SUPABASE_DB_URL).", 503, {
+      requestId,
+    });
+  }
+
+  try {
   const carta = lerMensagemCarta(atual.mensagem);
   if (!carta) {
     return falhar("internal_error", "Mensagem da carta ilegível (sequência/correção ausentes).", 500, { requestId });
+  }
+
+  // Append-only: a carta original continua `registrada_local`; quem diz que a
+  // transmissão aconteceu é o evento de resultado. Sem esta consulta, a tela
+  // ofereceria "retransmitir" para sempre e a SEFAZ devolveria 573.
+  const { data: resultados } = await admin
+    .from("fiscal_events")
+    .select("mensagem")
+    .eq("organization_id", authz.org.orgId)
+    .eq("invoice_id", atual.invoice_id)
+    .eq("tipo", "carta_correcao_resultado")
+    .eq("status", "transmitida");
+  const jaTransmitida = ((resultados ?? []) as { mensagem: string | null }[]).some(
+    (r) => lerMensagemCarta(r.mensagem ?? "")?.sequencia === carta.sequencia,
+  );
+  if (jaTransmitida) {
+    return falhar("state_conflict", "Carta já transmitida à SEFAZ — não se retransmite.", 409, { requestId });
   }
 
   const { data: nota } = await admin
@@ -105,6 +137,7 @@ export async function POST(
     chave: n.chave_acesso,
     correcao: carta.correcao,
     sequencia: carta.sequencia,
+    atorUserId: authz.user.id,
   });
 
   await audit({
@@ -120,4 +153,7 @@ export async function POST(
   const resposta = { ...final, ...(motivo ? { motivo_transmissao: motivo } : {}) };
   if (reserva?.estado === "livre") await reserva.finalizar({ status: 200, body: resposta });
   return ok(resposta, { requestId });
+  } finally {
+    await trava.soltar();
+  }
 }

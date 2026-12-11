@@ -21,6 +21,7 @@ import {
 } from "@/lib/schemas/fiscal-entrada";
 import { COLUNAS_DO_PEDIDO, type PedidoComercial } from "@/lib/schemas/pedidos";
 import { montarDestinatario, type ContatoFiscal } from "@/lib/fiscal/destinatario-da-nota";
+import { consolidarCartas, type EventoDeCarta } from "@/lib/fiscal/cartas-da-lista";
 import { createClient } from "@/lib/supabase/server";
 import { certificadoPresenteNoServidor } from "@/lib/fiscal/certificado";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -136,11 +137,11 @@ export default async function NotasPage({
       .limit(500),
     supabase
       .from("fiscal_events")
-      .select("id, invoice_id, status, protocolo, mensagem, created_at, invoices(serie, numero)")
+      .select("id, invoice_id, tipo, status, protocolo, mensagem, created_at, invoices(serie, numero)")
       .eq("organization_id", activeOrg.orgId)
-      .eq("tipo", "carta_correcao")
+      .in("tipo", ["carta_correcao", "carta_correcao_resultado"])
       .order("created_at", { ascending: false })
-      .limit(200),
+      .limit(400),
     // O aviso do IBSCBS nasce de um EVENTO, não de campo novo: é a fonte
     // gravada pelo backend quando a nota de 2027+ sai sem o grupo.
     supabase
@@ -260,26 +261,11 @@ export default async function NotasPage({
 
   // Cartas de correção (lista da aba de ações): o texto e a sequência saem
   // da mensagem `[n/20] ...`, lida na tela com `lerMensagemCarta`.
-  const cartasLista = (
-    (cartas ?? []) as unknown as {
-      id: string;
-      invoice_id: string;
-      status: string | null;
-      protocolo: string | null;
-      mensagem: string | null;
-      created_at: string;
-      invoices: { serie: string; numero: number | null } | null;
-    }[]
-  ).map((c) => ({
-    id: c.id,
-    invoice_id: c.invoice_id,
-    serie: c.invoices?.serie ?? "—",
-    numero: c.invoices?.numero ?? null,
-    status: c.status,
-    protocolo: c.protocolo,
-    mensagem: c.mensagem,
-    created_at: c.created_at,
-  }));
+  //
+  // A trilha é append-only (0378): a carta original fica `registrada_local` e
+  // o retorno da SEFAZ é um evento `carta_correcao_resultado` separado. A lista
+  // mostra UMA linha por carta — a original, com o desfecho mais recente.
+  const cartasLista = consolidarCartas((cartas ?? []) as unknown as EventoDeCarta[]);
 
   const textos = {
     titulo: t("Notas fiscais"),
