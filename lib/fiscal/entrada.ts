@@ -9,6 +9,8 @@
 
 import type { DuplicataEntrada, ItemEntrada, TotaisDaNota } from "@/lib/schemas/fiscal-entrada";
 
+import { chamarSidecar, envelopeDoSidecar } from "./sidecar";
+
 export interface DocumentoSefaz {
   nsu: string;
   tipo: "resumo" | "completa" | "evento";
@@ -76,48 +78,9 @@ export interface ContextoEntrada {
   caminhoDoCertificado?: string | null;
 }
 
-function baseESegredo(): { base: string; segredo: string } | { erro: string } {
-  const base = process.env.FISCAL_SIDECAR_URL?.trim();
-  const segredo = process.env.FISCAL_SIDECAR_SECRET?.trim();
-  if (!base || !segredo) {
-    return { erro: "Sidecar fiscal fora do ar (FISCAL_SIDECAR_URL/SECRET ausentes)." };
-  }
-  return { base: base.replace(/\/$/, ""), segredo };
-}
-
-async function chamarSidecar<T>(rota: string, corpo: unknown): Promise<T | null> {
-  const cfg = baseESegredo();
-  if ("erro" in cfg) return null;
-  const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), 120000);
-  try {
-    const res = await fetch(`${cfg.base}${rota}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Fiscal-Secret": cfg.segredo },
-      body: JSON.stringify(corpo),
-      signal: controle.signal,
-    });
-    return (await res.json().catch(() => null)) as T | null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(limite);
-  }
-}
-
-function envelope(ctx: ContextoEntrada): Record<string, unknown> {
-  return {
-    config: {
-      ambiente: ctx.ambiente,
-      cnpj: ctx.cnpj,
-      razao: ctx.razao,
-      ie: ctx.ie,
-      uf: ctx.uf,
-    },
-    certificado_arquivo: ctx.caminhoDoCertificado ?? ctx.certificadoPath,
-    certificado_senha: ctx.senhaCertificado,
-  };
-}
+// O cano e o envelope comuns moram em `sidecar.ts`: consultar, cancelar e
+// emitir usam o mesmo certificado, e um envelope montado à mão já errou o
+// caminho do certificado que o sidecar aceita.
 
 /** Uma rodada de distribuição a partir do cursor (até ~150 docs). */
 export async function buscarNaSefaz(
@@ -135,7 +98,7 @@ export async function buscarNaSefaz(
       documentos?: DocumentoSefaz[];
       codigo?: string;
       mensagem?: string;
-    }>("/distribuicao", { ...envelope(ctx), ult_nsu: ultNsu })) ?? null;
+    }>("/distribuicao", { ...envelopeDoSidecar(ctx), ult_nsu: ultNsu })) ?? null;
   if (!corpo) {
     return {
       ok: false,
@@ -185,7 +148,7 @@ export async function manifestarNaSefaz(
       manifestacao?: string;
       codigo?: string;
       mensagem?: string;
-    }>("/manifestar", { ...envelope(ctx), chave, evento, justificativa: justificativa ?? "" })) ??
+    }>("/manifestar", { ...envelopeDoSidecar(ctx), chave, evento, justificativa: justificativa ?? "" })) ??
     null;
   if (!corpo) {
     return {
