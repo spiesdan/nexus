@@ -710,6 +710,13 @@ jobs:
       - name: Publicar o .env.e2e no ambiente do job
         run: grep -vE '^[[:space:]]*(#|$)' .env.e2e >> "$GITHUB_ENV"
 
+      # O único gate que resolve os embeds contra o PostgREST de verdade. O
+      # `PGRST201` do #1223 não aparece em mock: o mock não tem duas FKs para a
+      # mesma tabela. Roda antes do build para falhar em segundos, não em 30
+      # minutos de suíte. Lê o select do próprio código (ver o spec).
+      - name: Contrato dos embeds do MCP contra o PostgREST
+        run: pnpm test:contracts
+
       # `pnpm e2e:build`, não `pnpm build`: as três `NEXT_PUBLIC_*` são embutidas
       # no BUNDLE durante o build. Buildar com um env e trocar só no `next start`
       # deixaria a URL errada dentro do JavaScript que roda no browser — servidor

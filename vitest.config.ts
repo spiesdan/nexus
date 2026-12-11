@@ -31,6 +31,9 @@ export default defineConfig({
       "tests/invariants/**",
       "tests/journeys/**",
       "tests/fiscal/**",
+      // Contrato dos embeds: precisa do PostgREST local (job `e2e`), não do
+      // banco em memória do verify. Roda via `pnpm test:contracts`.
+      "tests/contracts/**",
     ],
   },
   resolve: { alias: { "@": path.resolve(__dirname, ".") } },
