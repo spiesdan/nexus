@@ -68,6 +68,12 @@ export const TIPOS_DE_EVENTO = [
   "ajuste",
   /** Nota de 2027 emitida sem o grupo IBSCBS (RTC/cAtivSN não configurado). */
   "ibscbs_omitido",
+  /**
+   * Retorno da SEFAZ para uma CC-e registrada (0378). A carta original fica
+   * `registrada_local`; este evento conta o que o fisco respondeu. Sem ele na
+   * lista, o banco aceitaria o tipo e o runtime o trataria como desconhecido.
+   */
+  "carta_correcao_resultado",
 ] as const;
 export type TipoDeEvento = (typeof TIPOS_DE_EVENTO)[number];
 

@@ -30,7 +30,11 @@ function sqlRecusado(script: string): string {
   try {
     sql(script);
   } catch (erro) {
-    return String(erro);
+    // `execFileSync` põe o texto do Postgres em `stderr`; `erro.message` é só
+    // "Command failed: docker exec …". Assertar na mensagem do Node media o
+    // wrapper, não o banco — foi o que fez este teste falhar com o trigger certo.
+    const e = erro as { stderr?: Buffer | string; message?: string };
+    return String(e.stderr ?? e.message ?? erro);
   }
   throw new Error("o banco aceitou uma operação que deveria ser negada");
 }
@@ -59,12 +63,28 @@ beforeAll(() => {
 });
 
 describe("fiscal_events append-only (0378)", () => {
-  it("UPDATE é recusado pelo trigger, até como service_role", () => {
+  it("UPDATE é recusado pelo trigger, inclusive para superusuário", () => {
+    // O trigger é a última linha: prova-se sem `set role`, onde o UPDATE ainda
+    // é permitido pela ACL e o erro tem de vir do append-only.
     const erro = sqlRecusado(`
-      set role service_role;
       update public.fiscal_events set status = 'transmitida' where id = '${CARTA}'::uuid;
     `);
     expect(erro).toContain("append-only");
+  });
+
+  it("service_role não tem UPDATE nem DELETE: a ACL nega antes do trigger", () => {
+    // Com a A1, o grant virou select+insert. O papel não chega a tocar a linha —
+    // é a prova de que o mesmo papel que bypassa RLS não reescreve a trilha.
+    for (const comando of [
+      `update public.fiscal_events set status = 'transmitida' where id = '${CARTA}'::uuid;`,
+      `delete from public.fiscal_events where id = '${CARTA}'::uuid;`,
+    ]) {
+      const erro = sqlRecusado(`
+        set role service_role;
+        ${comando}
+      `);
+      expect(erro.toLowerCase()).toContain("permission denied");
+    }
   });
 
   it("DELETE é recusado, inclusive do resultado", () => {
@@ -81,11 +101,13 @@ describe("fiscal_events append-only (0378)", () => {
   });
 
   it("as FKs de organização e nota são RESTRICT, não CASCADE", () => {
+    // `pg_constraint` tem `conname`/`confdeltype`; `confname` não existe (era o
+    // defeito que derrubava este invariante com o banco certo).
     const out = sql(`
-      select confname || '=' || confdeltype
+      select conname || '=' || confdeltype::text
         from pg_constraint
        where conname in ('fiscal_events_organization_id_fkey', 'fiscal_events_invoice_id_fkey')
-       order by confname;
+       order by conname;
     `);
     expect(out.split("\n")).toEqual([
       "fiscal_events_invoice_id_fkey=r",
