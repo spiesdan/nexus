@@ -15,8 +15,8 @@ import * as path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+import { loginComoAdmin } from "./helpers/login-admin";
 import { afirmarAdminDeTenantPuro } from "./utils/precondicao";
-import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
 
 interface E2ECreds {
   password: string;
@@ -63,33 +63,6 @@ async function login(page: Page, email: string): Promise<void> {
   await page.waitForURL(/\/app\//);
 }
 
-async function loginWithTotp(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto("/login");
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(creds.password);
-  await page.getByRole("button", { name: /entrar/i }).click();
-  await page.waitForURL(/\/login\/mfa/);
-
-  // Até 2 tentativas: um código pode expirar na borda da janela de 30s.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (msUntilNextTotpWindow() < 3_000) {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-    const code = generateTotp(secret);
-    const firstDigit = page.locator('input[aria-label="Dígito 1"]');
-    await firstDigit.click();
-    await page.keyboard.type(code, { delay: 40 });
-    try {
-      await page.waitForURL(/\/app\//, { timeout: 8_000 });
-      return;
-    } catch {
-      // código rejeitado — espera a próxima janela e tenta de novo
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-  }
-  throw new Error("MFA challenge failed after 2 TOTP attempts");
-}
-
 async function expectNoBlockingA11y(page: Page, excludeSelector?: string): Promise<void> {
   let builder = new AxeBuilder({ page });
   if (excludeSelector) builder = builder.exclude(excludeSelector);
@@ -116,8 +89,17 @@ test.describe("rbac role matrix (spec 13 §4)", () => {
   });
 
   test("admin acessa api-tokens e billing (login com MFA TOTP)", async ({ page }) => {
-    expect(creds.admin_totp?.secret, "seed deve gravar admin_totp em .e2e-creds.json").toBeTruthy();
-    await loginWithTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    // A espera da janela de MFA (`mfa_locked`) pode chegar a 5 min; sem esta
+    // margem, o timeout padrão de 30s do Playwright mataria o teste DURANTE a
+    // espera correta do helper (primeira tentativa + espera + retry ≈ 6 min).
+    // Normalmente o teste segue em ~2s; o teto só existe para o caso saturado.
+    test.setTimeout(7 * 60_000);
+    // `loginComoAdmin` (e não um login TOTP local): o teto de MFA por usuário
+    // é 10 verificações em 5 min e a suíte consome esse balde antes daqui. O
+    // helper reconhece o alerta "Muitas tentativas", espera a janela e estende
+    // o timeout do teste; um login local tentava clicar no campo desabilitado e
+    // morria no timeout de 30s (run 48896782530, 11ª checagem na janela).
+    await loginComoAdmin(page, creds);
 
     await page.goto("/app/settings/api-tokens");
     await expect(page.getByRole("heading", { name: "API Tokens" })).toBeVisible();

@@ -143,7 +143,15 @@ jobs:
     # `scripts/ci/instalar-chromium.sh` — a doutrina está em CLAUDE.md,
     # § "O `e2e` vermelho no SETUP".
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Teto do JOB, maior que o do step da suíte (70) de propósito: o step pode
+    # esperar janelas de MFA saturadas, e o GitHub mata o job pelo teto DELE
+    # antes de o step chegar ao limite. Medido: suíte verde de 38m26s–38m54s
+    # (runs 48887235932, 48877398930, 48867995188) com job de 45m24s na mesma
+    # suíte (overhead ~6m38s); cada janela saturada custou até 346s de suíte
+    # parada (attempt 2 de 48896782530), então 3 esperas levam a suíte a
+    # ~56m12s e o job a ~62m50s. 80 dá ~17 min de margem; 60 matava o job
+    # antes de o step em 70 valer de alguma coisa.
+    timeout-minutes: 80
     # ─────────────────────────────────────────────────────────────────────────
     # A COBERTURA DEIXA DE SER PROSA DIGITADA À MÃO.
     #
@@ -867,9 +875,14 @@ jobs:
       # Entre arquivos a interferência também foi medida (2026-07-31: 10 a 15
       # specs vermelhas com workers>1, todas verdes isoladas) — paralelismo só
       # entra depois de isolar DADO por spec, não antes.
+      # O step tem teto próprio (70), menor que o do job (80). A suíte verde
+      # medida é 38m26s–38m54s; até 3 janelas de MFA saturadas custam 346s de
+      # suíte parada cada (attempt 2 de 48896782530), o que leva o pior caso a
+      # ~56m12s. Sem subir o teto do JOB junto, o GitHub mataria o job em 60
+      # antes de este step chegar ao limite.
       - name: E2E — a suíte do evento
         id: suite
-        timeout-minutes: 50
+        timeout-minutes: 70
         run: |
           set -euo pipefail
           echo "INICIO_SUITE=$(date +%s)" >> "$GITHUB_ENV"

@@ -249,12 +249,17 @@ async function loginCom(
       // "timeout" — o defeito que este helper existe para não produzir.
       const segundos = (await segundosAteDesbloquear(page)) ?? 0;
       const esperaMs = (Math.max(segundos, 5) + 2) * 1000;
+      // Janela fixa de 300 s do `checkRateLimit` (epoch), a mesma do balde
+      // `auth:mfa:id`. Vai no log para o próximo vermelho mostrar ONDE a
+      // suíte parou, em vez de só "failed after 2 attempts".
+      const janela = new Date(Math.floor(Date.now() / 300_000) * 300_000).toISOString();
       esperasDeBloqueio++;
       estenderTimeoutDoTeste(esperaMs + 5_000);
       console.warn(
-        `[e2e] MFA: teto por usuário atingido; aguardo ${Math.round(esperaMs / 1000)}s ` +
-          "para a janela liberar (re-semear não ajuda aqui)",
+        `[e2e] MFA: mfa_locked em ${rotulo} — aguardando ${Math.round(esperaMs / 1000)}s ` +
+          `na janela ${janela} (resemear não ajuda: o balde é do usuário)`,
       );
+
       await page.waitForTimeout(esperaMs);
       ultimoCodigoEnviado = null;
       volta--; // esperar o teto não gastou tentativa de código
