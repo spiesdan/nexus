@@ -390,6 +390,33 @@ describe("cancelar nota autorizada — reler antes de transmitir", () => {
     expect(ordemDaConsulta).toBeLessThan(ordemDaTransmissao);
   });
 
+  it("217 (provedor não reconhece) recusa em 409, sem transmitir e sem cancelar", async () => {
+    vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
+      decisao: "recusar",
+      codigo: "fiscal_situacao_divergente",
+      status: 409,
+      mensagem:
+        "O app tem esta nota como AUTORIZADA, mas o provedor não a reconhece (cStat 217: NF-e não consta). Nada foi transmitido e nada foi cancelado aqui.",
+    } as never);
+    montarAutorizada({ claimGanha: true });
+
+    const res = await cancelar({ motivo: MOTIVO });
+    expect(res.status).toBe(409);
+    const corpo = (await res.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("fiscal_situacao_divergente");
+
+    expect(transmitirCancelamento).not.toHaveBeenCalled();
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "invoices" &&
+          c.op === "update" &&
+          (c.args[0] as { status?: string }).status === "cancelada",
+      ),
+    ).toBe(false);
+    expect(chamadas.some((c) => c.tabela === "fiscal_events" && c.op === "insert")).toBe(false);
+  });
+
   it("nota já cancelada no provedor: alinha o banco sem transmitir de novo", async () => {
     vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
       decisao: "concluir_local",

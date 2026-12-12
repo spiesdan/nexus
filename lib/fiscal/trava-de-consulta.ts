@@ -17,16 +17,19 @@
  *   110/301/302  denegada — a SEFAZ recusou a numeração; o documento não vale
  *   217      não consta na base da SEFAZ (nunca chegou lá, ou base limpa)
  *
- * A decisão por ação tem duas exceções que NÃO são simetria de tabela, e sim
- * o que cada ato significa:
+ * A decisão por ação tem uma exceção que NÃO é simetria de tabela, e sim o
+ * que o ato significa:
  *
- * - **Cancelar** nota que o provedor não reconhece (217) NÃO é bloqueado: o
- *   documento não existe no fisco, e encerrar a linha local é o estado certo.
- *   É o caso de instalação que trocou de ambiente ou de base homologada.
  * - **Cancelar** nota que o provedor já mostra cancelada (101/135) não
  *   transmite de novo (a SEFAZ recusaria como duplicidade): o app só alinha o
  *   status local. Sem isso a nota ficaria "autorizada" para sempre no app,
  *   sem próximo passo para quem opera.
+ *
+ * **Cancelar** nota que o provedor NÃO reconhece (217) é RECUSA, não fechamento
+ * local. `invoices` não guarda o ambiente da nota (produção x homologação), e
+ * uma consulta feita no ambiente errado devolve 217 para um documento vivo:
+ * marcar cancelado ali seria pior que não agir. A recusa diz o conflito e pede
+ * que se confira o ambiente da instalação.
  *
  * Qualquer outro cStat, e qualquer leitura que não devolveu resposta legível,
  * RECUSA — e a recusa diz o cStat e o motivo, nunca "erro interno".
@@ -116,24 +119,27 @@ export function decidirPelaSituacao(
       return recusar(
         "fiscal_situacao_divergente",
         409,
-        `A nota consta AUTORIZADA no provedor (${detalhe}). Reemitir emitiria uma segunda NF-e ` +
-          "para o mesmo número — atualize a situação da nota em vez de mandá-la de novo para a fila.",
+        `A nota consta AUTORIZADA no provedor (${detalhe}), então ela NÃO será reenviada: ` +
+          "reenviar emitiria uma segunda NF-e para o mesmo número. Confira a nota no portal do " +
+          "provedor ou fale com quem administra a instalação fiscal.",
       );
     }
     if (CANCELADA.has(cstat)) {
       return recusar(
         "fiscal_situacao_divergente",
         409,
-        `A nota consta CANCELADA no provedor (${detalhe}). Reemitir não recria o documento — ` +
-          "atualize a situação da nota em vez de mandá-la de novo para a fila.",
+        `A nota consta CANCELADA no provedor (${detalhe}), então ela NÃO será reenviada: ` +
+          "o documento já foi encerrado no fisco. Confira a nota no portal do provedor ou fale " +
+          "com quem administra a instalação fiscal.",
       );
     }
     if (DENEGADA.has(cstat)) {
       return recusar(
         "fiscal_situacao_divergente",
         409,
-        `A nota consta DENEGADA no provedor (${detalhe}). A numeração não pode ser reaproveitada; ` +
-          "reemitir só criaria uma nova tentativa sobre um documento que o fisco já encerrou.",
+        `A nota consta DENEGADA no provedor (${detalhe}), então ela NÃO será reenviada: ` +
+          "a numeração não pode ser reaproveitada. Confira a nota no portal do provedor ou fale " +
+          "com quem administra a instalação fiscal.",
       );
     }
     if (cstat === NAO_CONSTA) {
@@ -157,8 +163,15 @@ export function decidirPelaSituacao(
       };
     }
     if (cstat === NAO_CONSTA) {
-      // O provedor não reconhece a chave: encerrar no app é o estado correto.
-      return { decisao: "seguir" };
+      // NÃO fecha local: `invoices` não guarda o ambiente da nota, e uma
+      // consulta no ambiente errado devolve 217 para um documento vivo.
+      return recusar(
+        "fiscal_situacao_divergente",
+        409,
+        `O app tem esta nota como AUTORIZADA, mas o provedor não a reconhece (${detalhe}). ` +
+          "Nada foi transmitido e nada foi cancelado aqui. Confira o ambiente fiscal da " +
+          "instalação (produção ou homologação) e tente de novo.",
+      );
     }
     if (DENEGADA.has(cstat)) {
       return recusar(

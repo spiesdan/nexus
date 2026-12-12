@@ -235,7 +235,7 @@ describe("reemitir — reler antes de devolver à fila", () => {
       codigo: "fiscal_situacao_divergente",
       status: 409,
       mensagem:
-        "A nota consta AUTORIZADA no provedor (cStat 100: Autorizado o uso da NF-e). Reemitir emitiria uma segunda NF-e para o mesmo número.",
+        "A nota consta AUTORIZADA no provedor (cStat 100: Autorizado o uso da NF-e), então ela NÃO será reenviada.",
     } as never);
     montar({ statusDaNota: "erro", chave: CHAVE });
 

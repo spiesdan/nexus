@@ -78,8 +78,17 @@ describe("decidirPelaSituacao — cancelar", () => {
     expect(decidirPelaSituacao("cancelar", leitura("100"))).toEqual({ decisao: "seguir" });
   });
 
-  it("217 (não consta) NÃO bloqueia: cancelamento local é o estado certo", () => {
-    expect(decidirPelaSituacao("cancelar", leitura("217"))).toEqual({ decisao: "seguir" });
+  it("217 (não consta) RECUSA com 409 e não transmite, nem fecha local", () => {
+    // `invoices` não guarda o ambiente da nota: uma consulta feita no ambiente
+    // errado devolve 217 para um documento vivo, e fechar local marcaria como
+    // cancelado o que o fisco ainda reconhece.
+    const d = decidirPelaSituacao("cancelar", leitura("217"));
+    expect(d.decisao).toBe("recusar");
+    if (d.decisao !== "recusar") return;
+    expect(d.codigo).toBe("fiscal_situacao_divergente");
+    expect(d.status).toBe(409);
+    expect(d.mensagem).toContain("não a reconhece");
+    expect(d.mensagem).toContain("ambiente fiscal");
   });
 
   it("101 (já cancelada no provedor) alinha o banco sem transmitir de novo", () => {

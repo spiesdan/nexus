@@ -17,7 +17,16 @@ mandava uma SEGUNDA nota para o mesmo número. O cancelamento de uma nota que o
 fisco já havia cancelado batia na SEFAZ e voltava como rejeição. Nada disso
 acontece mais.
 
-Dois casos continuam funcionando do jeito que devem: nota que a SEFAZ não
-reconhece pode ser cancelada só no app, e nota que já consta cancelada lá tem o
-status local alinhado sem transmitir de novo. Quem não tem emissor fiscal
-configurado continua registrando a carta de correção localmente, como antes.
+Três situações terminam em recusa, sem transmitir nada, com a explicação na
+tela:
+
+- a nota consta cancelada ou denegada no provedor e você pediu para reenviá-la;
+- o app tem a nota como autorizada e o provedor não a reconhece: aí o pedido é
+  conferir o ambiente fiscal da instalação (produção ou homologação), porque o
+  app ainda não guarda essa informação por nota;
+- a carta de correção é pedida para nota cancelada ou que o provedor não
+  reconhece.
+
+Nota que já consta cancelada no provedor tem o status local alinhado sem
+transmitir de novo. Quem não tem emissor fiscal configurado continua registrando
+a carta de correção localmente, como antes.

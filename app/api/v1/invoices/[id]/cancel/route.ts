@@ -162,11 +162,12 @@ export async function POST(
     // O status do banco pode estar velho: se o fisco já cancelou esta nota por
     // outra via, transmitir 110111 de novo só gera rejeição e deixa a tela
     // dizendo "autorizada". A trava consulta o provedor antes e:
-    // - situação divergente (denegada, sem cStat) → 409 com código próprio;
     // - já cancelada lá → alinha o banco SEM transmitir;
-    // - 217 "não consta" → segue: o documento não existe no fisco e o
-    //   cancelamento local é o estado correto (não se bloqueia o que o
-    //   provedor não reconhece).
+    // - 217 "não consta" → 409: `invoices` não guarda o ambiente da nota, e
+    //   uma consulta feita no ambiente errado devolve 217 para um documento
+    //   vivo. Fechar local ali marcaria como cancelado o que o fisco ainda
+    //   reconhece — pior que não agir;
+    // - denegada ou leitura sem cStat → 409 com código próprio.
     const decisao = await relerNotaAntesDeAgir(contexto!, atual.chave_acesso, "cancelar");
     if (decisao.decisao === "recusar") {
       return fail(decisao.codigo, decisao.mensagem, decisao.status, { requestId });
