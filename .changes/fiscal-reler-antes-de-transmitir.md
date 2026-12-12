@@ -15,7 +15,8 @@ Por que isso importa na prática: uma autorização que chegou depois da última
 sincronização deixava a nota aparecer como "com erro" e o botão de tentar de novo
 mandava uma SEGUNDA nota para o mesmo número. O cancelamento de uma nota que o
 fisco já havia cancelado batia na SEFAZ e voltava como rejeição. Nada disso
-acontece mais.
+acontece mais nas notas que já têm chave de acesso e emissor fiscal configurado:
+é essa a condição para o sistema reler a nota antes de agir.
 
 Três situações terminam em recusa, sem transmitir nada, com a explicação na
 tela:
