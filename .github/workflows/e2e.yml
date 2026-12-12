@@ -869,10 +869,11 @@ jobs:
       # entra depois de isolar DADO por spec, não antes.
       # O teto de MFA por usuário (10 verificações em 5 min) é consumido pela
       # própria suíte: quando a janela satura, o helper `loginComoAdmin` espera
-      # até 5 min para o código voltar a valer. O critical rodou em 48,1 min
-      # contra um teto de 50 (run 48896782530), então essa espera estouraria o
-      # JOB — o vermelho seria do conserto, não do produto. A margem de 20 min
-      # cobre até duas janelas saturadas, sem afrouxar nenhum limite de auth.
+      # a janela liberar. Medido no rerun de 48896782530 (attempt 2, 38,6 min):
+      # 3 janelas com 11 checagens do admin; uma espera durou 273 s e parou a
+      # suíte por 346 s. Projetando as 3 esperas de 346 s sobre a suíte sem
+      # esperas (~30,6 min), o pior caso fica em ~48 min: 70 deixa ~22 min de
+      # margem. Sem afrouxar nenhum limite de auth.
       - name: E2E — a suíte do evento
         id: suite
         timeout-minutes: 70
