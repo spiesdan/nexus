@@ -204,9 +204,10 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
     condicao: null,
     efeito:
       "Smoke pós-deploy SOMENTE LEITURA (dispatch com a versão): health com a " +
-      "versão publicada, / 307, /login 200 e /saude do sidecar fiscal. SEM `if:` " +
-      "de propósito — ele não é check obrigatório e um job pulado passaria por " +
-      "'nada a provar'; desligado, o deploy perde o gate sem nenhum PR reprovar.",
+      "versão publicada e os checks ok, /app 307 para o login, /login 200 com " +
+      "os campos, / 307 e o digest da tag no GHCR. SEM `if:` de propósito — ele " +
+      "não é check obrigatório e um job pulado passaria por 'nada a provar'; " +
+      "desligado, o deploy perde o gate sem nenhum PR reprovar.",
   },
   "perf.yml::build-and-size": {
     condicao: null,

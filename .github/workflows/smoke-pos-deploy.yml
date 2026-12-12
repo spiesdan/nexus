@@ -8,17 +8,36 @@ name: smoke-pos-deploy
 # ignora RLS) num repositório PÚBLICO, e semeava fixtures no banco de
 # PRODUÇÃO para testar. O custo de segurança era maior que o risco coberto.
 #
-# Aqui não há escrita, nem chave: só as quatro perguntas que respondem "a
-# versão que eu publiquei está no ar e funcionando?".
+# Aqui não há escrita, nem chave: só as perguntas que respondem "a versão que
+# eu publiquei está no ar e funcionando?".
 #
-#   1. /api/v1/health   → 200, status != unhealthy, version == versão pedida
-#   2. /                → 307 (redireciona para o login)
-#   3. /login           → 200
-#   4. /saude do sidecar fiscal → 200 (quando a URL é informada)
+#   1. /api/v1/health          → 200, status healthy, versão == a esperada e
+#                                todos os checks ok.
+#   2. /app                    → 307 para /login?next=%2Fapp (proxy e middleware).
+#   3. /login                  → 200 e os três campos (e-mail, senha, "Entrar").
+#   4. / (raiz)                → 307/308 (roteamento vivo).
+#   5. Digest da tag no GHCR   → existe; comparado quando `digest_esperado` vem.
+#   6. /saude do sidecar       → 200 quando `sidecar_url` é informada. Sem ela,
+#                                o resumo escreve que NÃO foi medido.
 #
 # A suíte `critical` continua rodando no `e2e.yml`, contra um Supabase efêmero
 # que o próprio CI sobe. O que se perde aqui é a jornada completa contra a
 # instalação; isso volta quando houver staging.
+#
+# ═══ ENTRADAS ═══
+#
+#   versao           obrigatória — se o health devolver outra, o job falha.
+#   url              default produção. Só https e host na allowlist.
+#   allowlist        hosts aceitos (vírgula). URL livre sem allowlist vira GET
+#                    para onde quem disparou quiser; a lista mora aqui.
+#   digest_esperado  opcional — `sha256:…` do `docker image inspect` no servidor.
+#   sidecar_url      opcional — /saude do sidecar, quando acessível.
+#
+# ═══ O QUE ELE NÃO PROVA ═══
+#
+#   - sidecar fiscal: NÃO MEDIDO por padrão (não é publicado no domínio);
+#   - jornada de usuário: NÃO MEDIDA (é o `e2e-pos-deploy`);
+#   - conteúdo do banco: nada aqui lê tabela.
 #
 # Falha em qualquer passo → NÃO promova: o deploy volta para a tag anterior.
 # ═══════════════════════════════════════════════════════════════════════════
@@ -26,55 +45,79 @@ name: smoke-pos-deploy
 on:
   workflow_dispatch:
     inputs:
-      url:
-        description: "URL base da instalação publicada (ex.: https://exemplo.com)"
+      versao:
+        description: "Versão esperada no /api/v1/health (ex.: 4.7.1). Obrigatória."
         required: true
         type: string
-      versao:
-        description: "Versão esperada no /api/v1/health (ex.: 3.2.4)"
-        required: true
+      url:
+        description: "URL base da instalação publicada (https)."
+        required: false
+        default: "https://crm.billhigiene.tech"
+        type: string
+      allowlist:
+        description: "Hosts permitidos, separados por vírgula."
+        required: false
+        default: "crm.billhigiene.tech"
+        type: string
+      digest_esperado:
+        description: "Opcional: digest sha256 da imagem em produção, para comparar com a tag no GHCR."
+        required: false
+        default: ""
+        type: string
+      imagem:
+        description: "Repositório da imagem no GHCR (sem o host)."
+        required: false
+        default: "spiesdan/nexus"
         type: string
       sidecar_url:
-        description: "URL do /saude do sidecar fiscal (opcional)"
+        description: "URL do /saude do sidecar fiscal (opcional; não é publicado no domínio)."
         required: false
         type: string
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: Health — versão publicada e dependências
+      - uses: actions/checkout@v7
+
+      - name: Validar a entrada (https + allowlist)
         env:
           BASE: ${{ inputs.url }}
           VERSAO: ${{ inputs.versao }}
+          PERMITIDOS: ${{ inputs.allowlist }}
         run: |
           set -euo pipefail
-          base="${BASE%/}"
-          code=$(curl -sS -o /tmp/health.json -w '%{http_code}' "$base/api/v1/health" || true)
-          echo "HTTP $code"
-          cat /tmp/health.json || true
-          echo
-          if [ "$code" != "200" ]; then
-            echo "::error::/api/v1/health respondeu $code (esperado 200)"
-            exit 1
-          fi
-          # ok() embrulha em { data: … }; aceita as duas formas para o smoke não
-          # quebrar por causa de envelope.
-          versao_no_ar=$(jq -r '.data.version // .version // empty' /tmp/health.json)
-          status_no_ar=$(jq -r '.data.status // .status // empty' /tmp/health.json)
-          echo "versão no ar: $versao_no_ar · status: $status_no_ar"
-          if [ "$versao_no_ar" != "$VERSAO" ]; then
-            echo "::error::versão no ar ($versao_no_ar) diferente da publicada ($VERSAO)"
-            exit 1
-          fi
-          if [ "$status_no_ar" = "unhealthy" ]; then
-            echo "::error::health reportou unhealthy"
-            exit 1
-          fi
+          [ -n "${VERSAO// /}" ] || { echo "::error::versao é obrigatória."; exit 1; }
+          case "$VERSAO" in *[!0-9A-Za-z._-]*) echo "::error::versao tem caractere inválido."; exit 1 ;; esac
+          case "$BASE" in
+            https://*) ;;
+            *) echo "::error::url precisa começar com https:// (recebido: $BASE)."; exit 1 ;;
+          esac
+          [ -n "${PERMITIDOS// /}" ] || { echo "::error::allowlist não pode ser vazia."; exit 1; }
+          host="${BASE#https://}"; host="${host%%/*}"; host="${host%%:*}"
+          ok_host=0
+          for permitido in ${PERMITIDOS//,/ }; do
+            [ "$host" = "$permitido" ] && ok_host=1
+          done
+          [ "$ok_host" -eq 1 ] || { echo "::error::host '$host' fora da allowlist ($PERMITIDOS)."; exit 1; }
+
+      - name: Health, /app e /login — só GET, sem credencial
+        env:
+          BASE: ${{ inputs.url }}
+          VERSAO: ${{ inputs.versao }}
+          PERMITIDOS: ${{ inputs.allowlist }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/smoke-pos-deploy.sh \
+            --url "$BASE" \
+            --versao "$VERSAO" \
+            --allowlist "$PERMITIDOS" \
+            --relatorio "$RUNNER_TEMP/smoke.md"
 
       - name: Raiz redireciona para o login
         env:
@@ -89,17 +132,48 @@ jobs:
             exit 1
           fi
 
-      - name: Login responde
+      - name: Digest da tag no GHCR (comparado quando informado)
         env:
-          BASE: ${{ inputs.url }}
+          VERSAO: ${{ inputs.versao }}
+          IMAGEM: ${{ inputs.imagem }}
+          DIGEST_ESPERADO: ${{ inputs.digest_esperado }}
+          GH_TOKEN_PACOTES: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          base="${BASE%/}"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "$base/login")
-          echo "/login → $code"
-          if [ "$code" != "200" ]; then
-            echo "::error::/login respondeu $code (esperado 200)"
+          MANIFEST="https://ghcr.io/v2/${IMAGEM}/manifests/${VERSAO}"
+
+          # Token do GHCR: com o GITHUB_TOKEN do job (pacote privado) e, se ele
+          # não servir, o token anônimo (pacote público). Nenhum segredo novo.
+          TOKEN="$(curl -fsS -u "x-access-token:${GH_TOKEN_PACOTES}" \
+            "https://ghcr.io/token?scope=repository:${IMAGEM}:pull&service=ghcr.io" 2>/dev/null \
+            | jq -r '.token // empty' || true)"
+          if [ -z "$TOKEN" ]; then
+            TOKEN="$(curl -fsS \
+              "https://ghcr.io/token?scope=repository:${IMAGEM}:pull&service=ghcr.io" \
+              | jq -r '.token // empty')"
+          fi
+          [ -n "$TOKEN" ] || { echo "::error::GHCR não emitiu token para ${IMAGEM}."; exit 1; }
+
+          DIGEST="$(curl -fsSI \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json" \
+            "$MANIFEST" \
+            | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}' | head -1)"
+          [ -n "$DIGEST" ] || { echo "::error::A tag ${IMAGEM}:${VERSAO} não existe no GHCR."; exit 1; }
+
+          echo "digest da tag ${IMAGEM}:${VERSAO} = ${DIGEST}"
+          {
+            echo ""
+            echo "| Digest GHCR \`${IMAGEM}:${VERSAO}\` | \`${DIGEST}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "${DIGEST_ESPERADO// /}" ]; then
+            echo "::notice::digest_esperado vazio — digest registrado, não comparado."
+          elif [ "$DIGEST_ESPERADO" != "$DIGEST" ]; then
+            echo "::error::digest divergente: esperado ${DIGEST_ESPERADO}, GHCR ${DIGEST}."
             exit 1
+          else
+            echo "digest confere com o esperado."
           fi
 
       - name: Sidecar fiscal (quando informado)
@@ -114,9 +188,25 @@ jobs:
             echo "::error::/saude do sidecar respondeu $code (esperado 200)"
             exit 1
           fi
+          echo "| Sidecar fiscal | 200 (\`$SIDECAR\`) |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Resumo
-        run: echo "instalação servindo a versão ${{ inputs.versao }}"
+        env:
+          VERSAO: ${{ inputs.versao }}
+          BASE: ${{ inputs.url }}
+          SIDECAR: ${{ inputs.sidecar_url }}
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "**Versão $VERSAO medida em $BASE.**"
+            if [ -z "${SIDECAR// /}" ]; then
+              echo ""
+              echo "**sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio).**"
+            fi
+            echo "**Jornada de usuário: NÃO MEDIDA aqui — isso é o \`e2e-pos-deploy\`, que usa os secrets do alvo.**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "instalação servindo a versão $VERSAO"
 
       # O aviso no canal só existia para TAG (discord-release.yml): deploy que
       # subia sem release nova não era anunciado. Agora o smoke, que é a prova
@@ -134,7 +224,7 @@ jobs:
             echo "::notice::DISCORD_WEBHOOK_URL ausente — aviso do deploy pulado."
             exit 0
           fi
-          texto="✅ Deploy verificado: **$VERSAO** no ar em $BASE (health, raiz e login OK)."
+          texto="✅ Deploy verificado: **$VERSAO** no ar em $BASE (health, /app e login OK)."
           jq -n --arg c "$texto" '{content: $c}' > /tmp/discord.json
           code=$(curl -sS -o /tmp/discord.out -w '%{http_code}' \
             -H "Content-Type: application/json" \

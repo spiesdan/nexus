@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Prova do `scripts/ci/smoke-pos-deploy.sh` contra um alvo FALSO, em HTTP local.
+# Nada aqui toca a produção: o servidor é um `python3` descartável em
+# 127.0.0.1, e o script só aceita HTTP quando recebe `--permitir-http`, flag
+# que existe exclusivamente para este teste.
+#
+#   bash tests/shell/smoke-pos-deploy.test.sh
+#
+# O que está sob prova:
+#   1. Caminho feliz: health 200 com a versão certa, checks ok, /app 307 para
+#      /login?next=%2Fapp e /login com os três campos -> sai 0.
+#   2. Versão diferente da esperada -> sai != 0 e diz qual veio.
+#   3. http:// sem `--permitir-http` -> recusado antes de qualquer requisição.
+#   4. Host fora da allowlist -> recusado antes de qualquer requisição.
+#   5. Check do health fora de `ok` -> sai != 0 nomeando o check.
+#   6. /app sem 307 -> sai != 0.
+#   7. O workflow NUNCA passa `--permitir-http` e exige versão e allowlist.
+set -uo pipefail
+
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RAIZ="$(cd "$AQUI/../.." && pwd)"
+SCRIPT="$RAIZ/scripts/ci/smoke-pos-deploy.sh"
+WORKFLOW="$RAIZ/.github/workflows/smoke-pos-deploy.yml"
+
+FALHAS=0
+CASOS=0
+passou() { CASOS=$((CASOS + 1)); echo "ok   $*"; }
+falhou() { CASOS=$((CASOS + 1)); FALHAS=$((FALHAS + 1)); echo "FAIL $*"; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"; [ -n "${SERVIDOR:-}" ] && kill "$SERVIDOR" 2>/dev/null' EXIT
+
+# Servidor falso: `MODO` muda a resposta para exercitar cada falha.
+cat > "$TMP/servidor.py" <<'PY'
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+MODO = os.environ.get("MODO", "ok")
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        caminho = self.path.split("?")[0]
+        if caminho == "/api/v1/health":
+            checks = {c: {"status": "ok"} for c in
+                      ("supabase", "redis", "rate_limit", "waha", "mercos_import")}
+            if MODO == "check-ruim":
+                checks["waha"] = {"status": "down"}
+            corpo = json.dumps({
+                "data": {
+                    "status": "degraded" if MODO == "check-ruim" else "healthy",
+                    "version": "4.7.1",
+                    "checks": checks,
+                }
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+            return
+        if caminho == "/app":
+            self.send_response(200 if MODO == "app-200" else 307)
+            if MODO != "app-200":
+                self.send_header("Location", "http://127.0.0.1/login?next=%2Fapp")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if caminho == "/login":
+            corpo = b'<form><input type="email" name="email"><input type="password" name="password"><button>Entrar</button></form>'
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+PY
+
+# Porta livre sorteada pelo próprio sistema.
+PORTA="$(python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()
+PY
+)"
+BASE="http://127.0.0.1:$PORTA"
+
+subir() {
+  [ -n "${SERVIDOR:-}" ] && kill "$SERVIDOR" 2>/dev/null && wait "$SERVIDOR" 2>/dev/null
+  MODO="$1" python3 "$TMP/servidor.py" "$PORTA" &
+  SERVIDOR=$!
+  for _ in $(seq 1 50); do
+    curl -s -o /dev/null -m 1 "$BASE/api/v1/health" && return 0
+    sleep 0.1
+  done
+  echo "servidor falso não subiu"; exit 1
+}
+
+rodar() { # USO: rodar <versao> [flags extras...]
+  local versao="$1"; shift
+  bash "$SCRIPT" --url "$BASE" --versao "$versao" --allowlist "127.0.0.1" \
+    --permitir-http --timeout 3 "$@" 2>&1
+}
+
+# ── 1. Caminho feliz ────────────────────────────────────────────────────────
+subir ok
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+if [ "$(printf '%s' "$SAIDA" | tail -n1)" = "rc=0" ]; then
+  passou "caminho feliz sai 0"
+else
+  falhou "caminho feliz deveria sair 0: $(printf '%s' "$SAIDA" | tail -3)"
+fi
+printf '%s' "$SAIDA" | grep -q 'sidecar fiscal: NÃO MEDIDO' \
+  && passou "relatório declara o sidecar fiscal como não medido" \
+  || falhou "relatório não declara o sidecar fiscal"
+
+# ── 2. Versão diferente ─────────────────────────────────────────────────────
+SAIDA="$(rodar 9.9.9; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "versão diferente reprova" || falhou "versão diferente passou"
+printf '%s' "$SAIDA" | grep -q "é diferente da esperada '9.9.9'" \
+  && passou "mensagem aponta a versão esperada" || falhou "mensagem sem a versão esperada"
+
+# ── 3. http:// sem a flag de teste ──────────────────────────────────────────
+SAIDA="$(bash "$SCRIPT" --url "$BASE" --versao 4.7.1 --allowlist "127.0.0.1" --timeout 3 2>&1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "http sem --permitir-http reprova" || falhou "http sem flag passou"
+printf '%s' "$SAIDA" | grep -q "só https é aceito" \
+  && passou "recusa cita o esquema" || falhou "recusa sem mensagem de esquema"
+
+# ── 4. Host fora da allowlist ───────────────────────────────────────────────
+SAIDA="$(bash "$SCRIPT" --url "$BASE" --versao 4.7.1 --allowlist "outro.host" \
+  --permitir-http --timeout 3 2>&1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "host fora da allowlist reprova" || falhou "host fora da allowlist passou"
+printf '%s' "$SAIDA" | grep -q "fora da allowlist" \
+  && passou "recusa cita a allowlist" || falhou "recusa sem mensagem de allowlist"
+
+# ── 5. Check do health fora de ok ───────────────────────────────────────────
+subir check-ruim
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "check fora de ok reprova" || falhou "check fora de ok passou"
+printf '%s' "$SAIDA" | grep -q "waha=down" \
+  && passou "mensagem nomeia o check e o estado" || falhou "mensagem não nomeia o check"
+
+# ── 6. /app sem 307 ─────────────────────────────────────────────────────────
+subir app-200
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/app sem 307 reprova" || falhou "/app 200 passou"
+printf '%s' "$SAIDA" | grep -q "esperado 307" \
+  && passou "mensagem diz o status esperado" || falhou "mensagem sem o 307"
+
+# ── 7. O workflow não pode afrouxar o que o teste afrouxa ───────────────────
+grep -q -- '--permitir-http' "$WORKFLOW" \
+  && falhou "workflow passa --permitir-http (só o teste pode)" \
+  || passou "workflow não usa --permitir-http"
+grep -q '^      versao:' "$WORKFLOW" && grep -q 'required: true' "$WORKFLOW" \
+  && passou "versão esperada é obrigatória no workflow" \
+  || falhou "versão esperada não consta como obrigatória"
+grep -q 'allowlist' "$WORKFLOW" \
+  && passou "workflow declara allowlist" || falhou "workflow sem allowlist"
+grep -q -- '--allowlist' "$WORKFLOW" \
+  && passou "workflow passa a allowlist para o script" \
+  || falhou "workflow não passa --allowlist (guard inútil)"
+grep -q 'digest_esperado' "$WORKFLOW" \
+  && passou "workflow compara o digest da tag" || falhou "workflow sem digest"
+
+# ── 8. Aviso de não cobertura no workflow ───────────────────────────────────
+grep -q 'sidecar fiscal: NÃO MEDIDO' "$WORKFLOW" \
+  && passou "workflow escreve a não cobertura do sidecar" \
+  || falhou "workflow não declara a não cobertura do sidecar"
+
+echo
+if [ "$FALHAS" -eq 0 ]; then
+  echo "smoke-pos-deploy: $CASOS/$CASOS ok"
+else
+  echo "smoke-pos-deploy: $FALHAS de $CASOS falharam"
+  exit 1
+fi

@@ -145,8 +145,15 @@ commit → push → PR → merge na main → CI publica imagem → VPS puxa
 
 A prova de que a versão publicada está no ar é o workflow
 [`smoke-pos-deploy.yml`](../../.github/workflows/smoke-pos-deploy.yml) —
-**somente leitura e sem secret**: `/api/v1/health` com `version` igual à tag,
-`/` em 307, `/login` em 200 e, quando informado, `/saude` do sidecar fiscal.
+**somente leitura e sem secret**: `/api/v1/health` com `version` igual à tag e
+todos os checks `ok`, `/app` em 307 para `/login?next=%2Fapp`, `/login` em 200
+com os três campos, `/` em 307/308, e o digest da tag conferido no GHCR. A URL
+só é aceita em `https` e com o host na allowlist do próprio workflow.
+
+O `/saude` do sidecar fiscal só entra quando `sidecar_url` é informada — ele não
+é publicado no domínio, e o resumo escreve que ficou **não medido**. A jornada
+de usuário também não é medida aqui: para isso existe o `e2e-pos-deploy`, que
+usa os secrets do alvo.
 
 O `e2e-pos-deploy` exigia os cinco secrets `E2E_*` — incluindo a service role,
 que ignora RLS — num repositório **público**, e semeava fixtures no banco de
