@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ajusteDaNotaSchema, extrasFiscaisSchema } from "@/lib/schemas/fiscal";
 
@@ -6,6 +6,7 @@ import {
   aplicarAjusteNosItens,
   descreverAjuste,
   notaEditavel,
+  salvarAjustesDaNota,
   type ItemDaNota,
 } from "./ajustes-da-nota";
 import { montarDestinatario, type ContatoFiscal } from "./destinatario-da-nota";
@@ -238,5 +239,95 @@ describe("descreverAjuste", () => {
     expect(texto).toContain("destinatário: IE");
     expect(texto).toContain("1 item: NCM");
     expect(texto).toContain("informações complementares");
+  });
+});
+
+/**
+ * "CORRIGIR E REENVIAR" É A OUTRA PORTA PARA A EMISSÃO (#1225).
+ *
+ * O botão de retry e o "reenviar" da tela de correção levam a nota para
+ * `em_emissao` — as duas criam documento novo no fisco. Se a SEFAZ já autorizou
+ * a nota e só a resposta se perdeu (timeout), reenviar emite uma SEGUNDA NF-e
+ * para o mesmo número. O teste fixa que a trava roda antes do job nascer.
+ */
+vi.mock("./eventos", () => ({
+  carregarContextoSped: vi.fn(async () => ({ orgId: "org-1" })),
+  motivoDeNaoTransmitir: vi.fn(() => null),
+}));
+vi.mock("./trava-de-consulta", () => ({
+  relerNotaAntesDeAgir: vi.fn(async () => ({
+    decisao: "recusar",
+    codigo: "fiscal_situacao_divergente",
+    status: 409,
+    mensagem: "A nota consta AUTORIZADA no provedor (cStat 100: Autorizado).",
+  })),
+  temChaveParaConsultar: vi.fn(() => true),
+}));
+
+function clienteFalso(chamadas: string[]) {
+  const builder = (tabela: string) => {
+    let op = "select";
+    const q: Record<string, unknown> = {};
+    q.select = () => q;
+    for (const nome of ["eq", "in", "order", "limit", "is", "not"]) q[nome] = () => q;
+    q.update = () => {
+      op = "update";
+      chamadas.push(`${tabela}:update`);
+      return q;
+    };
+    q.insert = () => {
+      op = "insert";
+      chamadas.push(`${tabela}:insert`);
+      return q;
+    };
+    const responder = () => {
+      if (tabela === "invoices" && op === "select") {
+        return {
+          data: {
+            id: "nota-1",
+            status: "erro",
+            order_id: null,
+            extras_fiscais: null,
+            chave_acesso: "42261135233142000183550010000046411361083248",
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    };
+    q.maybeSingle = () => Promise.resolve(responder());
+    q.single = () => Promise.resolve(responder());
+    q.then = (ok: unknown, err: unknown) =>
+      Promise.resolve(responder()).then(ok as never, err as never);
+    return q;
+  };
+  return { from: builder } as never;
+}
+
+describe("salvarAjustesDaNota — reenviar com nota já autorizada no fisco", () => {
+  it("recusa com código próprio e NÃO enfileira outro job de emissão", async () => {
+    const chamadas: string[] = [];
+    const fake = clienteFalso(chamadas);
+
+    await expect(
+      salvarAjustesDaNota({
+        supabase: fake,
+        admin: fake,
+        orgId: "org-1",
+        userId: "user-1",
+        requestId: "req-1",
+        invoiceId: "nota-1",
+        ajuste: {
+          itens: [{ order_item_id: "item-1", ncm: "56012110" }],
+          aplicar_no_cadastro: false,
+          reenviar: true,
+        },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "fiscal_situacao_divergente",
+    });
+
+    expect(chamadas).not.toContain("fiscal_jobs:insert");
   });
 });

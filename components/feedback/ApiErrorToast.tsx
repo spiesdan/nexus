@@ -130,6 +130,11 @@ export const COPY: Record<string, { variant: Variant; msg?: string }> = {
   // descrição leva só o requestId — e o operador perderia a informação que
   // precisa. É o mesmo combinado das entradas da agenda acima.
   fiscal_nao_configurado: { variant: "warning" },
+
+  // O provedor contradiz o banco (nota já cancelada/denegada/autorizada lá).
+  // Âmbar, não vermelho: nada quebrou — a situação mudou, e a rota diz o cStat
+  // e o que fazer. Sem `msg` para o texto da rota chegar inteiro à tela.
+  fiscal_situacao_divergente: { variant: "warning" },
 };
 
 /**

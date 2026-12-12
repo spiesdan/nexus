@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { carregarContextoSped, motivoDeNaoTransmitir } from "@/lib/fiscal/eventos";
+import { relerNotaAntesDeAgir } from "@/lib/fiscal/trava-de-consulta";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,6 +20,14 @@ vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/fiscal/eventos", () => ({
+  carregarContextoSped: vi.fn(),
+  motivoDeNaoTransmitir: vi.fn(() => null),
+}));
+vi.mock("@/lib/fiscal/trava-de-consulta", () => ({
+  relerNotaAntesDeAgir: vi.fn(),
+  temChaveParaConsultar: vi.fn((c: string | null) => /^\d{44}$/.test(c ?? "")),
+}));
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const NOTA_ID = "11111111-1111-4111-8111-111111111111";
@@ -63,6 +73,7 @@ function builder(tabela: string, respostas: Record<string, unknown>) {
 
 function montar(over: {
   statusDaNota: string;
+  chave?: string | null;
   job?: { id: string; status: string; updated_at: string } | null;
   casDoJobPerde?: boolean;
   casDaNotaPerde?: boolean;
@@ -76,7 +87,7 @@ function montar(over: {
     from: (tabela: string) =>
       builder(tabela, {
         "invoices:select": {
-          data: { id: NOTA_ID, status: over.statusDaNota },
+          data: { id: NOTA_ID, status: over.statusDaNota, chave_acesso: over.chave ?? null },
           error: null,
         },
         "invoices:update": over.casDaNotaPerde
@@ -114,6 +125,9 @@ beforeEach(() => {
     org: { orgId: ORG_ID },
     user: { id: "user-1" },
   } as never);
+  vi.mocked(carregarContextoSped).mockResolvedValue({ orgId: ORG_ID } as never);
+  vi.mocked(motivoDeNaoTransmitir).mockReturnValue(null);
+  vi.mocked(relerNotaAntesDeAgir).mockResolvedValue({ decisao: "seguir" } as never);
 });
 
 describe("reemitir", () => {
@@ -200,5 +214,53 @@ describe("reemitir", () => {
     const res = await reemitir();
     expect(res.status).toBe(422);
     expect(chamadas).toHaveLength(0);
+  });
+});
+
+/**
+ * A TRAVA "RELER ANTES DE DEVOLVER À FILA" (#1225).
+ *
+ * A nota em `erro` pode já existir autorizada no fisco: foi o timeout que
+ * matou o job depois de a SEFAZ aceitar. Reenfileirar essa nota emite uma
+ * segunda NF-e para o mesmo número. Os testes abaixo provam que a consulta
+ * acontece antes de qualquer escrita e que a situação divergente não entra
+ * na fila.
+ */
+const CHAVE = "42261135233142000183550010000046411361083248";
+
+describe("reemitir — reler antes de devolver à fila", () => {
+  it("autorizada no provedor não volta para a fila: 409 próprio e nada escrito", async () => {
+    vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
+      decisao: "recusar",
+      codigo: "fiscal_situacao_divergente",
+      status: 409,
+      mensagem:
+        "A nota consta AUTORIZADA no provedor (cStat 100: Autorizado o uso da NF-e). Reemitir emitiria uma segunda NF-e para o mesmo número.",
+    } as never);
+    montar({ statusDaNota: "erro", chave: CHAVE });
+
+    const res = await reemitir();
+    expect(res.status).toBe(409);
+    const corpo = (await res.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("fiscal_situacao_divergente");
+
+    expect(relerNotaAntesDeAgir).toHaveBeenCalledWith(expect.anything(), CHAVE, "reemitir");
+    expect(chamadas).toHaveLength(0);
+  });
+
+  it("217 (não consta) libera o retry normal de uma rejeição", async () => {
+    montar({ statusDaNota: "erro", chave: CHAVE });
+
+    const res = await reemitir();
+    expect(res.status).toBe(201);
+    expect(chamadas.some((c) => c.tabela === "fiscal_jobs" && c.op === "insert")).toBe(true);
+  });
+
+  it("sem chave de acesso não há o que consultar: a fila anda como antes", async () => {
+    montar({ statusDaNota: "erro", chave: null });
+
+    const res = await reemitir();
+    expect(res.status).toBe(201);
+    expect(relerNotaAntesDeAgir).not.toHaveBeenCalled();
   });
 });
