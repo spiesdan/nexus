@@ -181,6 +181,17 @@ grep -q 'sidecar fiscal: NÃO MEDIDO' "$WORKFLOW" \
   && passou "workflow escreve a não cobertura do sidecar" \
   || falhou "workflow não declara a não cobertura do sidecar"
 
+# ── 9. Não existe segundo input de URL ──────────────────────────────────────
+# O sidecar fiscal não é publicado no domínio: medido, a rota responde 307 na
+# borda. Um input de URL para ele seria um GET livre fora do guard de
+# https/allowlist — e sem uso real a partir do runner. Por isso ele não existe.
+grep -q '^      sidecar_url:' "$WORKFLOW" \
+  && falhou "workflow ainda declara sidecar_url (GET fora do guard)" \
+  || passou "workflow não declara sidecar_url"
+grep -q 'inputs\.sidecar' "$WORKFLOW" \
+  && falhou "workflow ainda referencia inputs.sidecar" \
+  || passou "workflow não referencia inputs.sidecar"
+
 echo
 if [ "$FALHAS" -eq 0 ]; then
   echo "smoke-pos-deploy: $CASOS/$CASOS ok"

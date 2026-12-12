@@ -150,10 +150,10 @@ todos os checks `ok`, `/app` em 307 para `/login?next=%2Fapp`, `/login` em 200
 com os três campos, `/` em 307/308, e o digest da tag conferido no GHCR. A URL
 só é aceita em `https` e com o host na allowlist do próprio workflow.
 
-O `/saude` do sidecar fiscal só entra quando `sidecar_url` é informada — ele não
-é publicado no domínio, e o resumo escreve que ficou **não medido**. A jornada
-de usuário também não é medida aqui: para isso existe o `e2e-pos-deploy`, que
-usa os secrets do alvo.
+O sidecar fiscal **não é medido** aqui e não tem input de URL: ele não é
+publicado no domínio, e um input livre seria um GET fora do guard de
+https/allowlist. O resumo escreve isso. A jornada de usuário também não é medida
+aqui: para isso existe o `e2e-pos-deploy`, que usa os secrets do alvo.
 
 O `e2e-pos-deploy` exigia os cinco secrets `E2E_*` — incluindo a service role,
 que ignora RLS — num repositório **público**, e semeava fixtures no banco de

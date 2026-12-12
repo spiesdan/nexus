@@ -17,8 +17,10 @@ name: smoke-pos-deploy
 #   3. /login                  → 200 e os três campos (e-mail, senha, "Entrar").
 #   4. / (raiz)                → 307/308 (roteamento vivo).
 #   5. Digest da tag no GHCR   → existe; comparado quando `digest_esperado` vem.
-#   6. /saude do sidecar       → 200 quando `sidecar_url` é informada. Sem ela,
-#                                o resumo escreve que NÃO foi medido.
+#
+# O sidecar fiscal NÃO entra: ele não é publicado no domínio (a rota responde
+# 307 na borda), então um input de URL para ele só criaria um GET livre, fora
+# do guard de https/allowlist. O resumo escreve que ele não foi medido.
 #
 # A suíte `critical` continua rodando no `e2e.yml`, contra um Supabase efêmero
 # que o próprio CI sobe. O que se perde aqui é a jornada completa contra a
@@ -31,11 +33,14 @@ name: smoke-pos-deploy
 #   allowlist        hosts aceitos (vírgula). URL livre sem allowlist vira GET
 #                    para onde quem disparou quiser; a lista mora aqui.
 #   digest_esperado  opcional — `sha256:…` do `docker image inspect` no servidor.
-#   sidecar_url      opcional — /saude do sidecar, quando acessível.
+#
+# Toda URL de entrada passa por https + allowlist. Não existe segundo input de
+# URL: o sidecar fiscal não é publicado no domínio e não é medido aqui.
 #
 # ═══ O QUE ELE NÃO PROVA ═══
 #
-#   - sidecar fiscal: NÃO MEDIDO por padrão (não é publicado no domínio);
+#   - sidecar fiscal: NÃO MEDIDO (não é publicado no domínio, e não há input
+#     de URL para ele — de propósito);
 #   - jornada de usuário: NÃO MEDIDA (é o `e2e-pos-deploy`);
 #   - conteúdo do banco: nada aqui lê tabela.
 #
@@ -68,10 +73,6 @@ on:
         description: "Repositório da imagem no GHCR (sem o host)."
         required: false
         default: "spiesdan/nexus"
-        type: string
-      sidecar_url:
-        description: "URL do /saude do sidecar fiscal (opcional; não é publicado no domínio)."
-        required: false
         type: string
 
 permissions:
@@ -176,34 +177,17 @@ jobs:
             echo "digest confere com o esperado."
           fi
 
-      - name: Sidecar fiscal (quando informado)
-        if: inputs.sidecar_url != ''
-        env:
-          SIDECAR: ${{ inputs.sidecar_url }}
-        run: |
-          set -euo pipefail
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "$SIDECAR")
-          echo "sidecar → $code"
-          if [ "$code" != "200" ]; then
-            echo "::error::/saude do sidecar respondeu $code (esperado 200)"
-            exit 1
-          fi
-          echo "| Sidecar fiscal | 200 (\`$SIDECAR\`) |" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Resumo
         env:
           VERSAO: ${{ inputs.versao }}
           BASE: ${{ inputs.url }}
-          SIDECAR: ${{ inputs.sidecar_url }}
         run: |
           set -euo pipefail
           {
             echo ""
             echo "**Versão $VERSAO medida em $BASE.**"
-            if [ -z "${SIDECAR// /}" ]; then
-              echo ""
-              echo "**sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio).**"
-            fi
+            echo ""
+            echo "**sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio, sem input de URL para ele).**"
             echo "**Jornada de usuário: NÃO MEDIDA aqui — isso é o \`e2e-pos-deploy\`, que usa os secrets do alvo.**"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "instalação servindo a versão $VERSAO"
