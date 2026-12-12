@@ -96,3 +96,29 @@ describe("decidirPelaSituacao — cancelar", () => {
     expect(d.mensagem).toContain("DENEGADA");
   });
 });
+
+describe("decidirPelaSituacao — carta de correção", () => {
+  it("100 libera", () => {
+    expect(decidirPelaSituacao("carta_correcao", leitura("100"))).toEqual({ decisao: "seguir" });
+  });
+
+  it("101 recusa: não há o que corrigir em nota cancelada", () => {
+    const d = decidirPelaSituacao("carta_correcao", leitura("101"));
+    expect(d.decisao).toBe("recusar");
+    if (d.decisao !== "recusar") return;
+    expect(d.mensagem).toContain("CANCELADA");
+  });
+
+  it("217 recusa: a CC-e seria rejeitada por chave inexistente", () => {
+    const d = decidirPelaSituacao("carta_correcao", leitura("217"));
+    expect(d.decisao).toBe("recusar");
+    if (d.decisao !== "recusar") return;
+    expect(d.mensagem).toContain("não reconhece");
+  });
+
+  it("nunca devolve concluir_local: só o cancelamento tem esse desfecho", () => {
+    for (const cstat of ["100", "101", "110", "217", "999"]) {
+      expect(decidirPelaSituacao("carta_correcao", leitura(cstat)).decisao).not.toBe("concluir_local");
+    }
+  });
+});
