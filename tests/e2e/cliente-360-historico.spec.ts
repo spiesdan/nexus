@@ -88,10 +88,25 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   await expect(historico).toContainText("Página 1 de 2");
   await expect(historico).not.toContainText(rotuloDoPedido(rascunho.numero));
 
+  // A página aberta é anunciada como atual; a outra não. Sem isso, leitor de
+  // tela ouve dois links iguais e não sabe onde está.
+  const paginacao = page.getByRole("navigation", { name: "Paginação do histórico" });
+  await expect(paginacao.getByRole("link", { name: "Página 1", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    paginacao.getByRole("link", { name: "Página 2", exact: true }),
+  ).not.toHaveAttribute("aria-current", "page");
+
   await historico.getByRole("link", { name: "Próxima" }).click();
   await page.waitForURL(/compras=2/);
   await expect(page.getByTestId("visao-historico").locator("tbody tr")).toHaveCount(2);
   await expect(page.getByTestId("visao-historico")).toContainText("Página 2 de 2");
+  await expect(paginacao.getByRole("link", { name: "Página 2", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
   // Página fora do intervalo: cai na última válida, não no vazio.
   await page.goto(`/app/contacts/${contatoId}?compras=99`);
