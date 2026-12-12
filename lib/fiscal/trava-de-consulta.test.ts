@@ -72,3 +72,27 @@ describe("decidirPelaSituacao — reemitir", () => {
     expect(decidirPelaSituacao("reemitir", leitura("SEFAZ_217"))).toEqual({ decisao: "seguir" });
   });
 });
+
+describe("decidirPelaSituacao — cancelar", () => {
+  it("100 (autorizada) libera a transmissão", () => {
+    expect(decidirPelaSituacao("cancelar", leitura("100"))).toEqual({ decisao: "seguir" });
+  });
+
+  it("217 (não consta) NÃO bloqueia: cancelamento local é o estado certo", () => {
+    expect(decidirPelaSituacao("cancelar", leitura("217"))).toEqual({ decisao: "seguir" });
+  });
+
+  it("101 (já cancelada no provedor) alinha o banco sem transmitir de novo", () => {
+    const d = decidirPelaSituacao("cancelar", leitura("101"));
+    expect(d.decisao).toBe("concluir_local");
+    if (d.decisao !== "concluir_local") return;
+    expect(d.motivo).toContain("cancelada no provedor");
+  });
+
+  it("110 (denegada) recusa: cancelamento não se aplica a documento denegado", () => {
+    const d = decidirPelaSituacao("cancelar", leitura("110"));
+    expect(d.decisao).toBe("recusar");
+    if (d.decisao !== "recusar") return;
+    expect(d.mensagem).toContain("DENEGADA");
+  });
+});
