@@ -413,6 +413,50 @@ export async function salvarAjustesDaNota(input: {
     );
   }
 
+  // ── Reenviar: validar ANTES de gravar ────────────────────────────────────
+  //
+  // A correção é gravada logo abaixo. Se a transição ou a releitura no
+  // provedor fossem checadas depois, a pessoa receberia o 409 com a nota (e o
+  // cadastro) já alterados — e quem recebe erro acha que nada foi salvo,
+  // podendo repetir a edição. As duas checagens vêm antes de qualquer escrita;
+  // job e status só entram depois de a correção gravar.
+  if (ajuste.reenviar) {
+    if (!podeTransitar(nota.status, "em_emissao")) {
+      throw new ApiError(
+        422,
+        "validation_failed",
+        { requestId },
+        requestId,
+        `Nota ${nota.status} não pode voltar para emissão.`,
+      );
+    }
+    // ─── RELER ANTES DE MANDAR DE NOVO ──────────────────────────────────
+    //
+    // "Corrigir e reenviar" é a outra porta para a emissão (além do botão de
+    // retry). Se a nota já existe autorizada no fisco — timeout depois da
+    // autorização, que é o caso clássico — reenviar emite uma SEGUNDA NF-e
+    // para o mesmo número. Sem chave ou sem emissor real não há o que
+    // consultar: segue.
+    if (nota.chave_acesso && temChaveParaConsultar(nota.chave_acesso)) {
+      const contexto = await carregarContextoSped(orgId);
+      const bloqueio = contexto
+        ? motivoDeNaoTransmitir(contexto)
+        : "Sem configuração fiscal para a organização.";
+      if (contexto && !bloqueio) {
+        const decisao = await relerNotaAntesDeAgir(contexto, nota.chave_acesso, "reemitir");
+        if (decisao.decisao === "recusar") {
+          throw new ApiError(
+            decisao.status,
+            decisao.codigo,
+            { requestId },
+            requestId,
+            decisao.mensagem,
+          );
+        }
+      }
+    }
+  }
+
   const extrasAnterior: ExtrasFiscais = nota.extras_fiscais ?? {};
   const novoExtras: ExtrasFiscais = { ...extrasAnterior };
 
@@ -541,41 +585,6 @@ export async function salvarAjustesDaNota(input: {
   let status = nota.status;
   let reenviado = false;
   if (ajuste.reenviar) {
-    if (!podeTransitar(nota.status, "em_emissao")) {
-      throw new ApiError(
-        422,
-        "validation_failed",
-        { requestId },
-        requestId,
-        `Nota ${nota.status} não pode voltar para emissão.`,
-      );
-    }
-    // ─── RELER ANTES DE MANDAR DE NOVO ──────────────────────────────────
-    //
-    // "Corrigir e reenviar" é a outra porta para a emissão (além do botão de
-    // retry). Se a nota já existe autorizada no fisco — timeout depois da
-    // autorização, que é o caso clássico — reenviar emite uma SEGUNDA NF-e
-    // para o mesmo número. A trava consulta o provedor aqui, antes de o job
-    // nascer, e recusa com código próprio quando a situação divergir.
-    // Sem chave ou sem emissor real não há o que consultar: segue.
-    if (nota.chave_acesso && temChaveParaConsultar(nota.chave_acesso)) {
-      const contexto = await carregarContextoSped(orgId);
-      const bloqueio = contexto
-        ? motivoDeNaoTransmitir(contexto)
-        : "Sem configuração fiscal para a organização.";
-      if (contexto && !bloqueio) {
-        const decisao = await relerNotaAntesDeAgir(contexto, nota.chave_acesso, "reemitir");
-        if (decisao.decisao === "recusar") {
-          throw new ApiError(
-            decisao.status,
-            decisao.codigo,
-            { requestId },
-            requestId,
-            decisao.mensagem,
-          );
-        }
-      }
-    }
     const { error: erroJob } = await supabase.from("fiscal_jobs").insert({
       organization_id: orgId,
       invoice_id: invoiceId,
