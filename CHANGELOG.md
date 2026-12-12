@@ -8,6 +8,19 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.7.2] — 2026-12-12
+
+### Adicionado
+
+- **O deploy ganha uma prova barata de que a versão nova responde** Depois de cada atualização, um workflow manual confere em segundos, sem usar
+  segredo nenhum e sem escrever nada no alvo, que a instalação responde: a
+  versão do health é a que se espera, todos os checks estão ok, `/app` manda
+  para o login e a tela de login renderiza.
+
+  O que ele não mede fica escrito no relatório: o sidecar fiscal não é
+  publicado no domínio, e a jornada de usuário continua sendo do teste
+  pós-deploy com os secrets do alvo. Nada muda para quem usa o sistema.
+
 ## [4.7.1] — 2026-12-12
 
 ### Alterado
@@ -10841,7 +10854,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.2...HEAD
+[4.7.2]: https://github.com/spiesdan/nexus/compare/v4.7.1...v4.7.2
 [4.7.1]: https://github.com/spiesdan/nexus/compare/v4.7.0...v4.7.1
 [4.7.0]: https://github.com/spiesdan/nexus/compare/v4.6.2...v4.7.0
 [4.6.2]: https://github.com/spiesdan/nexus/compare/v4.6.1...v4.6.2
