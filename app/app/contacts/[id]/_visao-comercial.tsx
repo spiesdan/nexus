@@ -272,6 +272,30 @@ function ProdutosRecorrentes({
   );
 }
 
+/**
+ * Números de página que o rodapé mostra: até cinco, centrados na atual, com
+ * primeira e última quando a janela não as alcança. Sem isso, um cliente com
+ * 40 páginas viraria 40 alvos no celular.
+ */
+function paginasDaJanela(atual: number, total: number): (number | "gap")[] {
+  const JANELA = 5;
+  if (total <= JANELA) return Array.from({ length: total }, (_, i) => i + 1);
+  const inicio = Math.min(Math.max(1, atual - 2), total - JANELA + 1);
+  const janela = Array.from({ length: JANELA }, (_, i) => inicio + i);
+  const paginas: (number | "gap")[] = [];
+  if (janela[0]! > 1) {
+    paginas.push(1);
+    if (janela[0]! > 2) paginas.push("gap");
+  }
+  paginas.push(...janela);
+  const ultima = janela[janela.length - 1]!;
+  if (ultima < total) {
+    if (ultima < total - 1) paginas.push("gap");
+    paginas.push(total);
+  }
+  return paginas;
+}
+
 function HistoricoDeCompras({
   contactId,
   compras,
@@ -413,45 +437,64 @@ function HistoricoDeCompras({
       {compras.compras.length > 0 ? (
         <nav
           aria-label={t("Paginação do histórico")}
-          className="mt-3 flex items-center justify-between gap-2"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2"
         >
-          {totalPaginas > 1 ? (
-            <Link
-              href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
-              aria-disabled={compras.pagina <= 1}
-              className={cn(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
-                compras.pagina <= 1 && "pointer-events-none opacity-50",
-              )}
-            >
-              {t("Anterior")}
-            </Link>
-          ) : (
-            <span />
-          )}
-          <span className="text-center text-xs text-text-subtle tabular-nums">
+          <span className="text-xs text-text-subtle tabular-nums">
             {primeiroDaPagina}–{ultimoDaPagina} {t("de")} {compras.total}
-            <span className="mx-1 hidden sm:inline" aria-hidden>
-              ·
-            </span>
-            <span className="block sm:inline">
-              {t("Página")} {compras.pagina} {t("de")} {totalPaginas}
-            </span>
+          </span>
+          <span className="sr-only">
+            {t("Página")} {compras.pagina} {t("de")} {totalPaginas}
           </span>
           {totalPaginas > 1 ? (
-            <Link
-              href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
-              aria-disabled={compras.pagina >= totalPaginas}
-              className={cn(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
-                compras.pagina >= totalPaginas && "pointer-events-none opacity-50",
+            <ul className="flex flex-wrap items-center justify-center gap-1">
+              <li>
+                <Link
+                  href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
+                  aria-disabled={compras.pagina <= 1}
+                  className={cn(
+                    "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+                    compras.pagina <= 1 && "pointer-events-none opacity-50",
+                  )}
+                >
+                  {t("Anterior")}
+                </Link>
+              </li>
+              {paginasDaJanela(compras.pagina, totalPaginas).map((pagina, indice) =>
+                pagina === "gap" ? (
+                  <li key={`gap-${indice}`} aria-hidden className="px-0.5 text-xs text-text-subtle">
+                    …
+                  </li>
+                ) : (
+                  <li key={pagina}>
+                    <Link
+                      href={`/app/contacts/${contactId}?compras=${pagina}`}
+                      aria-label={`${t("Página")} ${pagina}`}
+                      aria-current={pagina === compras.pagina ? "page" : undefined}
+                      className={cn(
+                        "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm tabular-nums",
+                        pagina === compras.pagina &&
+                          "border-accent-ink bg-accent/10 font-semibold text-accent-ink",
+                      )}
+                    >
+                      {pagina}
+                    </Link>
+                  </li>
+                ),
               )}
-            >
-              {t("Próxima")}
-            </Link>
-          ) : (
-            <span />
-          )}
+              <li>
+                <Link
+                  href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
+                  aria-disabled={compras.pagina >= totalPaginas}
+                  className={cn(
+                    "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
+                    compras.pagina >= totalPaginas && "pointer-events-none opacity-50",
+                  )}
+                >
+                  {t("Próxima")}
+                </Link>
+              </li>
+            </ul>
+          ) : null}
         </nav>
       ) : null}
     </section>
