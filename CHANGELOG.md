@@ -8,6 +8,46 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.7.1] — 2026-12-12
+
+### Alterado
+
+- **Pedidos com seleção do dia, alvo maior e atalhos de período marcados** Na visão de cartões de Pedidos, cada dia ganhou a caixa "selecionar todos": um
+  clique marca os pedidos daquele dia e, se parte deles já estiver marcada, a
+  caixa aparece no estado misto. A barra de ações em massa anuncia quantos estão
+  selecionados para leitores de tela.
+
+  As caixas de seleção passaram a ter área de toque de 24 pixels, e a linha
+  selecionada ganha fundo próprio. Ao navegar pelo teclado, o contorno de foco
+  passa a envolver a linha inteira, não só o número do pedido.
+
+  Em "Período", os atalhos Hoje, Ontem e Últimos 7 dias viraram botões agrupados,
+  e o intervalo que está na tela fica marcado. As datas continuam nos campos
+  nativos de data.
+
+### Corrigido
+
+- **Retransmitir carta de correção sem emissor não empilha eventos** Antes, cada clique em "Retransmitir" com a configuração fiscal ausente gravava
+  um evento novo na trilha da nota, mesmo sem nada ter ido à SEFAZ. Agora a
+  retransmissão recusa na hora, sem gravar evento e sem guardar a chave de
+  idempotência; a criação da carta continua registrando por que ela ficou local.
+
+- **e2e do RBAC espera a janela de MFA em vez de estourar** O login de admin da matriz de papéis tinha um TOTP próprio que não conhecia o
+  teto de verificações por usuário. Quando a suíte já tinha gastado as 10
+  verificações da janela de 5 minutos, a tela desabilitava os dígitos e o teste
+  queimava 30 segundos tentando clicar neles, em vez de esperar.
+
+  Agora esse spec usa o login de admin canônico da suíte, que reconhece o aviso
+  "Muitas tentativas", espera a janela liberar e estende o timeout do teste. A
+  espera deixa uma linha no log (`mfa_locked em admin — aguardando Ns na janela
+  ...`), para o próximo vermelho mostrar o mecanismo em vez de "failed after 2
+  attempts".
+
+  O teto do passo de e2e no CI sobe de 50 para 70 minutos, e o do job de 60 para
+  80. A suíte verde medida é de 38m26s a 38m54s; até 3 esperas de janela de MFA
+  (346s de suíte parada cada) levam o pior caso a cerca de 56 minutos de suíte e
+  63 minutos de job. Nenhum comportamento de produto mudou.
+
 ## [4.7.0] — 2026-12-11
 
 ### Adicionado
@@ -10801,7 +10841,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.1...HEAD
+[4.7.1]: https://github.com/spiesdan/nexus/compare/v4.7.0...v4.7.1
 [4.7.0]: https://github.com/spiesdan/nexus/compare/v4.6.2...v4.7.0
 [4.6.2]: https://github.com/spiesdan/nexus/compare/v4.6.1...v4.6.2
 [4.6.1]: https://github.com/spiesdan/nexus/compare/v4.6.0...v4.6.1
