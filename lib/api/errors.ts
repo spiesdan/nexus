@@ -179,6 +179,19 @@ export const ApiErrorCodes = {
   fiscal_nao_configurado: "fiscal_nao_configurado",
 
   /**
+   * O PROVEDOR CONTRADIZ O BANCO — e transmitir sobre isso duplicaria documento.
+   *
+   * Medido na #1225: a linha `invoices` pode estar velha (autorização chegou
+   * depois do último drain, cancelamento saiu por outra via) e a consulta
+   * pode devolver 101, 110 ou 100 onde o app acha que há o que fazer. O código
+   * é próprio porque isto NÃO é validação de formulário nem queda de serviço:
+   * é conflito de estado entre app e fisco, e a resposta diz o cStat e o que
+   * fazer. Reaproveitar `validation_failed` faria a tela pintar "dados
+   * inválidos" num caso em que os dados estão certos e a situação mudou.
+   */
+  fiscal_situacao_divergente: "fiscal_situacao_divergente",
+
+  /**
    * COBRANÇA SAAS — a instalação existe sem Stripe e a tela precisa dizer isso.
    *
    * Separado de `upstream_unavailable` pela mesma razão do fiscal: não é o

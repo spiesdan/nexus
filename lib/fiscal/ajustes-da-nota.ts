@@ -47,6 +47,8 @@ import {
 } from "./destinatario-da-nota";
 import { podeTransitar } from "./fila";
 import { resolverProdutosDosItens } from "./produto-do-item";
+import { carregarContextoSped, motivoDeNaoTransmitir } from "./eventos";
+import { relerNotaAntesDeAgir, temChaveParaConsultar } from "./trava-de-consulta";
 
 /** Estados em que a nota ainda pode ser corrigida: o documento não saiu. */
 export const STATUS_EDITAVEIS = ["erro", "pendente"] as const;
@@ -387,12 +389,18 @@ export async function salvarAjustesDaNota(input: {
 
   const { data: notaDb } = await supabase
     .from("invoices")
-    .select("id, status, order_id, extras_fiscais")
+    .select("id, status, order_id, extras_fiscais, chave_acesso")
     .eq("organization_id", orgId)
     .eq("id", invoiceId)
     .maybeSingle();
   const nota = notaDb as unknown as
-    | { id: string; status: string; order_id: string | null; extras_fiscais: ExtrasFiscais | null }
+    | {
+        id: string;
+        status: string;
+        order_id: string | null;
+        extras_fiscais: ExtrasFiscais | null;
+        chave_acesso: string | null;
+      }
     | null;
   if (!nota) throw new ApiError(404, "not_found", { requestId }, requestId, "Nota não encontrada.");
   if (!notaEditavel(nota.status)) {
@@ -403,6 +411,50 @@ export async function salvarAjustesDaNota(input: {
       requestId,
       `Nota ${nota.status} não aceita correção. Para uma nota autorizada, use carta de correção ou cancelamento.`,
     );
+  }
+
+  // ── Reenviar: validar ANTES de gravar ────────────────────────────────────
+  //
+  // A correção é gravada logo abaixo. Se a transição ou a releitura no
+  // provedor fossem checadas depois, a pessoa receberia o 409 com a nota (e o
+  // cadastro) já alterados — e quem recebe erro acha que nada foi salvo,
+  // podendo repetir a edição. As duas checagens vêm antes de qualquer escrita;
+  // job e status só entram depois de a correção gravar.
+  if (ajuste.reenviar) {
+    if (!podeTransitar(nota.status, "em_emissao")) {
+      throw new ApiError(
+        422,
+        "validation_failed",
+        { requestId },
+        requestId,
+        `Nota ${nota.status} não pode voltar para emissão.`,
+      );
+    }
+    // ─── RELER ANTES DE MANDAR DE NOVO ──────────────────────────────────
+    //
+    // "Corrigir e reenviar" é a outra porta para a emissão (além do botão de
+    // retry). Se a nota já existe autorizada no fisco — timeout depois da
+    // autorização, que é o caso clássico — reenviar emite uma SEGUNDA NF-e
+    // para o mesmo número. Sem chave ou sem emissor real não há o que
+    // consultar: segue.
+    if (nota.chave_acesso && temChaveParaConsultar(nota.chave_acesso)) {
+      const contexto = await carregarContextoSped(orgId);
+      const bloqueio = contexto
+        ? motivoDeNaoTransmitir(contexto)
+        : "Sem configuração fiscal para a organização.";
+      if (contexto && !bloqueio) {
+        const decisao = await relerNotaAntesDeAgir(contexto, nota.chave_acesso, "reemitir");
+        if (decisao.decisao === "recusar") {
+          throw new ApiError(
+            decisao.status,
+            decisao.codigo,
+            { requestId },
+            requestId,
+            decisao.mensagem,
+          );
+        }
+      }
+    }
   }
 
   const extrasAnterior: ExtrasFiscais = nota.extras_fiscais ?? {};
@@ -533,15 +585,6 @@ export async function salvarAjustesDaNota(input: {
   let status = nota.status;
   let reenviado = false;
   if (ajuste.reenviar) {
-    if (!podeTransitar(nota.status, "em_emissao")) {
-      throw new ApiError(
-        422,
-        "validation_failed",
-        { requestId },
-        requestId,
-        `Nota ${nota.status} não pode voltar para emissão.`,
-      );
-    }
     const { error: erroJob } = await supabase.from("fiscal_jobs").insert({
       organization_id: orgId,
       invoice_id: invoiceId,
