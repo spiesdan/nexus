@@ -2767,12 +2767,14 @@ export type Database = {
           caixa_peso_bruto_kg: number | null;
           categoria: string | null;
           categoria_id: string | null;
+          cclass_trib: string | null;
           cfop: string | null;
           codigo: string;
           comissao_pct: number | null;
           comprimento_cm: number | null;
           controla_estoque: boolean;
           created_at: string;
+          cst_ibscbs: string | null;
           custo_cents: number | null;
           descricao: string | null;
           destaque: boolean;
@@ -2790,6 +2792,8 @@ export type Database = {
           observacoes: string | null;
           organization_id: string;
           origem: string;
+          p_red_cbs: number | null;
+          p_red_ibs: number | null;
           peso_bruto_kg: number | null;
           preco_cents: number;
           preco_promocional_cents: number | null;
@@ -2808,12 +2812,14 @@ export type Database = {
           caixa_peso_bruto_kg?: number | null;
           categoria?: string | null;
           categoria_id?: string | null;
+          cclass_trib?: string | null;
           cfop?: string | null;
           codigo: string;
           comissao_pct?: number | null;
           comprimento_cm?: number | null;
           controla_estoque?: boolean;
           created_at?: string;
+          cst_ibscbs?: string | null;
           custo_cents?: number | null;
           descricao?: string | null;
           destaque?: boolean;
@@ -2831,6 +2837,8 @@ export type Database = {
           observacoes?: string | null;
           organization_id: string;
           origem?: string;
+          p_red_cbs?: number | null;
+          p_red_ibs?: number | null;
           peso_bruto_kg?: number | null;
           preco_cents: number;
           preco_promocional_cents?: number | null;
@@ -2849,12 +2857,14 @@ export type Database = {
           caixa_peso_bruto_kg?: number | null;
           categoria?: string | null;
           categoria_id?: string | null;
+          cclass_trib?: string | null;
           cfop?: string | null;
           codigo?: string;
           comissao_pct?: number | null;
           comprimento_cm?: number | null;
           controla_estoque?: boolean;
           created_at?: string;
+          cst_ibscbs?: string | null;
           custo_cents?: number | null;
           descricao?: string | null;
           destaque?: boolean;
@@ -2872,6 +2882,8 @@ export type Database = {
           observacoes?: string | null;
           organization_id?: string;
           origem?: string;
+          p_red_cbs?: number | null;
+          p_red_ibs?: number | null;
           peso_bruto_kg?: number | null;
           preco_cents?: number;
           preco_promocional_cents?: number | null;
@@ -6225,6 +6237,61 @@ export type Database = {
           },
         ];
       };
+      fiscal_rtc_aliquotas_sn: {
+        Row: {
+          aliquota_das: number;
+          anexo: number | null;
+          competencia: string;
+          created_at: string;
+          faixa: number | null;
+          fonte: string;
+          memoria_calculo: string;
+          observacao: string | null;
+          organization_id: string;
+          p_cbs_partilha: number;
+          p_cbs_sn: number;
+          p_ibs_partilha: number;
+          p_ibs_sn: number;
+          updated_at: string;
+        };
+        Insert: {
+          aliquota_das: number;
+          anexo?: number | null;
+          competencia: string;
+          created_at?: string;
+          faixa?: number | null;
+          fonte?: string;
+          memoria_calculo: string;
+          observacao?: string | null;
+          organization_id: string;
+          p_cbs_partilha: number;
+          p_ibs_partilha: number;
+          updated_at?: string;
+        };
+        Update: {
+          aliquota_das?: number;
+          anexo?: number | null;
+          competencia?: string;
+          created_at?: string;
+          faixa?: number | null;
+          fonte?: string;
+          memoria_calculo?: string;
+          observacao?: string | null;
+          organization_id?: string;
+          p_cbs_partilha?: number;
+          p_ibs_partilha?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fiscal_rtc_aliquotas_sn_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fiscal_settings: {
         Row: {
           ambiente: string;
@@ -6247,6 +6314,13 @@ export type Database = {
           numero_end: string | null;
           organization_id: string;
           provedor: string;
+          rtc_cativsn: string | null;
+          rtc_cclass_trib: string | null;
+          rtc_cst: string | null;
+          rtc_modo: string | null;
+          rtc_p_cbs: number | null;
+          rtc_p_ibs_mun: number | null;
+          rtc_p_ibs_uf: number | null;
           serie: string;
           uf: string | null;
           ultima_sincronizacao: string | null;
@@ -6275,6 +6349,13 @@ export type Database = {
           numero_end?: string | null;
           organization_id: string;
           provedor?: string;
+          rtc_cativsn?: string | null;
+          rtc_cclass_trib?: string | null;
+          rtc_cst?: string | null;
+          rtc_modo?: string | null;
+          rtc_p_cbs?: number | null;
+          rtc_p_ibs_mun?: number | null;
+          rtc_p_ibs_uf?: number | null;
           serie?: string;
           uf?: string | null;
           ultima_sincronizacao?: string | null;
@@ -6303,6 +6384,13 @@ export type Database = {
           numero_end?: string | null;
           organization_id?: string;
           provedor?: string;
+          rtc_cativsn?: string | null;
+          rtc_cclass_trib?: string | null;
+          rtc_cst?: string | null;
+          rtc_modo?: string | null;
+          rtc_p_cbs?: number | null;
+          rtc_p_ibs_mun?: number | null;
+          rtc_p_ibs_uf?: number | null;
           serie?: string;
           uf?: string | null;
           ultima_sincronizacao?: string | null;
