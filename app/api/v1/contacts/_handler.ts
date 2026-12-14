@@ -175,6 +175,11 @@ export async function listContactsHandler(
     if (variantes.length > 0) query = query.in("cidade", variantes);
   }
   if (q.uf) query = query.eq("uf", q.uf);
+  if (q.uf_divergente_de) {
+    // Revisão de UF: tudo que NÃO é a UF resolvida, incluindo os sem UF. É o
+    // link "corrigir clientes" da linha divergente do widget por cidade.
+    query = query.or(`uf.is.null,uf.neq.${q.uf_divergente_de}`);
+  }
 
   if (q.cursor) {
     const c = decodeCursor(q.cursor);

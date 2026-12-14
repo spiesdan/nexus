@@ -129,6 +129,14 @@ describe("contactListQuerySchema", () => {
     expect(r.order_by).toBe("display_name");
     expect(r.order_dir).toBe("asc");
   });
+
+  it("uf_divergente_de normaliza para maiúscula e exige 2 letras", () => {
+    // Link da linha divergente do widget por cidade: "tudo que não é PR".
+    const r = contactListQuerySchema.parse({ uf_divergente_de: " pr " });
+    expect(r.uf_divergente_de).toBe("PR");
+    expect(contactListQuerySchema.safeParse({ uf_divergente_de: "PRA" }).success).toBe(false);
+    expect(contactListQuerySchema.safeParse({ uf_divergente_de: "P" }).success).toBe(false);
+  });
 });
 
 describe("lgpdAnonymizeSchema", () => {

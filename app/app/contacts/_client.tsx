@@ -39,23 +39,28 @@ const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 export function ContactsListClient({
   inicial,
 }: {
-  inicial?: { cidade?: string; uf?: string };
+  /**
+   * `cidades` são as VARIANTES cruas da mesma cidade (o link do widget manda
+   * uma por grafia). O filtro é `cidade IN (variantes)`.
+   */
+  inicial?: { cidades?: string[]; uf?: string; ufDivergenteDe?: string };
 } = {}) {
   const t = useT();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | undefined>(undefined);
   const [source, setSource] = useState<string | undefined>(undefined);
-  const [cidade, setCidade] = useState<CidadeCanonica | undefined>(() =>
-    inicial?.cidade
-      ? {
-          nome: inicial.cidade,
-          uf: inicial.uf ?? "",
-          rotulo: inicial.uf ? `${inicial.cidade}/${inicial.uf}` : inicial.cidade,
-          variantes: [inicial.cidade],
-        }
-      : undefined,
-  );
+  const [cidade, setCidade] = useState<CidadeCanonica | undefined>(() => {
+    const variantes = inicial?.cidades?.filter((v) => v.trim().length > 0) ?? [];
+    if (variantes.length === 0) return undefined;
+    const nome = variantes[0]!;
+    return {
+      nome,
+      uf: inicial?.uf ?? "",
+      rotulo: inicial?.uf ? `${nome}/${inicial.uf}` : nome,
+      variantes,
+    };
+  });
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
   const [limit, setLimit] = useState<number>(25);
@@ -75,11 +80,13 @@ export function ContactsListClient({
       source,
       cidade: cidade?.variantes,
       uf: inicial?.uf,
+      // Link da linha divergente: só os contatos com UF diferente da resolvida.
+      uf_divergente_de: inicial?.ufDivergenteDe,
       order_by: orderBy,
       order_dir: orderDir,
       limit,
     }),
-    [search, tag, source, cidade, inicial?.uf, orderBy, orderDir, limit],
+    [search, tag, source, cidade, inicial?.uf, inicial?.ufDivergenteDe, orderBy, orderDir, limit],
   );
   const q = useContactList(filters);
   // Opções do seletor de cidade: vêm da rota própria, não da página carregada.
