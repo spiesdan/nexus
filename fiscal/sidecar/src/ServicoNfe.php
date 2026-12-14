@@ -39,6 +39,14 @@ class ServicoNfe
     /** `dup` no XSD do leiaute 4.00 — espelho de `MAX_DUPLICATAS`. */
     private const MAX_DUPLICATAS = 120;
 
+    /**
+     * cAtivSN 05–09 (NT 2026.005) são de SERVIÇO; NF-e de mercadoria não os
+     * usa. Espelho de `CATIVSN_DE_SERVICO` em lib/fiscal/rtc.ts — mudou lá,
+     * muda aqui. `tests/unit/fiscal-sidecar-cativsn.test.ts` reprova se as
+     * duas listas divergirem.
+     */
+    private const CATIVSN_DE_SERVICO = ['05', '06', '07', '08', '09'];
+
     /** @var array<string,mixed> */
     private array $config;
     /** @var array<string,mixed> */
@@ -582,6 +590,25 @@ class ServicoNfe
         }
     }
 
+    /**
+     * O cAtivSN pode sair numa NF-e de mercadoria? `null` = sim; a frase = não.
+     *
+     * Mesmas palavras de `motivoCativsnRecusado` em lib/fiscal/rtc.ts. Dois
+     * dígitos NÃO bastam: sem esta recusa o 05 atravessava a prévia e só caía
+     * no `schemaValidate` do XSD, com erro de schema em vez da frase.
+     */
+    private function motivoCativsnRecusado(string $codigo): ?string
+    {
+        if (in_array($codigo, self::CATIVSN_DE_SERVICO, true)) {
+            return 'cAtivSN ' . $codigo
+                . ' é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)';
+        }
+        if (preg_match('/^[0-9]{2}$/', $codigo) !== 1) {
+            return 'cAtivSN (2 dígitos)';
+        }
+        return null;
+    }
+
     private function validar(): ?string
     {
         // Responsável técnico: obrigatório (rejeição 972) e com CNPJ diferente
@@ -623,8 +650,10 @@ class ServicoNfe
             if (!in_array($rtcModo, ['simples', 'regular'], true)) {
                 return 'config.rtc.modo deve ser simples ou regular quando o RTC está ligado.';
             }
-            if (preg_match('/^[0-9]{2}$/', (string)($rtcCfg['cativsn'] ?? '')) !== 1) {
-                return 'config.rtc.cativsn (2 dígitos) é obrigatório quando o RTC está ligado.';
+            $motivoCativsnCfg = $this->motivoCativsnRecusado((string)($rtcCfg['cativsn'] ?? ''));
+            if ($motivoCativsnCfg !== null) {
+                return 'config.rtc.cativsn: ' . $motivoCativsnCfg
+                    . '. É obrigatório quando o RTC está ligado.';
             }
             if (preg_match('/^[0-9]{3}$/', (string)($rtcCfg['cst'] ?? '')) !== 1
                 || preg_match('/^[0-9]{6}$/', (string)($rtcCfg['cclass_trib'] ?? '')) !== 1) {
@@ -644,13 +673,16 @@ class ServicoNfe
             if (!empty($item['cclass_trib']) && preg_match('/^[0-9]{6}$/', (string)$item['cclass_trib']) !== 1) {
                 return 'Item ' . ($i + 1) . ': cclass_trib tem 6 dígitos.';
             }
-            // cAtivSN do item (NT 2026.005): o formato é o mesmo do config; o
-            // valor vence o da configuração, e 05–09 (serviço) são barrados no
-            // app, que sabe nomear o item ou a organização.
+            // cAtivSN do item (NT 2026.005): o valor vence o da configuração, e
+            // a regra é a mesma dos dois lados — formato E faixa (05–09 é
+            // serviço). Quem nomeia o item na tela é o app; aqui a frase é a
+            // mesma para a prévia não divergir do que a API recusa.
             $cativsnItem = $item['cativsn'] ?? null;
-            if ($cativsnItem !== null && $cativsnItem !== ''
-                && preg_match('/^[0-9]{2}$/', (string)$cativsnItem) !== 1) {
-                return 'Item ' . ($i + 1) . ': cativsn tem 2 dígitos.';
+            if ($cativsnItem !== null && $cativsnItem !== '') {
+                $motivoCativsnItem = $this->motivoCativsnRecusado((string)$cativsnItem);
+                if ($motivoCativsnItem !== null) {
+                    return 'Item ' . ($i + 1) . ': ' . $motivoCativsnItem . '.';
+                }
             }
             if (
                 !empty($item['cst_ibscbs']) && !empty($item['cclass_trib'])

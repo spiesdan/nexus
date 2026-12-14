@@ -140,6 +140,66 @@ $checks = match ($modo) {
     ['presente', 'cAtivSN 01', str_contains($xml, '<cAtivSN>01</cAtivSN>')],
   ],
 };
+// ─── 05–09 SÃO DE SERVIÇO: O SIDECAR RECUSA COM A MESMA FRASE DO APP ───────
+// A lista vive em `ServicoNfe::CATIVSN_DE_SERVICO`, espelho de
+// `CATIVSN_DE_SERVICO` em lib/fiscal/rtc.ts; a paridade das duas é cobrada por
+// tests/unit/fiscal-sidecar-cativsn.test.ts. Aqui a prova é de comportamento:
+// `emitir()` valida ANTES de abrir o certificado, então a recusa é observável
+// sem certificado e sem SEFAZ. Antes desta etapa o 05 atravessava a validação
+// e só caía no XSD, com erro de schema em vez da frase.
+if ($modo === 'doisitens') {
+    $fraseDeServico = 'é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)';
+    foreach (['05', '06', '07', '08', '09'] as $codigo) {
+        $comItem = $payload;
+        $comItem['itens'][0]['cativsn'] = $codigo;
+        $r = (new ServicoNfe($comItem))->emitir();
+        $msg = (string)($r['mensagem'] ?? '');
+        $checks[] = [
+            'recusado',
+            'cAtivSN ' . $codigo . ' no item',
+            ($r['ok'] ?? true) === false
+                && ($r['codigo'] ?? '') === 'VALIDACAO'
+                && str_contains($msg, 'Item 1')
+                && str_contains($msg, 'cAtivSN ' . $codigo . ' ' . $fraseDeServico),
+        ];
+
+        $naConfig = $payload;
+        $naConfig['config']['rtc']['cativsn'] = $codigo;
+        $r = (new ServicoNfe($naConfig))->emitir();
+        $msg = (string)($r['mensagem'] ?? '');
+        $checks[] = [
+            'recusado',
+            'cAtivSN ' . $codigo . ' na configuração',
+            ($r['ok'] ?? true) === false
+                && ($r['codigo'] ?? '') === 'VALIDACAO'
+                && str_contains($msg, 'config.rtc.cativsn')
+                && str_contains($msg, 'cAtivSN ' . $codigo . ' ' . $fraseDeServico),
+        ];
+    }
+    // 01–04 e 90 atravessam a validação: o que aparece depois é a falta do
+    // certificado (CERT_NAO_LIDO), nunca VALIDACAO. Se algum dia um código de
+    // mercadoria for recusado, cai aqui.
+    foreach (['01', '02', '03', '04', '90'] as $codigo) {
+        $naConfig = $payload;
+        $naConfig['config']['rtc']['cativsn'] = $codigo;
+        $r = (new ServicoNfe($naConfig))->emitir();
+        $checks[] = [
+            'aceito',
+            'cAtivSN ' . $codigo . ' na configuração',
+            ($r['codigo'] ?? '') === 'CERT_NAO_LIDO',
+        ];
+
+        $noItem = $payload;
+        $noItem['itens'][0]['cativsn'] = $codigo;
+        $r = (new ServicoNfe($noItem))->emitir();
+        $checks[] = [
+            'aceito',
+            'cAtivSN ' . $codigo . ' no item',
+            ($r['codigo'] ?? '') === 'CERT_NAO_LIDO',
+        ];
+    }
+}
+
 $falhou = false;
 foreach ($checks as [$esperado, $label, $ok]) {
   $txt = $ok ? 'OK   ' : 'FALHA';

@@ -18,3 +18,7 @@ e com aviso, em vez de repetir a alíquota do mês anterior.
 O bloco de teste de 2026 (cClassTrib 000001 com 0,10%/0,90%) não atravessa a
 virada: ligá-lo numa competência de 2027 é recusado, e a nota omite o grupo com
 aviso. Nada muda para quem ainda não configurou o RTC.
+
+O código de atividade do Simples (`cAtivSN`) passou a ser conferido também no
+emissor, não só na tela: 05–09 são de serviço e a nota de mercadoria os recusa
+com a mesma frase do app, no lugar de falhar depois, no leiaute.
