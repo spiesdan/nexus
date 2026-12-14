@@ -27,21 +27,24 @@ const FRASE = "é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04
 
 /** Só os códigos de dois dígitos, na ordem em que aparecem. */
 function codigos(texto: string, aspas: string): string[] {
-  return [...texto.matchAll(new RegExp(`${aspas}(\\d{2})${aspas}`, "g"))].map((m) => m[1]);
+  const re = new RegExp(`${aspas}(\\d{2})${aspas}`, "g");
+  return [...texto.matchAll(re)]
+    .map((m) => m[1])
+    .filter((codigo): codigo is string => codigo !== undefined);
 }
 
 function listaDoApp(): string[] {
   const src = fs.readFileSync(APP, "utf8");
   const bloco = /const CATIVSN_DE_SERVICO = new Set\(\[([\s\S]*?)\]\)/.exec(src);
   expect(bloco, "CATIVSN_DE_SERVICO não está em lib/fiscal/rtc.ts").not.toBeNull();
-  return codigos(bloco![1], '"');
+  return codigos(bloco![1] ?? "", '"');
 }
 
 function listaDoSidecar(): string[] {
   const src = fs.readFileSync(SIDECAR, "utf8");
   const bloco = /private const CATIVSN_DE_SERVICO = \[([\s\S]*?)\];/.exec(src);
   expect(bloco, "CATIVSN_DE_SERVICO não está em ServicoNfe.php").not.toBeNull();
-  return codigos(bloco![1], "'");
+  return codigos(bloco![1] ?? "", "'");
 }
 
 describe("cAtivSN: app e sidecar recusam a mesma lista", () => {
