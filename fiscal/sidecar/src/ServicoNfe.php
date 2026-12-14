@@ -42,8 +42,7 @@ class ServicoNfe
     /** @var array<string,mixed> */
     private array $config;
     /** @var array<string,mixed> */
-    private array $pedido;
-    /** @var array<int,array<string,mixed>> */
+    private array $pedido;    /** @var array<int,array<string,mixed>> */
     private array $itens;
     /**
      * Grupos da emissão que não vêm do pedido (transporte, cobrança,
@@ -54,6 +53,43 @@ class ServicoNfe
     private array $extras;
     private string $certPath;
     private string $certSenha;
+
+    /**
+     * A COMPETÊNCIA DA NOTA: o payload manda; o relógio só entra se ele faltar.
+     *
+     * `data_competencia` chega pronta do app, já no fuso do ESTABELECIMENTO
+     * (UF). Payload antigo, sem a chave, cai no dia civil da UF do emitente —
+     * a MESMA base do `dhEmi` (`TimeZoneByUF`), e não o fuso da organização.
+     *
+     * Pura e estática de propósito: o teste roda dentro da imagem em `TZ=UTC`
+     * e prova que uma chave válida VENCE o relógio. `$agora` é injetável para
+     * o teste cobrir a virada da UF sem depender da hora do runner.
+     *
+     * @param array<string,mixed> $config
+     */
+    public static function competenciaDoPedido(
+        array $config,
+        ?\DateTimeImmutable $agora = null,
+    ): string {
+        $informada = is_string($config['data_competencia'] ?? null)
+            ? trim((string)$config['data_competencia'])
+            : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $informada) === 1) {
+            return $informada;
+        }
+
+        $fuso = 'America/Sao_Paulo';
+        $uf = strtoupper(trim((string)($config['uf'] ?? '')));
+        if ($uf !== '') {
+            try {
+                $fuso = \NFePHP\Common\TimeZoneByUF::get($uf);
+            } catch (\Throwable $e) {
+                // UF desconhecida: o padrão do produto é a última palavra.
+            }
+        }
+        $instante = $agora ?? new \DateTimeImmutable('now');
+        return $instante->setTimezone(new \DateTimeZone($fuso))->format('Y-m-d');
+    }
 
     /**
      * @param array<string,mixed> $payload Contrato documentado no README (seção Contrato).
@@ -888,16 +924,10 @@ class ServicoNfe
         // IBSCBS: o cliente fica sem crédito, mas não há tributo errado.
         // O app manda `ibscbs_incluir`/`rtc_configurado`; a data é a última
         // palavra para uma nota emitida com app antigo. Ela vem do payload
-        // (`data_competencia`), já calculada em America/Sao_Paulo — o
-        // `date()` do contêiner é UTC e virava o dia às 21h de Brasília.
-        $competencia = is_string($c['data_competencia'] ?? null)
-            ? trim((string)$c['data_competencia'])
-            : '';
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $competencia) !== 1) {
-            // Payload antigo, sem a chave: o relógio local é a última palavra.
-            // Com `TZ=America/Sao_Paulo` no compose, é o mesmo dia civil.
-            $competencia = date('Y-m-d');
-        }
+        // (`data_competencia`), já calculada no fuso da UF do emitente. Só
+        // quando a chave falta/é inválida o relógio local entra — e aí também
+        // pela UF, a mesma base do `dhEmi`.
+        $competencia = self::competenciaDoPedido($c);
         $incluirIbsCbs = ($c['ibscbs_incluir'] ?? true)
             && ($competencia < '2027-01-01' || !empty($c['rtc_configurado']));
         if (!$incluirIbsCbs) {

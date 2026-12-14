@@ -42,15 +42,37 @@ describe("competência da emissão", () => {
     expect(competenciaDaEmissao(new Date("2026-12-31T23:59:59-03:00"))).toBe("2026-12-31");
   });
 
-  it("usa o fuso da organização, não São Paulo fixo", () => {
+  it("segue o fuso da UF do emitente; a organização é só fallback", () => {
     // Manaus é UTC−4: 03h30Z de 01/01/2027 ainda é 23h30 de 31/12/2026.
-    expect(competenciaDaEmissao(new Date("2027-01-01T03:30:00Z"), "America/Manaus")).toBe(
+    expect(competenciaDaEmissao(new Date("2027-01-01T03:30:00Z"), "AM")).toBe(
       "2026-12-31",
     );
-    // Fuso inválido/vazio degrada no padrão do produto, sem lançar.
-    expect(competenciaDaEmissao(new Date("2027-01-01T02:30:00Z"), "Fuso/Inventado")).toBe(
+    // O caso divergente do aceite: a org escolheu São Paulo, mas a nota é do AM.
+    // Mutação para o fuso da organização devolveria 2027-01-01 e reprova aqui.
+    expect(
+      competenciaDaEmissao(
+        new Date("2027-01-01T03:30:00Z"),
+        "AM",
+        "America/Sao_Paulo",
+      ),
+    ).toBe("2026-12-31");
+    // A UF vence mesmo quando a org está em outro fuso.
+    expect(
+      competenciaDaEmissao(new Date("2027-01-01T03:30:00Z"), "SP", "America/Manaus"),
+    ).toBe("2027-01-01");
+    // UF ausente/desconhecida cai no fuso da organização, se válido.
+    expect(
+      competenciaDaEmissao(new Date("2027-01-01T03:30:00Z"), null, "America/Manaus"),
+    ).toBe("2026-12-31");
+    expect(
+      competenciaDaEmissao(new Date("2027-01-01T03:30:00Z"), "XX", "America/Manaus"),
+    ).toBe("2026-12-31");
+    // Sem UF e sem fuso válido, o padrão do produto (São Paulo) decide.
+    expect(
+      competenciaDaEmissao(new Date("2027-01-01T02:30:00Z"), "XX", "Fuso/Inventado"),
+    ).toBe("2026-12-31");
+    expect(competenciaDaEmissao(new Date("2027-01-01T02:30:00Z"))).toBe(
       "2026-12-31",
     );
-    expect(competenciaDaEmissao(new Date("2027-01-01T02:30:00Z"), null)).toBe("2026-12-31");
   });
 });

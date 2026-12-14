@@ -417,7 +417,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
     // não pode escapar da guarda com o grupo de 2026, e a nota das 23h30 de
     // 31/12 ainda é de 2026. Vai explícita no payload; o sidecar só usa o
     // próprio relógio quando ela falta (payload antigo).
-    const dataCompetencia = competenciaDaEmissao(new Date(), ctx.emitente.timezone);
+    const dataCompetencia = competenciaDaEmissao(
+      new Date(),
+      (em.uf as string | null) ?? null,
+      ctx.emitente.timezone,
+    );
     const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
       dataCompetencia,
       rtcConfigurado: false,

@@ -163,7 +163,11 @@ export function montarPayloadSped(
   const extrasParaOSidecar =
     Object.keys(extrasDoXml).length > 0 ? (extrasDoXml as ExtrasFiscais) : null;
 
-  const competencia = opcoes.dataCompetencia ?? competenciaDaEmissao(new Date(), emitente.timezone);
+  // A competência segue a UF do emitente: é o mesmo fuso que o `dhEmi` usa no
+  // sidecar. `organizations.timezone` fica só como fallback quando a UF falta.
+  const competencia =
+    opcoes.dataCompetencia ??
+    competenciaDaEmissao(new Date(), emitente.uf, emitente.timezone);
   const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
     dataCompetencia: competencia,
     rtcConfigurado: opcoes.rtcConfigurado ?? false,

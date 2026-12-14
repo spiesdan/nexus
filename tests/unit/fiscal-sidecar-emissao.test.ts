@@ -206,19 +206,12 @@ describe("emissor NF-e do sidecar", () => {
     expect(src).toMatch(/'CST'\s*=>\s*'53'/);
   });
 
-  it("a competência vem do payload; date() é só o fallback de payload antigo", () => {
-    // O contêiner roda em UTC: `date('Y-m-d')` às 21h de 31/12 já é 01/01/2027
-    // e antecipa a virada do RTC. O app manda a competência de Brasília; o
-    // relógio local só decide quando a chave não veio (payload antigo).
-    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
-    const leituraDoPayload = src.indexOf("$c['data_competencia']");
-    const fallback = src.indexOf("date('Y-m-d')");
-    expect(leituraDoPayload).toBeGreaterThan(-1);
-    expect(fallback).toBeGreaterThan(leituraDoPayload);
-    expect(src).toContain("$competencia < '2027-01-01'");
-
-    // E o serviço roda no fuso de Brasília, para o fallback ser o mesmo dia
-    // civil que o app calculou.
+  it("o serviço fiscal roda em TZ do fallback e a data vem do payload", () => {
+    // A prova EXECUTÁVEL da competência mora em
+    // `fiscal/sidecar/tests/competencia.php`, rodada dentro da imagem em
+    // `publish-image.yml` (TZ=UTC). Aqui só se garante que o compose mantém o
+    // fuso do fallback para payload antigo; comparação de `indexOf` não prova
+    // que a chave vence o relógio, e foi por isso que a matriz M1 a derrubou.
     const compose = fs.readFileSync(path.join(RAIZ, "docker-compose.prod.yml"), "utf8");
     const blocoFiscal = compose.slice(compose.indexOf("  fiscal:"));
     expect(blocoFiscal.slice(0, blocoFiscal.indexOf("\n  mercos:"))).toContain(

@@ -587,6 +587,43 @@ jobs:
           done
           echo "stable agora aponta para ${numero} nas oito imagens"
 
+  # ── A COMPETÊNCIA DO SIDECAR É EXECUTADA, NÃO LIDA ────────────────────────
+  #
+  # O teste textual anterior comparava `indexOf` e passava com a mutação que
+  # troca a competência por `date('Y-m-d')` (22/22 verdes). Aqui a função pura
+  # `competenciaDoPedido` roda DENTRO da imagem em `TZ=UTC`: chave válida vence
+  # o relógio, e o XML de 2026 inclui o grupo enquanto o de 2027 o omite.
+  # `imagens-ok` depende deste job, então ele é gate de PR.
+  sidecar-competencia:
+    needs: [a-tag-veio-da-main]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build local do sidecar (sem push)
+        uses: docker/build-push-action@v7
+        with:
+          context: fiscal/sidecar
+          file: fiscal/sidecar/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: nexus-fiscal-sidecar:test
+          # Mesmo escopo do build-and-push: reaproveita as camadas do composer.
+          cache-from: type=gha,scope=nexus-fiscal-sidecar
+
+      - name: A competência do payload vence o relógio (TZ=UTC)
+        run: |
+          set -euo pipefail
+          docker run --rm -e TZ=UTC \
+            -v "$PWD/fiscal/sidecar/tests/competencia.php:/tmp/competencia.php:ro" \
+            nexus-fiscal-sidecar:test php /tmp/competencia.php
+
   # Job de fachada: dá UM nome estável para a branch protection exigir. Sem ele,
   # o required check teria que listar as três instâncias da matriz pelo nome
   # gerado, e acrescentar uma quarta imagem um dia quebraria o gate em silêncio —
@@ -604,14 +641,16 @@ jobs:
     # justificativa do teste antecipa — "um job novo nasce sem bloco e herda o
     # default de novo".
     permissions: {}
-    needs: [build-and-push, imagem-do-app-sobe]
+    needs: [build-and-push, imagem-do-app-sobe, sidecar-competencia]
     steps:
-      - name: Falhar se qualquer imagem não construiu — ou se o app não sobe
+      - name: Falhar se qualquer imagem não construiu, se o app não sobe ou se o sidecar não decide a competência
         run: |
-          echo "build-and-push:     ${{ needs.build-and-push.result }}"
-          echo "imagem-do-app-sobe: ${{ needs.imagem-do-app-sobe.result }}"
+          echo "build-and-push:        ${{ needs.build-and-push.result }}"
+          echo "imagem-do-app-sobe:    ${{ needs.imagem-do-app-sobe.result }}"
+          echo "sidecar-competencia:   ${{ needs.sidecar-competencia.result }}"
           [ "${{ needs.build-and-push.result }}" = "success" ]
           [ "${{ needs.imagem-do-app-sobe.result }}" = "success" ]
+          [ "${{ needs.sidecar-competencia.result }}" = "success" ]
 
       # ── A imagem existe E é baixável por quem não tem conta? ─────────────
       #
