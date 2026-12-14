@@ -27,3 +27,23 @@ docker run --rm \
 Nenhuma chamada à SEFAZ e nenhum certificado real: `previa()` só monta o XML.
 A transmissão em homologação do item 200035 sob o Simples continua sendo o
 passo que depende de um ambiente com certificado.
+
+## Prova de estrutura contra o XSD
+
+Cada execução valida o XML da prévia contra o **XSD que o `signNFe` usa na
+imagem**, e imprime caminho, pacote e sha256. Medido em 14/12/2026:
+
+- caminho: `/app/vendor/nfephp-org/sped-nfe/schemes/PL_010h/nfe_v4.00.xsd`
+- pacote: `nfephp-org/sped-nfe dev-master`, ref `65f45b2599c2`
+- sha256 do `nfe_v4.00.xsd`: `920fd7c04a35b49d0b7f56792e650e63cef76cf1b23f10995b1bbec1f0202774`
+- resultado: `OK XML válido` nos quatro modos (`simples0`, `regular`,
+  `guarda`, `teste2026`)
+
+A prévia não tem assinatura (não há certificado no teste), então a validação
+usa o mesmo placeholder estrutural do spike: ele satisfaz o XSD e **não** é uma
+assinatura criptográfica. O que a prova mede é o conteúdo do RTC no leiaute
+real do pin, não a assinatura.
+
+A tag `v5.2.11` (`4596b89`) **não serve** para essa prova: ela para no
+`PL_010g` e não tem `schemes/PL_010h`. O pin por commit é o que traz o XSD e o
+`gTribSN`.

@@ -106,6 +106,66 @@ foreach ($checks as [$esperado, $label, $ok]) {
   echo "$txt $label (esperado: $esperado)".PHP_EOL;
   $falhou = $falhou || !$ok;
 }
+
+// ─── A PROVA DE ESTRUTURA É O XSD DA IMAGEM, NÃO O NOME NO DOCUMENTO ──────
+// O XSD que o `signNFe` usa é o da pasta `schemes` do vendor pinado. A prévia
+// sai SEM assinatura (não há certificado no teste), então aqui entra o MESMO
+// placeholder estrutural do spike: ele satisfaz o `nfe_v4.00.xsd` e NÃO é uma
+// assinatura criptográfica. O caminho, o sha256 e o pacote saem no stdout: se
+// o pin mudar de leiaute, a prova deixa de valer.
+$xsd = '/app/vendor/nfephp-org/sped-nfe/schemes/PL_010h/nfe_v4.00.xsd';
+echo 'XSD: '.$xsd.PHP_EOL;
+if (!is_file($xsd)) {
+  echo 'FALHA XSD ausente no vendor'.PHP_EOL;
+  $falhou = true;
+} else {
+  $instalado = json_decode((string)file_get_contents('/app/vendor/composer/installed.json'), true);
+  $pacotes = $instalado['packages'] ?? $instalado;
+  foreach ($pacotes as $pacote) {
+    if (($pacote['name'] ?? '') === 'nfephp-org/sped-nfe') {
+      $ref = $pacote['source']['reference'] ?? ($pacote['dist']['reference'] ?? '?');
+      echo 'sped-nfe: '.($pacote['version'] ?? ($pacote['pretty_version'] ?? '?')).' ref '.$ref.PHP_EOL;
+    }
+  }
+  echo 'XSD sha256: '.hash_file('sha256', $xsd).PHP_EOL;
+
+  // Placeholder de assinatura: estrutura válida no XSD, sem valor criptográfico.
+  $assinatura = '<xd:Signature><xd:SignedInfo>'
+    .'<xd:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>'
+    .'<xd:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>'
+    .'<xd:Reference URI="http://www.test.gov/ni/tempestatesque" Type="http://www.my.com/corde/aris">'
+    .'<xd:Transforms>'
+    .'<xd:Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>'
+    .'<xd:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>'
+    .'</xd:Transforms>'
+    .'<xd:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>'
+    .'<xd:DigestValue>dGVtcGVyYXQ=</xd:DigestValue>'
+    .'</xd:Reference></xd:SignedInfo>'
+    .'<xd:SignatureValue>cmFwaWR1bQ==</xd:SignatureValue>'
+    .'<xd:KeyInfo><xd:X509Data><xd:X509Certificate>bWFnbm8=</xd:X509Certificate></xd:X509Data></xd:KeyInfo>'
+    .'</xd:Signature>';
+  $xmlXsd = preg_replace(
+    '/<NFe\b/',
+    '<NFe xmlns:xd="http://www.w3.org/2000/09/xmldsig#"',
+    $xml,
+    1,
+  );
+  $xmlXsd = str_replace('</NFe>', $assinatura.'</NFe>', (string)$xmlXsd);
+
+  libxml_use_internal_errors(true);
+  $dom = new DOMDocument();
+  $dom->loadXML((string)$xmlXsd);
+  $validou = $dom->schemaValidate($xsd);
+  echo ($validou ? 'OK   ' : 'FALHA').' XML válido contra o XSD do PL_010h (nfe_v4.00.xsd; assinatura placeholder)'.PHP_EOL;
+  if (!$validou) {
+    foreach (libxml_get_errors() as $erro) {
+      echo trim($erro->message).PHP_EOL;
+    }
+    $falhou = true;
+  }
+  libxml_clear_errors();
+}
+
 if ($modo === 'simples0') {
   echo 'TOTAL gTribSN: '.preg_replace('/\s+/', ' ', $tot).PHP_EOL;
 }
