@@ -165,11 +165,22 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
       ...base,
     });
     expect(r.cidades).toHaveLength(1);
-    expect(r.cidades[0]).toMatchObject({ uf: "SP", pedidos: 3, ufDivergente: false });
-    expect(r.cidades[0]!.chave).toBe("sao paulo|SP");
+    expect(r.cidades[0]).toMatchObject({
+      chave: "ibge:3550308",
+      codigoIbge: "3550308",
+      uf: "SP",
+      pedidos: 3,
+      ufDivergente: false,
+      revisar: false,
+    });
   });
 
-  it("Irati/SC × Irati/PR são duas linhas, ambas marcadas como UF divergente", async () => {
+  // Os três casos abaixo substituem o teste que fixava "Irati/SC × Irati/PR são
+  // duas linhas, ambas divergentes" (I-01 v1). A premissa mudou com o IBGE:
+  // Irati e Palmeira existem nos DOIS estados, então são homônimos reais, não
+  // cadastro errado; Imbituva e as outras cinco cidades só existem no PR, então
+  // a linha em SC é erro de UF e funde.
+  it("homônimo real (Irati/PR × Irati/SC) mantém duas linhas, sem escolher UF", async () => {
     const r = await vendasPorCidade({
       supabase: fake([
         pedido({ id: "1", contacts: { cidade: "Irati", uf: "SC" } }),
@@ -178,21 +189,150 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
       ...base,
     });
     expect(r.cidades).toHaveLength(2);
+    expect(r.cidades.map((c) => c.codigoIbge).sort()).toEqual(["4110706", "4207858"]);
     expect(r.cidades.map((c) => c.uf).sort()).toEqual(["PR", "SC"]);
-    expect(r.cidades.every((c) => c.ufDivergente)).toBe(true);
+    // O código não escolhe: homônimo não é cadastro errado, nenhuma linha acusa.
+    expect(r.cidades.every((c) => c.ufDivergente)).toBe(false);
+    expect(r.cidades.every((c) => c.revisar)).toBe(false);
   });
 
-  it("cidade sem UF é linha própria e nunca funde com a UF conhecida", async () => {
+  it("UF errada não ambígua funde na UF única do IBGE e lista o contato para revisão", async () => {
     const r = await vendasPorCidade({
       supabase: fake([
-        pedido({ id: "1", contacts: { cidade: "Canoinhas", uf: null } }),
-        pedido({ id: "2", contacts: { cidade: "Canoinhas", uf: "SC" } }),
+        pedido({ id: "1", contact_id: "c-sc", contacts: { cidade: "Imbituva", uf: "SC" } }),
+        pedido({ id: "2", contact_id: "c-pr", contacts: { cidade: "IMBITUVA", uf: "PR" } }),
+      ]),
+      ...base,
+    });
+    expect(r.cidades).toHaveLength(1);
+    expect(r.cidades[0]).toMatchObject({
+      chave: "ibge:4110102",
+      codigoIbge: "4110102",
+      uf: "PR",
+      pedidos: 2,
+      ufDivergente: true,
+      revisar: false,
+    });
+    expect(r.cidades[0]!.revisao).toMatchObject({
+      uf: "PR",
+      ufsDivergentes: ["SC"],
+      contatos: 1,
+    });
+    // O rótulo do filtro é o mesmo que a tela mostra na linha.
+    expect(r.cidades[0]!.revisao?.cidade).toBe(r.cidades[0]!.cidade);
+  });
+
+  it("as seis cidades que só existem no PR fundem e listam o contato de UF errada", async () => {
+    // Lista medida na base do dono: nenhuma delas existe em SC no IBGE, então a
+    // linha em SC é cadastro errado e não homônimo.
+    const cidades = [
+      "Imbituva",
+      "Mallet",
+      "Rebouças",
+      "Rio Azul",
+      "São Mateus do Sul",
+      "Prudentópolis",
+    ];
+    for (const nome of cidades) {
+      const r = await vendasPorCidade({
+        supabase: fake([
+          pedido({ id: `${nome}-sc`, contact_id: `${nome}-sc`, contacts: { cidade: nome, uf: "SC" } }),
+          pedido({ id: `${nome}-pr`, contact_id: `${nome}-pr`, contacts: { cidade: nome, uf: "PR" } }),
+        ]),
+        ...base,
+      });
+      expect(r.cidades, nome).toHaveLength(1);
+      expect(r.cidades[0], nome).toMatchObject({
+        uf: "PR",
+        pedidos: 2,
+        ufDivergente: true,
+        revisar: false,
+        revisao: { uf: "PR", ufsDivergentes: ["SC"], contatos: 1 },
+      });
+      expect(r.cidades[0]!.codigoIbge, nome).toMatch(/^\d{7}$/);
+    }
+  });
+
+  it("Palmeira/PR × Palmeira/SC são homônimos: duas linhas, sem contagem de erro", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([
+        pedido({ id: "1", contacts: { cidade: "Palmeira", uf: "PR" } }),
+        pedido({ id: "2", contacts: { cidade: "PALMEIRA", uf: "SC" } }),
       ]),
       ...base,
     });
     expect(r.cidades).toHaveLength(2);
-    expect(r.cidades.map((c) => c.uf).sort((a, b) => (a ?? "").localeCompare(b ?? ""))).toEqual([null, "SC"]);
-    expect(r.cidades.every((c) => c.ufDivergente)).toBe(true);
+    expect(r.cidades.map((c) => c.codigoIbge).sort()).toEqual(["4117701", "4212056"]);
+    expect(r.cidades.every((c) => c.ufDivergente)).toBe(false);
+    expect(r.cidades.every((c) => c.revisao === null)).toBe(true);
+  });
+
+  it("a contagem de divergentes é da LINHA, com contatos distintos, não do período", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([
+        // A mesma contato errada com dois pedidos: conta 1, não 2.
+        pedido({ id: "1", contact_id: "c-sc-1", contacts: { cidade: "Imbituva", uf: "SC" } }),
+        pedido({ id: "2", contact_id: "c-sc-1", contacts: { cidade: "IMBITUVA", uf: "SC" } }),
+        pedido({ id: "3", contact_id: "c-sc-2", contacts: { cidade: "Imbituva", uf: "SC" } }),
+        pedido({ id: "4", contact_id: "c-pr", contacts: { cidade: "Imbituva", uf: "PR" } }),
+        // Uma segunda cidade divergente não pode somar na contagem da primeira.
+        pedido({ id: "5", contact_id: "m-sc", contacts: { cidade: "Mallet", uf: "SC" } }),
+        pedido({ id: "6", contact_id: "m-pr", contacts: { cidade: "Mallet", uf: "PR" } }),
+      ]),
+      ...base,
+    });
+    const imbituva = r.cidades.find((c) => c.cidade.toLowerCase() === "imbituva");
+    expect(imbituva?.revisao).toMatchObject({ contatos: 2, ufsDivergentes: ["SC"] });
+    expect(imbituva?.clientes).toBe(3);
+    const mallet = r.cidades.find((c) => c.cidade.toLowerCase() === "mallet");
+    expect(mallet?.revisao).toMatchObject({ contatos: 1 });
+  });
+
+  it("grafia que não resolve em nenhuma UF cai em revisar, sem chutar UF", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([pedido({ id: "1", contacts: { cidade: "majorvieira", uf: "SC" } })]),
+      ...base,
+    });
+    expect(r.cidades[0]).toMatchObject({
+      chave: "majorvieira|SC",
+      codigoIbge: null,
+      uf: "SC",
+      revisar: true,
+      ufDivergente: false,
+      revisao: null,
+    });
+  });
+
+  it("cidade sem UF funde quando o nome existe em uma UF só", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([
+        pedido({ id: "1", contact_id: "c-sem", contacts: { cidade: "Canoinhas", uf: null } }),
+        pedido({ id: "2", contact_id: "c-sc", contacts: { cidade: "Canoinhas", uf: "SC" } }),
+      ]),
+      ...base,
+    });
+    expect(r.cidades).toHaveLength(1);
+    expect(r.cidades[0]).toMatchObject({
+      chave: "ibge:4203808",
+      uf: "SC",
+      pedidos: 2,
+      ufDivergente: true,
+      revisao: { uf: "SC", ufsDivergentes: [""], contatos: 1 },
+    });
+  });
+
+  it("homônimo sem UF não funde: fica linha própria e pede revisão", async () => {
+    const r = await vendasPorCidade({
+      supabase: fake([
+        pedido({ id: "1", contacts: { cidade: "Irati", uf: null } }),
+        pedido({ id: "2", contacts: { cidade: "Irati", uf: "PR" } }),
+      ]),
+      ...base,
+    });
+    expect(r.cidades).toHaveLength(2);
+    const sem = r.cidades.find((c) => c.uf === null);
+    expect(sem).toMatchObject({ chave: "irati|", revisar: true, ufDivergente: false });
+    expect(r.cidades.find((c) => c.uf === "PR")).toMatchObject({ chave: "ibge:4110706" });
   });
 
   it("pedido sem contato e contato sem cidade caem no balde Sem cidade", async () => {
@@ -209,16 +349,18 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
     expect(r.cidades).toHaveLength(2);
   });
 
-  it("mesmo nome em UFs diferentes com grafias diferentes continua separado", async () => {
+  it("mesmo nome em UFs diferentes com grafias diferentes funde na UF única do IBGE", async () => {
+    // União da Vitória só existe no PR; a linha em SC é cadastro errado.
     const r = await vendasPorCidade({
       supabase: fake([
-        pedido({ id: "1", contacts: { cidade: "União da Vitória", uf: "PR" } }),
-        pedido({ id: "2", contacts: { cidade: "UNIAO DA VITORIA", uf: "SC" } }),
+        pedido({ id: "1", contact_id: "c-pr", contacts: { cidade: "União da Vitória", uf: "PR" } }),
+        pedido({ id: "2", contact_id: "c-sc", contacts: { cidade: "UNIAO DA VITORIA", uf: "SC" } }),
       ]),
       ...base,
     });
-    expect(r.cidades).toHaveLength(2);
-    expect(r.cidades.every((c) => c.ufDivergente)).toBe(true);
+    expect(r.cidades).toHaveLength(1);
+    expect(r.cidades[0]).toMatchObject({ codigoIbge: "4128203", uf: "PR", ufDivergente: true });
+    expect(r.cidades[0]!.revisao).toMatchObject({ ufsDivergentes: ["SC"], contatos: 1 });
   });
 
   it("cidade sem pedido no mês não entra na lista", async () => {

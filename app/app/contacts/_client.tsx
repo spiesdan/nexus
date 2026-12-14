@@ -39,7 +39,7 @@ const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 export function ContactsListClient({
   inicial,
 }: {
-  inicial?: { cidade?: string; uf?: string };
+  inicial?: { cidade?: string; uf?: string; ufDivergenteDe?: string };
 } = {}) {
   const t = useT();
   const [searchInput, setSearchInput] = useState("");
@@ -75,11 +75,13 @@ export function ContactsListClient({
       source,
       cidade: cidade?.variantes,
       uf: inicial?.uf,
+      // Link da linha divergente: só os contatos com UF diferente da resolvida.
+      uf_divergente_de: inicial?.ufDivergenteDe,
       order_by: orderBy,
       order_dir: orderDir,
       limit,
     }),
-    [search, tag, source, cidade, inicial?.uf, orderBy, orderDir, limit],
+    [search, tag, source, cidade, inicial?.uf, inicial?.ufDivergenteDe, orderBy, orderDir, limit],
   );
   const q = useContactList(filters);
   // Opções do seletor de cidade: vêm da rota própria, não da página carregada.

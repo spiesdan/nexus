@@ -46,6 +46,9 @@ async function get(req: NextRequest): Promise<Response> {
       ? url.searchParams.getAll("cidade")
       : undefined,
     uf: url.searchParams.get("uf") ?? undefined,
+    // Link da linha divergente do widget: contatos da cidade com UF diferente
+    // da resolvida (inclui os sem UF), nunca o `?uf=` genérico.
+    uf_divergente_de: url.searchParams.get("uf_divergente_de") ?? undefined,
     cursor: url.searchParams.get("cursor") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     order_by: url.searchParams.get("order_by") ?? undefined,

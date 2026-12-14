@@ -373,9 +373,14 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     if (c.semCidade) return "/app/pedidos?sem_cidade=1";
     const cidade = encodeURIComponent(c.cidade);
     const uf = c.uf ? `&uf=${encodeURIComponent(c.uf)}` : "";
-    // UF divergente é dado faltando no cadastro: o caminho é corrigir os
-    // clientes daquela cidade/UF, não abrir os pedidos como se estivesse certo.
-    if (c.ufDivergentePeriodo) return `/app/contacts?cidade=${cidade}${uf}`;
+    // UF divergente é dado faltando no cadastro: o caminho é corrigir SÓ os
+    // contatos errados daquela cidade (filtro próprio), não abrir a cidade
+    // inteira como se todo mundo estivesse com a UF trocada.
+    if (c.ufDivergentePeriodo) {
+      const alvo = c.revisao?.uf ?? c.uf;
+      const divergente = alvo ? `&uf_divergente_de=${encodeURIComponent(alvo)}` : "";
+      return `/app/contacts?cidade=${cidade}${uf}${divergente}`;
+    }
     return `/app/pedidos?cidade=${cidade}${uf}`;
   }
 
@@ -1091,15 +1096,34 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                   aria-hidden
                                 />
                                 {t("UF divergente no cadastro")}
+                                {cidadeModo !== "dia" && c.revisao
+                                  ? ` (${c.revisao.contatos})`
+                                  : ""}
                                 {" · "}
                                 <Link
-                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}${
-                                    c.uf ? `&uf=${encodeURIComponent(c.uf)}` : ""
-                                  }`}
+                                  href={hrefDaCidade(c)}
                                   className="underline underline-offset-2"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {t("corrigir clientes")}
+                                </Link>
+                              </span>
+                            ) : null}
+                            {c.revisar ? (
+                              <span className="text-[10px] font-medium text-warning-fg">
+                                {" "}
+                                <Warning
+                                  className="mr-1 inline-block h-3 w-3 align-text-bottom"
+                                  aria-hidden
+                                />
+                                {t("revisar grafia da cidade")}
+                                {" · "}
+                                <Link
+                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}`}
+                                  className="underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t("revisar clientes")}
                                 </Link>
                               </span>
                             ) : null}

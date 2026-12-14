@@ -36,6 +36,21 @@ export interface CidadeIndicador {
   uf: string | null;
   /** Mesma cidade com UFs diferentes no período: linha própria, com aviso. */
   ufDivergente: boolean;
+  /** cMun do IBGE quando a cidade resolveu; null quando a chave é por nome. */
+  codigoIbge?: string | null;
+  /** true = o nome não resolve em nenhuma UF; a linha pede revisão manual. */
+  revisar?: boolean;
+  /**
+   * Contatos do mês com UF diferente da resolvida (o que corrigir). Homônimo
+   * real não entra aqui: Irati/PR e Irati/SC são cidades diferentes.
+   */
+  revisao?: {
+    cidade: string;
+    uf: string | null;
+    /** UFs cruas divergentes; `""` = contato sem UF no cadastro. */
+    ufsDivergentes: string[];
+    contatos: number;
+  } | null;
   pedidos: number;
   totalPedidosCents: number;
   faturadoCents: number;
