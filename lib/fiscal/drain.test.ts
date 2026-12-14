@@ -1,8 +1,33 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/comercial/financeiro", () => ({ gerarRecebiveis: vi.fn() }));
+
+/**
+ * Dublês do caminho de emissão. O teste de fiação precisa chegar até
+ * `emitirViaSpedNfe` sem banco nem sidecar: só o que decide a competência
+ * (relógio, contexto e payload) fica real.
+ */
+const dubles = vi.hoisted(() => ({
+  carregarContextoSped: vi.fn(),
+  carregarDestinatario: vi.fn(),
+  resolverProdutosDosItens: vi.fn(),
+  reservarNumeroDaNota: vi.fn(),
+  emitirViaSpedNfe: vi.fn(),
+}));
+
+vi.mock("./sped-payload", () => ({ carregarContextoSped: dubles.carregarContextoSped }));
+vi.mock("./destinatario-da-nota", () => ({ carregarDestinatario: dubles.carregarDestinatario }));
+vi.mock("./produto-do-item", () => ({
+  resolverProdutosDosItens: dubles.resolverProdutosDosItens,
+}));
+vi.mock("./provedor-spednfe", () => ({ emitirViaSpedNfe: dubles.emitirViaSpedNfe }));
+// `podeDevolverNumero` fica real: é pura e decide a devolução do número.
+vi.mock("./numeracao", async (importOriginal) => {
+  const real = (await importOriginal()) as Record<string, unknown>;
+  return { ...real, reservarNumeroDaNota: dubles.reservarNumeroDaNota };
+});
 
 import { audit } from "@/lib/audit";
 import { gerarRecebiveis } from "@/lib/comercial/financeiro";
@@ -341,5 +366,220 @@ describe("gerarRecebiveisDaNotaAutorizada (D1)", () => {
     const r = await gerarRecebiveisDaNotaAutorizada(client, nota);
     expect(r).toEqual({ pedidos: 0, criados: 0 });
     expect(gerarRecebiveis).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A COMPETÊNCIA TEM DE SER A DO ESTABELECIMENTO QUE EMITE, TAMBÉM NA FIAÇÃO.
+ *
+ * O teste de `competencia.ts` prova a função; este prova o caminho que a
+ * emissão percorre. Motivo medido: trocar `em.uf` pelo fuso da organização no
+ * drain mantinha `lib/fiscal` 35/339 verde, porque nenhum teste chegava à
+ * chamada de `emitirViaSpedNfe`.
+ *
+ * Cenário: 03h30Z de 01/01/2027. Emitente no Amazonas (UTC−4) ainda está em
+ * 31/12/2026 23h30; a organização, com matriz em São Paulo (UTC−3), já está
+ * em 01/01/2027. Seguir o fuso da organização classificaria a nota em 2027 e
+ * omitiria o grupo IBSCBS com aviso — o bug que a UF existe para fechar.
+ */
+describe("processarJob — competência pela UF do emitente na fiação", () => {
+  const nota = {
+    id: "nota-1",
+    organization_id: "org-1",
+    order_id: "pedido-1",
+    serie: "1",
+    status: "em_emissao",
+    provedor: "spednfe",
+    numero: null,
+    chave_acesso: null,
+    created_at: "2026-12-31T23:30:00.000-04:00",
+    extras_fiscais: null,
+  };
+
+  function adminDaTransmissao(registro: {
+    eventos: { tipo: string; mensagem: string | null }[];
+    escritas: { tabela: string; valores: Record<string, unknown> }[];
+  }): SupabaseClient {
+    const pedido = {
+      id: "pedido-1",
+      numero: 19631,
+      cliente_nome: "Cliente",
+      cliente_documento: "98765432000199",
+      contact_id: null,
+      origem: "manual",
+      total_cents: 1000,
+      frete_cents: 0,
+      endereco_entrega: null,
+    };
+
+    const unico = (tabela: string, colunas: string) => {
+      if (tabela === "invoices") {
+        if (colunas.includes("extras_fiscais")) return nota;
+        if (colunas.includes("status, chave_acesso")) {
+          return { status: "em_emissao", chave_acesso: null };
+        }
+        if (colunas.includes("numero, chave_acesso")) return { numero: 4643, chave_acesso: null };
+        return nota;
+      }
+      if (tabela === "fiscal_settings") {
+        return {
+          serie: "1",
+          natureza_operacao: "Venda",
+          cfop_padrao: "5102",
+          emitente_documento: "12345678000199",
+          provedor: "spednfe",
+        };
+      }
+      if (tabela === "commercial_orders") return pedido;
+      return null;
+    };
+
+    const lista = (tabela: string) => {
+      if (tabela === "commercial_order_items") {
+        return [
+          {
+            id: "item-1",
+            produto_codigo: "P1",
+            produto_nome: "Produto",
+            quantidade: 1,
+            preco_unit_cents: 1000,
+            desconto_pct: 0,
+            product_id: null,
+          },
+        ];
+      }
+      if (tabela === "fiscal_jobs") return [{ id: "job-1" }];
+      return [];
+    };
+
+    return {
+      from(tabela: string) {
+        let escrita: "update" | "insert" | null = null;
+        let colunas = "";
+        let valores: Record<string, unknown> = {};
+        const alvo = {
+          select: (c?: string) => {
+            colunas = c ?? "";
+            return alvo;
+          },
+          update: (v: Record<string, unknown>) => {
+            escrita = "update";
+            valores = v;
+            return alvo;
+          },
+          insert: (v: Record<string, unknown>) => {
+            escrita = "insert";
+            valores = v;
+            return alvo;
+          },
+          eq: () => alvo,
+          in: () => alvo,
+          order: () => alvo,
+          maybeSingle: async () => ({ data: unico(tabela, colunas), error: null }),
+          then: (ok: (v: unknown) => unknown) => {
+            if (escrita === "insert") {
+              if (tabela === "fiscal_events") {
+                registro.eventos.push({
+                  tipo: String(valores.tipo ?? ""),
+                  mensagem: (valores.mensagem as string | null) ?? null,
+                });
+              }
+              return Promise.resolve({ data: null, error: null }).then(ok);
+            }
+            if (escrita === "update") {
+              registro.escritas.push({ tabela, valores });
+              return Promise.resolve({ data: lista(tabela), error: null }).then(ok);
+            }
+            return Promise.resolve({ data: lista(tabela), error: null }).then(ok);
+          },
+        };
+        return alvo;
+      },
+    } as unknown as SupabaseClient;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("FISCAL_SIDECAR_URL", "http://sidecar:3000");
+    vi.stubEnv("FISCAL_SIDECAR_SECRET", "segredo");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T03:30:00.000Z"));
+
+    dubles.carregarContextoSped.mockResolvedValue({
+      emitente: {
+        serie: "1",
+        natureza_operacao: "Venda",
+        cfop_padrao: "5102",
+        emitente_documento: "12345678000199",
+        razao_social: "Emitente do Amazonas LTDA",
+        ie: "123",
+        crt: "1",
+        logradouro: "Rua A",
+        numero_end: "1",
+        bairro: "Centro",
+        municipio: "Manaus",
+        codigo_municipio: "1302603",
+        uf: "AM",
+        cep: "69000000",
+        ambiente: "homologacao",
+        certificado_path: "cert.pfx",
+        provedor: "spednfe",
+        // Fuso da ORGANIZAÇÃO (matriz em São Paulo), não o do emitente.
+        timezone: "America/Sao_Paulo",
+      },
+      senhaCertificado: "senha",
+      orgId: "org-1",
+    });
+    dubles.carregarDestinatario.mockResolvedValue({
+      nome: "Cliente",
+      documento: "98765432000199",
+      ie: null,
+      indicador_ie: "9",
+      entrega: null,
+      faltando: [],
+      origem: {},
+      corrigido: null,
+      divergencia: null,
+    });
+    dubles.resolverProdutosDosItens.mockResolvedValue([null]);
+    dubles.reservarNumeroDaNota.mockResolvedValue({ ok: true, numero: 4643 });
+    dubles.emitirViaSpedNfe.mockResolvedValue({
+      status: "autorizada",
+      erro: null,
+      numero: 4643,
+      chave_acesso: "42261235233142000183550010000046431361083248",
+      xml: "<xml/>",
+      protocolo: "242260552859580",
+      sefaz_cstat: "100",
+      sefaz_xmotivo: "Autorizado o uso da NF-e",
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("emite com a competência da UF do emitente e não omite o IBSCBS", async () => {
+    const registro = {
+      eventos: [] as { tipo: string; mensagem: string | null }[],
+      escritas: [] as { tabela: string; valores: Record<string, unknown> }[],
+    };
+
+    const r = await processarJob(adminDaTransmissao(registro), {
+      id: "job-1",
+      organization_id: "org-1",
+      invoice_id: "nota-1",
+      tentativas: 0,
+      max_tentativas: 5,
+    });
+
+    expect(r).toEqual({ saidas: "concluido", destino: "autorizada" });
+    expect(dubles.emitirViaSpedNfe).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(dubles.emitirViaSpedNfe).mock.calls[0]?.[0]).toMatchObject({
+      dataCompetencia: "2026-12-31",
+    });
+    expect(registro.eventos.map((e) => e.tipo)).toContain("autorizada");
+    expect(registro.eventos.filter((e) => e.tipo === "ibscbs_omitido")).toEqual([]);
   });
 });

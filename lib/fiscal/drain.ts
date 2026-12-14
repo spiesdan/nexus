@@ -412,11 +412,13 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       .eq("id", nota.id);
 
     const em = ctx.emitente as unknown as Record<string, string | null>;
-    // A competência é a data da EMISSÃO no fuso de Brasília, não a da criação
-    // da nota nem o dia UTC do contêiner: nota criada em 2026 e emitida em 2027
-    // não pode escapar da guarda com o grupo de 2026, e a nota das 23h30 de
-    // 31/12 ainda é de 2026. Vai explícita no payload; o sidecar só usa o
-    // próprio relógio quando ela falta (payload antigo).
+    // A competência é a data da EMISSÃO no fuso da UF do emitente (o mesmo do
+    // `dhEmi`); `organizations.timezone` só entra quando a UF falta. Não é a
+    // data de criação da nota nem o dia UTC do contêiner: nota criada em 2026
+    // e emitida em 2027 não pode escapar da guarda com o grupo de 2026, e a
+    // nota das 23h30 de 31/12 num estado UTC−4 ainda é de 2026. Vai explícita
+    // no payload; o sidecar só usa o próprio relógio quando ela falta
+    // (payload antigo).
     const dataCompetencia = competenciaDaEmissao(
       new Date(),
       (em.uf as string | null) ?? null,
