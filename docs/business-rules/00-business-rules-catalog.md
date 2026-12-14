@@ -501,13 +501,14 @@ owner: Rafael Melgaço
 
 ## 8. Indicadores (I)
 
-### I-01 — Pedidos por cidade: chave cidade + UF, sem fundir UFs divergentes
-- **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026)
+### I-01 — Pedidos por cidade: chave pelo código IBGE, homônimo e UF errada são coisas diferentes
+- **Origem**: Fase 1 de "Indicadores: pedidos por cidade" (CTO, 06/12/2026); **v2 em 14/12/2026** — a demanda do dono mediu Irati e Palmeira como homônimos reais e seis cidades do PR cadastradas em SC.
 - **Tipo**: Hard constraint
-- **Regra**: GIVEN pedidos do mês agrupados pela cidade do contato; WHEN a chave é montada; THEN usa cidade normalizada (caixa, acento e espaço não separam) + UF. Mesmo nome em UF diferente são linhas diferentes; cidade sem UF é linha própria e NUNCA funde com a UF conhecida. Pedido sem contato/contato sem cidade/cidade vazia caem no balde "Sem cidade". Cidade sem pedido não entra.
-- **Divergência**: quando o mesmo nome normalizado aparece com mais de uma UF no período, TODAS as linhas desse nome saem com `ufDivergente=true` para a tela avisar. O código não escolhe a UF "certa" nem soma as linhas.
-- **Enforcement**: `lib/comercial/por-cidade.ts` + unitário da chave (fixture Irati-SC × Irati-PR).
-- **Exceção**: Nenhuma. UF errada é dado do cadastro, não regra de código.
+- **Regra**: GIVEN pedidos do mês agrupados pela cidade do contato; WHEN a chave é montada; THEN usa o **código IBGE** do município quando cidade + UF resolvem na tabela oficial (`lib/fiscal/municipio-ibge.ts`). Quando a UF do cadastro não existe para aquele nome mas o nome existe em UMA UF só, a chave usa a UF resolvida (Imbituva/SC → 4110102, PR). Quando o nome não resolve em nenhuma UF, a chave é o nome normalizado + UF crua e a linha sai com `revisar=true`. Caixa, acento e espaço não separam; pedido sem contato/contato sem cidade/cidade vazia caem no balde "Sem cidade"; cidade sem pedido não entra.
+- **Homônimo**: nome que existe em mais de uma UF no IBGE (Irati 4110706/4207858, Palmeira 4117701/4212056) são municípios DIFERENTES. Continuam em duas linhas, cada uma com a sua UF, `ufDivergente=false` e `revisao=null` — o código nunca escolhe a UF nem conta esses contatos como erro.
+- **UF errada**: quando a linha é resolvida para uma UF e existem contatos do período com UF diferente (inclusive sem UF), a linha sai com `ufDivergente=true` e `revisao = { cidade, uf, ufsDivergentes, contatos }`. `contatos` é o número de contatos DISTINTOS daquela linha, não do período inteiro; o link da tela usa o filtro próprio `?cidade=<variantes>&uf_divergente_de=<UF resolvida>` (contatos com UF diferente, incluindo os sem UF), nunca o `?uf=` genérico.
+- **Enforcement**: `lib/comercial/por-cidade.ts` + `lib/comercial/por-cidade.test.ts` (homônimo preservado, UF errada fundida, contagem dos divergentes, grafia que não resolve) + `app/api/v1/contacts/_handler.ts` (filtro `uf_divergente_de`).
+- **Exceção**: Nenhuma. UF errada é dado do cadastro, não regra de código; a correção automática de UF é frente separada (4.10.0).
 - **Override**: Nenhum.
 
 ### I-02 — Pedidos, Faturado e Recebido: três definições que não se substituem
