@@ -8,6 +8,44 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.8.0] — 2026-12-14
+
+### Adicionado
+
+- **Cancelar, reenviar ou corrigir nota confere a situação no fisco antes** Antes de cancelar, de devolver uma nota à fila ou de enviar carta de correção, o
+  sistema agora pergunta à SEFAZ em que situação a nota está e compara com o que
+  o app tem guardado. Se as duas coisas não batem, a ação é recusada com o motivo
+  no nome do fisco — por exemplo, "a nota consta cancelada no provedor" ou "a nota
+  consta autorizada no provedor" — em vez de transmitir em cima de um estado
+  velho.
+
+  Por que isso importa na prática: uma autorização que chegou depois da última
+  sincronização deixava a nota aparecer como "com erro" e o botão de tentar de novo
+  mandava uma SEGUNDA nota para o mesmo número. O cancelamento de uma nota que o
+  fisco já havia cancelado batia na SEFAZ e voltava como rejeição. Nada disso
+  acontece mais nas notas que já têm chave de acesso e emissor fiscal configurado:
+  é essa a condição para o sistema reler a nota antes de agir.
+
+  Três situações terminam em recusa, sem transmitir nada, com a explicação na
+  tela:
+
+  - a nota consta cancelada ou denegada no provedor e você pediu para reenviá-la;
+  - o app tem a nota como autorizada e o provedor não a reconhece: aí o pedido é
+    conferir o ambiente fiscal da instalação (produção ou homologação), porque o
+    app ainda não guarda essa informação por nota;
+  - a carta de correção é pedida para nota cancelada ou que o provedor não
+    reconhece.
+
+  Nota que já consta cancelada no provedor tem o status local alinhado sem
+  transmitir de novo. Quem não tem emissor fiscal configurado continua registrando
+  a carta de correção localmente, como antes.
+
+- **A paginação do histórico do cliente diz em que página você está** O rodapé do histórico de compras, na Visão geral do cliente, ganhou os números
+  das páginas além de Anterior e Próxima, e cada número leva direto àquela
+  página. A página aberta é marcada como atual,
+  então quem usa leitor de tela ouve "Página 2" e sabe onde está, em vez de
+  encontrar dois botões iguais. Nada muda no que já estava salvo.
+
 ## [4.7.2] — 2026-12-12
 
 ### Adicionado
@@ -10854,7 +10892,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.8.0...HEAD
+[4.8.0]: https://github.com/spiesdan/nexus/compare/v4.7.2...v4.8.0
 [4.7.2]: https://github.com/spiesdan/nexus/compare/v4.7.1...v4.7.2
 [4.7.1]: https://github.com/spiesdan/nexus/compare/v4.7.0...v4.7.1
 [4.7.0]: https://github.com/spiesdan/nexus/compare/v4.6.2...v4.7.0
