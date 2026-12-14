@@ -14,6 +14,7 @@ import { FALTA_EMISSOR, provedorStub, resolverProvedor, type ResultadoDeEmissao 
 import { devolverNumeroDaNota, podeDevolverNumero, reservarNumeroDaNota } from "./numeracao";
 import { resolverProdutosDosItens } from "./produto-do-item";
 import { decidirIbsCbsDaCompetencia } from "./ibscbs-2027";
+import { rtcDeTesteEm2027 } from "./rtc";
 import { emitirViaSpedNfe } from "./provedor-spednfe";
 import { carregarContextoSped, type ItemSped } from "./sped-payload";
 
@@ -211,6 +212,10 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         ncm: produto?.ncm ?? item.ncm ?? null,
         cfop: produto?.cfop ?? item.cfop ?? null,
         unidade: produto?.unidade ?? item.unidade ?? null,
+        cst_ibscbs: produto?.cst_ibscbs ?? null,
+        cclass_trib: produto?.cclass_trib ?? null,
+        p_red_ibs: produto?.p_red_ibs ?? null,
+        p_red_cbs: produto?.p_red_cbs ?? null,
         quantidade: item.quantidade,
         preco_cents: item.preco_cents,
         desconto_pct: item.desconto_pct,
@@ -331,6 +336,10 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         ncm: produto?.ncm ?? null,
         cfop: produto?.cfop ?? null,
         unidade: produto?.unidade ?? null,
+        cst_ibscbs: produto?.cst_ibscbs ?? null,
+        cclass_trib: produto?.cclass_trib ?? null,
+        p_red_ibs: produto?.p_red_ibs ?? null,
+        p_red_cbs: produto?.p_red_cbs ?? null,
         quantidade: i.quantidade,
         preco_cents: i.preco_unit_cents,
         desconto_pct: Number(i.desconto_pct),
@@ -352,6 +361,10 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       ncm: i.ncm,
       cfop: i.cfop,
       unidade: i.unidade,
+      cst_ibscbs: i.cst_ibscbs ?? null,
+      cclass_trib: i.cclass_trib ?? null,
+      p_red_ibs: i.p_red_ibs ?? null,
+      p_red_cbs: i.p_red_cbs ?? null,
       quantidade: i.quantidade,
       preco_cents: i.preco_cents,
       desconto_pct: i.desconto_pct,
@@ -424,9 +437,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       (em.uf as string | null) ?? null,
       ctx.emitente.timezone,
     );
+    const rtcConfigurado =
+      ctx.emitente.rtc != null && !rtcDeTesteEm2027(ctx.emitente.rtc, dataCompetencia);
     const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
       dataCompetencia,
-      rtcConfigurado: false,
+      rtcConfigurado,
     });
     if (!decisaoIbsCbs.incluir && decisaoIbsCbs.aviso) {
       // Aviso na timeline da nota (a tela do cliente lê fiscal_events): sem
@@ -454,6 +469,8 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         cep: em.cep ?? null,
         ambiente: (em.ambiente as string) ?? "homologacao",
         certificado_path: em.certificado_path ?? null,
+        timezone: ctx.emitente.timezone ?? null,
+        rtc: ctx.emitente.rtc ?? null,
       },
       senhaCertificado: ctx.senhaCertificado ?? "",
       pedido: {
@@ -467,7 +484,6 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       extras,
       itens: contexto.itens,
       dataCompetencia,
-      rtcConfigurado: false,
     });
   } else {
     resultado = await provedorStub.emitir({

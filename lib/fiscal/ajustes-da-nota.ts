@@ -67,6 +67,12 @@ export interface ItemDaNota {
   ncm: string | null;
   cfop: string | null;
   unidade: string | null;
+  /** Classificação do IBS/CBS do produto; nula = a classificação pelo NCM. */
+  cst_ibscbs?: string | null;
+  cclass_trib?: string | null;
+  /** Redução de alíquota do item, em % (0-99,99). Só no regime regular. */
+  p_red_ibs?: number | null;
+  p_red_cbs?: number | null;
   quantidade: number;
   preco_cents: number;
   desconto_pct: number;

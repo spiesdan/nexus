@@ -48,8 +48,6 @@ export interface EntradaSpedNfe {
   extras?: ExtrasFiscais | null;
   /** Competência/emissão (`YYYY-MM-DD`) para a guarda de 2027. */
   dataCompetencia?: string;
-  /** Organização já tem RTC/cAtivSN? Até o código da contadora, false. */
-  rtcConfigurado?: boolean;
 }
 
 export async function emitirViaSpedNfe(entrada: EntradaSpedNfe): Promise<ResultadoDeEmissao> {
@@ -60,7 +58,7 @@ export async function emitirViaSpedNfe(entrada: EntradaSpedNfe): Promise<Resulta
     entrada.pedido,
     entrada.itens,
     entrada.extras,
-    { dataCompetencia: entrada.dataCompetencia, rtcConfigurado: entrada.rtcConfigurado },
+    { dataCompetencia: entrada.dataCompetencia },
   );
   if (!montado.ok) {
     return { status: "erro", erro: `Falta ${montado.falta}.`, numero: null, chave_acesso: null, xml: null };
