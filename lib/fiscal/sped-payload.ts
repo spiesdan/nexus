@@ -1,4 +1,5 @@
 import { caminhoDoCertificadoNoSidecar } from "@/lib/fiscal/certificado";
+import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
 import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -46,6 +47,11 @@ export interface EmitenteSped {
   certificado_path: string | null;
   /** "stub" | "spednfe" — vem do select do carregarContextoSped; opcional para não quebrar quem monta emitente à mão. */
   provedor?: string;
+  /**
+   * Fuso IANA da organização (`organizations.timezone`). Decide a competência
+   * da nota; vazio/inválido cai no padrão do produto.
+   */
+  timezone?: string | null;
 }
 
 export interface ItemSped {
@@ -157,8 +163,9 @@ export function montarPayloadSped(
   const extrasParaOSidecar =
     Object.keys(extrasDoXml).length > 0 ? (extrasDoXml as ExtrasFiscais) : null;
 
+  const competencia = opcoes.dataCompetencia ?? competenciaDaEmissao(new Date(), emitente.timezone);
   const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
-    dataCompetencia: opcoes.dataCompetencia ?? new Date().toISOString().slice(0, 10),
+    dataCompetencia: competencia,
     rtcConfigurado: opcoes.rtcConfigurado ?? false,
   });
 
@@ -166,6 +173,10 @@ export function montarPayloadSped(
     ok: true,
     payload: {
       config: {
+        // A competência vai EXPLÍCITA: o sidecar roda em UTC e não pode
+        // decidir a virada pelo próprio relógio. Só payload antigo, sem esta
+        // chave, faz ele cair em `date('Y-m-d')`.
+        data_competencia: competencia,
         // A guarda de 2027: sem RTC, o sidecar não escreve IBSCBS/IBSCBSTot.
         ibscbs_incluir: decisaoIbsCbs.incluir,
         ibscbs_aviso: decisaoIbsCbs.aviso,
@@ -245,7 +256,11 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
     // cadastro da organização. É ela que vai no `<xNome>` do `<emit>` e sai
     // impressa no DANFE (a primeira NF-e real saiu com o CNPJ no lugar do
     // nome, porque o payload usava `emitente_documento`).
-    admin.from("organizations").select("legal_name, display_name").eq("id", orgId).maybeSingle(),
+    admin
+      .from("organizations")
+      .select("legal_name, display_name, timezone")
+      .eq("id", orgId)
+      .maybeSingle(),
   ]);
   if (!data) return null;
   const cfg = data as unknown as Record<string, unknown> & {
@@ -261,12 +276,14 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
   const organizacao = org as unknown as {
     legal_name: string | null;
     display_name: string | null;
+    timezone: string | null;
   } | null;
   return {
     emitente: {
       ...(emitente as unknown as EmitenteSped),
       razao_social:
         organizacao?.legal_name?.trim() || organizacao?.display_name?.trim() || null,
+      timezone: organizacao?.timezone ?? null,
     },
     senhaCertificado: senha,
     orgId,

@@ -887,8 +887,17 @@ class ServicoNfe
         // 2027-01-01, sem RTC/cAtivSN configurado, a nota sai SEM o grupo
         // IBSCBS: o cliente fica sem crédito, mas não há tributo errado.
         // O app manda `ibscbs_incluir`/`rtc_configurado`; a data é a última
-        // palavra para uma nota emitida com app antigo.
-        $competencia = date('Y-m-d');
+        // palavra para uma nota emitida com app antigo. Ela vem do payload
+        // (`data_competencia`), já calculada em America/Sao_Paulo — o
+        // `date()` do contêiner é UTC e virava o dia às 21h de Brasília.
+        $competencia = is_string($c['data_competencia'] ?? null)
+            ? trim((string)$c['data_competencia'])
+            : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $competencia) !== 1) {
+            // Payload antigo, sem a chave: o relógio local é a última palavra.
+            // Com `TZ=America/Sao_Paulo` no compose, é o mesmo dia civil.
+            $competencia = date('Y-m-d');
+        }
         $incluirIbsCbs = ($c['ibscbs_incluir'] ?? true)
             && ($competencia < '2027-01-01' || !empty($c['rtc_configurado']));
         if (!$incluirIbsCbs) {

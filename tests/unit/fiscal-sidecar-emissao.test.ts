@@ -206,6 +206,26 @@ describe("emissor NF-e do sidecar", () => {
     expect(src).toMatch(/'CST'\s*=>\s*'53'/);
   });
 
+  it("a competência vem do payload; date() é só o fallback de payload antigo", () => {
+    // O contêiner roda em UTC: `date('Y-m-d')` às 21h de 31/12 já é 01/01/2027
+    // e antecipa a virada do RTC. O app manda a competência de Brasília; o
+    // relógio local só decide quando a chave não veio (payload antigo).
+    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
+    const leituraDoPayload = src.indexOf("$c['data_competencia']");
+    const fallback = src.indexOf("date('Y-m-d')");
+    expect(leituraDoPayload).toBeGreaterThan(-1);
+    expect(fallback).toBeGreaterThan(leituraDoPayload);
+    expect(src).toContain("$competencia < '2027-01-01'");
+
+    // E o serviço roda no fuso de Brasília, para o fallback ser o mesmo dia
+    // civil que o app calculou.
+    const compose = fs.readFileSync(path.join(RAIZ, "docker-compose.prod.yml"), "utf8");
+    const blocoFiscal = compose.slice(compose.indexOf("  fiscal:"));
+    expect(blocoFiscal.slice(0, blocoFiscal.indexOf("\n  mercos:"))).toContain(
+      "TZ: America/Sao_Paulo",
+    );
+  });
+
   it("a validação usa o XSD PL_010 — o PL_009 não conhece IBSCBS", () => {
     // Medido na 1ª emissão com IBS/CBS: `signNFe` validava contra PL_009_V4 e
     // recusava o XML inteiro ("IBSCBS: This element is not expected"). O XSD

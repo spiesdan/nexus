@@ -235,6 +235,11 @@ services:
     # Medido na VPS: `php -v` como uid 1001 funciona (binário 755, legível).
     user: "1001:1001"
     environment:
+      # O dia civil da competência é o de Brasília. O contêiner sem `TZ` roda
+      # em UTC, e `date('Y-m-d')` virava o dia às 21h de 31/12 — um dia antes
+      # da virada do RTC. O app manda `data_competencia` explícita; esta linha
+      # cobre o fallback de payload antigo.
+      TZ: America/Sao_Paulo
       # Gerado pelo `garantir_segredo_do_sidecar` do kit e persistido no `.env`.
       # Ausente, o serviço sobe e recusa TODO POST com 401 — melhor que um
       # segredo previsível, e o `/saude` continua respondendo ao healthcheck.
