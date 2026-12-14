@@ -277,6 +277,87 @@ test.describe("pedidos por cidade", () => {
     expect(mesFinal.linhas.map((l) => l.cidade)).toEqual(ordemDoMes);
   });
 
+  test("ordem padrão: Pedidos DESC com desempate pelo valor, e colunas com aria-sort", async ({
+    page,
+  }) => {
+    const carimbo = Date.now();
+    // Mês próprio do caso: a organização do e2e acumula pedidos de outras specs
+    // e o PostgREST local corta a leitura em 1.000 linhas. Num mês só com esta
+    // massa, a ordem é medida sem depender do que os outros testes deixaram.
+    const mesDoCaso = "2099-03";
+    const dataDoCaso = `${mesDoCaso}-05T12:00:00.000Z`;
+    await loginComoAdmin(page, lerCreds());
+    const produtoId = await semearProdutoDoCenario(page, carimbo);
+    // Três cidades com contagem diferente e duas com a MESMA contagem: a de
+    // maior valor tem de vir primeiro no empate.
+    const muitos = await semearCidade(page, produtoId, {
+      cidade: `Ordem Muitos ${carimbo}`,
+      uf: "SC",
+      valores: [10000, 10000, 10000],
+    });
+    const meio = await semearCidade(page, produtoId, {
+      cidade: `Ordem Meio ${carimbo}`,
+      uf: "PR",
+      valores: [10000, 10000],
+    });
+    const caro = await semearCidade(page, produtoId, {
+      cidade: `Ordem Caro ${carimbo}`,
+      uf: "SP",
+      valores: [50000],
+    });
+    const barato = await semearCidade(page, produtoId, {
+      cidade: `Ordem Barato ${carimbo}`,
+      uf: "RS",
+      valores: [10000],
+    });
+    for (const cidade of [muitos, meio, caro, barato]) {
+      for (const pedido of cidade.pedidos) await moverPedidoParaData(pedido.id, dataDoCaso);
+    }
+
+    await abrirIndicadores(page, mesDoCaso);
+    const alvos = [
+      { cidade: muitos.cidade, uf: "SC" },
+      { cidade: meio.cidade, uf: "PR" },
+      { cidade: caro.cidade, uf: "SP" },
+      { cidade: barato.cidade, uf: "RS" },
+    ];
+    const { linhas, widget } = await tabela(page, alvos);
+
+    const cabecalhoPedidos = widget.getByRole("columnheader", { name: /^pedidos$/i });
+    await expect(
+      cabecalhoPedidos,
+      "a tabela abre ordenada por Pedidos, e o leitor de tela precisa saber",
+    ).toHaveAttribute("aria-sort", "descending");
+    const resumoDaOrdem = widget.locator("p").filter({ hasText: /Ordenado por/i });
+    await expect(resumoDaOrdem).toContainText(/Pedidos/i);
+
+    const posicoes = alvos.map((a) => linhas.findIndex((l) => casa(l, a.cidade, a.uf)));
+    expect(posicoes.every((p) => p >= 0), "as quatro cidades semeadas precisam estar visíveis").toBe(
+      true,
+    );
+    // 3 pedidos > 2 pedidos > empate de 1 pedido, que o valor desempata.
+    expect(posicoes[0], "muitos pedidos primeiro").toBeLessThan(posicoes[1]!);
+    expect(posicoes[1], "depois os de dois pedidos").toBeLessThan(posicoes[2]!);
+    expect(posicoes[2], "no empate de 1 pedido, o de maior valor vem antes").toBeLessThan(
+      posicoes[3]!,
+    );
+
+    // As demais colunas continuam clicáveis e anunciam a direção.
+    const cabecalhoFaturado = widget.getByRole("columnheader", { name: /^faturado$/i });
+    await cabecalhoFaturado.getByRole("button").click();
+    await expect(cabecalhoFaturado).toHaveAttribute("aria-sort", "descending");
+    await expect(cabecalhoPedidos).toHaveAttribute("aria-sort", "none");
+    await cabecalhoFaturado.getByRole("button").click();
+    await expect(cabecalhoFaturado).toHaveAttribute("aria-sort", "ascending");
+
+    const captura = test.info().outputPath("pedidos-por-cidade-ordem-1440.png");
+    await page.screenshot({ path: captura });
+    await test.info().attach("pedidos-por-cidade-ordem-1440", {
+      path: captura,
+      contentType: "image/png",
+    });
+  });
+
   test("estado vazio: mês sem pedido mostra mensagem, não zero enganoso", async ({ page }) => {
     await loginComoAdmin(page, lerCreds());
     await abrirIndicadores(page, "2099-01");
