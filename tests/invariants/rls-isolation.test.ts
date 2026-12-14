@@ -311,6 +311,17 @@ beforeAll(() => {
           insert into public.fiscal_settings (organization_id)
             values (v_org);
         end if;
+        -- migration 0380 — alíquota efetiva do Simples por competência. Uma
+        -- linha por org; o controle positivo precisa dela para não ser vácuo.
+        if not exists (select 1 from public.fiscal_rtc_aliquotas_sn where organization_id = v_org) then
+          insert into public.fiscal_rtc_aliquotas_sn (
+            organization_id, competencia, aliquota_das, anexo, faixa,
+            p_ibs_partilha, p_cbs_partilha, memoria_calculo
+          ) values (
+            v_org, '2027-01-01', 9.45, 1, 1, 0.17, 15.33,
+            'Invariante RLS: 9,45% × 15,33% (CBS) e 9,45% × 0,17% (IBS)'
+          );
+        end if;
         if not exists (select 1 from public.invoices where organization_id = v_org) then
           insert into public.invoices (organization_id, serie, total_cents)
             values (v_org, '1', 1000) returning id into v_inv;
@@ -691,6 +702,10 @@ export const TABLES = [
   "shipment_proofs",
   "product_images",
   "fiscal_settings",
+  // migration 0380 — alíquota efetiva do Simples por competência. Leitura
+  // org-scoped sem gate de papel (a emissão lê a linha do mês); a escrita é
+  // manager+, provada em tests/invariants/fiscal-rtc-aliquota-so-gestor.test.ts.
+  "fiscal_rtc_aliquotas_sn",
   "invoices",
   "invoice_orders",
   "fiscal_jobs",
