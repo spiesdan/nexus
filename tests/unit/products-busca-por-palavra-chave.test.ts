@@ -69,9 +69,9 @@ const catalogo: Linha[] = [
   organization_id: ORG,
   ativo: true,
   preco_cents: 1000 + i,
-  marca: null,
-  categoria: null,
   ...p,
+  marca: p.marca ?? null,
+  categoria: p.categoria ?? null,
 }));
 
 function banco() {
