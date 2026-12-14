@@ -18,6 +18,14 @@ describe("competência da alíquota do Simples", () => {
     expect(competenciaDoMes(new Date("2027-01-01T03:00:00Z"))).toBe("2027-01-01");
   });
 
+  it("o fuso passado muda o mês; São Paulo fixo reprova", () => {
+    // 03:30Z de 01/01/2027 é 23:30 de 31/12/2026 em Manaus e 00:30 de
+    // 01/01/2027 em São Paulo. A alíquota é a do mês do ESTABELECIMENTO.
+    const instante = new Date("2027-01-01T03:30:00Z");
+    expect(competenciaDoMes(instante, "America/Manaus")).toBe("2026-12-01");
+    expect(competenciaDoMes(instante, "America/Sao_Paulo")).toBe("2027-01-01");
+  });
+
   it("aceita só o primeiro dia do mês", () => {
     expect(competenciaValida("2027-01-01")).toBe(true);
     expect(competenciaValida("2027-01-15")).toBe(false);

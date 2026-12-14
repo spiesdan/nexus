@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { caminhoDoCertificadoNoSidecar } from "@/lib/fiscal/certificado";
 import { classificacaoDoNcm } from "@/lib/fiscal/classificacao-por-ncm";
 import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
@@ -304,13 +306,19 @@ export interface ContextoSped {
  *
  * `instante` é o momento da EMISSÃO (o drain captura um só e reaproveita);
  * `dataCompetencia` existe para um chamador que já tenha resolvido o dia no
- * fuso da organização. Sem nenhum dos dois, o relógio é lido aqui — e só aqui.
+ * fuso da UF. Sem nenhum dos dois, o relógio é lido aqui — e só aqui.
+ * `admin` é injetável para o teste da consulta da alíquota com admin falso;
+ * em produção é o service role.
  */
 export async function carregarContextoSped(
   orgId: string,
-  opcoes?: { instante?: Date; dataCompetencia?: string | null },
+  opcoes?: {
+    instante?: Date;
+    dataCompetencia?: string | null;
+    admin?: SupabaseClient;
+  },
 ): Promise<ContextoSped | null> {
-  const admin = createAdminClient();
+  const admin = opcoes?.admin ?? createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin
       .from("fiscal_settings")
@@ -350,14 +358,19 @@ export async function carregarContextoSped(
     timezone: string | null;
   } | null;
   const fuso = organizacao?.timezone ?? null;
-  // O instante da emissão vem de cima; a data é o dia civil NO FUSO DA
-  // ORGANIZAÇÃO, com o padrão do produto quando o campo está vazio/inválido.
-  // A competência resolvida acompanha o contexto: a busca da alíquota e a
-  // guarda de 2027 usam ESTE valor, não uma segunda leitura de relógio.
+  // O instante da emissão vem de cima; a data é o dia civil da UF DO
+  // EMITENTE (mesma base do `dhEmi`), com `organizations.timezone` só como
+  // fallback quando a UF falta. A competência resolvida acompanha o contexto:
+  // a busca da alíquota e a guarda de 2027 usam ESTE valor, sem segunda
+  // leitura de relógio.
   const competencia =
     opcoes?.dataCompetencia && /^\d{4}-\d{2}-\d{2}$/.test(opcoes.dataCompetencia)
       ? opcoes.dataCompetencia
-      : competenciaDaEmissao(opcoes?.instante ?? new Date(), fuso);
+      : competenciaDaEmissao(
+          opcoes?.instante ?? new Date(),
+          (emitente as { uf?: string | null }).uf,
+          fuso,
+        );
   const competenciaDoMesDaNota = competenciaDoMesDoDia(competencia);
 
   // A alíquota do Simples é a EFETIVA do mês: sai do RBT12 e do anexo, e muda

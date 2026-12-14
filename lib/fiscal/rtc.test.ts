@@ -112,6 +112,20 @@ describe("motivoRtcIncompleto", () => {
     expect(motivoRtcIncompleto(BASE, null)).toMatch(/alíquota efetiva do Simples/);
     expect(motivoRtcIncompleto(BASE, ALIQUOTA_2027)).toBeNull();
   });
+
+  it("recusa cAtivSN 05–09 com mensagem de mercadoria", () => {
+    for (const codigo of ["05", "06", "07", "08", "09"]) {
+      expect(
+        motivoRtcIncompleto({ ...BASE, rtc_cativsn: codigo }, ALIQUOTA_2027),
+      ).toMatch(new RegExp(`cAtivSN ${codigo}.*não se aplica a NF-e de mercadoria`));
+    }
+    // Os de mercadoria seguem aceitos.
+    for (const codigo of ["01", "02", "03", "04", "90"]) {
+      expect(
+        motivoRtcIncompleto({ ...BASE, rtc_cativsn: codigo }, ALIQUOTA_2027),
+      ).toBeNull();
+    }
+  });
 });
 
 describe("rtcParaPayload", () => {

@@ -81,9 +81,23 @@ export const CATIVSN_CONHECIDOS: Record<string, string> = {
   "90": "Operações não tributáveis",
 };
 
-/** Formato do cAtivSN: dois dígitos. A tabela completa é a da NT 2026.005. */
+/** Códigos 05–09 da NT são de SERVIÇO; NF-e de mercadoria não os usa. */
+const CATIVSN_DE_SERVICO = new Set(["05", "06", "07", "08", "09"]);
+
+/**
+ * Formato e faixa do cAtivSN.
+ *
+ * Dois dígitos NÃO bastam: 05–09 são de serviço e não se aplicam a NF-e de
+ * mercadoria. Aceitá-los faria a nota sair com um código que o emissor não
+ * sustenta. A lista de códigos conhecidos continua parcial de propósito; o que
+ * se recusa aqui é a faixa que nenhuma fonte reproduziu para mercadoria.
+ */
 export function cativsnValido(codigo: string | null | undefined): boolean {
-  return typeof codigo === "string" && /^\d{2}$/.test(codigo);
+  return (
+    typeof codigo === "string" &&
+    /^\d{2}$/.test(codigo) &&
+    !CATIVSN_DE_SERVICO.has(codigo)
+  );
 }
 
 function numero(v: number | string | null | undefined): number | null {
@@ -184,6 +198,9 @@ export function motivoRtcIncompleto(
   }
   if (row.rtc_cst !== row.rtc_cclass_trib.slice(0, 3)) {
     return "cClassTrib do IBS/CBS coerente com o CST (os 3 primeiros dígitos são o CST)";
+  }
+  if (row.rtc_cativsn && CATIVSN_DE_SERVICO.has(row.rtc_cativsn)) {
+    return `cAtivSN ${row.rtc_cativsn} é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)`;
   }
   if (!cativsnValido(row.rtc_cativsn)) return "cAtivSN do Simples (2 dígitos)";
   if (rtcDeTesteEm2027(rtcDaConfig(row, aliquotaDoMes, null), competencia)) {
