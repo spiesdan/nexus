@@ -193,17 +193,102 @@ describe("emissor NF-e do sidecar", () => {
     expect(src).toMatch(/private function indicadorIe\(\): string/);
   });
 
-  it("IBS/CBS e IPI vão no XML — e o Make precisa do schema PL_010", () => {
+  it("IBS/CBS, cAtivSN e gTribSN vão no XML — e o Make precisa do schema PL_010h", () => {
     // `new Make()` usa schema 9 (PL_009) e os grupos IBSCBS são silenciosamente
-    // omitidos (o build só os injeta com schema > 9). O emissor anterior emite
-    // CST 000 / cClassTrib 000001 / IBS-UF 0,10% / CBS 0,90%.
+    // omitidos (o build só os injeta com schema > 9). O PL_010h é o que conhece
+    // o `cAtivSN` do Simples (NT 2026.005); o PL_010_V1.30 não.
     const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
     expect(src).not.toMatch(/new Make\(\)/);
-    expect(src).toContain("new Make('PL_010')");
+    expect(src).toContain("new Make('PL_010h')");
     expect(src).toMatch(/tagIBSCBS\(/);
     expect(src).toMatch(/'cClassTrib'\s*=>\s*'000001'/);
     expect(src).toMatch(/tagIBSCBSTot\(/);
     expect(src).toMatch(/'CST'\s*=>\s*'53'/);
+    // RTC: o Simples informa cAtivSN por item e o gTribSN com a alíquota
+    // efetiva; sem RTC, o grupo de teste de 2026 continua valendo até 31/12.
+    expect(src).toMatch(/'cAtivSN'\s*=>\s*\$cativsn/);
+    expect(src).toMatch(/taggTribSN\(/);
+    expect(src).toMatch(/'tpRegimeIBSCBS'\s*=>\s*\(\$rtcModo === 'regular'\) \? '1' : null/);
+    // Classificação por item (higiene 200035 × venda comum 000001) vence o
+    // padrão da empresa, e o par CST × cClassTrib é validado antes de assinar.
+    expect(src).toMatch(/cst_ibscbs/);
+    expect(src).toMatch(/cclass_trib/);
+    expect(src).toMatch(/não combinam/);
+    expect(src).toMatch(/private function reducao/);
+  });
+
+  it("a validação usa o XSD PL_010h — o PL_009 não conhece IBSCBS", () => {
+    // Medido na 1ª emissão com IBS/CBS: `signNFe` validava contra PL_009_V4 e
+    // recusava o XML inteiro ("IBSCBS: This element is not expected"). O PL_010h
+    // aceita o grupo e o `cAtivSN` (a única falta que acusa é a assinatura, que
+    // o signNFe acrescenta).
+    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
+    expect(src).not.toContain("'schemes' => 'PL_009_V4'");
+    expect(src).toContain("'schemes' => 'PL_010h'");
+  });
+
+  // ─── A GUARDA DE 2027 COM PROVA DE CONDIÇÃO (aceite 3 da #1248) ───────────
+  //
+  // O teste anterior afirmava só que `tagIBSCBS` existia; apagar a guarda
+  // passava verde. Aqui o gate é a CONDIÇÃO: ela tem de existir, derivar da
+  // competência e vir ANTES de qualquer tag do grupo.
+  it("a guarda de 2027 é condição, não presença de tag: removê-la reprova", () => {
+    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
+
+    // A decisão de data + configuração, na forma exata que o sidecar usa.
+    expect(src).toMatch(
+      /\$incluirIbsCbs = \(\$c\['ibscbs_incluir'\] \?\? true\)\s*&& \(\$competencia < '2027-01-01' \|\| !empty\(\$c\['rtc_configurado'\]\)\)/,
+    );
+    expect(src).toMatch(
+      /\$rtcIncluir = \$incluirIbsCbs && \(\$rtc === null \|\| \(\$rtc\['incluir'\] \?\? true\) !== false\)/,
+    );
+
+    // A saída do laço para o item de 2027 sem RTC, antes da primeira tag.
+    const guarda = src.indexOf("if (!$rtcIncluir)");
+    const primeiraTag = src.indexOf("$make->tagIBSCBS(");
+    expect(guarda, "guarda `if (!$rtcIncluir)` ausente").toBeGreaterThan(-1);
+    expect(primeiraTag).toBeGreaterThan(-1);
+    expect(guarda).toBeLessThan(primeiraTag);
+
+    // E o total não pode ser escrito quando a guarda recusa.
+    expect(src).toMatch(/if \(\$rtcIncluir\) \{\s*\$make->tagIBSCBSTot/);
+  });
+
+  it("IBS 0% na 6ª faixa não pode sumir com o gTribSN dos totais (1275)", () => {
+    // A 6ª faixa do Anexo I tem IBS 0%. O pin do sped-nfe (65f45b2) soma o
+    // gTribSN dos totais SEM condicionar a zero; no item, o grupo gIBSSN pode
+    // ser omitido, mas o gTribSN vai sempre. Se alguém trocar o `?? 0` por um
+    // `if ($pIbsSn)`, o grupo de totais de uma nota 100% CBS desaparece.
+    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
+    expect(src).toMatch(/\$pIbsSn = \(float\)\(\$rtc\['p_ibs_sn'\] \?\? 0\);/);
+    expect(src).toMatch(/'pIBSSN'\s*=>\s*\$this->moeda\(\$pIbsSn, 4\)/);
+    expect(src).toMatch(/'vIBSSN'\s*=>\s*\$this->moeda\(round\(\$vItem \* \$pIbsSn \/ 100, 2\)\)/);
+    expect(src).not.toMatch(/if \(\$pIbsSn\)/);
+    expect(src).toMatch(/tagIBSCBSTot/);
+  });
+
+  it("o sped-nfe está pinado por commit, com lock versionado, e o Dockerfile o usa", () => {
+    // Não existe release com gTribSN/cAtivSN/tpRegimeIBSCBS: o pin é o commit
+    // 65f45b2599c2 (12/12/2026), posterior ao fix de 05/12 que evita o grupo de
+    // totais sumir com vIBSSN zero. Master flutuante mudaria o XML a cada build.
+    const composer = JSON.parse(
+      fs.readFileSync(path.join(RAIZ, "fiscal", "sidecar", "composer.json"), "utf8"),
+    ) as { require: Record<string, string> };
+    expect(composer.require["nfephp-org/sped-nfe"]).toBe("dev-master#65f45b2599c2");
+
+    const lock = JSON.parse(
+      fs.readFileSync(path.join(RAIZ, "fiscal", "sidecar", "composer.lock"), "utf8"),
+    ) as { packages: { name: string; version: string; source: { reference: string } }[] };
+    const nfe = lock.packages.find((p) => p.name === "nfephp-org/sped-nfe");
+    expect(nfe?.version).toBe("dev-master");
+    expect(nfe?.source.reference).toBe("65f45b2599c2");
+
+    const dockerfile = fs.readFileSync(
+      path.join(RAIZ, "fiscal", "sidecar", "Dockerfile"),
+      "utf8",
+    );
+    expect(dockerfile).toContain("COPY composer.json composer.lock");
+    expect(dockerfile).toContain("composer install");
   });
 
   it("o serviço fiscal roda em TZ do fallback e a data vem do payload", () => {
@@ -217,16 +302,6 @@ describe("emissor NF-e do sidecar", () => {
     expect(blocoFiscal.slice(0, blocoFiscal.indexOf("\n  mercos:"))).toContain(
       "TZ: America/Sao_Paulo",
     );
-  });
-
-  it("a validação usa o XSD PL_010 — o PL_009 não conhece IBSCBS", () => {
-    // Medido na 1ª emissão com IBS/CBS: `signNFe` validava contra PL_009_V4 e
-    // recusava o XML inteiro ("IBSCBS: This element is not expected"). O XSD
-    // PL_010_V1.30 aceita o grupo (a única falta que acusa é a assinatura, que
-    // o signNFe acrescenta).
-    const src = fs.readFileSync(path.join(DIRETORIO, "ServicoNfe.php"), "utf8");
-    expect(src).not.toContain("'schemes' => 'PL_009_V4'");
-    expect(src).toContain("'schemes' => 'PL_010_V1.30'");
   });
 
   it("responsável técnico vai no XML e é recusado sem CNPJ válido", () => {

@@ -13,7 +13,7 @@
     "ext-soap": "*",
     "ext-xml": "*",
     "ext-zip": "*",
-    "nfephp-org/sped-nfe": "^5.0",
+    "nfephp-org/sped-nfe": "dev-master#65f45b2599c2",
     "nfephp-org/sped-da": "^1.1"
   },
   "autoload": {

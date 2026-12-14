@@ -25,6 +25,7 @@ import {
   resolverAlvosDeRevisao,
 } from "./corte-da-importacao.mjs";
 import { statusDaReconciliacao, ultimoDocumentoJson } from "./saida-json.mjs";
+import { lerResumoDoColetor } from "./resumo-do-coletor.mjs";
 import { explicarEstouro, limiteDoColetor } from "./limite-do-coletor.mjs";
 import { aplicarResultadoDaImportacao, importarPedidoNovo } from "./importar-pedido.mjs";
 import { STATUS } from "./status.mjs";
@@ -347,15 +348,8 @@ async function processar(admin, run) {
   // (health): sem eles, o resumo só diria "0 novos", que é o silêncio de 05/12.
   // O coletor imprime `topo da lista: N` com o máximo de TODA a lista; a linha
   // do corte traz só a página que parou (sempre <= corte) e não serve de topo.
-  const topoDaListaBruto = stdout.match(/topo da lista: (\d+)/);
-  const numerosDaLista = [...stdout.matchAll(/maior numero (\d+)/g)].map((m) => Number(m[1]));
-  const maiorNumeroLista = topoDaListaBruto
-    ? Number(topoDaListaBruto[1])
-    : numerosDaLista.length > 0
-      ? Math.max(...numerosDaLista)
-      : null;
-  const aImportarBruto = stdout.match(/a importar: (\d+)/);
-  const aImportar = aImportarBruto ? Number(aImportarBruto[1]) : null;
+  // O parser é puro e testado com e sem as frases (`resumo-do-coletor.mjs`).
+  const { maiorNumeroLista, aImportar } = lerResumoDoColetor(stdout);
 
   let conteudo = "";
   try {
