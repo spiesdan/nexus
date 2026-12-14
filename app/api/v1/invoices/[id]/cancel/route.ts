@@ -21,6 +21,7 @@ import {
   motivoDeNaoTransmitir,
   transmitirCancelamento,
 } from "@/lib/fiscal/eventos";
+import { relerNotaAntesDeAgir } from "@/lib/fiscal/trava-de-consulta";
 import { COLUNAS_DA_NOTA } from "@/lib/schemas/fiscal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -126,6 +127,8 @@ export async function POST(
   // Nota autorizada: o fisco decide antes do banco. Transmitir primeiro — se
   // falhar, a nota segue autorizada e a resposta diz por quê.
   let protocoloCancelamento: string | null = null;
+  /** O que a timeline registra quando o fisco já havia cancelado a nota. */
+  let motivoLocal: string | null = null;
   if (atual.status === "autorizada") {
     if (justificativa && justificativa.length < 15) {
       return fail(
@@ -153,6 +156,23 @@ export async function POST(
         requestId,
       });
     }
+
+    // ─── RELER ANTES DE TRANSMITIR ──────────────────────────────────────
+    //
+    // O status do banco pode estar velho: se o fisco já cancelou esta nota por
+    // outra via, transmitir 110111 de novo só gera rejeição e deixa a tela
+    // dizendo "autorizada". A trava consulta o provedor antes e:
+    // - já cancelada lá → alinha o banco SEM transmitir;
+    // - 217 "não consta" → 409: `invoices` não guarda o ambiente da nota, e
+    //   uma consulta feita no ambiente errado devolve 217 para um documento
+    //   vivo. Fechar local ali marcaria como cancelado o que o fisco ainda
+    //   reconhece — pior que não agir;
+    // - denegada ou leitura sem cStat → 409 com código próprio.
+    const decisao = await relerNotaAntesDeAgir(contexto!, atual.chave_acesso, "cancelar");
+    if (decisao.decisao === "recusar") {
+      return fail(decisao.codigo, decisao.mensagem, decisao.status, { requestId });
+    }
+    const jaCanceladaNoProvedor = decisao.decisao === "concluir_local";
 
     // ─── UM CANCELAMENTO POR VEZ ─────────────────────────────────────────
     //
@@ -212,35 +232,41 @@ export async function POST(
         .eq("cancelamento_em_andamento_em", claimEm);
     };
 
-    let r: Awaited<ReturnType<typeof transmitirCancelamento>>;
-    try {
-      r = await transmitirCancelamento(contexto!, {
-        chave: atual.chave_acesso,
-        protocolo: atual.protocolo,
-        justificativa: justificativa!,
-      });
-    } catch (err) {
+    let r: Awaited<ReturnType<typeof transmitirCancelamento>> | null = null;
+    if (jaCanceladaNoProvedor) {
+      // O fisco já cancelou: nada é transmitido, o banco só alcança o fisco.
+      motivoLocal = decisao.decisao === "concluir_local" ? decisao.motivo : null;
       await liberarClaim();
-      throw err;
-    }
-    await liberarClaim();
-    if (!r.ok) {
-      const detalhe = r.cstat
-        ? `cStat ${r.cstat}: ${r.xmotivo ?? "sem motivo"}`
-        : (r.xmotivo ?? "falha sem motivo");
-      if (r.retentavel) {
-        return fail(
-          "upstream_unavailable",
-          `Sidecar fiscal indisponível — cancelamento não transmitido (${detalhe}).`,
-          502,
-          { requestId },
-        );
+    } else {
+      try {
+        r = await transmitirCancelamento(contexto!, {
+          chave: atual.chave_acesso,
+          protocolo: atual.protocolo,
+          justificativa: justificativa!,
+        });
+      } catch (err) {
+        await liberarClaim();
+        throw err;
       }
-      return fail("validation_failed", `SEFAZ recusou o cancelamento (${detalhe}).`, 422, {
-        requestId,
-      });
+      await liberarClaim();
+      if (!r.ok) {
+        const detalhe = r.cstat
+          ? `cStat ${r.cstat}: ${r.xmotivo ?? "sem motivo"}`
+          : (r.xmotivo ?? "falha sem motivo");
+        if (r.retentavel) {
+          return fail(
+            "upstream_unavailable",
+            `Sidecar fiscal indisponível — cancelamento não transmitido (${detalhe}).`,
+            502,
+            { requestId },
+          );
+        }
+        return fail("validation_failed", `SEFAZ recusou o cancelamento (${detalhe}).`, 422, {
+          requestId,
+        });
+      }
+      protocoloCancelamento = r.protocolo;
     }
-    protocoloCancelamento = r.protocolo;
   }
 
   // CAS no status lido: se o drain/outra chamada mudou a nota no meio (por
@@ -272,7 +298,7 @@ export async function POST(
     tipo: "cancelada",
     status: "cancelada",
     protocolo: protocoloCancelamento,
-    mensagem: justificativa,
+    mensagem: [justificativa, motivoLocal].filter(Boolean).join(" ") || null,
   });
 
   await audit({

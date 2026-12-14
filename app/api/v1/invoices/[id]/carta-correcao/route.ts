@@ -17,7 +17,8 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { montarMensagemCarta } from "@/lib/fiscal/eventos";
+import { montarMensagemCarta, carregarContextoSped, motivoDeNaoTransmitir } from "@/lib/fiscal/eventos";
+import { relerNotaAntesDeAgir, temChaveParaConsultar } from "@/lib/fiscal/trava-de-consulta";
 import { transmitirCartaRegistrada } from "@/lib/fiscal/transmissao";
 import { cartaCorrecaoSchema, MAX_CARTAS_POR_NOTA } from "@/lib/schemas/fiscal";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -53,6 +54,30 @@ export async function POST(
     return fail("validation_failed", "Carta de correção só existe para nota autorizada.", 422, { requestId });
   }
 
+  // ─── RELER ANTES DE TRANSMITIR ─────────────────────────────────────────
+  //
+  // A carta é append-only e a sequência não volta atrás (o #1205 fechou a
+  // trilha): recusar DEPOIS do insert queimaria um número da CC-e e deixaria
+  // na timeline uma carta que nunca foi ao fisco. Por isso a leitura vem
+  // antes de qualquer escrita.
+  //
+  // A trava só entra quando há transmissão possível (emissor real, sidecar e
+  // certificado + chave válida): sem configuração a carta continua sendo
+  // registrada localmente, como até aqui.
+  const chave = atual.chave_acesso;
+  if (chave && temChaveParaConsultar(chave)) {
+    const contexto = await carregarContextoSped(authz.org.orgId);
+    const bloqueio = contexto
+      ? motivoDeNaoTransmitir(contexto)
+      : "Sem configuração fiscal para a organização.";
+    if (contexto && !bloqueio) {
+      const decisao = await relerNotaAntesDeAgir(contexto, chave, "carta_correcao");
+      if (decisao.decisao === "recusar") {
+        return fail(decisao.codigo, decisao.mensagem, decisao.status, { requestId });
+      }
+    }
+  }
+
   const admin = createAdminClient();
   const { count } = await admin
     .from("fiscal_events")
@@ -84,7 +109,6 @@ export async function POST(
   }
 
   const eventoCriado = data as unknown as { id: string };
-  const chave = atual.chave_acesso;
   const r = chave
     ? await transmitirCartaRegistrada(authz.org.orgId, eventoCriado.id, {
         chave,

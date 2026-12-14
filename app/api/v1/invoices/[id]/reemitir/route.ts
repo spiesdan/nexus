@@ -22,6 +22,8 @@ import {
   type JobAberto,
   type StatusDaNotaNaRecuperacao,
 } from "@/lib/fiscal/recuperacao";
+import { carregarContextoSped, motivoDeNaoTransmitir } from "@/lib/fiscal/eventos";
+import { relerNotaAntesDeAgir, temChaveParaConsultar } from "@/lib/fiscal/trava-de-consulta";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -39,11 +41,15 @@ export async function POST(
   const supabase = await createClient();
   const { data: nota } = await supabase
     .from("invoices")
-    .select("id, status")
+    .select("id, status, chave_acesso")
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
-  const atual = nota as unknown as { id: string; status: StatusDaNotaNaRecuperacao } | null;
+  const atual = nota as unknown as {
+    id: string;
+    status: StatusDaNotaNaRecuperacao;
+    chave_acesso: string | null;
+  } | null;
   if (!atual) return fail("not_found", "Nota não encontrada.", 404, { requestId });
 
   const { data: jobDb } = await supabase
@@ -70,6 +76,30 @@ export async function POST(
 
   const admin = createAdminClient();
   const agora = new Date().toISOString();
+
+  // ─── RELER ANTES DE DEVOLVER À FILA ────────────────────────────────────
+  //
+  // A nota em `erro` pode já existir autorizada no fisco: foi o caso clássico
+  // do timeout — a SEFAZ autorizou, a resposta não voltou e o job morreu. Devolver
+  // essa nota à fila emite uma SEGUNDA NF-e para o mesmo número, e isso não se
+  // desfaz. Antes de enfileirar, a trava consulta o provedor:
+  // - autorizada/cancelada/denegada lá → 409 com código próprio, nada entra
+  //   na fila;
+  // - 217 "não consta" → segue (é o caso normal de uma rejeição);
+  // - sem chave ou sem emissor real → segue: não há o que consultar.
+  const chaveDaNota = atual.chave_acesso;
+  if (chaveDaNota && temChaveParaConsultar(chaveDaNota)) {
+    const contexto = await carregarContextoSped(authz.org.orgId);
+    const bloqueio = contexto
+      ? motivoDeNaoTransmitir(contexto)
+      : "Sem configuração fiscal para a organização.";
+    if (contexto && !bloqueio) {
+      const decisao = await relerNotaAntesDeAgir(contexto, chaveDaNota, "reemitir");
+      if (decisao.decisao === "recusar") {
+        return fail(decisao.codigo, decisao.mensagem, decisao.status, { requestId });
+      }
+    }
+  }
 
   if (plano.acao === "enfileirar" && plano.reabrirJob) {
     // CAS em status+updated_at: só reabre o job que estava travado quando foi

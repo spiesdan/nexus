@@ -21,6 +21,7 @@ import {
   motivoDeNaoTransmitir,
   transmitirCancelamento,
 } from "@/lib/fiscal/eventos";
+import { relerNotaAntesDeAgir } from "@/lib/fiscal/trava-de-consulta";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,6 +33,9 @@ vi.mock("@/lib/fiscal/eventos", () => ({
   carregarContextoSped: vi.fn(),
   motivoDeNaoTransmitir: vi.fn(() => null),
   transmitirCancelamento: vi.fn(),
+}));
+vi.mock("@/lib/fiscal/trava-de-consulta", () => ({
+  relerNotaAntesDeAgir: vi.fn(),
 }));
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
@@ -118,6 +122,7 @@ beforeEach(() => {
   } as never);
   vi.mocked(carregarContextoSped).mockResolvedValue({ orgId: ORG_ID } as never);
   vi.mocked(motivoDeNaoTransmitir).mockReturnValue(null);
+  vi.mocked(relerNotaAntesDeAgir).mockResolvedValue({ decisao: "seguir" } as never);
   vi.mocked(transmitirCancelamento).mockResolvedValue({
     ok: true,
     protocolo: "P-1",
@@ -330,5 +335,108 @@ describe("cancelar nota autorizada — concorrência na SEFAZ", () => {
           (c.args[0] as { status?: string }).status === "cancelada",
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * A TRAVA "RELER ANTES DE TRANSMITIR" (#1225).
+ *
+ * O status do banco pode estar velho. Os testes abaixo provam que a rota
+ * consulta o provedor ANTES do evento 110111, e que uma situação divergente
+ * encerra a requisição sem transmitir e sem escrever na trilha.
+ */
+describe("cancelar nota autorizada — reler antes de transmitir", () => {
+  it("situação divergente no provedor recusa com código próprio e NÃO transmite", async () => {
+    vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
+      decisao: "recusar",
+      codigo: "fiscal_situacao_divergente",
+      status: 409,
+      mensagem:
+        "A nota consta DENEGADA no provedor (cStat 110: Denegada). Nada foi transmitido.",
+    } as never);
+    montarAutorizada({ claimGanha: true });
+
+    const res = await cancelar({ motivo: MOTIVO });
+    expect(res.status).toBe(409);
+    const corpo = (await res.json()) as { error: { code: string; message: string } };
+    expect(corpo.error.code).toBe("fiscal_situacao_divergente");
+    expect(corpo.error.message).toContain("cStat 110");
+
+    expect(transmitirCancelamento).not.toHaveBeenCalled();
+    expect(chamadas.some((c) => c.tabela === "fiscal_events" && c.op === "insert")).toBe(false);
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "invoices" &&
+          c.op === "update" &&
+          (c.args[0] as { status?: string }).status === "cancelada",
+      ),
+    ).toBe(false);
+  });
+
+  it("a consulta acontece antes da transmissão, com a chave e a ação certas", async () => {
+    montarAutorizada({ claimGanha: true });
+
+    await cancelar({ motivo: MOTIVO });
+
+    expect(relerNotaAntesDeAgir).toHaveBeenCalledWith(
+      expect.anything(),
+      "42261135233142000183550010000046411361083248",
+      "cancelar",
+    );
+    const ordemDaConsulta = vi.mocked(relerNotaAntesDeAgir).mock.invocationCallOrder[0] ?? 0;
+    const ordemDaTransmissao = vi.mocked(transmitirCancelamento).mock.invocationCallOrder[0] ?? 0;
+    expect(ordemDaConsulta).toBeGreaterThan(0);
+    expect(ordemDaConsulta).toBeLessThan(ordemDaTransmissao);
+  });
+
+  it("217 (provedor não reconhece) recusa em 409, sem transmitir e sem cancelar", async () => {
+    vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
+      decisao: "recusar",
+      codigo: "fiscal_situacao_divergente",
+      status: 409,
+      mensagem:
+        "O app tem esta nota como AUTORIZADA, mas o provedor não a reconhece (cStat 217: NF-e não consta). Nada foi transmitido e nada foi cancelado aqui.",
+    } as never);
+    montarAutorizada({ claimGanha: true });
+
+    const res = await cancelar({ motivo: MOTIVO });
+    expect(res.status).toBe(409);
+    const corpo = (await res.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("fiscal_situacao_divergente");
+
+    expect(transmitirCancelamento).not.toHaveBeenCalled();
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "invoices" &&
+          c.op === "update" &&
+          (c.args[0] as { status?: string }).status === "cancelada",
+      ),
+    ).toBe(false);
+    expect(chamadas.some((c) => c.tabela === "fiscal_events" && c.op === "insert")).toBe(false);
+  });
+
+  it("nota já cancelada no provedor: alinha o banco sem transmitir de novo", async () => {
+    vi.mocked(relerNotaAntesDeAgir).mockResolvedValueOnce({
+      decisao: "concluir_local",
+      motivo: "Nota já consta cancelada no provedor (cStat 101: Cancelamento homologado): status local alinhado sem transmitir de novo.",
+    } as never);
+    montarAutorizada({ claimGanha: true });
+
+    const res = await cancelar({ motivo: MOTIVO });
+    expect(res.status).toBe(200);
+    expect(transmitirCancelamento).not.toHaveBeenCalled();
+
+    const evento = chamadas.find((c) => c.tabela === "fiscal_events" && c.op === "insert");
+    expect((evento?.args[0] as { mensagem?: string }).mensagem).toContain("já consta cancelada");
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "invoices" &&
+          c.op === "update" &&
+          (c.args[0] as { status?: string }).status === "cancelada",
+      ),
+    ).toBe(true);
   });
 });
