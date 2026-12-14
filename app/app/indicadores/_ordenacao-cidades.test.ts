@@ -93,10 +93,18 @@ describe("ordenação de Pedidos por cidade", () => {
     ]);
   });
 
-  it("não muta a lista recebida", () => {
-    const base = [linha({ cidade: "A", pedidosPeriodo: 1 }), linha({ cidade: "B", pedidosPeriodo: 2 })];
+  it("não muta a lista recebida e devolve outra referência", () => {
+    // Fixture em ordem CRESCENTE: pedir "desc" garante que uma ordenação feita
+    // no lugar mudaria `base` — é o que faz este teste valer contra a mutação.
+    const base = [
+      linha({ cidade: "A", pedidosPeriodo: 1 }),
+      linha({ cidade: "B", pedidosPeriodo: 2 }),
+    ];
     const copia = [...base];
-    ordenarCidades(base, "pedidos", "asc");
-    expect(base).toEqual(copia);
+    const ordenadas = ordenarCidades(base, "pedidos", "desc");
+    expect(base, "a lista recebida não pode ser reordenada no lugar").toEqual(copia);
+    expect(base.map((c) => c.cidade), "ordem original preservada").toEqual(["A", "B"]);
+    expect(ordenadas, "a função devolve uma lista nova").not.toBe(base);
+    expect(ordenadas.map((c) => c.cidade), "a devolvida é a ordenada").toEqual(["B", "A"]);
   });
 });
