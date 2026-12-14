@@ -211,8 +211,33 @@ jobs:
           # Hosts sem credencial: o suficiente para ver que o secret aponta para
           # o alvo certo, sem imprimir usuário, senha ou chave.
           host_de() { printf '%s' "$1" | sed -E 's#^[a-z]+://##; s#^[^@]*@##; s#/.*$##; s#:.*$##'; }
-          echo "supabase do alvo: $(host_de "$E2E_SUPABASE_URL")"
-          echo "postgres do alvo: $(host_de "$E2E_SUPABASE_DB_URL")"
+          HOST_SUPA="$(host_de "$E2E_SUPABASE_URL")"
+          HOST_DB="$(host_de "$E2E_SUPABASE_DB_URL")"
+          echo "supabase do alvo: $HOST_SUPA"
+          echo "postgres do alvo: $HOST_DB"
+
+          # Produção recusada TAMBÉM nos dois: o guard do app não basta. Com
+          # app em staging e banco em produção, o run passaria na porta e os
+          # seeds escreveriam no banco do cliente.
+          PROIBIDOS="crm.billhigiene.tech"
+          for p in ${PROIBIDOS//,/ }; do
+            for h in "$HOST_SUPA" "$HOST_DB"; do
+              if [ "$h" = "$p" ]; then
+                echo "::error::'$h' é produção e este workflow ESCREVE no alvo. Recusado antes de qualquer requisição."
+                exit 1
+              fi
+            done
+          done
+
+          # O banco tem de pertencer ao mesmo alvo do Supabase: host igual ou
+          # subdomínio dele. Alvo staging com DB_URL de produção cai aqui.
+          case "$HOST_DB" in
+            "$HOST_SUPA"|*".$HOST_SUPA") ;;
+            *)
+              echo "::error::o banco ($HOST_DB) não pertence ao alvo do Supabase ($HOST_SUPA): precisa ser o mesmo host ou subdomínio dele. Os seeds escrevem no banco — banco de outro ambiente é recusado."
+              exit 1 ;;
+          esac
+          echo "banco pertence ao alvo: $HOST_DB ⊂ $HOST_SUPA"
           {
             printf 'NEXT_PUBLIC_SUPABASE_URL=%s\n'   "$E2E_SUPABASE_URL"
             printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$E2E_SUPABASE_ANON_KEY"

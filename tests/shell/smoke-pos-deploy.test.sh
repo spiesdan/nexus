@@ -49,14 +49,19 @@ class Handler(BaseHTTPRequestHandler):
                       ("supabase", "redis", "rate_limit", "waha", "mercos_import")}
             if MODO == "check-ruim":
                 checks["waha"] = {"status": "down"}
+            # 503 é o que o produto devolve quando o rate limit cai para memória
+            # em produção (lib/ai/dispatcher/rate-limit.ts). Não é aviso: é
+            # instalação declarada não saudável.
+            codigo = 503 if MODO == "health-503" else 200
+            degraded = MODO in ("check-ruim", "health-503", "degraded-200")
             corpo = json.dumps({
                 "data": {
-                    "status": "degraded" if MODO == "check-ruim" else "healthy",
+                    "status": "degraded" if degraded else "healthy",
                     "version": "4.7.1",
                     "checks": checks,
                 }
             }).encode()
-            self.send_response(200)
+            self.send_response(codigo)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(corpo)))
             self.end_headers()
@@ -161,6 +166,24 @@ SAIDA="$(rodar 4.7.1; echo "rc=$?")"
 printf '%s' "$SAIDA" | grep -q "waha=down" \
   && passou "mensagem nomeia o check e o estado" || falhou "mensagem não nomeia o check"
 
+# ── 5b. Health 503 e "degraded" com 200 reprovam ────────────────────────────
+# 503 é o que o produto devolve com rate limit em memória em produção: a
+# instalação se declara não saudável. E 200 sozinho não prova nada — o corpo
+# sai "degraded" sem mudar o código HTTP, que é o falso verde mais fácil.
+subir health-503
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "health 503 reprova" || falhou "health 503 passou"
+printf '%s' "$SAIDA" | grep -q "HTTP 503" \
+  && passou "mensagem cita o 503" || falhou "mensagem sem o 503"
+
+subir degraded-200
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "health 200 com status degraded reprova" || falhou "degraded com 200 passou"
+printf '%s' "$SAIDA" | grep -q "status='degraded'" \
+  && passou "mensagem nomeia o status degraded" || falhou "mensagem sem o status degraded"
+
 # ── 6. /app sem 307 ─────────────────────────────────────────────────────────
 subir app-200
 SAIDA="$(rodar 4.7.1; echo "rc=$?")"
@@ -233,6 +256,9 @@ fi
 grep -q 'nunca de produção' "$WORKFLOW_E2E" \
   && passou "e2e-pos-deploy não sugere pegar valor de produção" \
   || falhou "e2e-pos-deploy ainda sugere valor de produção"
+grep -q 'não pertence ao alvo do Supabase' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy amarra o banco ao host do alvo" \
+  || falhou "e2e-pos-deploy aceita banco de outro ambiente"
 
 echo
 if [ "$FALHAS" -eq 0 ]; then  echo "smoke-pos-deploy: $CASOS/$CASOS ok"
