@@ -17,7 +17,9 @@
 #      middleware estão no caminho.
 #   3. `/login` responde 200 e renderiza os três campos (e-mail, senha e o
 #      botão "Entrar"). Ele NÃO autentica.
-#   4. Deixa escrito, no relatório, o que ficou de fora.
+#   4. A raiz `/` responde 307/308 e manda para `/app` — o domínio está
+#      roteado para o app, não para a tela padrão do proxy.
+#   5. Deixa escrito, no relatório, o que ficou de fora.
 #
 # O sidecar fiscal NÃO é medido aqui: ele não é publicado no domínio (o
 # `docker-compose.prod.yml` o mantém só na rede interna). Quem quiser essa
@@ -140,6 +142,23 @@ case "$LOCAL_APP" in
 esac
 ok "/app 307 -> $LOCAL_APP"
 
+# ── 3b. Raiz: o domínio entrega o app, não a tela padrão do proxy ──────────
+# Um proxy mal configurado responde 200 ou 404 na raiz mesmo com o contêiner
+# certo atrás dele. Exigir o salto para `/app` prova o roteamento do domínio.
+CABECALHOS_RAIZ="$(curl -sS -m "$TIMEOUT" -o /dev/null -D - "$BASE/" 2>"$ERRO_CURL")" \
+  || erro "/: a requisição falhou: $(tr '\n' ' ' < "$ERRO_CURL" | head -c 300)"
+STATUS_RAIZ="$(printf '%s' "$CABECALHOS_RAIZ" | awk 'NR==1{print $2}')"
+LOCAL_RAIZ="$(printf '%s' "$CABECALHOS_RAIZ" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)"
+case "$STATUS_RAIZ" in
+  307|308) ;;
+  *) erro "/ respondeu $STATUS_RAIZ (esperado 307 ou 308 para /app)" ;;
+esac
+case "$LOCAL_RAIZ" in
+  */app|*/app/) ;;
+  *) erro "/ redirecionou para '$LOCAL_RAIZ' (esperado /app)" ;;
+esac
+ok "/ $STATUS_RAIZ -> $LOCAL_RAIZ"
+
 # ── 4. Login: a tela renderiza os três campos ──────────────────────────────
 LOGIN="$(curl -sS -m "$TIMEOUT" -w '\n%{http_code}' "$BASE/login" 2>"$ERRO_CURL")" \
   || erro "/login: a requisição falhou: $(tr '\n' ' ' < "$ERRO_CURL" | head -c 300)"
@@ -160,6 +179,7 @@ RESUMO="### Smoke pós-deploy — $BASE
 | Versão no health | \`$VERSAO\` (igual à esperada) |
 | Checks do health | todos ok |
 | \`/app\` | 307 -> \`$LOCAL_APP\` |
+| \`/\` | $STATUS_RAIZ -> \`$LOCAL_RAIZ\` |
 | \`/login\` | 200, renderiza e-mail, senha e 'Entrar' |
 
 **sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio).**

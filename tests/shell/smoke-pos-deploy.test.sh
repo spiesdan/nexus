@@ -8,7 +8,7 @@
 #
 # O que está sob prova:
 #   1. Caminho feliz: health 200 com a versão certa, checks ok, /app 307 para
-#      /login?next=%2Fapp e /login com os três campos -> sai 0.
+#      /login?next=%2Fapp, raiz 307 para /app e /login com os três campos -> sai 0.
 #   2. Versão diferente da esperada -> sai != 0 e diz qual veio.
 #   3. http:// sem `--permitir-http` -> recusado antes de qualquer requisição.
 #   4. Host fora da allowlist -> recusado antes de qualquer requisição.
@@ -21,6 +21,7 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$AQUI/../.." && pwd)"
 SCRIPT="$RAIZ/scripts/ci/smoke-pos-deploy.sh"
 WORKFLOW="$RAIZ/.github/workflows/smoke-pos-deploy.yml"
+WORKFLOW_E2E="$RAIZ/.github/workflows/e2e-pos-deploy.yml"
 
 FALHAS=0
 CASOS=0
@@ -75,6 +76,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(corpo)))
             self.end_headers()
             self.wfile.write(corpo)
+            return
+        if caminho == "/":
+            self.send_response(200 if MODO == "raiz-200" else 307)
+            if MODO != "raiz-200":
+                self.send_header("Location", "http://127.0.0.1/app")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
         self.send_response(404)
         self.send_header("Content-Length", "0")
@@ -161,6 +169,16 @@ SAIDA="$(rodar 4.7.1; echo "rc=$?")"
 printf '%s' "$SAIDA" | grep -q "esperado 307" \
   && passou "mensagem diz o status esperado" || falhou "mensagem sem o 307"
 
+# ── 6b. Raiz sem salto para /app ─────────────────────────────────────────────
+# Proxy servindo a própria tela na raiz (200) é o sintoma de roteamento
+# quebrado: o domínio responde, mas não é o app que atende.
+subir raiz-200
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/ sem salto para /app reprova" || falhou "/ 200 passou"
+printf '%s' "$SAIDA" | grep -q "esperado 307 ou 308" \
+  && passou "mensagem diz o status esperado na raiz" || falhou "mensagem sem o 307/308 da raiz"
+
 # ── 7. O workflow não pode afrouxar o que o teste afrouxa ───────────────────
 grep -q -- '--permitir-http' "$WORKFLOW" \
   && falhou "workflow passa --permitir-http (só o teste pode)" \
@@ -192,9 +210,32 @@ grep -q 'inputs\.sidecar' "$WORKFLOW" \
   && falhou "workflow ainda referencia inputs.sidecar" \
   || passou "workflow não referencia inputs.sidecar"
 
+# ── 10. O workflow manual NÃO pode rodar em produção nem solto ──────────────
+# Ele ESCREVE no alvo (seeds, TOTP). O degrau não é texto no cabeçalho: produção
+# é recusada pelo host, a descartabilidade é declarada, e as actions são
+# pinadas por SHA (action de terceiro roda com o .env.e2e carregado).
+grep -q '^      descartavel:' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy exige o input descartavel" \
+  || falhou "e2e-pos-deploy sem input descartavel"
+grep -q 'crm\.billhigiene\.tech' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy recusa o host de produção" \
+  || falhou "e2e-pos-deploy não recusa o host de produção"
+if grep -n -- '--location' "$WORKFLOW_E2E" | grep -qvE '^[0-9]+: *#'; then
+  falhou "e2e-pos-deploy usa --location (3xx pode desviar o alvo)"
+else
+  passou "e2e-pos-deploy não segue redirecionamento"
+fi
+if grep -n 'uses:' "$WORKFLOW_E2E" | grep -qvE '@[0-9a-f]{40}( |$)'; then
+  falhou "e2e-pos-deploy tem action em tag móvel"
+else
+  passou "e2e-pos-deploy pina todas as actions por SHA"
+fi
+grep -q 'nunca de produção' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy não sugere pegar valor de produção" \
+  || falhou "e2e-pos-deploy ainda sugere valor de produção"
+
 echo
-if [ "$FALHAS" -eq 0 ]; then
-  echo "smoke-pos-deploy: $CASOS/$CASOS ok"
+if [ "$FALHAS" -eq 0 ]; then  echo "smoke-pos-deploy: $CASOS/$CASOS ok"
 else
   echo "smoke-pos-deploy: $FALHAS de $CASOS falharam"
   exit 1
