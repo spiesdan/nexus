@@ -608,13 +608,15 @@ test.describe("pedidos por cidade", () => {
     expect(url.searchParams.get("uf_divergente_de")).toBe("PR");
     // O filtro é o da LINHA DIVERGENTE: aparecem os cadastros SC (as duas
     // grafias), não o PR.
-    await expect(page.getByText("Cliente Imbituva SC", { exact: false })).toBeVisible({
+    // `exact` separa as duas grafias: sem ele o casamento é case-insensitive e
+    // "Cliente Imbituva SC" também casa com "Cliente IMBITUVA SC".
+    await expect(page.getByText("Cliente Imbituva SC", { exact: true }).first()).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText("Cliente IMBITUVA SC", { exact: false })).toBeVisible({
+    await expect(page.getByText("Cliente IMBITUVA SC", { exact: true }).first()).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText("Cliente Imbituva PR", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Cliente Imbituva PR", { exact: true })).toHaveCount(0);
   });
 
   test("nome desconhecido: pede revisão de grafia, não de UF", async ({ page }) => {
