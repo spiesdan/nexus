@@ -6,7 +6,6 @@ import { logger } from "@/lib/logger";
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
 import { subtotalDoItem } from "@/lib/schemas/pedidos";
 import { aplicarAjusteNosItens, type ItemDaNota } from "./ajustes-da-nota";
-import { competenciaDaEmissao } from "./competencia";
 import { carregarDestinatario, type LocalDeEntrega } from "./destinatario-da-nota";
 import { anoDaNumeracao, inutilizarNumeroQueimado, podeInutilizar } from "./inutilizacao-automatica";
 import { destinoAposFalha, eRetentavel } from "./fila";
@@ -406,7 +405,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
     }
 
     await evento(admin, nota.organization_id, nota.id, "enviada", { status: "em_emissao" });
-    const ctx = await carregarContextoSped(nota.organization_id);
+    // O instante da emissão é UM só: a competência nasce dele e acompanha o
+    // contexto até o payload. O S2 não relê o relógio em nenhuma etapa.
+    const ctx = await carregarContextoSped(nota.organization_id, {
+      instante: new Date(),
+    });
     if (!ctx) {
       await finalizar(admin, job, nota, "erro", "Configuração fiscal sumiu no meio da emissão.", null);
       return { saidas: "concluido", destino: "erro" };
@@ -425,18 +428,13 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       .eq("id", nota.id);
 
     const em = ctx.emitente as unknown as Record<string, string | null>;
-    // A competência é a data da EMISSÃO no fuso da UF do emitente (o mesmo do
-    // `dhEmi`); `organizations.timezone` só entra quando a UF falta. Não é a
-    // data de criação da nota nem o dia UTC do contêiner: nota criada em 2026
-    // e emitida em 2027 não pode escapar da guarda com o grupo de 2026, e a
-    // nota das 23h30 de 31/12 num estado UTC−4 ainda é de 2026. Vai explícita
-    // no payload; o sidecar só usa o próprio relógio quando ela falta
-    // (payload antigo).
-    const dataCompetencia = competenciaDaEmissao(
-      new Date(),
-      (em.uf as string | null) ?? null,
-      ctx.emitente.timezone,
-    );
+    // A competência foi resolvida no contexto (fuso da UF do emitente, com
+    // `organizations.timezone` só como fallback), a partir do instante único
+    // da emissão: nota criada em 2026 e emitida em 2027 não escapa da guarda
+    // com o grupo de 2026, e a nota das 23h30 de 31/12 num estado UTC−4 ainda
+    // é de 2026. Vai explícita no payload; o sidecar só usa o próprio relógio
+    // quando ela falta (payload antigo).
+    const dataCompetencia = ctx.competencia;
     const rtcConfigurado =
       ctx.emitente.rtc != null && !rtcDeTesteEm2027(ctx.emitente.rtc, dataCompetencia);
     const decisaoIbsCbs = decidirIbsCbsDaCompetencia({

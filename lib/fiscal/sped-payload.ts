@@ -2,7 +2,7 @@ import { caminhoDoCertificadoNoSidecar } from "@/lib/fiscal/certificado";
 import { classificacaoDoNcm } from "@/lib/fiscal/classificacao-por-ncm";
 import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
 import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
-import { competenciaDoMes } from "@/lib/fiscal/rtc-aliquotas";
+import { competenciaDoMesDoDia } from "@/lib/fiscal/rtc-aliquotas";
 import {
   rtcDaConfig,
   rtcDeTesteEm2027,
@@ -288,10 +288,28 @@ export interface ContextoSped {
    * um dia gravou.
    */
   orgId: string;
+  /**
+   * Competência da nota (`YYYY-MM-DD`) no fuso da organização, resolvida uma
+   * única vez a partir do instante da emissão.
+   *
+   * O drain passa este valor no payload; nenhuma etapa do S2 pergunta a hora
+   * de novo. É o que impede a nota das 23h30 de 31/12 de virar 2027 no meio do
+   * caminho.
+   */
+  competencia: string;
 }
 
-/** Lê config + senha (decifrada) com admin client. Fonte confiável: org do JWT. */
-export async function carregarContextoSped(orgId: string): Promise<ContextoSped | null> {
+/**
+ * Lê config + senha (decifrada) com admin client. Fonte confiável: org do JWT.
+ *
+ * `instante` é o momento da EMISSÃO (o drain captura um só e reaproveita);
+ * `dataCompetencia` existe para um chamador que já tenha resolvido o dia no
+ * fuso da organização. Sem nenhum dos dois, o relógio é lido aqui — e só aqui.
+ */
+export async function carregarContextoSped(
+  orgId: string,
+  opcoes?: { instante?: Date; dataCompetencia?: string | null },
+): Promise<ContextoSped | null> {
   const admin = createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin
@@ -332,7 +350,15 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
     timezone: string | null;
   } | null;
   const fuso = organizacao?.timezone ?? null;
-  const competencia = competenciaDaEmissao(new Date(), fuso);
+  // O instante da emissão vem de cima; a data é o dia civil NO FUSO DA
+  // ORGANIZAÇÃO, com o padrão do produto quando o campo está vazio/inválido.
+  // A competência resolvida acompanha o contexto: a busca da alíquota e a
+  // guarda de 2027 usam ESTE valor, não uma segunda leitura de relógio.
+  const competencia =
+    opcoes?.dataCompetencia && /^\d{4}-\d{2}-\d{2}$/.test(opcoes.dataCompetencia)
+      ? opcoes.dataCompetencia
+      : competenciaDaEmissao(opcoes?.instante ?? new Date(), fuso);
+  const competenciaDoMesDaNota = competenciaDoMesDoDia(competencia);
 
   // A alíquota do Simples é a EFETIVA do mês: sai do RBT12 e do anexo, e muda
   // todo mês. Buscar a linha da competência é o que impede a nota de janeiro
@@ -340,12 +366,12 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
   // e a nota de 2027 sai sem o grupo (a decisão segura), nunca com a antiga.
   let aliquotaDoMes: AliquotaSnDoMes | null = null;
   const cfgRtc = emitente as unknown as { rtc_modo?: string | null };
-  if (cfgRtc.rtc_modo === "simples") {
+  if (cfgRtc.rtc_modo === "simples" && competenciaDoMesDaNota) {
     const { data: linha } = await admin
       .from("fiscal_rtc_aliquotas_sn")
       .select("competencia, p_ibs_sn, p_cbs_sn")
       .eq("organization_id", orgId)
-      .eq("competencia", competenciaDoMes(new Date(), fuso))
+      .eq("competencia", competenciaDoMesDaNota)
       .maybeSingle();
     if (linha) {
       aliquotaDoMes = {
@@ -374,5 +400,6 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
     },
     senhaCertificado: senha,
     orgId,
+    competencia,
   };
 }

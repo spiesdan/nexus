@@ -4,6 +4,7 @@ import {
   avisoDaAliquotaDoMes,
   calcularAliquotaSn,
   competenciaDoMes,
+  competenciaDoMesDoDia,
   competenciaValida,
   normalizarCompetencia,
   rotuloDaCompetencia,
@@ -23,6 +24,17 @@ describe("competência da alíquota do Simples", () => {
     expect(competenciaValida("2027-13-01")).toBe(false);
     expect(competenciaValida("2027-1-1")).toBe(false);
     expect(competenciaValida(null)).toBe(false);
+  });
+
+  it("o mês da nota vem do dia já resolvido, sem reler o relógio", () => {
+    // O dia chega do app (fuso da organização). A linha da alíquota é do MÊS:
+    // 31/12/2026 busca 2026-12-01, e 01/01/2027 busca 2027-01-01 — sem uma
+    // segunda leitura de `new Date()`, que à noite cairia no mês seguinte.
+    expect(competenciaDoMesDoDia("2026-12-31")).toBe("2026-12-01");
+    expect(competenciaDoMesDoDia("2027-01-01")).toBe("2027-01-01");
+    expect(competenciaDoMesDoDia("2027-02-28")).toBe("2027-02-01");
+    expect(competenciaDoMesDoDia("31/12/2026")).toBeNull();
+    expect(competenciaDoMesDoDia("2027-13-01")).toBeNull();
   });
 
   it("normaliza o que a pessoa digita", () => {

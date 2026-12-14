@@ -31,6 +31,19 @@ export function competenciaDoMes(agora: Date = new Date(), fuso?: string | null)
   return `${dia.slice(0, 7)}-01`;
 }
 
+/**
+ * `YYYY-MM-01` do mês de uma competência já resolvida (`YYYY-MM-DD`).
+ *
+ * A data da nota chega pronta do app, no fuso da organização; esta função só
+ * troca o dia pelo primeiro do mês para casar com `fiscal_rtc_aliquotas_sn`.
+ * Não lê relógio: quem já sabe o dia da emissão não pode cair no `new Date()`.
+ */
+export function competenciaDoMesDoDia(dia: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null;
+  const comp = `${dia.slice(0, 7)}-01`;
+  return competenciaValida(comp) ? comp : null;
+}
+
 /** `YYYY-MM-01` válido? Competência é sempre o primeiro dia do mês. */
 export function competenciaValida(valor: string | null | undefined): boolean {
   if (typeof valor !== "string" || !/^\d{4}-\d{2}-01$/.test(valor)) return false;
