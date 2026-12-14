@@ -8,6 +8,22 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.10.1] — 2026-12-14
+
+### Corrigido
+
+- **Coletor do Mercos não chama mais falha de leitura de "0 pedidos"** Quando o painel de pedidos do Mercos não renderizava em 30 segundos, o coletor
+  engolia o timeout e concluía "lista fechada: 0 pedidos", terminando a
+  importação em sucesso com zero pedidos novos. Os pedidos das últimas horas
+  ficavam fora sem ninguém saber.
+
+  Agora o coletor repete uma vez com timeout maior e, se o painel continuar sem
+  renderizar, a importação termina em erro com o motivo "painel de pedidos não
+  renderizou" e o health mostra a importação parada. Se o painel renderizar mas
+  o parser não ler nenhum cartão, também é erro ("layout do painel mudou"), já
+  que o Mercos não devolve lista vazia depois da primeira importação — só a
+  primeira coleta de uma conta sem pedidos pode terminar em zero com sucesso.
+
 ## [4.10.0] — 2026-12-14
 
 ### Alterado
@@ -11019,7 +11035,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.10.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.10.1...HEAD
+[4.10.1]: https://github.com/spiesdan/nexus/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/spiesdan/nexus/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/spiesdan/nexus/compare/v4.8.1...v4.9.0
 [4.8.1]: https://github.com/spiesdan/nexus/compare/v4.8.0...v4.8.1
