@@ -299,6 +299,64 @@ describe("quem precisa de CEP", () => {
   });
 });
 
+describe("confirmação humana do homônimo (laço de revisão)", () => {
+  const CONTATOS: ContatoParaCorrecaoUf[] = [
+    contato({ id: "irati-sc", cidade: "Irati", uf: "SC", cep: "89460-000" }),
+    contato({ id: "irati-pr", cidade: "Irati", uf: "PR", cep: null }),
+    contato({ id: "imbituva", cidade: "Imbituva", uf: "SC" }),
+  ];
+
+  it("homônimo com a UF atual confirmada sai do plano e conta em confirmados", () => {
+    const p = montarPlano(CONTATOS, {
+      contatosComNota: new Set(),
+      confirmacoes: new Map([["irati-sc", "SC"]]),
+    });
+    expect(p.itens.some((i) => i.contactId === "irati-sc")).toBe(false);
+    expect(p.resumo.confirmados).toBe(1);
+    expect(p.resumo.revisar_homonimo).toBe(1); // só o outro Irati (sem CEP) fica
+    expect(p.resumo.corrigiveis).toBe(1); // Imbituva continua corrigível
+  });
+
+  it("confirmação obsoleta (UF mudou) não esconde o contato: volta para revisão", () => {
+    const mudado = CONTATOS.map((c) => (c.id === "irati-sc" ? { ...c, uf: "PR", cep: null } : c));
+    const p = montarPlano(mudado, {
+      contatosComNota: new Set(),
+      confirmacoes: new Map([["irati-sc", "SC"]]),
+    });
+    expect(p.resumo.confirmados).toBe(0);
+    expect(p.itens.find((i) => i.contactId === "irati-sc")?.categoria).toBe("revisar_homonimo");
+  });
+
+  it("confirmação não vale para nome desconhecido nem para UF fora das possíveis", () => {
+    const desconhecido = contato({ id: "x", cidade: "majorvieira", uf: "SC", cep: null });
+    const p1 = montarPlano([desconhecido], {
+      contatosComNota: new Set(),
+      confirmacoes: new Map([["x", "SC"]]),
+    });
+    expect(p1.resumo.confirmados).toBe(0);
+    expect(p1.itens[0]?.categoria).toBe("revisar_sem_prova");
+
+    const p2 = montarPlano([contato({ id: "y", cidade: "Imbituva", uf: "SC" })], {
+      contatosComNota: new Set(),
+      confirmacoes: new Map([["y", "SC"]]),
+    });
+    expect(p2.resumo.confirmados).toBe(0);
+    expect(p2.itens[0]?.categoria).toBe("corrigivel");
+  });
+
+  it("a confirmação volta para revisão se a cidade virar outro homônimo? (cidade mudou, some)", () => {
+    const mudouCidade = contato({ id: "irati-sc", cidade: "Imbituva", uf: "SC", cep: null });
+    const p = montarPlano([mudouCidade], {
+      contatosComNota: new Set(),
+      confirmacoes: new Map([["irati-sc", "SC"]]),
+    });
+    // Imbituva tem UF única (PR): com SC no cadastro, volta a ser corrigível e
+    // a confirmação antiga não esconde o contato.
+    expect(p.resumo.confirmados).toBe(0);
+    expect(p.resumo.corrigiveis).toBe(1);
+  });
+});
+
 describe("resumo, ordem e idempotência", () => {
   const contatos: ContatoParaCorrecaoUf[] = [
     contato({ id: "f", cidade: "Imbituva", uf: "SC" }),
