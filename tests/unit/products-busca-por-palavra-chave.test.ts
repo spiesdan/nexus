@@ -208,4 +208,72 @@ describe("GET /api/v1/products — palavra-chave do seletor de pedido", () => {
     // O pool da busca não é cortado pelo limite do seletor.
     expect(capturados).toContain(2000);
   });
+
+  it("código exato e EAN FORA do pool de 2.000 ainda aparecem no topo", async () => {
+    // O pool de candidatos é limitado a 2.000 linhas; o produto bipado pode
+    // ficar fora dele (catálogo maior ou ordenação que o empurra para o fim).
+    // A leitura por chave (`codigo` exato) é o que garante que ele não suma.
+    // Mutação que remove a faixa de código exato do ranking deve reprovar aqui.
+    const alvos = ["613", "7891234567895"];
+    const grande: Linha[] = [
+      ...Array.from({ length: 2005 }, (_, i) => ({
+        id: `n-${i}`,
+        organization_id: ORG,
+        codigo: `ZZ-${String(i).padStart(4, "0")}`,
+        nome: `Zzz produto comum ${i}`,
+        marca: "Marca",
+        categoria: "GERAL",
+        ativo: true,
+        preco_cents: 1000 + i,
+      })),
+      ...alvos.map((codigo) => ({
+        id: `exato-${codigo}`,
+        organization_id: ORG,
+        codigo,
+        nome: "Zzz produto bipado fora do pool",
+        marca: "Marca",
+        categoria: "GERAL",
+        ativo: false,
+        preco_cents: 9999,
+      })),
+    ];
+    vi.mocked(createClient).mockResolvedValue({
+      from: () => {
+        const filtros: Record<string, unknown> = {};
+        const q: Record<string, unknown> = {};
+        q.select = () => q;
+        q.eq = (col: string, valor: unknown) => {
+          filtros[col] = valor;
+          return q;
+        };
+        q.order = () => q;
+        q.limit = (n: number) =>
+          Promise.resolve({
+            data: grande
+              .filter((l) =>
+                Object.entries(filtros).every(
+                  ([col, v]) => (l as unknown as Record<string, unknown>)[col] === v,
+                ),
+              )
+              .slice(0, n),
+            error: null,
+          });
+        q.maybeSingle = () => {
+          const achado = grande.find((l) =>
+            Object.entries(filtros).every(
+              ([col, v]) => (l as unknown as Record<string, unknown>)[col] === v,
+            ),
+          );
+          return Promise.resolve({ data: achado ?? null, error: null });
+        };
+        return q;
+      },
+    } as never);
+
+    for (const codigo of alvos) {
+      const r = await buscar(codigo, 5);
+      expect(r[0]?.codigo, `${codigo} fora do pool não veio no topo`).toBe(codigo);
+      expect(r.filter((p) => p.codigo === codigo)).toHaveLength(1);
+    }
+  });
 });
