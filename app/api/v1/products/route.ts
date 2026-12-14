@@ -12,6 +12,7 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { ordenarProdutosDaBusca } from "@/lib/catalogo/busca-para-pedido";
 import { COLUNAS_DO_PRODUTO, produtoCreateSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,29 +37,18 @@ export async function GET(req: NextRequest): Promise<Response> {
   const limite = Number.isFinite(bruto) ? Math.min(Math.max(Math.trunc(bruto), 1), 2000) : 500;
   const supabase = await createClient();
 
-  let q = supabase
-    .from("catalog_products")
-    .select(COLUNAS_DO_PRODUTO)
-    .eq("organization_id", authz.org.orgId);
-
-  // A busca da TELA é substring simples, de propósito: quem opera a loja digita
-  // o nome como cadastrou. A busca por token (que tolera "ifone") é a do
-  // AGENTE, em `lib/catalogo/busca.ts`, e ela responde a outra pergunta.
-  if (busca !== "") q = q.or(`nome.ilike.%${busca}%,codigo.ilike.%${busca}%,marca.ilike.%${busca}%`);
-
   /**
-   * O CÓDIGO EXATO VEM PRIMEIRO — e é uma consulta separada de propósito.
+   * O CÓDIGO EXATO/EAN VEM PRIMEIRO — e é uma consulta separada de propósito.
    *
    * O leitor de código de barras digita o EAN e aperta Enter. O pedido pede
    * `limite=12`, e a lista é ordenada por `ativo`/`nome`: num catálogo grande,
-   * o produto do código bipado é só mais um `ilike` e pode ficar FORA dos 12 —
-   * então a tela diria "nenhum produto encontrado" para um produto que existe,
-   * e o vendedor cadastraria de novo. Ordenar por relevância no cliente não
-   * resolve: o que foi cortado nunca chega ao cliente.
+   * o produto do código bipado poderia ficar FORA dos 12 — então a tela diria
+   * "nenhum produto encontrado" para um produto que existe.
    *
    * `.eq("codigo", busca)` bate no índice único `(organization_id, codigo)`,
-   * então é uma leitura por chave, não uma varredura. Devolver a linha exata na
-   * frente também é o que faz o Enter do editor ser inequívoco.
+   * então é uma leitura por chave, não uma varredura. Não existe coluna `ean`
+   * em `catalog_products`: o EAN mora em `codigo`, que é a identidade do
+   * produto (é por ela que o leitor e a planilha reconhecem o mesmo item).
    */
   let exato: unknown = null;
   if (busca !== "") {
@@ -71,18 +61,47 @@ export async function GET(req: NextRequest): Promise<Response> {
     exato = data ?? null;
   }
 
-  const { data, error } = await q
-    .order("ativo", { ascending: false })
-    .order("nome")
-    .limit(limite);
+  /**
+   * BUSCA POR PALAVRA-CHAVE: a mesma régua do agente (`lib/catalogo/busca.ts`)
+   * com ranking para o seletor do pedido — código exato/EAN, depois nome,
+   * depois marca. Sem o `ilike` da frase inteira: "saco lixo 100" precisa
+   * achar "SACO DE LIXO 100L C/100 AMARELO".
+   *
+   * O pool de candidatos é o catálogo da org até o teto de 2000 (o mesmo da
+   * rota), SEM aplicar o `limite` pedido: ordenar e só então cortar é o que
+   * impede o `limite=12` do seletor de esconder o produto certo. A leitura
+   * exata por chave continua incluída mesmo se o pool truncar.
+   */
+  let q = supabase
+    .from("catalog_products")
+    .select(COLUNAS_DO_PRODUTO)
+    .eq("organization_id", authz.org.orgId);
+
+  if (busca === "") {
+    q = q.order("ativo", { ascending: false }).order("nome").limit(limite);
+  } else {
+    q = q.order("ativo", { ascending: false }).order("nome").limit(2000);
+  }
+
+  const { data, error } = await q;
 
   if (error) return fail("internal_error", "Erro ao listar os produtos.", 500, { requestId });
-  const linhas = (data ?? []) as unknown as { id: string }[];
-  const exatoComId = exato as unknown as { id: string } | null;
-  const lista = exatoComId
-    ? [exatoComId, ...linhas.filter((l) => l.id !== exatoComId.id)]
-    : linhas;
-  return ok(lista, { requestId });
+  const linhas = (data ?? []) as unknown as {
+    id: string;
+    codigo: string;
+    nome: string;
+    marca?: string | null;
+    categoria?: string | null;
+  }[];
+  if (busca === "") return ok(linhas, { requestId });
+
+  const exatoComId = exato as unknown as (typeof linhas)[number] | null;
+  const ordenada = ordenarProdutosDaBusca(
+    linhas,
+    busca,
+    exatoComId ? [exatoComId] : [],
+  ).slice(0, limite);
+  return ok(ordenada, { requestId });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

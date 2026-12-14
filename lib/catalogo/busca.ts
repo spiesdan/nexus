@@ -97,6 +97,39 @@ export interface TokensDaBusca {
  */
 const MARCADORES_DE_CODIGO = new Set(["codigo", "codigos", "cod", "ref", "referencia"]);
 
+/**
+ * Unidades escritas SOLTAS depois de um número ("100 litros", "100 un",
+ * "100 l", "15 kg"). Elas são unidade, não palavra do nome: sem isso,
+ * "100 litros" procurava a palavra "litros" no produto — que o catálogo escreve
+ * como "100L" — e devolvia zero, enquanto "100l" achava. O número continua
+ * filtrando; a unidade só deixa de ser procurada como texto.
+ */
+const UNIDADES_SOLTAS = new Set([
+  "l",
+  "lt",
+  "lts",
+  "litro",
+  "litros",
+  "ml",
+  "un",
+  "unid",
+  "unidade",
+  "unidades",
+  "kg",
+  "g",
+  "mg",
+  "cm",
+  "mm",
+  "m",
+  "cx",
+  "caixa",
+  "caixas",
+  "pc",
+  "pcs",
+  "peca",
+  "pecas",
+]);
+
 export function tokenizar(consulta: string): TokensDaBusca {
   const palavras: string[] = [];
   const numeros: string[] = [];
@@ -105,6 +138,9 @@ export function tokenizar(consulta: string): TokensDaBusca {
   for (let i = 0; i < brutos.length; i += 1) {
     const t = brutos[i] ?? "";
     if (t === "" || RUIDO.has(t)) continue;
+    // "100 litros" / "100 un" / "100 l": a palavra seguinte é unidade do
+    // número anterior, não atributo de produto.
+    if (UNIDADES_SOLTAS.has(t) && i > 0 && /^\d+$/.test(brutos[i - 1] ?? "")) continue;
     // "código 3" / "cod. 3513" / "ref 3588": o número é CÓDIGO, não atributo
     // do produto. `normalizar` já comeu o ponto e os dois-pontos, então
     // "cod. 3513" chega aqui como dois tokens vizinhos.
@@ -134,7 +170,7 @@ export function tokenizar(consulta: string): TokensDaBusca {
  * Compara o campo `codigo` — e só ele. `03` e `3` são o mesmo código: cadastro
  * antigo grava zero à esquerda e o vendedor digita sem.
  */
-function mesmoCodigo(codigoDoProduto: string, procurado: string): boolean {
+export function mesmoCodigo(codigoDoProduto: string, procurado: string): boolean {
   const doProduto = normalizar(codigoDoProduto);
   if (doProduto === procurado) return true;
   if (!/^\d+$/.test(doProduto) || !/^\d+$/.test(procurado)) return false;
