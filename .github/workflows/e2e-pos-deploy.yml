@@ -1,74 +1,75 @@
 name: e2e-pos-deploy
 
 # ═══════════════════════════════════════════════════════════════════════════
-# E2E CONTRA UMA INSTALAÇÃO JÁ PUBLICADA — o `e2e` de sempre, apontado para
-# fora da máquina do CI.
+# E2E CONTRA UMA INSTALAÇÃO **DESCARTÁVEL** (staging, VPS temporária, ambiente
+# de teste). PRODUÇÃO NÃO É ALVO DESTE WORKFLOW.
 #
-# ═══ O QUE ESTE WORKFLOW É ═══
+# ═══ POR QUE PRODUÇÃO NÃO ENTRA AQUI ═══
 #
-# O `e2e.yml` prova o CÓDIGO contra um Supabase local que ele mesmo sobe.
-# Este prova a INSTALAÇÃO: você publicou (VPS, staging, ambiente do cliente),
-# e aqui a suíte `critical` roda contra aquela URL, com
-# `E2E_BASE_URL` (playwright.config.ts) desligando o `next start` local — quem
-# serve é o alvo, e o `baseURL` aponta para ele.
+# Os seeds e as specs criam organização, usuários, TOTP e fixtures DIRETO no
+# banco do alvo (é assim que a suíte funciona em qualquer lugar). Contra
+# produção isso é dado de teste no banco do cliente, com service_role que
+# ignora RLS e INTERNAL_SECRET que abre /api/internal/*. O degrau não é um
+# texto de confirmação: o host de produção é RECUSADO na validação, e o
+# input `descartavel` exige declaração explícita de que o alvo pode ser
+# destruído.
 #
-# A cadeia, nessa ordem (falha barata primeiro):
+# Para provar produção existe o `smoke-pos-deploy.yml`: só GET, sem
+# credencial, ~10 segundos, e ele é quem roda depois de cada deploy.
 #
-#   1. Entrada validada (scheme http/https + confirmação de escrita).
+# ═══ A CADEIA ═══
+#
+#   1. Entrada validada por `scripts/ci/guardiao-alvo-descartavel.sh`: scheme,
+#      host canônico (produção recusada nos três: app, Supabase e banco),
+#      banco preso ao Supabase, domínio do app ou `dominios_extra` explícito,
+#      `confirmar` e `descartavel` literais. Nenhuma requisição antes disso.
 #   2. Health gate: `GET /api/v1/health` com retry — rota PÚBLICA
-#      (lib/auth/public-paths.ts:15), é o barato que descarta alvo fora do ar
-#      antes de 8 minutos de install.
-#   3. `.env.e2e` montado dos secrets do alvo — o MESMO contrato de sempre
-#      (playwright.config.ts exige o arquivo, e ele é a única fonte).
-#   4. Seeds (mesmos do `e2e.yml`) e então `playwright test` na suíte
-#      `tests/e2e/suites/critical.txt`.
-#
-# ═══ ⚠️ ISTO ESCREVE NO ALVO ═══
-#
-# Os seeds e as próprias specs criam organização, usuários, TOTP e fixtures
-# DIRETO no Supabase do alvo — é assim que a suíte funciona em qualquer lugar
-# (no CI ela faz o mesmo no banco local). Contra uma instalação publicada isso
-# significa: dado de teste no banco daquele ambiente. É por isto que o input
-# `confirmar` existe e exige `sim` literal — não é capricho, é o único degrau
-# entre "disparar um workflow" e "escrever num ambiente que não é seu".
+#      (lib/auth/public-paths.ts:15), sem `--location`: o redirecionamento de
+#      um alvo comprometido não pode levar o teste para outro host.
+#   3. `.env.e2e` montado dos secrets do alvo — o MESMO contrato de sempre.
+#   4. Seeds e `playwright test` na suíte `tests/e2e/suites/critical.txt`.
 #
 # ═══ SECRETS NECESSÁRIOS (repo) ═══
 #
-# O workflow falha ALTO e lista o que falta ANTES de rodar qualquer seed. São
-# cinco, e os valores são os DO ALVO (não os do CI local):
+# O workflow falha ALTO e lista o que falta ANTES de rodar qualquer seed. Os
+# valores são DO ALVO DESCARTÁVEL, nunca de produção:
 #
-#   gh secret set E2E_SUPABASE_URL            # URL do Supabase do alvo
+#   gh secret set E2E_SUPABASE_URL
 #   gh secret set E2E_SUPABASE_ANON_KEY
 #   gh secret set E2E_SUPABASE_SERVICE_ROLE_KEY
 #   gh secret set E2E_SUPABASE_DB_URL          # postgresql://… do alvo (seeds pg)
-#   gh secret set E2E_INTERNAL_SECRET          # INTERNAL_SECRET do alvo — as specs
-#                                             # autenticam rotas internas com ele
+#   gh secret set E2E_INTERNAL_SECRET          # INTERNAL_SECRET do alvo
 #
-# As chaves de CIFRA (CPF_ENCRYPTION_KEY/WAHA_BYO/AI_CRED_AES) NÃO entram aqui:
-# elas pertencem ao servidor do alvo (que tem as suas), o processo de teste não
-# as referencia (medido: zero referências em scripts/seed-*.ts e tests/e2e/) e
-# `required()` do lib/env.ts é `default("")` fora de produção. Se um seed um
-# dia passar a cifrar no cliente, o erro (aes_gcm: chave ausente) será alto —
-# aí, e só aí, este arquivo ganha o secret.
+# E2E_SUPABASE_DB_URL é conexão direta ao Postgres (bypassa API e RLS): só
+# existe porque seis seeds abrem `pg.Pool` com ele — sem ele o workflow não
+# roda. Ele pertence ao alvo descartável e o alvo de produção é recusado antes
+# de qualquer requisição.
 #
 # ═══ O QUE ESTE WORKFLOW NÃO É ═══
 #
-# Não é check obrigatório (é dispatch manual — a branch protection exige o
-# `e2e` do e2e.yml, que continua rodando sozinho em PR/main/schedule). Não é
-# deploy: ele não publica nada. E não é substituto do `e2e` local: é a prova
-# do artefato instalado, que o `e2e.yml` por construção não alcança.
+# Não é check obrigatório, não é deploy e não é prova de produção. A prova de
+# produção é o smoke (`smoke-pos-deploy.yml`).
 # ═══════════════════════════════════════════════════════════════════════════
 
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: "URL base da instalação publicada (ex.: https://exemplo.com)"
+        description: "URL base do alvo DESCARTÁVEL (ex.: https://staging.exemplo.com) — produção é recusada"
         required: true
         type: string
       confirmar:
         description: "Escreva EXATAMENTE 'sim' — seeds e specs ESCREVEM dados de teste no alvo"
         required: true
+        type: string
+      descartavel:
+        description: "Escreva EXATAMENTE 'sim' — o alvo PODE ser destruído (nunca produção)"
+        required: true
+        type: string
+      dominios_extra:
+        description: "Opcional: domínios registráveis aceitos para Supabase/banco quando diferem do app (vírgula). Produção é recusada de qualquer forma."
+        required: false
+        default: ""
         type: string
 
 # Privilégio mínimo na ponta do scanner (actions/missing-workflow-permissions):
@@ -85,29 +86,29 @@ jobs:
     # e não "spec falhou".
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Validação ANTES do install: entrada errada morre em segundos, não em
-      # minutos de pnpm. `inputs.*` entra via env, nunca interpolado no script
-      # — input de dispatch é texto de quem dispara, e `${{ }}` dentro de
-      # `run:` é injeção de shell por definição.
-      - name: Validar a entrada (scheme + confirmação de escrita)
+      # Validação ANTES do install e antes de QUALQUER requisição: entrada
+      # errada morre em segundos, e o host de produção nunca vira alvo.
+      # `inputs.*` entra via env, nunca interpolado no script — input de
+      # dispatch é texto de quem dispara, e `${{ }}` dentro de `run:` é
+      # injeção de shell por definição.
+      # A trava mora em `scripts/ci/guardiao-alvo-descartavel.sh`, com teste
+      # próprio em `tests/shell/`. Aqui só entram os inputs — nada de lógica
+      # inline que ninguém consegue rodar fora do Actions.
+      - name: Validar a entrada (host, confirmação de escrita e descartabilidade)
         env:
           ALVO: ${{ inputs.url }}
           CONFIRMA: ${{ inputs.confirmar }}
+          DESCART: ${{ inputs.descartavel }}
+          EXTRAS: ${{ inputs.dominios_extra }}
         run: |
           set -euo pipefail
-          case "$ALVO" in
-            http://*|https://*) ;;
-            *) echo "::error::'url' precisa começar com http:// ou https:// — recebido: $ALVO"; exit 1 ;;
-          esac
-          if [ "$CONFIRMA" != "sim" ]; then
-            echo "::error::Confirmação ausente: seeds e specs ESCREVEM dados de teste no alvo. Digite 'sim' no input 'confirmar' para prosseguir."
-            exit 1
-          fi
-          # Barra final fora: o valor vira $ALVO nos passos adiante e vira
-          # $ALVO/api/v1/health — com barra, viraria …//api/….
-          echo "ALVO=${ALVO%/}" >> "$GITHUB_ENV"
+          bash scripts/ci/guardiao-alvo-descartavel.sh \
+            --url "$ALVO" \
+            --confirmar "$CONFIRMA" \
+            --descartavel "$DESCART" \
+            --dominios-extra "$EXTRAS"
 
       # Health gate. /api/v1/health é pública (lib/auth/public-paths.ts) — sem
       # autenticação, então o gate não depende de nenhum secret existir. Retry
@@ -116,18 +117,14 @@ jobs:
       # cobre 5xx e recusa de conexão; 404/erro de rota NÃO é transitório e
       # cai direto — que é o comportamento certo: app no ar mas sem a rota é
       # defeito, não azar.
-      - name: Health gate — o alvo precisa estar de pé
+      - name: Health gate — o alvo precisa responder 200
         run: |
-          echo "GET $ALVO/api/v1/health"
-          corpo=$(curl --fail --silent --show-error --location \
-            --max-time 30 --retry 5 --retry-delay 15 --retry-all-errors \
-            "$ALVO/api/v1/health") \
-            || { echo "::error::Health gate falhou em $ALVO/api/v1/health — alvo fora do ar ou sem a rota. Nada foi executado contra ele."; exit 1; }
-          echo "health OK: $corpo"
+          set -euo pipefail
+          bash scripts/ci/health-gate.sh --url "$ALVO/api/v1/health"
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -153,6 +150,9 @@ jobs:
           E2E_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
           E2E_SUPABASE_DB_URL: ${{ secrets.E2E_SUPABASE_DB_URL }}
           E2E_INTERNAL_SECRET: ${{ secrets.E2E_INTERNAL_SECRET }}
+          CONFIRMA: ${{ inputs.confirmar }}
+          DESCART: ${{ inputs.descartavel }}
+          EXTRAS: ${{ inputs.dominios_extra }}
         run: |
           set -euo pipefail
           faltando=()
@@ -163,26 +163,42 @@ jobs:
           [ -n "$E2E_INTERNAL_SECRET" ]        || faltando+=("E2E_INTERNAL_SECRET")
           if [ "${#faltando[@]}" -gt 0 ]; then
             {
-              echo "## ❌ Produção SEM PROVA de comportamento"
+              echo "## ❌ Alvo descartável SEM PROVA de comportamento"
               echo
               echo "Nenhum teste rodou. O alvo **não foi exercitado** — este run não é"
-              echo "evidência de que a produção funciona, e não pode ser lido como se fosse."
+              echo "evidência de que ele funciona, e não pode ser lido como se fosse."
               echo
-              echo "Secrets ausentes (valores DO ALVO, do \`.env\` da instalação):"
+              echo "Secrets ausentes. Os valores são do ALVO DESCARTÁVEL (staging ou"
+              echo "instância temporária), **nunca de produção**:"
               echo
               for s in "${faltando[@]}"; do echo "- \`$s\`"; done
               echo
               echo '```bash'
               for s in "${faltando[@]}"; do echo "gh secret set $s"; done
               echo '```'
+              echo
+              echo "Produção **não** é alvo deste workflow. Para prová-la existe o"
+              echo "\`smoke-pos-deploy.yml\` (somente leitura, sem credencial)."
             } >> "$GITHUB_STEP_SUMMARY"
             {
-              echo "::error title=Produção sem prova de comportamento::Nenhum teste rodou: secrets do alvo ausentes (${faltando[*]})."
-              echo "São os valores DO ALVO (não do CI local). Exemplo:"
-              echo "  gh secret set E2E_SUPABASE_URL   # valor do .env da instalação"
+              echo "::error title=Alvo descartável sem prova de comportamento::Nenhum teste rodou: secrets do alvo ausentes (${faltando[*]})."
+              echo "Os valores são do ALVO DESCARTÁVEL, nunca de produção."
+              echo "Produção é provada pelo smoke-pos-deploy (somente leitura, sem credencial)."
             } >&2
             exit 1
           fi
+          # Segunda passada do guardião, agora com os hosts que vieram dos
+          # secrets: produção recusada nos três, banco preso ao Supabase e
+          # domínio registrável igual ao do app (ou allowlist explícita).
+          # Nenhuma credencial aparece na saída: só hostnames canônicos.
+          bash scripts/ci/guardiao-alvo-descartavel.sh \
+            --url "$ALVO" \
+            --supabase-url "$E2E_SUPABASE_URL" \
+            --db-url "$E2E_SUPABASE_DB_URL" \
+            --dominios-extra "${EXTRAS:-}" \
+            --confirmar "$CONFIRMA" \
+            --descartavel "$DESCART"
+
           {
             printf 'NEXT_PUBLIC_SUPABASE_URL=%s\n'   "$E2E_SUPABASE_URL"
             printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$E2E_SUPABASE_ANON_KEY"
@@ -217,7 +233,7 @@ jobs:
       # amarrada ao pnpm-lock (bump de Playwright invalida sozinho).
       - name: Restaurar Chromium do cache
         id: cache-chromium
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -273,7 +289,10 @@ jobs:
           echo "suíte critical: $(printf '%s\n' "$LISTA" | grep -c .) specs"
           pnpm exec playwright test --workers=1 $LISTA
 
-      - uses: actions/upload-artifact@v7
+      # Só os diretórios do Playwright entram no artefato. `.env`, `.env.e2e`
+      # e `.env.local` ficam de fora de propósito: eles contêm credencial do
+      # alvo, e artefato de run com falha é baixado por qualquer leitor do repo.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report-pos-deploy
@@ -295,6 +314,6 @@ jobs:
             echo ""
             echo "- **Alvo:** $ALVO"
             echo "- **Suíte:** critical (\`tests/e2e/suites/critical.txt\`)"
-            echo "- **Escrita:** seeds e specs escreveram dados de teste no alvo (confirmado no input \`confirmar\`)"
+            echo "- **Escrita:** seeds e specs escreveram dados de teste no alvo (confirmado nos inputs \`confirmar\` e \`descartavel\`; produção é recusada na validação)"
             echo "- **Resultado do Playwright:** ${SUITE_RESULTADO:-não executou}"
           } >> "$GITHUB_STEP_SUMMARY"

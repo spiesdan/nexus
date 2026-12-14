@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validar a entrada (https + allowlist)
         env:
@@ -97,8 +97,16 @@ jobs:
           case "$VERSAO" in *[!0-9A-Za-z._-]*) echo "::error::versao tem caractere inválido."; exit 1 ;; esac
           case "$BASE" in
             https://*) ;;
-            *) echo "::error::url precisa começar com https:// (recebido: $BASE)."; exit 1 ;;
+            *) echo "::error::url precisa começar com https://."; exit 1 ;;
           esac
+          # A URL pode carregar userinfo ou query (`?token=...`). Nada disso é
+          # alvo nem pode ir para log/resumo: só o host (+ porta) é usado.
+          resto="${BASE#https://}"
+          case "${resto%%/*}" in
+            *@*) echo "::error::url não pode levar userinfo (usuario:senha@host)."; exit 1 ;;
+          esac
+          BASE="${BASE%%\#*}"; BASE="${BASE%%\?*}"
+          while [ "${BASE%/}" != "$BASE" ]; do BASE="${BASE%/}"; done
           [ -n "${PERMITIDOS// /}" ] || { echo "::error::allowlist não pode ser vazia."; exit 1; }
           host="${BASE#https://}"; host="${host%%/*}"; host="${host%%:*}"
           ok_host=0
@@ -106,10 +114,10 @@ jobs:
             [ "$host" = "$permitido" ] && ok_host=1
           done
           [ "$ok_host" -eq 1 ] || { echo "::error::host '$host' fora da allowlist ($PERMITIDOS)."; exit 1; }
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
 
       - name: Health, /app e /login — só GET, sem credencial
         env:
-          BASE: ${{ inputs.url }}
           VERSAO: ${{ inputs.versao }}
           PERMITIDOS: ${{ inputs.allowlist }}
         run: |
@@ -121,8 +129,6 @@ jobs:
             --relatorio "$RUNNER_TEMP/smoke.md"
 
       - name: Raiz redireciona para o login
-        env:
-          BASE: ${{ inputs.url }}
         run: |
           set -euo pipefail
           base="${BASE%/}"
@@ -180,7 +186,6 @@ jobs:
       - name: Resumo
         env:
           VERSAO: ${{ inputs.versao }}
-          BASE: ${{ inputs.url }}
         run: |
           set -euo pipefail
           {
@@ -199,7 +204,6 @@ jobs:
       - name: Avisar no Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          BASE: ${{ inputs.url }}
           VERSAO: ${{ inputs.versao }}
         run: |
           set -euo pipefail
