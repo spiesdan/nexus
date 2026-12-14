@@ -65,10 +65,19 @@ function montar(dataCompetencia: string, rtcConfigurado: boolean) {
 describe("payload da guarda IBSCBS", () => {
   it("2026 inclui o grupo e manda rtc_configurado=false", () => {
     expect(montar("2026-06-01", false)).toMatchObject({
+      data_competencia: "2026-06-01",
       ibscbs_incluir: true,
       rtc_configurado: false,
       ibscbs_aviso: null,
     });
+  });
+
+  it("a competência vai explícita no payload: o sidecar não decide pelo relógio UTC", () => {
+    // 23h30 de 31/12 em Brasília = 02h30 de 01/01 em UTC. O payload tem de
+    // carregar 2026-12-31, senão a nota cai na virada um dia antes.
+    const config = montar("2026-12-31", false);
+    expect(config.data_competencia).toBe("2026-12-31");
+    expect(config.ibscbs_incluir).toBe(true);
   });
 
   it("2027 sem RTC envia incluir=false, aviso e a chave rtc_configurado", () => {

@@ -206,6 +206,19 @@ describe("emissor NF-e do sidecar", () => {
     expect(src).toMatch(/'CST'\s*=>\s*'53'/);
   });
 
+  it("o serviço fiscal roda em TZ do fallback e a data vem do payload", () => {
+    // A prova EXECUTÁVEL da competência mora em
+    // `fiscal/sidecar/tests/competencia.php`, rodada dentro da imagem em
+    // `publish-image.yml` (TZ=UTC). Aqui só se garante que o compose mantém o
+    // fuso do fallback para payload antigo; comparação de `indexOf` não prova
+    // que a chave vence o relógio, e foi por isso que a matriz M1 a derrubou.
+    const compose = fs.readFileSync(path.join(RAIZ, "docker-compose.prod.yml"), "utf8");
+    const blocoFiscal = compose.slice(compose.indexOf("  fiscal:"));
+    expect(blocoFiscal.slice(0, blocoFiscal.indexOf("\n  mercos:"))).toContain(
+      "TZ: America/Sao_Paulo",
+    );
+  });
+
   it("a validação usa o XSD PL_010 — o PL_009 não conhece IBSCBS", () => {
     // Medido na 1ª emissão com IBS/CBS: `signNFe` validava contra PL_009_V4 e
     // recusava o XML inteiro ("IBSCBS: This element is not expected"). O XSD

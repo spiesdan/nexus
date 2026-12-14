@@ -125,6 +125,13 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "devolve o defeito que derrubou a produção: imagem publicada que morre no " +
       "`docker compose up` da VPS.",
   },
+  "publish-image.yml::sidecar-competencia": {
+    condicao: null,
+    efeito:
+      "Prova, DENTRO da imagem do sidecar e em `TZ=UTC`, que a competência explícita " +
+      "do payload vence o relógio e que a guarda de 2027 segue a data da nota. " +
+      "Desligá-lo devolve o teste textual que passava com a mutação M1 (22/22).",
+  },
   // A promoção do canal `stable`, que o PR #498 tirou de dentro da matriz: lá,
   // cada uma das três imagens movia o canal sozinha ao terminar, e um `stable`
   // podia apontar para um app novo com worker velho. Desligá-lo aqui não deixa
