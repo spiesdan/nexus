@@ -11,8 +11,12 @@
  *
  * A fonte única é `chaveDoDia` (o mesmo cálculo da tela de pedidos) no fuso
  * da ORGANIZAÇÃO (`organizations.timezone`), com o padrão do produto quando o
- * campo está vazio ou é inválido. O sidecar recebe o valor pronto no payload e
- * só lê o próprio relógio quando o payload é antigo e não traz a chave.
+ * campo está vazio ou é inválido. O leitor canônico desse campo no produto é
+ * `lib/agent-engine/agent/fuso-da-org.ts` (falha aberta, nunca lança). NUNCA
+ * use `channel_knobs.timezone`: aquilo é knob anti-ban por canal, não é
+ * semeado a partir da organização e cai no literal de São Paulo. O sidecar
+ * recebe o valor pronto no payload e só lê o próprio relógio quando o payload
+ * é antigo e não traz a chave.
  */
 import { chaveDoDia } from "@/lib/tempo/dia";
 import { FUSO_PADRAO } from "@/lib/tempo/fusos";
