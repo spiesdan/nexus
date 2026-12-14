@@ -8,16 +8,6 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
-## [4.8.0] — 2026-12-14
-
-### Adicionado
-
-- **A paginação do histórico do cliente diz em que página você está** O rodapé do histórico de compras, na Visão geral do cliente, ganhou os números
-  das páginas além de Anterior e Próxima, e cada número leva direto àquela
-  página. A página aberta é marcada como atual,
-  então quem usa leitor de tela ouve "Página 2" e sabe onde está, em vez de
-  encontrar dois botões iguais. Nada muda no que já estava salvo.
-
 ## [4.7.2] — 2026-12-12
 
 ### Adicionado
@@ -10864,8 +10854,7 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.8.0...HEAD
-[4.8.0]: https://github.com/spiesdan/nexus/compare/v4.7.2...v4.8.0
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.7.2...HEAD
 [4.7.2]: https://github.com/spiesdan/nexus/compare/v4.7.1...v4.7.2
 [4.7.1]: https://github.com/spiesdan/nexus/compare/v4.7.0...v4.7.1
 [4.7.0]: https://github.com/spiesdan/nexus/compare/v4.6.2...v4.7.0
