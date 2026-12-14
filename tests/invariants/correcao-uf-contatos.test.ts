@@ -273,31 +273,49 @@ describe("0384 — correção de UF: lote, barreira, CAS, reversão e RLS", () =
     `);
     expect(JSON.parse(lastLine(outB)).aplicados).toBe(1);
 
-    const contagem = (user: string, org: string) =>
+    const contagem = (
+      user: string,
+      org: string,
+      tabela: "contact_uf_decisions" | "contact_uf_correction_batches",
+    ) =>
       Number(
         lastLine(
           sql(`
             set role authenticated;
             select set_config('request.jwt.claims', '{"sub":"${user}"}', false);
-            select count(*) from public.contact_uf_decisions where organization_id='${org}'::uuid;
+            select count(*) from public.${tabela} where organization_id='${org}'::uuid;
           `),
         ),
       );
-    expect(contagem(USER_A, ORG_A)).toBeGreaterThan(0);
-    expect(contagem(USER_A, ORG_B)).toBe(0);
+    for (const tabela of ["contact_uf_decisions", "contact_uf_correction_batches"] as const) {
+      expect(contagem(USER_A, ORG_A, tabela)).toBeGreaterThan(0);
+      expect(contagem(USER_A, ORG_B, tabela)).toBe(0);
+    }
 
-    let negado = false;
-    try {
-      sql(`
-        set role authenticated;
-        select set_config('request.jwt.claims', '{"sub":"${USER_A}"}', false);
+    const negado = (insert: string) => {
+      try {
+        sql(`
+          set role authenticated;
+          select set_config('request.jwt.claims', '{"sub":"${USER_A}"}', false);
+          ${insert}
+        `);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    expect(
+      negado(`
         insert into public.contact_uf_decisions (organization_id, contact_id, tipo, uf_confirmada, estado)
         values ('${ORG_A}'::uuid, '${C_OK}'::uuid, 'confirmacao', 'SC', 'confirmada');
-      `);
-    } catch {
-      negado = true;
-    }
-    expect(negado).toBe(true);
+      `),
+    ).toBe(true);
+    expect(
+      negado(`
+        insert into public.contact_uf_correction_batches (organization_id, plano_hash)
+        values ('${ORG_A}'::uuid, 'hash-forbidden');
+      `),
+    ).toBe(true);
 
     expect(
       sql(

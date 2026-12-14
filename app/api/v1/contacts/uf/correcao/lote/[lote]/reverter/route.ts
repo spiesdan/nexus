@@ -24,13 +24,13 @@ export async function POST(
   const authz = await requireRole("manager", { requestId, resource: "contacts" });
   if (!authz.ok) return authz.response;
 
-  const { lote } = await ctx.params;
-  if (!UUID.test(lote)) return fail("invalid_request", "Lote inválido.", 400, { requestId });
+  const { lote: loteId } = await ctx.params;
+  if (!UUID.test(loteId)) return fail("invalid_request", "Lote inválido.", 400, { requestId });
 
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("fn_contact_uf_reverter_lote", {
     p_organization_id: authz.org.orgId,
-    p_lote_id: lote,
+    p_lote_id: loteId,
     p_ator: authz.user.id,
   });
   if (error) {
@@ -52,11 +52,11 @@ export async function POST(
     organizationId: authz.org.orgId,
     actorUserId: authz.user.id,
     resourceType: "contact_uf_correction_batches",
-    resourceId: lote,
+    resourceId: loteId,
     requestId,
     metadata: {
       origem: "contatos.uf",
-      lote_id: lote,
+      lote_id: loteId,
       revertidos: Number(resultado.revertidos ?? 0),
       pulados: pulados.length,
     },
