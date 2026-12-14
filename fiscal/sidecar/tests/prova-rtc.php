@@ -1,0 +1,112 @@
+<?php
+/**
+ * Prova manual do RTC (ver README.md nesta pasta).
+ * Roda dentro da imagem: o vendor vem de /app/vendor.
+ */
+require '/app/vendor/autoload.php';
+use FiscalSidecar\ServicoNfe;
+
+$modo = $argv[1] ?? 'simples0';
+$base = [
+  'data_competencia' => '2027-03-01',
+  'ibscbs_incluir' => true,
+  'rtc_configurado' => true,
+  'ambiente' => 'homologacao',
+  'serie' => '1',
+  'cnpj' => '11222333000181',
+  'razao' => 'Empresa Teste',
+  'ie' => '123456789',
+  'crt' => '1',
+  'natureza' => 'VENDA',
+  'cfop' => '5102',
+  'logradouro' => 'Rua A', 'numero_end' => '1', 'bairro' => 'Centro',
+  'municipio' => 'Sao Paulo', 'codigo_municipio' => '3550308', 'uf' => 'SP', 'cep' => '01310100',
+];
+$rtc = [
+  'incluir' => true, 'modo' => 'simples', 'cativsn' => '01',
+  'cst' => '200', 'cclass_trib' => '200035',
+  'p_ibs_sn' => 0, 'p_cbs_sn' => 3.2149, 'competencia_aliquota' => '2027-03-01',
+];
+if ($modo === 'regular') {
+  $base['crt'] = '3';
+  $rtc = [
+    'incluir' => true, 'modo' => 'regular', 'cativsn' => '01',
+    'cst' => '200', 'cclass_trib' => '200035',
+    'p_ibs_uf' => 0.1, 'p_ibs_mun' => 0, 'p_cbs' => 8.7,
+  ];
+}
+if ($modo === 'guarda') {
+  $base['data_competencia'] = '2027-03-01';
+  $base['ibscbs_incluir'] = false;
+  $base['rtc_configurado'] = false;
+  $rtc = ['incluir' => false];
+}
+if ($modo === 'teste2026') {
+  $base['data_competencia'] = '2026-12-31';
+  $rtc = null;
+}
+$base['rtc'] = $rtc;
+
+$payload = [
+  'config' => $base,
+  'certificado_arquivo' => '/certs/00000000-0000-4000-8000-000000000000/certificado.pfx',
+  'certificado_senha' => 'x',
+  'pedido' => [
+    'numero_nota' => 1, 'nome' => 'Cliente Teste', 'documento' => '12345678901',
+    'ie' => null, 'indicador_ie' => '9', 'frete_cents' => 0,
+  ],
+  'itens' => [[
+    'codigo' => 'P1', 'descricao' => 'Sabao de toucador', 'ncm' => '34011190',
+    'cfop' => '5102', 'unidade' => 'UN', 'quantidade' => 1, 'preco_cents' => 1000,
+    'desconto_pct' => 0, 'cst_ibscbs' => '200', 'cclass_trib' => '200035',
+    'p_red_ibs' => 60, 'p_red_cbs' => 60,
+  ]],
+  'extras' => ['entrega' => [
+    'logradouro' => 'Rua B', 'numero' => '2', 'bairro' => 'Centro',
+    'municipio' => 'Sao Paulo', 'codigo_municipio' => '3550308', 'uf' => 'SP', 'cep' => '01310100',
+  ]],
+];
+$svc = new ServicoNfe($payload);
+$r = $svc->previa();
+if (!($r['ok'] ?? false)) {
+  fwrite(STDERR, json_encode($r, JSON_UNESCAPED_UNICODE).PHP_EOL);
+  exit(1);
+}
+$xml = $r['xml'];
+$tot = '';
+if (str_contains($xml, '<IBSCBSTot>')) {
+  $i = strpos($xml, '<IBSCBSTot>');
+  $tot = substr($xml, $i, strpos($xml, '</IBSCBSTot>') - $i + 13);
+}
+$checks = match ($modo) {
+  'guarda' => [
+    ['ausente', 'tagIBSCBS no item', !str_contains($xml, '<IBSCBS>')],
+    ['ausente', 'IBSCBSTot', !str_contains($xml, '<IBSCBSTot>')],
+    ['ausente', 'gTribSN', !str_contains($xml, '<gTribSN>')],
+  ],
+  'teste2026' => [
+    ['presente', 'grupo de teste 000001', str_contains($xml, '<cClassTrib>000001</cClassTrib>')],
+    ['presente', 'IBS 0.10', str_contains($xml, '<pIBSUF>0.1000</pIBSUF>')],
+  ],
+  'regular' => [
+    ['presente', 'tpRegimeIBSCBS=1', str_contains($xml, '<tpRegimeIBSCBS>1</tpRegimeIBSCBS>')],
+    ['presente', 'gRed CBS', str_contains($xml, '<pRedAliq>60.0000</pRedAliq>')],
+    ['presente', 'pCBS 8.70', str_contains($xml, '<pCBS>8.7000</pCBS>')],
+  ],
+  default => [
+    ['presente', 'gTribSN no item', str_contains($xml, '<gTribSN>')],
+    ['presente', 'pIBSSN zero', str_contains($xml, '<pIBSSN>0.0000</pIBSSN>')],
+    ['presente', 'gTribSN no TOTAL', str_contains($tot, '<gTribSN>')],
+    ['presente', 'cAtivSN 01', str_contains($xml, '<cAtivSN>01</cAtivSN>')],
+  ],
+};
+$falhou = false;
+foreach ($checks as [$esperado, $label, $ok]) {
+  $txt = $ok ? 'OK   ' : 'FALHA';
+  echo "$txt $label (esperado: $esperado)".PHP_EOL;
+  $falhou = $falhou || !$ok;
+}
+if ($modo === 'simples0') {
+  echo 'TOTAL gTribSN: '.preg_replace('/\s+/', ' ', $tot).PHP_EOL;
+}
+exit($falhou ? 2 : 0);
