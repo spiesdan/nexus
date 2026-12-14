@@ -689,12 +689,15 @@ async function processarReconciliacao(admin, run) {
 
 async function marcarErro(admin, run, err) {
   const detalhe = err instanceof Error ? err.message : String(err);
+  // Erro de leitura do coletor (painel não renderizou / layout mudou) tem
+  // motivo próprio no run; o health já trata qualquer `error` como parada.
+  const motivo = detalhe.includes("mercos_leitura_falhou") ? "mercos_leitura_falhou" : "worker";
   await admin
     .from("mercos_import_runs")
     .update({
       status: "error",
       finished_at: new Date().toISOString(),
-      errors: [{ motivo: "worker", detalhe }],
+      errors: [{ motivo, detalhe }],
     })
     .eq("id", run.id)
     .eq("organization_id", run.organization_id);
