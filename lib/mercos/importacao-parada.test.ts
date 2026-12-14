@@ -20,7 +20,7 @@ function run(
   };
 }
 
-const COM_PEDIDO = { maior_numero_mercos: CONHECIDO, maior_numero_lista: 19908, a_importar: 27 };
+const COM_PEDIDO = { maior_numero_mercos: CONHECIDO, maior_numero_lista: 19909, a_importar: 27 };
 const LEGITIMO = { maior_numero_mercos: CONHECIDO, maior_numero_lista: CONHECIDO, a_importar: 0 };
 
 describe("importação do Mercos parada", () => {
@@ -168,6 +168,27 @@ describe("importação do Mercos parada", () => {
       { agora: AGORA },
     );
     expect(quase.parada).toBe(false);
+  });
+
+  it("topo abaixo do conhecido com a_importar > 0 NÃO alarma (caso 13/12)", () => {
+    // Medido em produção em 14/12 02:28Z: maior_numero_lista 19953,
+    // maior_numero_mercos 19973, a_importar 12 e 4 importações com 0 novos.
+    // O `a_importar` conta o que o coletor leu (12), não o que está acima do
+    // corte (0). O health ficava degraded sem importação parada.
+    const REAL = { maior_numero_mercos: 19973, maior_numero_lista: 19953, a_importar: 12 };
+    const quando = "2026-12-13T20:00:00Z";
+    const r = avaliarImportacaoParada(
+      [
+        run(0, REAL, { created_at: quando }),
+        run(0, REAL, { created_at: quando }),
+        run(0, REAL, { created_at: quando }),
+        run(0, REAL, { created_at: quando }),
+      ],
+      { agora: Date.parse("2026-12-14T02:00:00Z") },
+    );
+    expect(r.parada).toBe(false);
+    expect(r.pendentes).toBe(0);
+    expect(r.runsSemNovos).toBe(4);
   });
 
   it("run antiga sem o campo explícito usa o stdout do coletor", () => {

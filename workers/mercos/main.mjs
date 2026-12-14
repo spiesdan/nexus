@@ -345,8 +345,15 @@ async function processar(admin, run) {
 
   // O topo da lista e o "a importar" alimentam o sinal de importação parada
   // (health): sem eles, o resumo só diria "0 novos", que é o silêncio de 05/12.
+  // O coletor imprime `topo da lista: N` com o máximo de TODA a lista; a linha
+  // do corte traz só a página que parou (sempre <= corte) e não serve de topo.
+  const topoDaListaBruto = stdout.match(/topo da lista: (\d+)/);
   const numerosDaLista = [...stdout.matchAll(/maior numero (\d+)/g)].map((m) => Number(m[1]));
-  const maiorNumeroLista = numerosDaLista.length > 0 ? Math.max(...numerosDaLista) : null;
+  const maiorNumeroLista = topoDaListaBruto
+    ? Number(topoDaListaBruto[1])
+    : numerosDaLista.length > 0
+      ? Math.max(...numerosDaLista)
+      : null;
   const aImportarBruto = stdout.match(/a importar: (\d+)/);
   const aImportar = aImportarBruto ? Number(aImportarBruto[1]) : null;
 
