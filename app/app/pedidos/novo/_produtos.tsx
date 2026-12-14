@@ -241,7 +241,11 @@ export function ProductSearch({
       // trecho com o nome de um produto não pode virar item. Só código exato
       // (local ou do servidor) entra.
       const veioDeLeitor = /^\d{8,14}$/.test(termo);
-      if (lista.length === 1 && !veioDeLeitor) {
+      // Termo só de dígitos é código/EAN: zeros à esquerda são identidade, não
+      // formatação. Um resultado único que só casa por semelhança (ex.: "123"
+      // diante de "00123") não pode ser lançado sem a pessoa clicar nele.
+      const soDigitos = /^\d+$/.test(termo);
+      if (lista.length === 1 && !veioDeLeitor && !soDigitos) {
         adicionar(lista[0]!);
         return;
       }
