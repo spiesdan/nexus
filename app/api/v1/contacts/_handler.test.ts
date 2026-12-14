@@ -12,6 +12,7 @@
  * O stub grava as cláusulas emitidas: o que se prova aqui é o SQL que a rota
  * MANDA, não o resultado que o Postgres devolveria.
  */
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/types";
@@ -195,6 +196,83 @@ describe("listContactsHandler — filtro por cidade", () => {
   });
 });
 
+
+describe("listContactsHandler — busca por CNPJ", () => {
+  const CNPJ = "12345678000195";
+
+  async function filtro(termo: string): Promise<{ expr: string; consultas: Registro[] }> {
+    const { client, consultas } = stub({ linhas: [] });
+    await listContactsHandler(client as never, ctx, { search: termo } as never);
+    const q = consultas.find((c) => c.tabela === "contacts");
+    return { expr: q?.or[0] ?? "", consultas };
+  }
+
+  it.each([
+    ["formatado", "12.345.678/0001-95"],
+    ["somente dígitos", CNPJ],
+  ])("CNPJ %s busca em cnpj e em source_metadata.mercos, sem perder org/LGPD", async (_nome, termo) => {
+    const { client, consultas } = stub({ linhas: [] });
+    await listContactsHandler(client as never, ctx, { search: termo } as never);
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.eq).toContainEqual(["organization_id", ORG]);
+    expect(q?.is).toContainEqual(["is_merged_into", null]);
+    expect(q?.eq).toContainEqual(["is_anonymized", false]);
+    expect(q?.or[0]).toContain(`cnpj.ilike.%${CNPJ}%`);
+    expect(q?.or[0]).toContain(`source_metadata->mercos->>documento.ilike.%${CNPJ}%`);
+  });
+
+  it("parcial de 8 a 13 dígitos busca só em cnpj, sem o ramo de metadata", async () => {
+    const { expr } = await filtro("12345678");
+    expect(expr).toContain("cnpj.ilike.%12345678%");
+    expect(expr).not.toContain("source_metadata->mercos->>documento");
+  });
+
+  it("11 dígitos continuam só com CPF/telefone, sem ramo de CNPJ", async () => {
+    const { expr } = await filtro("123.456.789-01");
+    expect(expr).not.toContain("cnpj.ilike");
+    expect(expr).not.toContain("source_metadata->mercos->>documento");
+    expect(expr).toContain("cpf_hash.eq.");
+    expect(expr).toContain("phone_number.ilike.");
+  });
+
+  it.each([
+    ["menos de 8", "1234567"],
+    ["mais de 14", "123456789012345"],
+  ])("fora da faixa 8–14 (%s) não busca por CNPJ", async (_nome, termo) => {
+    const { expr } = await filtro(termo);
+    expect(expr).not.toContain("cnpj.ilike");
+    expect(expr).not.toContain("source_metadata->mercos->>documento");
+  });
+
+  it("mantém a sanitização de delimitadores do .or() junto do CNPJ", async () => {
+    const { expr } = await filtro("12.345.678/0001-95,uf.eq.SC");
+    expect(expr).not.toContain(",uf.eq.SC");
+    expect(expr).toContain(`cnpj.ilike.%${CNPJ}%`);
+  });
+
+  it("o builder do Supabase envia o caminho JSON no parâmetro or", async () => {
+    const urls: string[] = [];
+    const fetchEspiao = vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+      );
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createClient("http://127.0.0.1:54321", "chave-de-teste", {
+      global: { fetch: fetchEspiao },
+    });
+
+    await listContactsHandler(client as never, ctx, { search: "12.345.678/0001-95" } as never);
+
+    const url = new URL(urls[0]!);
+    const or = url.searchParams.get("or") ?? "";
+    expect(or).toContain(`cnpj.ilike.%${CNPJ}%`);
+    expect(or).toContain(`source_metadata->mercos->>documento.ilike.%${CNPJ}%`);
+  });
+});
 
 describe("patchContactHandler — conflito de dado único", () => {
   const EXISTENTE = {
