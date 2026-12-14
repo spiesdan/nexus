@@ -422,7 +422,7 @@ describe("detectores de operação — caso positivo e negativo", () => {
     const CONHECIDO = 19882;
     const COM_PEDIDO = {
       maior_numero_mercos: CONHECIDO,
-      maior_numero_lista: 19908,
+      maior_numero_lista: 19909,
       a_importar: 27,
     };
     const LEGITIMO = {

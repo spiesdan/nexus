@@ -125,7 +125,7 @@ async function semear(): Promise<void> {
           orders_new: 0,
           started_at: quando,
           finished_at: quando,
-          summary: { maior_numero_mercos: 19882, maior_numero_lista: 19908, a_importar: 27 },
+          summary: { maior_numero_mercos: 19882, maior_numero_lista: 19909, a_importar: 27 },
           created_at: quando,
         };
       }),

@@ -110,11 +110,24 @@ export function avaliarImportacaoParada(
   // não pode esconder a importação que falhou.
   const ultimaConcluida = importacoes.find((r) => CONCLUIDAS.has(r.status));
 
-  const maiorConhecido = Math.max(
-    0,
-    ...importacoes.map((r) => inteiro(r.summary?.maior_numero_mercos) ?? 0),
-  );
-  const maiorLista = Math.max(0, ...importacoes.map((r) => maiorDaLista(r.summary) ?? 0));
+  // Sem nenhuma importação na janela, não há amostra: não alarma.
+  if (!maisRecente) {
+    return {
+      parada: false,
+      motivo: null,
+      maiorConhecido: 0,
+      maiorLista: 0,
+      pendentes: 0,
+      runsSemNovos: 0,
+    };
+  }
+
+  // A referência é a última run CONCLUÍDA: é ela que diz onde o coletor parou.
+  // Usar o máximo de toda a janela misturava estados e, com o topo medido,
+  // mantinha um alarme já resolvido pela run seguinte.
+  const referencia = ultimaConcluida ?? maisRecente;
+  const maiorConhecido = Math.max(0, inteiro(referencia.summary?.maior_numero_mercos) ?? 0);
+  const maiorLista = Math.max(0, maiorDaLista(referencia.summary) ?? 0);
 
   let runsSemNovos = 0;
   for (const run of importacoes) {
@@ -132,8 +145,6 @@ export function avaliarImportacaoParada(
     pendentes: 0,
     runsSemNovos,
   };
-
-  if (!maisRecente) return base;
 
   if (ultimaConcluida?.status === "error") {
     return { ...base, parada: true, motivo: "A última importação do Mercos falhou." };
@@ -153,12 +164,15 @@ export function avaliarImportacaoParada(
     }
   }
 
-  // `pendentes`: o `a_importar` do coletor é a medida exata; a diferença
-  // lista−conhecido é o piso para runs antigas sem o campo. A leitura é da
-  // última CONCLUÍDA (uma `queued` ainda não viu a lista).
+  // `pendentes`: com topo de lista medido, a diferença lista−conhecido é a
+  // medida certa do que está ACIMA do corte. O `a_importar` do coletor conta o
+  // que ele vai LER (inclui pedido já conhecido reaberto na janela), então
+  // usá-lo como pendente alarmava "12 acima do corte" com topo 19953 e
+  // conhecido 19973. Ele só serve de piso quando o resumo é antigo e não tem
+  // topo nenhum.
   const porDiferenca = maiorLista > maiorConhecido ? maiorLista - maiorConhecido : 0;
   const contados = pendentesDoSummary(ultimaConcluida?.summary ?? maisRecente.summary);
-  const pendentes = contados != null ? contados : porDiferenca;
+  const pendentes = maiorLista > 0 ? porDiferenca : (contados ?? 0);
 
   const parada = pendentes > 0 && runsSemNovos >= limiar;
   return {
