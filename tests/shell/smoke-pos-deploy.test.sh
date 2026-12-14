@@ -46,14 +46,21 @@ class Handler(BaseHTTPRequestHandler):
         caminho = self.path.split("?")[0]
         if caminho == "/api/v1/health":
             checks = {c: {"status": "ok"} for c in
-                      ("supabase", "redis", "rate_limit", "waha", "mercos_import")}
+                      ("supabase", "redis", "rate_limit", "waha", "mercos_import",
+                       "internal_secret", "orcamento_pepper")}
             if MODO == "check-ruim":
                 checks["waha"] = {"status": "down"}
+            if MODO == "essencial-ausente":
+                checks.pop("orcamento_pepper", None)
+            if MODO == "mercos-degraded":
+                checks["mercos_import"] = {"status": "degraded"}
+            if MODO == "mercos-down":
+                checks["mercos_import"] = {"status": "down"}
             # 503 é o que o produto devolve quando o rate limit cai para memória
             # em produção (lib/ai/dispatcher/rate-limit.ts). Não é aviso: é
             # instalação declarada não saudável.
             codigo = 503 if MODO == "health-503" else 200
-            degraded = MODO in ("check-ruim", "health-503", "degraded-200")
+            degraded = MODO in ("check-ruim", "health-503", "degraded-200", "mercos-degraded", "mercos-down")
             corpo = json.dumps({
                 "data": {
                     "status": "degraded" if degraded else "healthy",
@@ -188,6 +195,34 @@ SAIDA="$(rodar 4.7.1; echo "rc=$?")"
 printf '%s' "$SAIDA" | grep -q "status='degraded'" \
   && passou "mensagem nomeia o status degraded" || falhou "mensagem sem o status degraded"
 
+# ── 5c. Os SETE checks essenciais existem ────────────────────────────────────
+# Exigir só cinco deixava alvo sem `internal_secret` e sem `orcamento_pepper`
+# passar: são checks que a v4.7.2 devolve e que provam o segredo interno.
+subir essencial-ausente
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "check essencial ausente reprova" || falhou "alvo sem orcamento_pepper passou"
+printf '%s' "$SAIDA" | grep -q "orcamento_pepper" \
+  && passou "mensagem nomeia o check essencial ausente" \
+  || falhou "mensagem não nomeia o check ausente"
+
+# ── 5d. mercos_import: degraded é aviso, down reprova ──────────────────────
+# É integração externa: pode estar sem progresso sem que a instalação esteja
+# quebrada. Mas o nome tem de existir no payload (contrato) e `down` é falha.
+subir mercos-degraded
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+if [ "$(printf '%s' "$SAIDA" | tail -n1)" = "rc=0" ] \
+  && printf '%s' "$SAIDA" | grep -q 'mercos_import degraded'; then
+  passou "mercos_import degraded passa com aviso"
+else
+  falhou "mercos_import degraded não passou com aviso"
+fi
+
+subir mercos-down
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "mercos_import down reprova" || falhou "mercos_import down passou"
+
 # ── 6. /app sem 307 ─────────────────────────────────────────────────────────
 subir app-200
 SAIDA="$(rodar 4.7.1; echo "rc=$?")"
@@ -237,6 +272,16 @@ grep -q -- '--allowlist' "$WORKFLOW" \
 grep -q 'digest_esperado' "$WORKFLOW" \
   && passou "workflow compara o digest da tag" || falhou "workflow sem digest"
 
+# A URL crua só pode entrar no primeiro passo: ele grava o BASE já sem query,
+# fragmento ou userinfo, e os passos seguintes herdam do GITHUB_ENV. Se um
+# passo voltar a ler `inputs.url`, um `?token=` vaza no resumo/log.
+[ "$(grep -c 'BASE: \${{ inputs.url }}' "$WORKFLOW")" -eq 1 ] \
+  && passou "só o primeiro passo lê a URL crua (resto usa BASE sanitizado)" \
+  || falhou "workflow volta a ler inputs.url em passo posterior"
+grep -n 'uses:' "$WORKFLOW" | grep -qvE '@[0-9a-f]{40}( |$)' \
+  && falhou "smoke-pos-deploy tem action em tag móvel" \
+  || passou "smoke-pos-deploy pina as actions por SHA"
+
 # ── 8. Aviso de não cobertura no workflow ───────────────────────────────────
 grep -q 'sidecar fiscal: NÃO MEDIDO' "$WORKFLOW" \
   && passou "workflow escreve a não cobertura do sidecar" \
@@ -257,7 +302,7 @@ grep -q 'inputs\.sidecar' "$WORKFLOW" \
 # Ele ESCREVE no alvo (seeds, TOTP). O degrau não é texto no cabeçalho: o
 # guardião recusa produção nos três hosts, amarra o banco ao Supabase e exige
 # domínio do app ou allowlist; ele tem prova própria em
-# tests/shell/guardiao-alvo-descartavel.test.sh (15 casos).
+# tests/shell/guardiao-alvo-descartavel.test.sh (33 casos).
 grep -q '^      descartavel:' "$WORKFLOW_E2E" \
   && passou "e2e-pos-deploy exige o input descartavel" \
   || falhou "e2e-pos-deploy sem input descartavel"

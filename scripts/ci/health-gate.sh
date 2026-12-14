@@ -29,22 +29,42 @@ done
 
 [ -n "$URL" ] || erro "--url é obrigatório"
 
+# O gate nunca imprime a URL inteira: query/fragmento podem carregar token e
+# userinfo carrega senha. O log mostra só `esquema://host/caminho`.
+mostra() {
+  local u="$1" esq resto host caminho
+  esq="${u%%://*}"
+  if [ "$esq" = "$u" ] || [ -z "$esq" ]; then
+    printf '<URL de esquema inválido>'; return
+  fi
+  resto="${u#*://}"
+  resto="${resto%%\#*}"
+  host="${resto%%/*}"
+  host="${host##*@}"
+  host="$(printf '%s' "$host" | tr 'A-Z' 'a-z')"
+  caminho=""
+  case "$resto" in
+    */*) caminho="/${resto#*/}"; caminho="${caminho%%\?*}" ;;
+  esac
+  printf '%s://%s%s' "$esq" "$host" "$caminho"
+}
+
 case "$URL" in
   https://*) PROTO=(--proto '=https') ;;
   http://*)  PROTO=() ;;
-  *) erro "URL sem esquema http/https: $URL" ;;
+  *) erro "URL sem esquema http/https — recusado antes de qualquer requisição (o valor não é impresso porque pode conter credencial)." ;;
 esac
 
-echo "GET $URL"
+echo "GET $(mostra "$URL")"
 saida="$(curl --silent --show-error ${PROTO[@]+"${PROTO[@]}"} \
   --max-time "$TIMEOUT" --retry 5 --retry-delay 15 --retry-all-errors \
   -w '\n%{http_code}' "$URL")" \
-  || erro "health gate falhou em $URL — alvo fora do ar ou sem a rota. Nada foi executado contra ele."
+  || erro "health gate falhou em $(mostra "$URL") — alvo fora do ar ou sem a rota. Nada foi executado contra ele."
 
 codigo="$(printf '%s' "$saida" | tail -n1)"
 corpo="$(printf '%s' "$saida" | sed '$d')"
 
 [ "$codigo" = "$ESPERADO" ] \
-  || erro "health gate devolveu HTTP $codigo (esperado $ESPERADO) — isso não é prova de saúde. Nada foi executado contra o alvo."
+  || erro "health gate devolveu HTTP $codigo em $(mostra "$URL") (esperado $ESPERADO) — isso não é prova de saúde. Nada foi executado contra o alvo."
 
 echo "health OK (HTTP $codigo): $corpo"

@@ -11,8 +11,10 @@
 #
 # Só GET, nenhum header de autenticação. Ele confirma:
 #
-#   1. `/api/v1/health` responde 200, com versão IGUAL à esperada e todos os
-#      checks `ok` (supabase, redis, rate_limit, waha, mercos_import...).
+#   1. `/api/v1/health` responde 200, com versão IGUAL à esperada. Os seis
+#      checks essenciais (supabase, redis, rate_limit, waha, internal_secret,
+#      orcamento_pepper) precisam estar `ok`; `mercos_import` é integração
+#      externa: precisa existir, `degraded` vira aviso, `down` reprova.
 #   2. `/app` responde 307 apontando para `/login?next=%2Fapp` — o proxy e o
 #      middleware estão no caminho.
 #   3. `/login` responde 200 e renderiza os três campos (e-mail, senha e o
@@ -73,11 +75,16 @@ done
 
 # ── 1. Entrada: esquema e host ──────────────────────────────────────────────
 ESQUEMA="${URL%%://*}"
-[ "$ESQUEMA" != "$URL" ] || erro "URL sem esquema: $URL"
+[ "$ESQUEMA" != "$URL" ] || erro "URL sem esquema — recusado antes de qualquer requisição (o valor não é impresso porque pode conter credencial)."
 REST="${URL#*://}"
 AUTORIDADE="${REST%%/*}"
+case "$AUTORIDADE" in
+  *@*) erro "a URL não pode levar userinfo (usuario:senha@host) — credencial na URL vira log. Recusado antes de qualquer requisição." ;;
+esac
 HOST="${AUTORIDADE%%:*}"
-[ -n "$HOST" ] || erro "não consegui extrair o host de $URL"
+[ -n "$HOST" ] || erro "não consegui extrair o host da URL — recusado antes de qualquer requisição."
+HOST="$(printf '%s' "$HOST" | tr 'A-Z' 'a-z')"
+ALLOWLIST="$(printf '%s' "$ALLOWLIST" | tr 'A-Z' 'a-z')"
 
 if [ "$ESQUEMA" = "http" ] && [ "$PERMITIR_HTTP" -eq 1 ]; then
   :
@@ -107,28 +114,53 @@ command -v jq >/dev/null 2>&1 || erro "jq não encontrado no runner"
 
 STATUS_SAUDE="$(printf '%s' "$JSON" | jq -r '.data.status // empty')"
 
-# Todo check presente precisa estar `ok`; e os essenciais precisam EXISTIR.
-# Calculado ANTES do status para a mensagem de erro já apontar o check culpado.
+# Nomes exigidos por contrato (v4.7.2). `mercos_import` é integração externa:
+# precisa EXISTIR, pode estar `degraded` (aviso), mas `down` reprova. Os outros
+# seis precisam existir e estar `ok`.
+ESSENCIAIS="supabase redis rate_limit waha internal_secret orcamento_pepper"
+for ESSENCIAL in $ESSENCIAIS mercos_import; do
+  printf '%s' "$JSON" | jq -e --arg c "$ESSENCIAL" '.data.checks[$c]' >/dev/null \
+    || erro "check '$ESSENCIAL' ausente do health: contrato da v4.7.2 exige o nome no payload"
+done
+for ESSENCIAL in $ESSENCIAIS; do
+  ESTADO_ESSENCIAL="$(printf '%s' "$JSON" | jq -r --arg c "$ESSENCIAL" '.data.checks[$c].status // "?"')"
+  [ "$ESTADO_ESSENCIAL" = "ok" ] \
+    || erro "check essencial '$ESSENCIAL' fora de ok ($ESSENCIAL=$ESTADO_ESSENCIAL)"
+done
+
+MERCOS_STATUS="$(printf '%s' "$JSON" | jq -r '.data.checks.mercos_import.status // "?"')"
+case "$MERCOS_STATUS" in
+  ok) AVISO_MERCOS="" ;;
+  degraded) AVISO_MERCOS="mercos_import degraded: integração externa sem progresso; registrado, não reprova" ;;
+  *) erro "check mercos_import status='$MERCOS_STATUS' (degraded é aviso; down reprova)" ;;
+esac
+
+# Qualquer outro check presente precisa estar `ok`.
 CHECKS_RUINS="$(printf '%s' "$JSON" | jq -r '
   .data.checks // {} | to_entries[]
+  | select(.key != "mercos_import")
   | select((.value.status // "") != "ok") | "\(.key)=\(.value.status // "?")"
 ' | paste -sd ',' -)"
+[ -z "$CHECKS_RUINS" ] || erro "checks fora de ok: $CHECKS_RUINS"
 
-[ "$STATUS_SAUDE" = "healthy" ] \
-  || erro "health status='${STATUS_SAUDE:-?}' (esperado healthy)${CHECKS_RUINS:+ · checks fora de ok: $CHECKS_RUINS}"
+# `healthy` é o normal. `degraded` só passa quando a única causa é o
+# `mercos_import`; qualquer outra combinação é falso verde.
+case "$STATUS_SAUDE" in
+  healthy) ;;
+  degraded)
+    [ "$MERCOS_STATUS" = "degraded" ] \
+      || erro "health status='degraded' sem mercos_import degraded: causa não identificada"
+    ;;
+  *) erro "health status='${STATUS_SAUDE:-?}' (esperado healthy, ou degraded só por mercos_import)${CHECKS_RUINS:+ · checks fora de ok: $CHECKS_RUINS}" ;;
+esac
 
 VERSAO_NO_AR="$(printf '%s' "$JSON" | jq -r '.data.version // empty')"
 [ "$VERSAO_NO_AR" = "$VERSAO" ] \
   || erro "versão no ar='${VERSAO_NO_AR:-?}' é diferente da esperada '$VERSAO' (deploy não chegou ou versão errada)"
-ok "health 200 · versão $VERSAO · status healthy"
-
-[ -z "$CHECKS_RUINS" ] || erro "checks fora de ok: $CHECKS_RUINS"
-
-for ESSENCIAL in supabase redis rate_limit waha mercos_import; do
-  printf '%s' "$JSON" | jq -e --arg c "$ESSENCIAL" '.data.checks[$c].status == "ok"' >/dev/null \
-    || erro "check essencial '$ESSENCIAL' ausente ou fora de ok"
-done
-ok "checks essenciais ok: supabase, redis, rate_limit, waha, mercos_import"
+ok "health 200 · versão $VERSAO · status $STATUS_SAUDE"
+ok "checks essenciais ok: ${ESSENCIAIS// /, }"
+[ -z "$AVISO_MERCOS" ] || echo "aviso $AVISO_MERCOS"
+[ -z "$AVISO_MERCOS" ] || ok "mercos_import degraded (aviso, não reprova)"
 
 # ── 3. /app: o proxy e o middleware estão no caminho ────────────────────────
 CABECALHOS="$(curl -sS -m "$TIMEOUT" -o /dev/null -D - "$BASE/app" 2>"$ERRO_CURL")" \
@@ -193,11 +225,12 @@ RESUMO="### Smoke pós-deploy — $BASE
 | Prova | Resultado |
 |---|---|
 | Versão no health | \`$VERSAO\` (igual à esperada) |
-| Checks do health | todos ok |
+| Checks do health | essenciais ok · \`mercos_import\`: \`$MERCOS_STATUS\` |
 | \`/app\` | 307 -> \`$LOCAL_APP\` |
 | \`/\` | $STATUS_RAIZ -> \`$LOCAL_RAIZ\` |
 | \`/login\` | 200, renderiza e-mail, senha e 'Entrar', com \`X-Request-Id\` |
 
+${AVISO_MERCOS:+**Aviso:** $AVISO_MERCOS.}
 **sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio).**
 **Jornada de usuário: NÃO MEDIDA aqui — isso é o \`e2e-pos-deploy\`, que usa os secrets do alvo.**
 "

@@ -47,10 +47,10 @@ rodar_app 'https://user@crm.billhigiene.tech/'
 espera_recusa "userinfo na URL é recusado" "userinfo"
 
 rodar_app 'https://crm.billhigiene.tech/?a=1'
-espera_recusa "query na URL é recusada" "é produção"
+espera_recusa "query na URL é recusada" "query é recusada"
 
 rodar_app 'https://crm.billhigiene.tech/#x'
-espera_recusa "fragmento na URL é recusado" "é produção"
+espera_recusa "fragmento na URL é recusado" "fragmento é recusada"
 
 # ── 2. Declarações ──────────────────────────────────────────────────────────
 SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.exemplo.com \
@@ -113,7 +113,84 @@ else
   passou "saída do guardião imprime só hostnames, sem credencial"
 fi
 
-# ── 8. Health gate: 302 NÃO é sucesso ─────────────────────────────────────
+# ── 7a. Erro de esquema inválido não imprime a URL com senha ───────────────
+# O QA mediu `ftp://user:senha@host` e `mysql://user:senha@host` saindo
+# inteiros na mensagem de erro. Caminho de erro também é log.
+SEGREDO="senha-que-nao-pode-vazar-123"
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url "ftp://user:$SEGREDO@staging.exemplo.com" \
+  --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "esquema ftp é recusado" "esquema inválido"
+printf '%s' "$SAIDA" | grep -q "$SEGREDO" \
+  && falhou "erro de esquema ftp imprime a senha" \
+  || passou "erro de esquema ftp não imprime a senha"
+
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url "https://user:$SEGREDO@staging.exemplo.com" \
+  --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "userinfo https no app é recusado" "userinfo"
+printf '%s' "$SAIDA" | grep -q "$SEGREDO" \
+  && falhou "erro de userinfo https imprime a senha" \
+  || passou "erro de userinfo https não imprime a senha"
+
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.exemplo.com \
+  --supabase-url https://abc.supabase.co \
+  --db-url "mysql://user:$SEGREDO@db.abc.supabase.co:3306/postgres" \
+  --dominios-extra supabase.co --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "esquema mysql no banco é recusado" "esquema inválido"
+printf '%s' "$SAIDA" | grep -q "$SEGREDO" \
+  && falhou "erro de esquema mysql imprime a senha" \
+  || passou "erro de esquema mysql não imprime a senha"
+
+# ── 7b. Query/fragmento são recusados e não entram no ALVO ─────────────────
+# `?token=...` gravado em ALVO ia para o `.env.e2e` e para o log do health gate.
+rm -f "$TMP/genv"
+rodar_app 'https://staging.exemplo.com/?token=SEGREDO#frag'
+espera_recusa "query/fragmento no alvo são recusados" "query é recusada"
+if printf '%s' "$SAIDA" | grep -q 'SEGREDO' || grep -q 'ALVO=' "$TMP/genv" 2>/dev/null; then
+  falhou "query/token vazou para o log ou para o ALVO"
+else
+  passou "query/token não aparecem no log nem no ALVO"
+fi
+
+rodar_app 'https://staging.exemplo.com/#frag'
+espera_recusa "fragmento sozinho é recusado" "fragmento é recusada"
+
+# ── 7c. Usuário de banco com `_` não é confundido com host ─────────────────
+# O corte no primeiro dois-pontos lia `postgres_user` como host e recusava.
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.exemplo.com \
+  --supabase-url https://abc.supabase.co \
+  --db-url 'postgresql://postgres_user:senha@db.abc.supabase.co:5432/postgres' \
+  --dominios-extra supabase.co --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+if [ "$RC" = "rc=0" ] && printf '%s' "$SAIDA" | grep -q 'postgres do alvo: db.abc.supabase.co'; then
+  passou "usuário de banco com '_' é aceito e só o host sai"
+else
+  falhou "usuário de banco com '_' foi recusado ($RC: $(printf '%s' "$SAIDA" | head -1))"
+fi
+
+# ── 7d. Allowlist não libera subdomínio de produção ────────────────────────
+# `--dominios-extra billhigiene.tech` passava com supabase.crm.billhigiene.tech
+# e o banco logo abaixo, ou seja, seeds no banco de produção.
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.exemplo.com \
+  --supabase-url https://supabase.crm.billhigiene.tech \
+  --db-url 'postgresql://u:p@db.supabase.crm.billhigiene.tech:5432/postgres' \
+  --dominios-extra billhigiene.tech --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "allowlist com domínio de produção é recusada explicitamente" "protegido"
+
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.exemplo.com \
+  --dominios-extra 'BILLHIGIENE.TECH.' --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "allowlist canonicaliza maiúscula/ponto antes de checar produção" "protegido"
+
+SAIDA="$(GITHUB_ENV="$TMP/genv" bash "$GUARD" --url https://staging.crm.billhigiene.tech \
+  --confirmar sim --descartavel sim 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+espera_recusa "app em subdomínio de produção é recusado" "é produção"
+
+# ── 8. Health gate: 3xx NÃO é sucesso ─────────────────────────────────────
 PORTA="$(python3 - <<'PY'
 import socket
 s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
@@ -129,7 +206,7 @@ class H(BaseHTTPRequestHandler):
         corpo = b'{"data":{"status":"healthy"}}'
         self.send_response(CODIGO)
         self.send_header("Content-Type", "application/json")
-        if CODIGO == 302:
+        if 300 <= CODIGO < 400:
             self.send_header("Location", "https://outro.host/health")
         self.send_header("Content-Length", str(len(corpo)))
         self.end_headers()
@@ -148,15 +225,35 @@ subir() {
   echo "servidor falso não subiu"; exit 1
 }
 
-subir 302
-SAIDA="$(bash "$GATE" --url "http://127.0.0.1:$PORTA/api/v1/health" --timeout 3 2>&1; echo "rc=$?")"
-RC="$(printf '%s' "$SAIDA" | tail -n1)"
-espera_recusa "health gate reprova 302" "HTTP 302"
+for C in 301 302 307 308; do
+  subir "$C"
+  SAIDA="$(bash "$GATE" --url "http://127.0.0.1:$PORTA/api/v1/health" --timeout 3 2>&1; echo "rc=$?")"
+  RC="$(printf '%s' "$SAIDA" | tail -n1)"
+  espera_recusa "health gate reprova $C" "HTTP $C"
+done
 
 subir 200
 SAIDA="$(bash "$GATE" --url "http://127.0.0.1:$PORTA/api/v1/health" --timeout 3 2>&1; echo "rc=$?")"
 RC="$(printf '%s' "$SAIDA" | tail -n1)"
 [ "$RC" = "rc=0" ] && passou "health gate aceita 200" || falhou "health gate reprovou 200"
+
+# ── 8b. O health gate não imprime query (token) no log ─────────────────────
+SAIDA="$(bash "$GATE" --url "http://127.0.0.1:$PORTA/api/v1/health?token=$SEGREDO" --timeout 3 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+if [ "$RC" = "rc=0" ] && ! printf '%s' "$SAIDA" | grep -q "$SEGREDO"; then
+  passou "health gate não imprime query/token no log"
+else
+  falhou "health gate imprimiu a query/token ($RC)"
+fi
+
+# ── 8c. URL inválida não é impressa (pode conter credencial) ───────────────
+SAIDA="$(bash "$GATE" --url "ftp://user:$SEGREDO@host/health" --timeout 3 2>&1; echo "rc=$?")"
+RC="$(printf '%s' "$SAIDA" | tail -n1)"
+if [ "$RC" != "rc=0" ] && ! printf '%s' "$SAIDA" | grep -q "$SEGREDO"; then
+  passou "health gate recusa esquema inválido sem imprimir a senha"
+else
+  falhou "health gate imprimiu a senha no erro de esquema ($RC)"
+fi
 
 echo
 if [ "$FALHAS" -eq 0 ]; then
