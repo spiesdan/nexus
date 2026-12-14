@@ -8,6 +8,65 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.8.1] — 2026-12-14
+
+### Adicionado
+
+- **A prova de deploy fica somente leitura, e o teste que escreve não aceita produção** O smoke pós-deploy passou a conferir também a raiz do domínio: ela precisa
+  responder com um salto para `/app`, porque um proxy mal configurado responde
+  200 ou 404 na raiz mesmo com o aplicativo certo atrás dele.
+
+  O teste de ponta a ponta que escreve no alvo deixou de poder apontar para
+  produção: o host da instalação de produção é recusado antes de qualquer
+  requisição, a pessoa precisa declarar que o alvo pode ser destruído, e as
+  actions usadas no workflow estão presas por SHA, porque qualquer action de
+  terceiro roda com as credenciais do alvo carregadas.
+
+  Nada muda para quem usa o sistema.
+
+### Alterado
+
+- **A configuração do IBS/CBS passa a ter onde ser guardada** O banco passou a guardar a configuração da reforma tributária: o modo do
+  Simples (IBS/CBS no DAS ou regime regular), o código de atividade, o CST e o
+  cClassTrib por organização e por produto, e a alíquota efetiva do mês.
+
+  A alíquota do Simples não é um número fixo: é a efetiva do DAS vezes a partilha
+  do ano, guardada por competência com a memória de cálculo. Sem a linha do mês,
+  a nota continua saindo sem o grupo do IBS/CBS, como hoje.
+
+  Nada muda na tela ou na emissão enquanto a configuração não for preenchida.
+
+### Corrigido
+
+- **Nota emitida à noite de 31/12 fica na competência certa** A competência da nota passou a ser o dia civil do fuso da UF do emitente — o
+  mesmo fuso que o emissor usa no `dhEmi` —, e não o dia UTC do servidor. Antes,
+  uma nota emitida a partir das 21h de 31/12/2026 já era tratada como 2027 e caía
+  um dia antes na regra do IBS/CBS; o mesmo valia para a virada de qualquer mês no
+  fim do dia. Uma filial no Amazonas (UTC−4) e uma matriz em São Paulo (UTC−3)
+  classificam a mesma hora de forma diferente, e quem manda é o estabelecimento
+  que emite.
+
+  O app agora manda a competência explícita no pedido ao emissor fiscal. O fuso
+  da organização (`organizations.timezone`) só entra quando a UF do emitente falta
+  ou não está no mapa; o emissor só lê o próprio relógio quando recebe um pedido
+  antigo, sem essa informação, e aí também usa a UF. O contêiner fiscal passou a
+  rodar em America/Sao_Paulo, que é o padrão quando nem a UF nem a data vêm no
+  pedido.
+
+  Não há nada a configurar: quem já tem a organização com fuso definido continua
+  com o mesmo fuso como reserva, e instalação sem UF e sem fuso usa São Paulo.
+
+- **O painel de saúde deixa de acusar importação do Mercos parada sem estar** O check de importação do Mercos no `/api/v1/health` passou a comparar o topo
+  real da lista do Mercos com o maior número já conhecido no banco. Antes, ele
+  tratava o "a importar" do coletor — que conta também pedidos já conhecidos que
+  a janela reabre — como se fossem pedidos acima do corte. Resultado: uma
+  instalação saudável aparecia `degraded`, com a mensagem "12 pedido(s) acima do
+  corte" mesmo quando o topo da lista estava abaixo do maior pedido conhecido e
+  nenhuma importação estava parada.
+
+  Não muda o que o sistema faz com pedidos: só o sinal de saúde. Quem monitora
+  volta a ver `healthy` quando não há importação parada de verdade.
+
 ## [4.8.0] — 2026-12-14
 
 ### Adicionado
@@ -10892,7 +10951,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.8.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.8.1...HEAD
+[4.8.1]: https://github.com/spiesdan/nexus/compare/v4.8.0...v4.8.1
 [4.8.0]: https://github.com/spiesdan/nexus/compare/v4.7.2...v4.8.0
 [4.7.2]: https://github.com/spiesdan/nexus/compare/v4.7.1...v4.7.2
 [4.7.1]: https://github.com/spiesdan/nexus/compare/v4.7.0...v4.7.1
