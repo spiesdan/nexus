@@ -8,6 +8,22 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.10.0] — 2026-12-14
+
+### Alterado
+
+- **Pedidos por cidade agrupados pelo código do IBGE** A tela Indicadores > Pedidos por cidade passou a agrupar pelo código do
+  município no IBGE, e não por nome digitado + UF. Cidade cadastrada com a UF
+  errada deixa de virar linha duplicada quando o nome só existe em um estado
+  (Imbituva, Mallet, Rebouças, Rio Azul, São Mateus do Sul e Prudentópolis, todas
+  do PR): as linhas se fundem na UF correta e a linha mostra quantos contatos
+  precisam de correção, com link direto para só eles.
+
+  Homônimos reais continuam em duas linhas, como devem: Irati existe no PR e em
+  SC, Palmeira também. Nesses casos não há erro de cadastro e a tela não sugere
+  correção. Nome que não resolve em nenhum município (grafia como "majorvieira")
+  aparece como "revisar", sem chute de UF.
+
 ## [4.9.0] — 2026-12-14
 
 ### Adicionado
@@ -11003,7 +11019,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.9.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.10.0...HEAD
+[4.10.0]: https://github.com/spiesdan/nexus/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/spiesdan/nexus/compare/v4.8.1...v4.9.0
 [4.8.1]: https://github.com/spiesdan/nexus/compare/v4.8.0...v4.8.1
 [4.8.0]: https://github.com/spiesdan/nexus/compare/v4.7.2...v4.8.0
