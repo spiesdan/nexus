@@ -69,7 +69,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if caminho == "/app":
             self.send_response(200 if MODO == "app-200" else 307)
-            if MODO != "app-200":
+            if MODO == "app-outro-host":
+                self.send_header("Location", "https://outro.host/login?next=%2Fapp")
+            elif MODO != "app-200":
                 self.send_header("Location", "http://127.0.0.1/login?next=%2Fapp")
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -78,6 +80,8 @@ class Handler(BaseHTTPRequestHandler):
             corpo = b'<form><input type="email" name="email"><input type="password" name="password"><button>Entrar</button></form>'
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
+            if MODO != "login-sem-request-id":
+                self.send_header("X-Request-Id", "11111111-2222-3333-4444-555555555555")
             self.send_header("Content-Length", str(len(corpo)))
             self.end_headers()
             self.wfile.write(corpo)
@@ -192,6 +196,22 @@ SAIDA="$(rodar 4.7.1; echo "rc=$?")"
 printf '%s' "$SAIDA" | grep -q "esperado 307" \
   && passou "mensagem diz o status esperado" || falhou "mensagem sem o 307"
 
+# ── 6a. /app apontando para outro host ──────────────────────────────────────
+subir app-outro-host
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/app para outro host reprova" || falhou "/app cross-host passou"
+printf '%s' "$SAIDA" | grep -q "outro host" \
+  && passou "mensagem aponta o host de fora" || falhou "mensagem sem o host de fora"
+
+# ── 6c. /login sem X-Request-Id ─────────────────────────────────────────────
+subir login-sem-request-id
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/login sem X-Request-Id reprova" || falhou "/login sem request-id passou"
+printf '%s' "$SAIDA" | grep -q "sem X-Request-Id" \
+  && passou "mensagem cita o header ausente" || falhou "mensagem sem o X-Request-Id"
+
 # ── 6b. Raiz sem salto para /app ─────────────────────────────────────────────
 # Proxy servindo a própria tela na raiz (200) é o sintoma de roteamento
 # quebrado: o domínio responde, mas não é o app que atende.
@@ -259,6 +279,20 @@ grep -q 'nunca de produção' "$WORKFLOW_E2E" \
 grep -q 'não pertence ao alvo do Supabase' "$WORKFLOW_E2E" \
   && passou "e2e-pos-deploy amarra o banco ao host do alvo" \
   || falhou "e2e-pos-deploy aceita banco de outro ambiente"
+# A lista de recusa tem de valer para os TRÊS hosts (app, Supabase, banco):
+# app em staging com banco em produção era o furo.
+[ "$(grep -c 'crm\.billhigiene\.tech' "$WORKFLOW_E2E")" -ge 2 ] \
+  && passou "e2e-pos-deploy recusa produção também no Supabase e no banco" \
+  || falhou "denylist só cobre o host do app"
+grep -q 'userinfo' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy recusa userinfo na URL" \
+  || falhou "e2e-pos-deploy aceita usuario@host"
+grep -q "tr 'A-Z' 'a-z'" "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy normaliza o host (caixa)" \
+  || falhou "e2e-pos-deploy compara host sem normalizar"
+grep -q 'não é prova de saúde' "$WORKFLOW_E2E" \
+  && passou "health gate exige 200 explícito (3xx não passa)" \
+  || falhou "health gate aceita 3xx"
 
 echo
 if [ "$FALHAS" -eq 0 ]; then  echo "smoke-pos-deploy: $CASOS/$CASOS ok"

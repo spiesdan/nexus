@@ -105,11 +105,21 @@ jobs:
             echo "::error::Declaração ausente: este workflow só roda contra alvo DESCARTÁVEL (staging ou instância temporária). Digite 'sim' no input 'descartavel'; produção não é alvo — para ela use o smoke-pos-deploy."
             exit 1
           fi
-          # Barra final fora: o valor vira $ALVO nos passos adiante e vira
-          # $ALVO/api/v1/health — com barra, viraria …//api/….
-          ALVO="${ALVO%/}"
-          HOST="${ALVO#*://}"; HOST="${HOST%%/*}"; HOST="${HOST%%:*}"
+
+          # Host NORMALIZADO: minúsculo, sem userinfo, sem porta, sem barra
+          # final, sem query e sem fragmento. Sem isso, `CRM.prod.` e
+          # `https://x@crm.prod/?a=1` passariam pela lista de recusa.
+          autoridade="${ALVO#*://}"; autoridade="${autoridade%%/*}"; autoridade="${autoridade%%\?*}"; autoridade="${autoridade%%#*}"
+          case "$autoridade" in
+            *@*) echo "::error::a URL não pode levar userinfo (usuario@host) — recusado antes de qualquer requisição."; exit 1 ;;
+          esac
+          HOST="$(printf '%s' "${autoridade%%:*}" | tr 'A-Z' 'a-z')"
+          HOST="${HOST%.}"
           [ -n "$HOST" ] || { echo "::error::não consegui extrair o host de '$ALVO'"; exit 1; }
+          case "$HOST" in
+            *[!a-z0-9.-]*) echo "::error::host inválido: '$HOST'"; exit 1 ;;
+          esac
+
           # Lista de recusa: instalações de produção conhecidas. A declaração
           # `descartavel` é a intenção; esta lista é a trava.
           PROIBIDOS="crm.billhigiene.tech"
@@ -119,6 +129,8 @@ jobs:
               exit 1
             fi
           done
+          # Barra(s) final(is) fora: o valor vira $ALVO/api/v1/health.
+          while [ "${ALVO%/}" != "$ALVO" ]; do ALVO="${ALVO%/}"; done
           echo "ALVO=$ALVO" >> "$GITHUB_ENV"
           echo "Host aceito: $HOST"
 
@@ -140,10 +152,17 @@ jobs:
           # Sem `--location`: um 3xx do alvo não pode redirecionar o teste para
           # outro host. `--proto '=https'` quando o alvo é https impede
           # downgrade. Nenhum header de credencial entra nesta requisição.
-          corpo=$(curl --fail --silent --show-error ${PROTO[@]+"${PROTO[@]}"} \
+          #
+          # `--fail` NÃO reprova 3xx (só >=400) e, sem `--location`, o corpo de
+          # um 302 sai vazio. Por isso o código HTTP é conferido explicitamente:
+          # 302 "com sucesso" seria falso verde.
+          saida=$(curl --silent --show-error ${PROTO[@]+"${PROTO[@]}"} \
             --max-time 30 --retry 5 --retry-delay 15 --retry-all-errors \
-            "$ALVO/api/v1/health") \
+            -w '\n%{http_code}' "$ALVO/api/v1/health") \
             || { echo "::error::Health gate falhou em $ALVO/api/v1/health — alvo fora do ar ou sem a rota. Nada foi executado contra ele."; exit 1; }
+          codigo="$(printf '%s' "$saida" | tail -n1)"
+          corpo="$(printf '%s' "$saida" | sed '$d')"
+          [ "$codigo" = "200" ] || { echo "::error::Health gate devolveu HTTP $codigo (esperado 200) — isso não é prova de saúde. Nada foi executado contra o alvo."; exit 1; }
           echo "health OK: $corpo"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -208,9 +227,14 @@ jobs:
             } >&2
             exit 1
           fi
-          # Hosts sem credencial: o suficiente para ver que o secret aponta para
-          # o alvo certo, sem imprimir usuário, senha ou chave.
-          host_de() { printf '%s' "$1" | sed -E 's#^[a-z]+://##; s#^[^@]*@##; s#/.*$##; s#:.*$##'; }
+          # Hosts sem credencial: minúsculos, sem usuário, senha, porta, query
+          # ou fragmento — o suficiente para conferir o alvo, nada além.
+          host_de() {
+            local h="${1#*://}"
+            h="${h##*@}"; h="${h%%/*}"; h="${h%%\?*}"; h="${h%%#*}"; h="${h%%:*}"
+            h="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"
+            printf '%s' "${h%.}"
+          }
           HOST_SUPA="$(host_de "$E2E_SUPABASE_URL")"
           HOST_DB="$(host_de "$E2E_SUPABASE_DB_URL")"
           echo "supabase do alvo: $HOST_SUPA"

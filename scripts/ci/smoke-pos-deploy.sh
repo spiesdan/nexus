@@ -96,6 +96,7 @@ echo "alvo: $BASE · versão esperada: $VERSAO"
 
 # ── 2. Health: versão e checks ──────────────────────────────────────────────
 ERRO_CURL="$(mktemp)"
+CABECALHOS_LOGIN="$(mktemp)"
 CORPO="$(curl -sS -m "$TIMEOUT" -w '\n%{http_code}' "$BASE/api/v1/health" 2>"$ERRO_CURL")" \
   || erro "health: a requisição falhou: $(tr '\n' ' ' < "$ERRO_CURL" | head -c 300)"
 STATUS="$(printf '%s' "$CORPO" | tail -n1)"
@@ -135,6 +136,16 @@ CABECALHOS="$(curl -sS -m "$TIMEOUT" -o /dev/null -D - "$BASE/app" 2>"$ERRO_CURL
 STATUS_APP="$(printf '%s' "$CABECALHOS" | awk 'NR==1{print $2}')"
 LOCAL_APP="$(printf '%s' "$CABECALHOS" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)"
 [ "$STATUS_APP" = "307" ] || erro "/app respondeu $STATUS_APP (esperado 307)"
+# Location de outro host é recusado: um proxy comprometido não pode mandar o
+# teste (e o que vier depois dele) para fora do alvo.
+case "$LOCAL_APP" in
+  /*) ;;
+  http://*|https://*)
+    HOST_LOCAL="${LOCAL_APP#*://}"; HOST_LOCAL="${HOST_LOCAL%%/*}"; HOST_LOCAL="${HOST_LOCAL%%:*}"
+    [ "$(printf '%s' "$HOST_LOCAL" | tr 'A-Z' 'a-z')" = "$HOST" ] \
+      || erro "/app redirecionou para outro host: $LOCAL_APP"
+    ;;
+esac
 case "$LOCAL_APP" in
   *"/login?next=%2Fapp") ;;
   *"/login?next=/app") ;;
@@ -160,16 +171,21 @@ esac
 ok "/ $STATUS_RAIZ -> $LOCAL_RAIZ"
 
 # ── 4. Login: a tela renderiza os três campos ──────────────────────────────
-LOGIN="$(curl -sS -m "$TIMEOUT" -w '\n%{http_code}' "$BASE/login" 2>"$ERRO_CURL")" \
+LOGIN="$(curl -sS -m "$TIMEOUT" -D "$CABECALHOS_LOGIN" -w '\n%{http_code}' "$BASE/login" 2>"$ERRO_CURL")" \
   || erro "/login: a requisição falhou: $(tr '\n' ' ' < "$ERRO_CURL" | head -c 300)"
 STATUS_LOGIN="$(printf '%s' "$LOGIN" | tail -n1)"
 HTML_LOGIN="$(printf '%s' "$LOGIN" | sed '$d')"
 [ "$STATUS_LOGIN" = "200" ] || erro "/login respondeu $STATUS_LOGIN (esperado 200)"
 
+# X-Request-Id: prova que o middleware do app rodou. Uma página estática
+# servida pelo proxy também teria 200 e um formulário parecido.
+grep -qiE '^x-request-id: *[0-9a-f-]{8,}' "$CABECALHOS_LOGIN" \
+  || erro "/login sem X-Request-Id (middleware não rodou ou quem respondeu não é o app)"
+
 grep -q 'type="email"' <<<"$HTML_LOGIN" || erro "/login sem campo de e-mail"
 grep -q 'type="password"' <<<"$HTML_LOGIN" || erro "/login sem campo de senha"
 grep -q '>Entrar<' <<<"$HTML_LOGIN" || erro "/login sem o botão 'Entrar'"
-ok "/login 200 · e-mail, senha e botão 'Entrar' presentes (não autenticou)"
+ok "/login 200 · e-mail, senha e botão 'Entrar' presentes · X-Request-Id presente (não autenticou)"
 
 # ── 5. Relatório: o que NÃO foi medido fica escrito ────────────────────────
 RESUMO="### Smoke pós-deploy — $BASE
@@ -180,7 +196,7 @@ RESUMO="### Smoke pós-deploy — $BASE
 | Checks do health | todos ok |
 | \`/app\` | 307 -> \`$LOCAL_APP\` |
 | \`/\` | $STATUS_RAIZ -> \`$LOCAL_RAIZ\` |
-| \`/login\` | 200, renderiza e-mail, senha e 'Entrar' |
+| \`/login\` | 200, renderiza e-mail, senha e 'Entrar', com \`X-Request-Id\` |
 
 **sidecar fiscal: NÃO MEDIDO por este workflow (não publicado no domínio).**
 **Jornada de usuário: NÃO MEDIDA aqui — isso é o \`e2e-pos-deploy\`, que usa os secrets do alvo.**
