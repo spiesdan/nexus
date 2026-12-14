@@ -389,6 +389,12 @@ try {
     await dormir(700);
   }
   console.log(`\n  lista fechada: ${lista.length} pedidos entre ${DE} e ${ATE}`);
+  // O TOPO da lista, não o topo da página que acionou o corte. O health usa
+  // este número contra o maior `numero_mercos` conhecido; a linha do corte traz
+  // só a última página (sempre <= CORTE_LISTA) e por isso não serve.
+  if (lista.length > 0) {
+    console.log(`  topo da lista: ${Math.max(...lista.map((p) => p.numero))}`);
+  }
   if (!parouPor) parouPor = paginas >= 400 ? "limite_paginas" : "fim";
   }
 
