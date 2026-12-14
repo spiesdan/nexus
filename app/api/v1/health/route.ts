@@ -49,7 +49,8 @@ type MotivoDeFalha =
   | "resposta_inesperada"
   | "nao_configurado"
   | "fallback_em_memoria"
-  | "segredo_curto";
+  | "segredo_curto"
+  | "conta_bloqueada";
 
 type Check = {
   status: CheckStatus;
@@ -309,7 +310,7 @@ async function checkImportacaoMercos(): Promise<Check> {
     const org = (ultima as unknown as { organization_id: string }).organization_id;
     const { data, error } = await admin
       .from("mercos_import_runs")
-      .select("tipo, status, orders_new, created_at, summary")
+      .select("tipo, status, orders_new, created_at, summary, errors")
       .eq("organization_id", org)
       // Só importação: a reconciliação das 21:00 tem 0 novos e summary vazio.
       .neq("tipo", "reconciliacao")
@@ -327,6 +328,7 @@ async function checkImportacaoMercos(): Promise<Check> {
         orders_new: number;
         created_at: string;
         summary: Record<string, unknown> | null;
+        errors: unknown;
       }[],
       { agora: Date.now() },
     );
@@ -334,6 +336,7 @@ async function checkImportacaoMercos(): Promise<Check> {
       status: avaliacao.parada ? "degraded" : "ok",
       latency_ms: Date.now() - t0,
       ...(avaliacao.parada ? { error: avaliacao.motivo ?? "importação parada" } : {}),
+      ...(avaliacao.contaBloqueada ? { reason: "conta_bloqueada" as const } : {}),
     };
   } catch {
     return { status: "degraded", latency_ms: Date.now() - t0, error: "consulta da importação falhou" };

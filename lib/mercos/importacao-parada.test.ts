@@ -9,7 +9,12 @@ const RECENTE = "2026-12-08T20:00:00Z";
 function run(
   ordersNew: number,
   summary: Record<string, unknown>,
-  extra: { tipo?: string; status?: string; created_at?: string } = {},
+  extra: {
+    tipo?: string;
+    status?: string;
+    created_at?: string;
+    errors?: unknown;
+  } = {},
 ) {
   return {
     tipo: extra.tipo ?? "importacao",
@@ -17,6 +22,7 @@ function run(
     orders_new: ordersNew,
     created_at: extra.created_at ?? RECENTE,
     summary,
+    errors: extra.errors,
   };
 }
 
@@ -87,7 +93,31 @@ describe("importação do Mercos parada", () => {
       { agora: AGORA },
     );
     expect(r.parada).toBe(true);
+    expect(r.contaBloqueada).toBe(false);
     expect(r.motivo).toContain("falhou");
+  });
+
+  it("conta bloqueada no erro da última run tem motivo próprio no health", () => {
+    const r = avaliarImportacaoParada(
+      [
+        run(0, LEGITIMO, {
+          status: "error",
+          errors: [
+            {
+              motivo: "mercos_conta_bloqueada",
+              detalhe: "mercos_conta_bloqueada: a conta do Mercos está bloqueada temporariamente",
+            },
+          ],
+        }),
+        run(0, LEGITIMO),
+      ],
+      { agora: AGORA },
+    );
+    expect(r.parada).toBe(true);
+    expect(r.contaBloqueada).toBe(true);
+    expect(r.motivo).toContain("conta do Mercos está bloqueada temporariamente");
+    expect(r.motivo).toContain("pagamento não identificado");
+    expect(r.motivo).not.toBe("A última importação do Mercos falhou.");
   });
 
   it("2 runs sem novos ainda não alarmam; uma run com novos quebra a sequência", () => {
