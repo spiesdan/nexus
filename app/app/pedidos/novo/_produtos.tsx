@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import type { Produto } from "@/lib/schemas/produtos";
 import { precoEfetivo } from "@/lib/schemas/precos";
 import { comoMoeda } from "@/lib/format/moeda";
+import { ordenarProdutosDaBusca } from "@/lib/catalogo/busca-para-pedido";
 
 export interface PrecoDeTabela {
   desconto_pct: number;
@@ -29,22 +30,22 @@ export interface UltimoPreco {
  * uma conta de microssegundos). Aqui a mesma função que a tela usa é medida
  * sem React no meio — e o teto diz respeito ao algoritmo, não ao CI.
  *
- * A ordem é a regra de identidade: código exato primeiro (o scanner), depois
- * nome/código/marca por trecho. O teto de linhas é da tela, não da busca.
+ * A regra NÃO mora aqui: `lib/catalogo/busca-para-pedido.ts` usa a busca por
+ * token do agente (palavra difusa, número exato, sufixo de unidade, sinônimo
+ * de balcão) e põe o código exato/EAN primeiro — a mesma ordem que a rota
+ * aplica no servidor. Esta função é só o ponto de medida e de chamada.
+ *
+ * Sem corte: quem exibe decide o teto da lista e diz quando há mais. Cortar
+ * por ordem alfabética era o defeito — "saco" casava 73 itens e o 100L ficava
+ * fora dos 8 primeiros.
  */
-export function filtrarProdutos(produtos: Produto[], termo: string, limite = 8): Produto[] {
-  const b = termo.trim().toLowerCase();
-  if (!b) return [];
-  const exato = produtos.filter((p) => p.codigo.trim().toLowerCase() === b);
-  const resto = produtos.filter(
-    (p) =>
-      p.codigo.trim().toLowerCase() !== b &&
-      (p.nome.toLowerCase().includes(b) ||
-        p.codigo.toLowerCase().includes(b) ||
-        (p.marca ?? "").toLowerCase().includes(b)),
-  );
-  return [...exato, ...resto].slice(0, limite);
+export function filtrarProdutos(produtos: Produto[], termo: string): Produto[] {
+  return ordenarProdutosDaBusca(produtos, termo);
 }
+
+/** Teto de linhas da lista do seletor. Acima disso a tela pede para refinar. */
+export const LIMITE_DA_LISTA = 100;
+
 
 /**
  * Busca de produto (§7–9): nome/SKU/código de barras (EAN), parcial, com debounce.
@@ -127,7 +128,7 @@ export function ProductSearch({
     setBuscandoRemoto(true);
     setErroRemoto(false);
     apiClient
-      .get<{ data: Produto[] }>(`/api/v1/products?busca=${encodeURIComponent(b)}&limite=12`)
+      .get<{ data: Produto[] }>(`/api/v1/products?busca=${encodeURIComponent(b)}&limite=100`)
       .then((r) => {
         if (vivo) setRemotos(Array.isArray(r.data) ? r.data : []);
       })
@@ -166,6 +167,9 @@ export function ProductSearch({
   // ele aqui, `Esc` limpava o campo e a lista continuava aberta por 150 ms —
   // e o Enter logo depois de digitar lia um termo que já não era o da tela.
   const filtrados = React.useMemo(() => resultados(busca), [resultados, busca]);
+  // A lista exibida tem teto para não despejar o catálogo inteiro no DOM, mas
+  // o teto é DEPOIS da relevância — e a tela diz quando há mais.
+  const visiveis = React.useMemo(() => filtrados.slice(0, LIMITE_DA_LISTA), [filtrados]);
 
 
   function efetivo(p: Produto): { valor: number; origem: string } {
@@ -192,7 +196,7 @@ export function ProductSearch({
   async function buscarExatoNoServidor(termo: string): Promise<Produto | null> {
     try {
       const { data } = await apiClient.get<{ data: Produto[] }>(
-        `/api/v1/products?busca=${encodeURIComponent(termo)}&limite=12`,
+        `/api/v1/products?busca=${encodeURIComponent(termo)}&limite=100`,
       );
       const alvo = termo.trim().toLowerCase();
       return (
@@ -211,7 +215,7 @@ export function ProductSearch({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setNavegou(true);
-      setDestaque((d) => Math.min(d + 1, filtrados.length - 1));
+      setDestaque((d) => Math.min(d + 1, visiveis.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setNavegou(true);
@@ -243,7 +247,7 @@ export function ProductSearch({
       }
       // Ambíguo: quem escolhe é a pessoa (↑↓ ou clique), não o primeiro da lista.
       if (navegou) {
-        const destacado = filtrados[destaque];
+        const destacado = visiveis[destaque];
         if (destacado) {
           adicionar(destacado);
           return;
@@ -315,9 +319,9 @@ export function ProductSearch({
           data-testid="produto-resultados"
           role="listbox"
           aria-label={t("Resultados da busca de produtos")}
-          className="rounded-lg border bg-background shadow-sm"
+          className="max-h-80 overflow-y-auto rounded-lg border bg-background shadow-sm"
         >
-          {filtrados.map((p, i) => {            const ef = efetivo(p);
+          {visiveis.map((p, i) => {            const ef = efetivo(p);
             const ultimo = ultimosPrecos.get(p.id);
             return (
               <li key={p.id} role="presentation">
@@ -353,6 +357,11 @@ export function ProductSearch({
             );
           })}
         </ul>
+      )}
+      {filtrados.length > LIMITE_DA_LISTA && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {`${t("Mostrando os")} ${LIMITE_DA_LISTA} ${t("mais relevantes; refine a busca para ver os demais.")}`}
+        </p>
       )}
       {/* Busca sem resultado não é catálogo vazio: sem esta linha, o operador
           não distingue "não existe produto com esse termo" de "a lista ainda

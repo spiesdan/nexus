@@ -223,6 +223,91 @@ test("E.1/E.2 — busca por código, nome e scanner; volume sem truncar em silê
   await page.unroute("**/api/v1/products?busca=*");
 });
 
+test("E.11 — palavra-chave acha o 100L, e o código exato entra com Enter", async ({ page }) => {
+  test.setTimeout(300_000);
+  await entrar(page);
+  await abrirEditor(page);
+
+  // Catálogo com os nomes e códigos medidos em produção. O prefixo "000"
+  // garante que eles entram no lote carregado (2.000, por nome) mesmo com os
+  // "ZZZZ" do E.1 no banco; o sufixo P é o que o afterAll apaga.
+  const cem = [
+    { codigo: "613", nome: `000 ${P} SACO DE LIXO 100L C/100 AMARELO` },
+    { codigo: "338", nome: `000 ${P} SACO DE LIXO 100L C/100 AZUL` },
+    { codigo: "761", nome: `000 ${P} SACO DE LIXO 100L C/100 CINZA` },
+    { codigo: "336", nome: `000 ${P} SACO DE LIXO 100L C/100 MARROM` },
+    { codigo: "335", nome: `000 ${P} Saco de lixo 100L 100un colorido` },
+  ];
+  for (const p of cem) await criarProduto(page, { ...p, preco: 2590 });
+
+  // Escopo no listbox do produto: um <select> do formulário também tem role
+  // "option" e não pode entrar na conta.
+  const lista = () => page.locator("#resultados-produto");
+  async function esperarOpcoes(): Promise<void> {
+    await expect(lista().getByRole("option").first()).toBeVisible({ timeout: 20_000 });
+  }
+
+  // 1. "saco" — o termo que o dono digitou e que escondia o 100L no corte de 8.
+  await page.locator("#busca-produto").fill("saco");
+  await esperarOpcoes();
+  await expect(lista().getByRole("option").filter({ hasText: "AMARELO" })).toBeVisible();
+
+  // 2. Palavra + número: os cinco 100L, e não o 15L (fora destes seeds).
+  await page.locator("#busca-produto").fill("lixo 100");
+  await esperarOpcoes();
+  for (const p of cem) {
+    await expect(lista().getByRole("option").filter({ hasText: p.nome })).toBeVisible();
+  }
+  // 3. A frase inteira não pode mudar o conjunto.
+  await page.locator("#busca-produto").fill("saco lixo 100");
+  await esperarOpcoes();
+  for (const p of cem) {
+    await expect(lista().getByRole("option").filter({ hasText: p.nome })).toBeVisible();
+  }
+  // 4. Unidade escrita por extenso.
+  for (const termo of ["100 litros", "100un", "100 un"]) {
+    await page.locator("#busca-produto").fill(termo);
+    await esperarOpcoes();
+    await expect(
+      lista().getByRole("option").filter({ hasText: "AMARELO" }),
+      `termo: ${termo}`,
+    ).toBeVisible();
+  }
+
+  // Prova visual: a lista aberta no termo do dono, nos dois tamanhos.
+  await page.locator("#busca-produto").fill("saco lixo 100");
+  await esperarOpcoes();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const captura1440 = test.info().outputPath("busca-produto-100l-1440.png");
+  await page.screenshot({ path: captura1440 });
+  await test.info().attach("busca-produto-100l-1440", {
+    path: captura1440,
+    contentType: "image/png",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#busca-produto").fill("saco lixo 100");
+  await esperarOpcoes();
+  const captura390 = test.info().outputPath("busca-produto-100l-390.png");
+  await page.screenshot({ path: captura390 });
+  await test.info().attach("busca-produto-100l-390", {
+    path: captura390,
+    contentType: "image/png",
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // 5. Vazio com mensagem: nada de lista vazia silenciosa.
+  await page.locator("#busca-produto").fill("zzz nao existe de verdade");
+  await expect(page.getByTestId("produto-busca-vazia")).toBeVisible({ timeout: 15_000 });
+  await expect(lista().getByRole("option")).toHaveCount(0);
+
+  // 6. Leitor de código de barras: código exato + Enter lança sem clique.
+  await page.locator("#busca-produto").fill("613");
+  await page.locator("#busca-produto").press("Enter");
+  const quantidade = page.getByRole("spinbutton", { name: /Quantidade/ }).first();
+  await expect(quantidade).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/SACO DE LIXO 100L C\/100 AMARELO/).first()).toBeVisible();
+});
+
 test("E.3 — tabela de preço: aplicar, trocar (422), override de gerente e preço inválido", async ({
   page,
 }) => {

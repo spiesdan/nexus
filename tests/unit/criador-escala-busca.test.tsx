@@ -5,7 +5,7 @@
  *
  *  1. **A busca responde?** A lista local é filtrada a cada tecla; com 600
  *     itens isso não pode travar o campo. Aqui se mede o tempo de uma rajada de
- *     teclas e se confere que a lista exibida continua curta (8).
+ *     teclas e se confere que a lista exibida respeita o teto da tela.
  *  2. **O catálogo inteiro vai para o browser?** Vai um LOTE limitado (2.000
  *     produtos, 500 contatos) — o resto é coberto pela busca no servidor. O
  *     teste lê a página para prender o teto: sem ele, "catálogo grande" volta a
@@ -21,7 +21,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 
-import { ProductSearch, filtrarProdutos } from "@/app/app/pedidos/novo/_produtos";
+import {
+  LIMITE_DA_LISTA,
+  ProductSearch,
+  filtrarProdutos,
+} from "@/app/app/pedidos/novo/_produtos";
 import { CustomerSelector, filtrarContatos } from "@/app/app/pedidos/novo/_cliente";
 import type { Produto } from "@/lib/schemas/produtos";
 import { apiClient } from "@/lib/api/client";
@@ -70,7 +74,7 @@ afterEach(() => {
 });
 
 describe("600 produtos: a busca continua respondendo", () => {
-  it("uma rajada de teclas filtra sem travar e a lista nunca passa de 8", async () => {
+  it("uma rajada de teclas filtra sem travar e a lista respeita o teto", async () => {
     render(
       <ProductSearch
         produtos={catalogo()}
@@ -90,9 +94,9 @@ describe("600 produtos: a busca continua respondendo", () => {
     // gente), não `button`: a régua é a mesma, o papel é o correto.
     await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
 
-    // 8 é o teto de linhas exibidas: um catálogo grande não pode virar uma
-    // lista de 600 opções na tela do celular do vendedor.
-    expect(screen.getAllByRole("option").length).toBeLessThanOrEqual(8);
+    // O teto é o da tela (LIMITE_DA_LISTA): um catálogo grande não vira uma
+    // lista de 600 opções no celular do vendedor, e a busca diz quando cortou.
+    expect(screen.getAllByRole("option").length).toBeLessThanOrEqual(LIMITE_DA_LISTA);
 
     // O TEMPO é medido na função que a tela chama, sem `waitFor`/React no meio:
     // cronometrar o render fazia a régua medir a carga da máquina (3 s num run
@@ -126,7 +130,7 @@ describe("600 produtos: a busca continua respondendo", () => {
     await new Promise((r) => setTimeout(r, 400));
 
     expect(get).toHaveBeenCalledTimes(1);
-    expect(String(get.mock.calls[0]?.[0])).toContain("limite=12");
+    expect(String(get.mock.calls[0]?.[0])).toContain("limite=100");
   });
 
   it("scanner: código exato FORA do lote carregado entra pelo servidor", async () => {
@@ -252,7 +256,7 @@ describe("o browser não recebe o catálogo inteiro", () => {
     expect(pagina).toContain(".limit(500)");
     // ... e o que ficou fora do lote chega por aqui.
     expect(busca).toContain("/api/v1/products?busca=");
-    expect(busca).toContain("limite=12");
+    expect(busca).toContain("limite=100");
   });
 });
 
