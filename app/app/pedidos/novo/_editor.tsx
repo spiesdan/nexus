@@ -1086,6 +1086,7 @@ export function OrderEditor({
                 email: c.email,
                 cidade: c.cidade ?? null,
                 uf: c.uf ?? null,
+                cnpj: c.cnpj ?? null,
               };
               setListaDeContatos((prev) =>
                 prev.some((p) => p.id === novo.id) ? prev : [...prev, novo],

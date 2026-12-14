@@ -51,6 +51,8 @@ interface Props {
     /** O endereço que o diálogo já coleta; alimenta a cidade na busca do pedido. */
     cidade?: string | null;
     uf?: string | null;
+    /** CNPJ do cadastro recém-criado; mostra e busca por documento no seletor. */
+    cnpj?: string | null;
   }) => void;
 }
 
@@ -119,6 +121,7 @@ export function NewContactDialog({ open, onOpenChange, onCreated }: Props) {
         email: criado.data.email,
         cidade: criado.data.cidade,
         uf: criado.data.uf,
+        cnpj: criado.data.cnpj,
       });
       onOpenChange(false);
     } catch {

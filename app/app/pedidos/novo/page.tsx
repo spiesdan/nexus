@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
 import { custoSomenteParaQuemVeMargem } from "@/lib/pedidos/custo-so-para-quem-ve-margem";
@@ -37,7 +38,8 @@ export default async function NovoPedidoPage({
   const supabase = await createClient();
   // A cidade/UF alimenta a segunda linha da busca de cliente — a inicial
   // do nome e o telefone não distinguem duas lojas homônimas.
-  const camposDoContato = "id, fantasia, display_name, name, phone_number, email, cidade, uf";
+  const camposDoContato =
+    "id, fantasia, display_name, name, phone_number, email, cidade, uf, cnpj, tipo_pessoa, source_metadata";
   const [
     { data: produtos },
     { data: contatos },
@@ -115,7 +117,7 @@ export default async function NovoPedidoPage({
       })(),
     ]);
 
-  type ContatoDoEditor = {
+  type ContatoDoBanco = {
     id: string;
     fantasia: string | null;
     display_name: string | null;
@@ -124,9 +126,46 @@ export default async function NovoPedidoPage({
     email: string | null;
     cidade?: string | null;
     uf?: string | null;
+    cnpj?: string | null;
+    tipo_pessoa?: string | null;
+    source_metadata?: unknown;
   };
-  const listaDeContatos = (contatos ?? []) as unknown as ContatoDoEditor[];
-  const contatoInicial = (contatoDoPedido ?? null) as unknown as ContatoDoEditor | null;
+  type ContatoDoEditor = {
+    id: string;
+    fantasia: string | null;
+    display_name: string | null;
+    name: string | null;
+    phone_number: string | null;
+    email: string | null;
+    cidade: string | null;
+    uf: string | null;
+    cnpj: string | null;
+  };
+  /**
+   * Resolve o CNPJ aqui no servidor (coluna ou `source_metadata.mercos.documento`)
+   * e manda só os campos seguros para o browser. `source_metadata` pode carregar
+   * CPF de centenas de contatos; ele não atravessa para o cliente.
+   */
+  function paraOEditor(c: ContatoDoBanco): ContatoDoEditor {
+    const documento = documentoDoCadastro(c);
+    const cnpj =
+      documento?.tipo === "CNPJ" && documento.digitos.length === 14 ? documento.digitos : null;
+    return {
+      id: c.id,
+      fantasia: c.fantasia,
+      display_name: c.display_name,
+      name: c.name,
+      phone_number: c.phone_number,
+      email: c.email,
+      cidade: c.cidade ?? null,
+      uf: c.uf ?? null,
+      cnpj,
+    };
+  }
+  const listaDeContatos = ((contatos ?? []) as unknown as ContatoDoBanco[]).map(paraOEditor);
+  const contatoInicial = contatoDoPedido
+    ? paraOEditor(contatoDoPedido as unknown as ContatoDoBanco)
+    : null;
   // O contato do link entra na frente da lista (e a lista local continua sendo
   // a primeira página da organização, com busca no servidor no seletor).
   const contatosDoEditor =
@@ -171,7 +210,7 @@ export default async function NovoPedidoPage({
         titulo: t("Novo pedido"),
         subtitulo: t("Busque o cliente, adicione os produtos e finalize."),
         cliente: t("Cliente"),
-        buscarCliente: t("Buscar cliente por nome, telefone ou e-mail…"),
+        buscarCliente: t("Buscar cliente por nome, CNPJ, telefone ou e-mail…"),
         clienteAvulso: t("ou digite o nome para cliente avulso"),
         condicao: t("Condição de pagamento"),
         // 0261 — prazo estruturado e a marcação de NF.
