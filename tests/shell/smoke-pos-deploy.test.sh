@@ -78,8 +78,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200 if MODO == "app-200" else 307)
             if MODO == "app-outro-host":
                 self.send_header("Location", "https://outro.host/login?next=%2Fapp")
+            elif MODO == "app-protocol-relative":
+                self.send_header("Location", "//evil.com/login?next=%2Fapp")
+            elif MODO == "app-absoluto-ok":
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/login?next=%2Fapp")
             elif MODO != "app-200":
-                self.send_header("Location", "http://127.0.0.1/login?next=%2Fapp")
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/login?next=%2Fapp")
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -95,8 +99,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if caminho == "/":
             self.send_response(200 if MODO == "raiz-200" else 307)
-            if MODO != "raiz-200":
-                self.send_header("Location", "http://127.0.0.1/app")
+            if MODO == "raiz-cross-host":
+                self.send_header("Location", "https://evil.com/app")
+            elif MODO != "raiz-200":
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/app")
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -236,8 +242,25 @@ subir app-outro-host
 SAIDA="$(rodar 4.7.1; echo "rc=$?")"
 [ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
   && passou "/app para outro host reprova" || falhou "/app cross-host passou"
-printf '%s' "$SAIDA" | grep -q "outro host" \
-  && passou "mensagem aponta o host de fora" || falhou "mensagem sem o host de fora"
+printf '%s' "$SAIDA" | grep -q "outro destino" \
+  && passou "mensagem aponta o destino de fora" || falhou "mensagem sem o destino de fora"
+
+# ── 6a2. Location protocol-relative (`//evil.com`) ──────────────────────────
+# Começa com `/`, então a checagem antiga de caminho absoluto deixava passar.
+subir app-protocol-relative
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/app com Location //evil.com reprova" || falhou "/app protocol-relative passou"
+printf '%s' "$SAIDA" | grep -q "outro destino" \
+  && passou "mensagem aponta o destino resolvido fora do alvo" \
+  || falhou "mensagem não aponta o destino fora do alvo"
+
+# ── 6a3. Location absoluto no MESMO host (com porta) continua aceito ────────
+subir app-absoluto-ok
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" = "rc=0" ] \
+  && passou "/app com Location absoluto no mesmo host passa" \
+  || falhou "/app absoluto no mesmo host foi recusado"
 
 # ── 6c. /login sem X-Request-Id ─────────────────────────────────────────────
 subir login-sem-request-id
@@ -256,6 +279,16 @@ SAIDA="$(rodar 4.7.1; echo "rc=$?")"
   && passou "/ sem salto para /app reprova" || falhou "/ 200 passou"
 printf '%s' "$SAIDA" | grep -q "esperado 307 ou 308" \
   && passou "mensagem diz o status esperado na raiz" || falhou "mensagem sem o 307/308 da raiz"
+
+# ── 6b2. Raiz para outro host ───────────────────────────────────────────────
+# A checagem antiga olhava só o sufixo `/app`: `https://evil.com/app` passava.
+subir raiz-cross-host
+SAIDA="$(rodar 4.7.1; echo "rc=$?")"
+[ "$(printf '%s' "$SAIDA" | tail -n1)" != "rc=0" ] \
+  && passou "/ para outro host reprova" || falhou "/ cross-host passou"
+printf '%s' "$SAIDA" | grep -q "outro destino" \
+  && passou "mensagem da raiz aponta o destino fora do alvo" \
+  || falhou "mensagem da raiz não aponta o destino fora do alvo"
 
 # ── 7. O workflow não pode afrouxar o que o teste afrouxa ───────────────────
 grep -q -- '--permitir-http' "$WORKFLOW" \

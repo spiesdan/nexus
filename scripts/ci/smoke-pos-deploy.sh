@@ -84,6 +84,10 @@ esac
 HOST="${AUTORIDADE%%:*}"
 [ -n "$HOST" ] || erro "não consegui extrair o host da URL — recusado antes de qualquer requisição."
 HOST="$(printf '%s' "$HOST" | tr 'A-Z' 'a-z')"
+case "$AUTORIDADE" in
+  *:*) BASE_PORTA="${AUTORIDADE##*:}" ;;
+  *)   BASE_PORTA="" ;;
+esac
 ALLOWLIST="$(printf '%s' "$ALLOWLIST" | tr 'A-Z' 'a-z')"
 
 if [ "$ESQUEMA" = "http" ] && [ "$PERMITIR_HTTP" -eq 1 ]; then
@@ -100,6 +104,51 @@ done
 
 BASE="${ESQUEMA}://${AUTORIDADE}"
 echo "alvo: $BASE · versão esperada: $VERSAO"
+
+# Resolve um header `Location` contra a base com o parser do Node. Comparar o
+# texto do Location com sufixo é falso verde: `//evil.com/login?next=%2Fapp`
+# começa com `/` e `https://evil.com/app` termina com `/app`. Só a URL
+# resolvida (esquema, host, porta, caminho) prova para onde o cliente vai.
+command -v node >/dev/null 2>&1 || erro "node não encontrado no runner (parser de Location)"
+location_resolvida() {
+  node -e '
+    const [base, loc] = process.argv.slice(1);
+    let u;
+    try { u = new URL(loc, base); } catch { process.exit(2); }
+    let host = u.hostname;
+    while (host.endsWith(".")) host = host.slice(0, -1);
+    process.stdout.write([u.protocol.replace(/:$/, ""), host, u.port, u.pathname, u.search].join("\n") + "\n");
+  ' "$1" "$2"
+}
+
+# Lê o Location para as globais L_* (esquema, host, porta, caminho, query).
+le_location() {
+  local saida
+  saida="$(location_resolvida "$1" "$2")" || return 1
+  # Campos vazios (porta ou query implícitas) somem no fim da saída: o
+  # `command substitution` come as quebras finais, então `read` pode bater em
+  # EOF. O parser já validou; o status do último `read` não é o resultado.
+  {
+    IFS= read -r L_ESQ || true
+    IFS= read -r L_HOST || true
+    IFS= read -r L_PORTA || true
+    IFS= read -r L_PATH || true
+    IFS= read -r L_QUERY || true
+  } <<< "$saida"
+  L_ESQ="${L_ESQ:-}"; L_HOST="${L_HOST:-}"; L_PORTA="${L_PORTA:-}"
+  L_PATH="${L_PATH:-}"; L_QUERY="${L_QUERY:-}"
+  return 0
+}
+
+# Descrição segura: sem userinfo/query/fragmento no log.
+descreve_location() {
+  printf '%s://%s%s%s' "$L_ESQ" "$L_HOST" "${L_PORTA:+:$L_PORTA}" "$L_PATH"
+}
+
+# Host e porta do próprio destino de Location precisam ser os do alvo.
+location_no_alvo() {
+  [ "$L_ESQ" = "$ESQUEMA" ] && [ "$L_HOST" = "$HOST" ] && [ "$L_PORTA" = "$BASE_PORTA" ]
+}
 
 # ── 2. Health: versão e checks ──────────────────────────────────────────────
 ERRO_CURL="$(mktemp)"
@@ -168,22 +217,20 @@ CABECALHOS="$(curl -sS -m "$TIMEOUT" -o /dev/null -D - "$BASE/app" 2>"$ERRO_CURL
 STATUS_APP="$(printf '%s' "$CABECALHOS" | awk 'NR==1{print $2}')"
 LOCAL_APP="$(printf '%s' "$CABECALHOS" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)"
 [ "$STATUS_APP" = "307" ] || erro "/app respondeu $STATUS_APP (esperado 307)"
-# Location de outro host é recusado: um proxy comprometido não pode mandar o
-# teste (e o que vier depois dele) para fora do alvo.
-case "$LOCAL_APP" in
-  /*) ;;
-  http://*|https://*)
-    HOST_LOCAL="${LOCAL_APP#*://}"; HOST_LOCAL="${HOST_LOCAL%%/*}"; HOST_LOCAL="${HOST_LOCAL%%:*}"
-    [ "$(printf '%s' "$HOST_LOCAL" | tr 'A-Z' 'a-z')" = "$HOST" ] \
-      || erro "/app redirecionou para outro host: $LOCAL_APP"
-    ;;
+# Location de outro host é recusado; `//evil.com` e URL absoluta passam pela
+# resolução e caem na comparação de host/porta.
+le_location "$BASE" "$LOCAL_APP" \
+  || erro "/app devolveu Location inválido (não resolve contra a base)"
+location_no_alvo \
+  || erro "/app redirecionou para outro destino: $(descreve_location) (esperado $ESQUEMA://$HOST${BASE_PORTA:+:$BASE_PORTA}/login)"
+[ "$L_PATH" = "/login" ] \
+  || erro "/app redirecionou para '$(descreve_location)' (esperado /login)"
+case "$L_QUERY" in
+  '?next=%2Fapp'|'?next=/app') ;;
+  *) erro "/app redirecionou para '$(descreve_location)' sem next=/app" ;;
 esac
-case "$LOCAL_APP" in
-  *"/login?next=%2Fapp") ;;
-  *"/login?next=/app") ;;
-  *) erro "/app redirecionou para '$LOCAL_APP' (esperado /login?next=%2Fapp)" ;;
-esac
-ok "/app 307 -> $LOCAL_APP"
+ok "/app 307 -> $(descreve_location)"
+APP_DESTINO="$(descreve_location)"
 
 # ── 3b. Raiz: o domínio entrega o app, não a tela padrão do proxy ──────────
 # Um proxy mal configurado responde 200 ou 404 na raiz mesmo com o contêiner
@@ -196,11 +243,16 @@ case "$STATUS_RAIZ" in
   307|308) ;;
   *) erro "/ respondeu $STATUS_RAIZ (esperado 307 ou 308 para /app)" ;;
 esac
-case "$LOCAL_RAIZ" in
-  */app|*/app/) ;;
-  *) erro "/ redirecionou para '$LOCAL_RAIZ' (esperado /app)" ;;
+le_location "$BASE" "$LOCAL_RAIZ" \
+  || erro "/ devolveu Location inválido (não resolve contra a base)"
+location_no_alvo \
+  || erro "/ redirecionou para outro destino: $(descreve_location) (esperado $ESQUEMA://$HOST${BASE_PORTA:+:$BASE_PORTA}/app)"
+case "$L_PATH" in
+  /app|/app/) ;;
+  *) erro "/ redirecionou para '$(descreve_location)' (esperado /app)" ;;
 esac
-ok "/ $STATUS_RAIZ -> $LOCAL_RAIZ"
+ok "/ $STATUS_RAIZ -> $(descreve_location)"
+RAIZ_DESTINO="$(descreve_location)"
 
 # ── 4. Login: a tela renderiza os três campos ──────────────────────────────
 LOGIN="$(curl -sS -m "$TIMEOUT" -D "$CABECALHOS_LOGIN" -w '\n%{http_code}' "$BASE/login" 2>"$ERRO_CURL")" \
@@ -226,8 +278,8 @@ RESUMO="### Smoke pós-deploy — $BASE
 |---|---|
 | Versão no health | \`$VERSAO\` (igual à esperada) |
 | Checks do health | essenciais ok · \`mercos_import\`: \`$MERCOS_STATUS\` |
-| \`/app\` | 307 -> \`$LOCAL_APP\` |
-| \`/\` | $STATUS_RAIZ -> \`$LOCAL_RAIZ\` |
+| \`/app\` | 307 -> \`$APP_DESTINO\` |
+| \`/\` | $STATUS_RAIZ -> \`$RAIZ_DESTINO\` |
 | \`/login\` | 200, renderiza e-mail, senha e 'Entrar', com \`X-Request-Id\` |
 
 ${AVISO_MERCOS:+**Aviso:** $AVISO_MERCOS.}
