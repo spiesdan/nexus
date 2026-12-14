@@ -33,6 +33,8 @@ type Registro = {
   is: Array<[string, unknown]>;
   ilike: Array<[string, unknown]>;
   in: Array<[string, unknown]>;
+  /** Expressões de `or(...)`, como o filtro de revisão de UF. */
+  or: string[];
   insert: Record<string, unknown> | null;
 };
 
@@ -46,7 +48,7 @@ function stub(
 ) {
   const consultas: Registro[] = [];
   const criar = (tabela: string) => {
-    const r: Registro = { tabela, eq: [], is: [], ilike: [], in: [], insert: null };
+    const r: Registro = { tabela, eq: [], is: [], ilike: [], in: [], or: [], insert: null };
     consultas.push(r);
     let atualizou = false;
     const b: Record<string, unknown> = {
@@ -67,7 +69,10 @@ function stub(
         r.in.push([c, v]);
         return b;
       },
-      or: () => b,
+      or: (expr: string) => {
+        r.or.push(expr);
+        return b;
+      },
       order: () => b,
       limit: () => b,
       insert: (linha: Record<string, unknown>) => {
@@ -162,6 +167,31 @@ describe("listContactsHandler — filtro por cidade", () => {
     const q = consultas.find((c) => c.tabela === "contacts");
     expect(q?.in).toEqual([]);
     expect(q?.ilike).toEqual([]);
+  });
+
+  it("revisão de UF abre só os contatos divergentes, incluindo os sem UF", async () => {
+    // Link da linha divergente do widget: não é `?uf=` (que mostraria os já
+    // corrigidos), é "tudo que não é a UF resolvida".
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, {
+      cidade: ["IMBITUVA", "Imbituva"],
+      uf_divergente_de: "PR",
+    } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.in).toEqual([["cidade", ["IMBITUVA", "Imbituva"]]]);
+    expect(q?.or).toEqual(["uf.is.null,uf.neq.PR"]);
+    // O `uf=` genérico NÃO entra junto: senão a lista voltaria vazia.
+    expect(q?.eq ?? []).not.toContainEqual(["uf", "PR"]);
+  });
+
+  it("sem o parâmetro, nenhum filtro de revisão é emitido", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+    await listContactsHandler(client as never, ctx, { uf: "PR" } as never);
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.or).toEqual([]);
+    expect(q?.eq).toContainEqual(["uf", "PR"]);
   });
 });
 

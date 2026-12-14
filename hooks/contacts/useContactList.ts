@@ -17,6 +17,11 @@ export interface ContactListFilters {
   /** Grafias cruas da cidade canônica escolhida (o filtro usa `IN`). */
   cidade?: string[];
   uf?: string;
+  /**
+   * Revisão de UF do widget por cidade: só contatos com UF diferente desta
+   * (inclui os sem UF). Vem do `revisao.uf` da linha divergente.
+   */
+  uf_divergente_de?: string;
   order_by?: ContactOrderBy;
   order_dir?: "asc" | "desc";
   limit?: number;
@@ -33,6 +38,7 @@ export function useContactList(filters: ContactListFilters) {
       if (filters.source) qs.set("source", filters.source);
       for (const variante of filters.cidade ?? []) qs.append("cidade", variante);
       if (filters.uf) qs.set("uf", filters.uf);
+      if (filters.uf_divergente_de) qs.set("uf_divergente_de", filters.uf_divergente_de);
       if (filters.order_by) qs.set("order_by", filters.order_by);
       if (filters.order_dir) qs.set("order_dir", filters.order_dir);
       if (filters.limit) qs.set("limit", String(filters.limit));

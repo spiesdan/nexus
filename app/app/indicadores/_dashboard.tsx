@@ -53,6 +53,12 @@ import {
 } from "@/lib/ui/icons";
 
 import type { DadosIndicadores } from "./_indicadores";
+import {
+  ORDEM_PADRAO,
+  ordenarCidades as ordenarLinhasDeCidades,
+  type ChaveDeOrdemCidade,
+  type DirecaoDeOrdem,
+} from "./_ordenacao-cidades";
 
 type Painel = { nome: string; mes: string; vendedor: string };
 type Custom = { nome: string; instrucoes: string; resposta: string };
@@ -182,10 +188,8 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [iaInstrucoes, setIaInstrucoes] = React.useState("");
   const [iaGerando, setIaGerando] = React.useState(false);
   const [cidadeModo, setCidadeModo] = React.useState<"mes" | "dia">("mes");
-  const [cidadeOrdem, setCidadeOrdem] = React.useState<
-    "pedidos" | "faturado" | "recebido" | "participacao" | "clientes"
-  >("faturado");
-  const [cidadeDir, setCidadeDir] = React.useState<"asc" | "desc">("desc");
+  const [cidadeOrdem, setCidadeOrdem] = React.useState<ChaveDeOrdemCidade>(ORDEM_PADRAO.chave);
+  const [cidadeDir, setCidadeDir] = React.useState<DirecaoDeOrdem>(ORDEM_PADRAO.direcao);
   const [verTodasCidades, setVerTodasCidades] = React.useState(false);
 
   const [ano, mesNumero] = mes.split("-");
@@ -294,26 +298,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     participacao: cidadeModo === "dia" ? c.dia.participacaoPct : c.participacaoPct,
   }));
   const semCidade = comParticipacao.find((c) => c.semCidade) ?? null;
-  const cidadesRanqueadas = comParticipacao
-    .filter((c) => !c.semCidade)
-    .sort((a, b) => {
-      const valor = (c: (typeof comParticipacao)[number]) => {
-        if (cidadeOrdem === "pedidos") return c.pedidosPeriodo;
-        if (cidadeOrdem === "faturado") return c.faturadoPeriodo;
-        if (cidadeOrdem === "recebido") return c.recebidoPeriodo;
-        if (cidadeOrdem === "participacao") return c.participacao;
-        return c.clientesPeriodo;
-      };
-      const va = valor(a);
-      const vb = valor(b);
-      // Ausência (recebido sem título/clientes desconhecidos) vai para o fim
-      // em qualquer direção: não é zero.
-      if (va == null && vb == null) return a.cidade.localeCompare(b.cidade, "pt-BR");
-      if (va == null) return 1;
-      if (vb == null) return -1;
-      const diff = va - vb;
-      return cidadeDir === "asc" ? diff : -diff;
-    });
+  const cidadesRanqueadas = ordenarLinhasDeCidades(
+    comParticipacao.filter((c) => !c.semCidade),
+    cidadeOrdem,
+    cidadeDir,
+  );
   // Top-10 só quando há ranking de FATURAMENTO de verdade. Cidade sem nota
   // (faturado 0) não entra num "maior faturamento": cortar em 10 entre zeros
   // esconderia justamente as cidades que o operador precisa ver/corrigir.
@@ -373,9 +362,22 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     if (c.semCidade) return "/app/pedidos?sem_cidade=1";
     const cidade = encodeURIComponent(c.cidade);
     const uf = c.uf ? `&uf=${encodeURIComponent(c.uf)}` : "";
-    // UF divergente é dado faltando no cadastro: o caminho é corrigir os
-    // clientes daquela cidade/UF, não abrir os pedidos como se estivesse certo.
-    if (c.ufDivergentePeriodo) return `/app/contacts?cidade=${cidade}${uf}`;
+    // UF divergente é dado faltando no cadastro: o caminho é corrigir SÓ os
+    // contatos errados daquela cidade (filtro próprio), não abrir a cidade
+    // inteira como se todo mundo estivesse com a UF trocada.
+    if (c.ufDivergentePeriodo) {
+      const alvo = c.revisao?.uf ?? c.uf;
+      const variantes = c.revisao?.variantes?.length ? c.revisao.variantes : [c.cidade];
+      const params = new URLSearchParams();
+      // A lista é a das GRAFIAS: quem cadastrou "IMBITUVA" também precisa
+      // aparecer para correção, não só a variante mais comum.
+      for (const variante of variantes) params.append("cidade", variante);
+      // NÃO mandar `uf`: o handler ANDa `uf` com `uf_divergente_de`, e a UF
+      // resolvida é justamente a que esses contatos NÃO têm. Mandar as duas dá
+      // zero por construção. O filtro da linha divergente é só o "diferente de".
+      if (alvo) params.set("uf_divergente_de", alvo);
+      return `/app/contacts?${params.toString()}`;
+    }
     return `/app/pedidos?cidade=${cidade}${uf}`;
   }
 
@@ -1091,15 +1093,34 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                   aria-hidden
                                 />
                                 {t("UF divergente no cadastro")}
+                                {cidadeModo !== "dia" && c.revisao
+                                  ? ` (${c.revisao.contatos})`
+                                  : ""}
                                 {" · "}
                                 <Link
-                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}${
-                                    c.uf ? `&uf=${encodeURIComponent(c.uf)}` : ""
-                                  }`}
+                                  href={hrefDaCidade(c)}
                                   className="underline underline-offset-2"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {t("corrigir clientes")}
+                                </Link>
+                              </span>
+                            ) : null}
+                            {c.revisar ? (
+                              <span className="text-[10px] font-medium text-warning-fg">
+                                {" "}
+                                <Warning
+                                  className="mr-1 inline-block h-3 w-3 align-text-bottom"
+                                  aria-hidden
+                                />
+                                {t("revisar grafia da cidade")}
+                                {" · "}
+                                <Link
+                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}`}
+                                  className="underline underline-offset-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {t("revisar clientes")}
                                 </Link>
                               </span>
                             ) : null}

@@ -146,6 +146,20 @@ export const contactListQuerySchema = z.object({
     .length(2)
     .transform((v) => v.toUpperCase())
     .optional(),
+  /**
+   * Revisão de UF do widget "Pedidos por cidade": devolve só os contatos cuja
+   * UF do cadastro é diferente da informada aqui (inclui os SEM UF).
+   *
+   * É filtro PRÓPRIO, não `?uf=` genérico: `?cidade=<variantes>&uf_divergente_de=PR`
+   * abre exatamente os contatos de Imbituva cadastrados como SC, que é o link
+   * da linha divergente. `uf=PR` sozinho mostraria os já corrigidos.
+   */
+  uf_divergente_de: z
+    .string()
+    .trim()
+    .length(2)
+    .transform((v) => v.toUpperCase())
+    .optional(),
   /** Drill-down "Sem cidade": contatos sem município preenchido. */
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),

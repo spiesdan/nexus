@@ -83,6 +83,31 @@ export function normalizarMunicipio(valor: string): string {
 }
 
 /**
+ * Índice `NOME → [UFs]` construído uma vez.
+ *
+ * Sem isto, resolver nome sem UF varria as 5.571 chaves a cada pedido — e o
+ * resumo por cidade de um mês inteiro faz isso por pedido. Medido no teste de
+ * 20.001 linhas: sem índice, o resumo passava de 30 s.
+ */
+let INDICE_POR_NOME: Map<string, string[]> | null = null;
+
+function ufsDoNome(nome: string): string[] {
+  if (!INDICE_POR_NOME) {
+    const indice = new Map<string, string[]>();
+    for (const chave of Object.keys(MAPA)) {
+      const [n, uf] = chave.split("/");
+      if (!n || !uf) continue;
+      const lista = indice.get(n);
+      if (lista) lista.push(uf);
+      else indice.set(n, [uf]);
+    }
+    for (const lista of indice.values()) lista.sort();
+    INDICE_POR_NOME = indice;
+  }
+  return INDICE_POR_NOME.get(nome) ?? [];
+}
+
+/**
  * Resolve o município do cadastro no código do IBGE.
  *
  * O cadastro tem cidade escrita de três jeitos — "Mafra", "MAFRA" e
@@ -110,20 +135,18 @@ export function municipioIbge(
     return codigo && oficial ? { codigo, nome: oficial, uf: sigla } : null;
   }
 
-  const candidatos = Object.entries(MAPA).filter(([chave]) => chave.startsWith(`${nome}/`));
+  const candidatos = ufsDoNome(nome);
   if (candidatos.length !== 1) return null;
-  const [chave, valor] = candidatos[0] as [string, string];
+  const ufDoAchado = candidatos[0] as string;
+  const valor = MAPA[`${nome}/${ufDoAchado}`];
+  if (!valor) return null;
   const [codigo, oficial] = valor.split("|");
-  const ufDoAchado = chave.split("/")[1];
-  return codigo && oficial && ufDoAchado ? { codigo, nome: oficial, uf: ufDoAchado } : null;
+  return codigo && oficial ? { codigo, nome: oficial, uf: ufDoAchado } : null;
 }
 
 /** UFs em que o nome do município existe — base para decidir ambiguidade. */
 export function ufsPossiveisDoMunicipio(cidade: string | null | undefined): string[] {
   const nome = normalizarMunicipio((cidade ?? "").split(",")[0] ?? "");
   if (!nome) return [];
-  const prefixo = `${nome}/`;
-  return [...new Set(
-    Object.keys(MAPA).filter((chave) => chave.startsWith(prefixo)).map((chave) => chave.slice(prefixo.length)),
-  )].sort();
+  return [...ufsDoNome(nome)];
 }

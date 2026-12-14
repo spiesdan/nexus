@@ -8,6 +8,90 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.10.1] — 2026-12-14
+
+### Corrigido
+
+- **Coletor do Mercos não chama mais falha de leitura de "0 pedidos"** Quando o painel de pedidos do Mercos não renderizava em 30 segundos, o coletor
+  engolia o timeout e concluía "lista fechada: 0 pedidos", terminando a
+  importação em sucesso com zero pedidos novos. Os pedidos das últimas horas
+  ficavam fora sem ninguém saber.
+
+  Agora o coletor repete uma vez com timeout maior e, se o painel continuar sem
+  renderizar, a importação termina em erro com o motivo "painel de pedidos não
+  renderizou" e o health mostra a importação parada. Se o painel renderizar mas
+  o parser não ler nenhum cartão, também é erro ("layout do painel mudou"), já
+  que o Mercos não devolve lista vazia depois da primeira importação — só a
+  primeira coleta de uma conta sem pedidos pode terminar em zero com sucesso.
+
+## [4.10.0] — 2026-12-14
+
+### Alterado
+
+- **Pedidos por cidade agrupados pelo código do IBGE** A tela Indicadores > Pedidos por cidade passou a agrupar pelo código do
+  município no IBGE, e não por nome digitado + UF. Cidade cadastrada com a UF
+  errada deixa de virar linha duplicada quando o nome só existe em um estado
+  (Imbituva, Mallet, Rebouças, Rio Azul, São Mateus do Sul e Prudentópolis, todas
+  do PR): as linhas se fundem na UF correta e a linha mostra quantos contatos
+  precisam de correção, com link direto para só eles.
+
+  Homônimos reais continuam em duas linhas, como devem: Irati existe no PR e em
+  SC, Palmeira também. Nesses casos não há erro de cadastro e a tela não sugere
+  correção. Nome que não resolve em nenhum município (grafia como "majorvieira")
+  aparece como "revisar", sem chute de UF.
+
+## [4.9.0] — 2026-12-14
+
+### Adicionado
+
+- **Nota do Simples com o IBS/CBS real a partir de 2027** O emissor passou a saber escrever o grupo do IBS/CBS da reforma para quem é do
+  Simples: o `gTribSN`, com o `cAtivSN` do item e a alíquota efetiva do mês, e o
+  `gIBSCBS` para quem optou pelo regime regular. A classificação vem por item
+  (000001 na venda comum, 200035 nos produtos de higiene e limpeza), então uma
+  mesma nota pode misturar as duas.
+
+  A alíquota do Simples não é um número digitado uma vez: é a efetiva do DAS
+  (RBT12, anexo e faixa) vezes a partilha do ano, guardada por mês com a memória
+  de cálculo. Sem a linha daquele mês, a nota de 2027 continua saindo sem o grupo
+  e com aviso, em vez de repetir a alíquota do mês anterior.
+
+  O bloco de teste de 2026 (cClassTrib 000001 com 0,10%/0,90%) não atravessa a
+  virada: ligá-lo numa competência de 2027 é recusado, e a nota omite o grupo com
+  aviso. Nada muda para quem ainda não configurou o RTC.
+
+  O código de atividade do Simples (`cAtivSN`) passou a ser conferido também no
+  emissor, não só na tela: 05–09 são de serviço e a nota de mercadoria os recusa
+  com a mesma frase do app, no lugar de falhar depois, no leiaute.
+
+### Alterado
+
+- **Pedidos por cidade abre ordenado por número de pedidos, não por faturamento** A tabela de Pedidos por cidade do painel de Indicadores abria ordenada por
+  Faturado. Como a maioria das cidades do mês ainda não tem nota, a lista
+  começava com zeros e escondia justamente quem move o mês.
+
+  Agora ela abre por **Pedidos**, do maior para o menor, e duas cidades com o
+  mesmo número de pedidos são desempatadas pelo **valor dos pedidos**. As colunas
+  Faturado, Recebido, Participação e Clientes continuam clicáveis, com a seta e o
+  anúncio de ordenação certos para quem usa leitor de tela.
+
+  Nenhum número muda: é a mesma conta, só na ordem que serve para decidir.
+
+### Corrigido
+
+- **Alarme de importação parada do Mercos depende de um parser testado** O resumo que o coletor imprime (topo da lista e "a importar") passou a ser
+  lido por uma função pura e testada, em vez de dois `match` soltos no worker.
+
+  Não muda o comportamento de quem usa: se as duas frases vierem, o resultado é o
+  mesmo de antes. O que muda é a garantia. Se a frase do coletor mudar, o parser
+  deixa de casar, o resumo vira `null`, o corte cai no piso e o aviso de
+  importação parada fica mudo — foi o defeito de 05/12. Agora o teste cobre a
+  frase presente, a ausente e a repetida, e a mutação da frase reprova.
+
+  A função também guarda a prioridade que o #1247 introduziu: `topo da lista: N`
+  (máximo de toda a lista) vence o `maior numero N` da página que acionou o corte,
+  que é sempre menor ou igual ao corte. Uma run antiga, sem a linha do topo,
+  continua usando o `maior numero`.
+
 ## [4.8.1] — 2026-12-14
 
 ### Adicionado
@@ -10951,7 +11035,10 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.8.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.10.1...HEAD
+[4.10.1]: https://github.com/spiesdan/nexus/compare/v4.10.0...v4.10.1
+[4.10.0]: https://github.com/spiesdan/nexus/compare/v4.9.0...v4.10.0
+[4.9.0]: https://github.com/spiesdan/nexus/compare/v4.8.1...v4.9.0
 [4.8.1]: https://github.com/spiesdan/nexus/compare/v4.8.0...v4.8.1
 [4.8.0]: https://github.com/spiesdan/nexus/compare/v4.7.2...v4.8.0
 [4.7.2]: https://github.com/spiesdan/nexus/compare/v4.7.1...v4.7.2

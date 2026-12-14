@@ -28,12 +28,18 @@
  *
  * ## Chave e balde
  *
- * A chave é `cidade normalizada + UF`: caixa, acento e espaço não separam a
- * mesma cidade na mesma UF; mesmo nome em UF diferente são linhas diferentes.
- * Cidade SEM UF nunca funde com homônimo de UF conhecida. Pedido sem contato,
- * contato sem cidade ou cidade vazia caem no balde obrigatório "Sem cidade".
- * Cidade sem pedido no mês não entra na lista; no dia, a cidade pode aparecer
- * com zeros (a tela filtra pelo período).
+ * A chave é o **código IBGE** do município quando cidade + UF resolvem na
+ * tabela oficial (`lib/fiscal/municipio-ibge.ts`): caixa, acento, espaço e
+ * grafia errada de UF não separam a mesma cidade. Quando a UF do cadastro não
+ * existe para aquele nome mas o nome existe em UMA UF só (Imbituva não existe
+ * em SC), a chave usa a UF resolvida e a linha conta os contatos com UF
+ * diferente para a revisão. Homônimos reais (Irati/PR × Irati/SC, Palmeira/PR ×
+ * Palmeira/SC) resolvem em códigos diferentes e continuam duas linhas — o
+ * código nunca escolhe a UF por conta própria. Nome que não resolve em nenhuma
+ * UF (grafia como "majorvieira") vira chave `nome|UF crua` com `revisar=true`.
+ * Pedido sem contato, contato sem cidade ou cidade vazia caem no balde
+ * obrigatório "Sem cidade". Cidade sem pedido no mês não entra na lista; no
+ * dia, a cidade pode aparecer com zeros (a tela filtra pelo período).
  *
  * ## Participação e volume
  *
@@ -45,6 +51,28 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { municipioIbge } from "@/lib/fiscal/municipio-ibge";
+
+/**
+ * O que corrigir na linha: os contatos do período cuja UF do cadastro é
+ * diferente da resolvida pelo IBGE. `ufsDivergentes` leva `""` quando o
+ * contato não tem UF; `contatos` é o número de contatos distintos.
+ */
+export type RevisaoDeUf = {
+  /** Cidade como o cadastro escreve (a variante mais comum do período). */
+  cidade: string;
+  /** UF resolvida (IBGE) quando existe; a crua quando o nome não resolve. */
+  uf: string | null;
+  /**
+   * TODAS as grafias cruas do período para este código IBGE. O link de revisão
+   * manda todas: filtrar só pela variante mais comum deixaria de fora quem foi
+   * cadastrado como "majorvieira" ou "Prudentopolis" sem acento.
+   */
+  variantes: string[];
+  ufsDivergentes: string[];
+  contatos: number;
+};
+
 export type PeriodoResumo = {
   pedidos: number;
   totalPedidosCents: number;
@@ -55,21 +83,32 @@ export type PeriodoResumo = {
   participacaoPct: number | null;
   ticketMedioCents: number;
   clientes: number;
-  /** Divergência de UF no PERÍODO (mesmo nome normalizado, UFs diferentes). */
+  /** Contatos do período com UF diferente da resolvida (`revisao != null`). */
   ufDivergente: boolean;
 };
 
 export type CidadeResumo = {
-  /** cidade normalizada + UF; `__sem_cidade__` para o balde. */
+  /**
+   * `ibge:<código>` quando o município resolve; `nome|UF` quando não resolve;
+   * `__sem_cidade__` para o balde.
+   */
   chave: string;
+  /** cMun de 7 dígitos quando resolveu; null quando a chave é por nome. */
+  codigoIbge: string | null;
   cidade: string;
+  /** UF resolvida pelo IBGE; sem resolução, a UF crua do cadastro. */
   uf: string | null;
   /** O MÊS selecionado (colunas de topo). */
   pedidos: number;
   totalPedidosCents: number;
   faturadoCents: number;
   recebidoCents: number | null;
+  /** Contatos do mês com UF diferente da resolvida. */
   ufDivergente: boolean;
+  /** Filtro para o link de revisão; null quando não há contato divergente. */
+  revisao: RevisaoDeUf | null;
+  /** true = o nome não resolve em nenhuma UF do IBGE; a linha pede revisão. */
+  revisar: boolean;
   participacaoPct: number | null;
   ticketMedioCents: number;
   clientes: number;
@@ -140,10 +179,12 @@ type PedidoDoMes = {
   created_at: string;
   vendedor_user_id: string | null;
   contacts: { cidade: string | null; uf: string | null } | null;
-  financial_receivables: {
-    valor_original_cents: number | null;
-    financial_payments: { valor_cents: number | null }[] | null;
-  }[] | null;
+  financial_receivables:
+    | {
+        valor_original_cents: number | null;
+        financial_payments: { valor_cents: number | null }[] | null;
+      }[]
+    | null;
 };
 
 function centavos(valor: number | null | undefined): number {
@@ -206,7 +247,13 @@ export async function vendasPorCidade(args: {
   // Uma linha a mais para distinguir "exatamente 20.000" de "cortou".
   const { data: brutos, error } = await consulta.limit(TETO_PEDIDOS_POR_CIDADE + 1);
   if (error || !brutos) {
-    const zero = { pedidos: 0, totalPedidosCents: 0, faturadoCents: 0, recebidoCents: 0, clientes: 0 };
+    const zero = {
+      pedidos: 0,
+      totalPedidosCents: 0,
+      faturadoCents: 0,
+      recebidoCents: 0,
+      clientes: 0,
+    };
     return {
       cidades: [],
       totais: { ...zero, dia: zero },
@@ -222,8 +269,13 @@ export async function vendasPorCidade(args: {
 
   type Acumulado = {
     chave: string;
+    codigoIbge: string | null;
+    revisar: boolean;
     variantes: Map<string, number>;
     uf: string | null;
+    /** Contatos distintos cuja UF crua difere da resolvida. */
+    contatosDivergentes: Set<string>;
+    ufsDivergentes: Set<string>;
     pedidos: number;
     totalPedidosCents: number;
     faturadoCents: number;
@@ -236,27 +288,41 @@ export async function vendasPorCidade(args: {
     diaRecebidoCents: number;
     diaTemTitulo: boolean;
     diaClientes: Set<string>;
+    diaContatosDivergentes: Set<string>;
+    diaUfsDivergentes: Set<string>;
   };
   const mapa = new Map<string, Acumulado>();
   const clientesGlobais = new Set<string>();
-  const ufsPorNome = new Map<string, Set<string>>();
-  const diaUfsPorNome = new Map<string, Set<string>>();
   const clientesGlobaisDia = new Set<string>();
 
   for (const p of pedidos) {
     const cidadeCrua = (p.contacts?.cidade ?? "").trim();
     const ufCrua = (p.contacts?.uf ?? "").trim().toUpperCase();
     const uf = ufCrua || null;
-    const chave = cidadeCrua ? chaveDaCidade(cidadeCrua, uf) : CHAVE_SEM_CIDADE;
-    const nome = cidadeCrua ? normalizarCidade(cidadeCrua) : null;
+    // O IBGE é a fonte da chave: cidade+UF que resolvem viram o código do
+    // município; quando a UF do cadastro não existe para o nome mas o nome só
+    // existe em UMA UF (Imbituva/SC), a segunda chamada adota essa UF — é
+    // fallback do INDICADOR, não da emissão fiscal, que nunca chuta município.
+    const municipio = cidadeCrua
+      ? (municipioIbge(cidadeCrua, uf) ?? municipioIbge(cidadeCrua, null))
+      : null;
+    const chave = !cidadeCrua
+      ? CHAVE_SEM_CIDADE
+      : municipio
+        ? `ibge:${municipio.codigo}`
+        : chaveDaCidade(cidadeCrua, uf);
     const ehHoje = diaNoFuso(p.created_at, fuso) === hoje;
 
     let atual = mapa.get(chave);
     if (!atual) {
       atual = {
         chave,
+        codigoIbge: municipio?.codigo ?? null,
+        revisar: Boolean(cidadeCrua) && !municipio,
         variantes: new Map(),
-        uf,
+        uf: municipio?.uf ?? uf,
+        contatosDivergentes: new Set(),
+        ufsDivergentes: new Set(),
         pedidos: 0,
         totalPedidosCents: 0,
         faturadoCents: 0,
@@ -269,8 +335,17 @@ export async function vendasPorCidade(args: {
         diaRecebidoCents: 0,
         diaTemTitulo: false,
         diaClientes: new Set(),
+        diaContatosDivergentes: new Set(),
+        diaUfsDivergentes: new Set(),
       };
       mapa.set(chave, atual);
+    }
+    // Divergência = contato com UF diferente da resolvida ("" conta: cadastro
+    // sem UF). Homônimo real tem cada UF no seu código, então não diverge.
+    const diverge = municipio !== null && (uf ?? "") !== municipio.uf;
+    if (diverge && p.contact_id) {
+      atual.contatosDivergentes.add(p.contact_id);
+      atual.ufsDivergentes.add(uf ?? "");
     }
     atual.pedidos += 1;
     atual.totalPedidosCents += centavos(p.total_cents);
@@ -279,11 +354,6 @@ export async function vendasPorCidade(args: {
     if (p.contact_id) {
       atual.clientes.add(p.contact_id);
       clientesGlobais.add(p.contact_id);
-    }
-    if (nome) {
-      const ufs = ufsPorNome.get(nome) ?? new Set<string>();
-      ufs.add(uf ?? "");
-      ufsPorNome.set(nome, ufs);
     }
 
     const titulos = p.financial_receivables ?? [];
@@ -305,31 +375,44 @@ export async function vendasPorCidade(args: {
       if (p.contact_id) {
         atual.diaClientes.add(p.contact_id);
         clientesGlobaisDia.add(p.contact_id);
-      }
-      if (nome) {
-        const ufs = diaUfsPorNome.get(nome) ?? new Set<string>();
-        ufs.add(uf ?? "");
-        diaUfsPorNome.set(nome, ufs);
+        if (diverge) {
+          atual.diaContatosDivergentes.add(p.contact_id);
+          atual.diaUfsDivergentes.add(uf ?? "");
+        }
       }
     }
   }
 
   const cidades: CidadeResumo[] = [...mapa.values()]
     .map((a) => {
-      const nome = a.chave !== CHAVE_SEM_CIDADE ? (a.chave.split("|")[0] ?? "") : null;
+      const rotulo =
+        a.chave === CHAVE_SEM_CIDADE
+          ? "Sem cidade"
+          : ([...a.variantes.entries()].sort(
+              (x, y) => y[1] - x[1] || x[0].localeCompare(y[0]),
+            )[0]?.[0] ?? "Sem cidade");
+      const revisao: RevisaoDeUf | null =
+        a.contatosDivergentes.size > 0
+          ? {
+              cidade: rotulo,
+              uf: a.uf,
+              variantes: [...a.variantes.keys()].sort((x, y) => x.localeCompare(y, "pt-BR")),
+              ufsDivergentes: [...a.ufsDivergentes].sort(),
+              contatos: a.contatosDivergentes.size,
+            }
+          : null;
       return {
         chave: a.chave,
-        cidade:
-          a.chave === CHAVE_SEM_CIDADE
-            ? "Sem cidade"
-            : [...a.variantes.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0]?.[0] ??
-              "Sem cidade",
+        codigoIbge: a.codigoIbge,
+        cidade: rotulo,
         uf: a.uf,
         pedidos: a.pedidos,
         totalPedidosCents: a.totalPedidosCents,
         faturadoCents: a.faturadoCents,
         recebidoCents: a.temTitulo ? a.recebidoCents : null,
-        ufDivergente: nome != null && (ufsPorNome.get(nome)?.size ?? 0) > 1,
+        ufDivergente: revisao !== null,
+        revisao,
+        revisar: a.revisar,
         participacaoPct: null,
         ticketMedioCents: a.pedidos > 0 ? Math.round(a.totalPedidosCents / a.pedidos) : 0,
         clientes: a.clientes.size,
@@ -342,7 +425,7 @@ export async function vendasPorCidade(args: {
           ticketMedioCents:
             a.diaPedidos > 0 ? Math.round(a.diaTotalPedidosCents / a.diaPedidos) : 0,
           clientes: a.diaClientes.size,
-          ufDivergente: nome != null && (diaUfsPorNome.get(nome)?.size ?? 0) > 1,
+          ufDivergente: a.diaContatosDivergentes.size > 0,
         },
       };
     })
