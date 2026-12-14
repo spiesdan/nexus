@@ -378,8 +378,16 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     // inteira como se todo mundo estivesse com a UF trocada.
     if (c.ufDivergentePeriodo) {
       const alvo = c.revisao?.uf ?? c.uf;
-      const divergente = alvo ? `&uf_divergente_de=${encodeURIComponent(alvo)}` : "";
-      return `/app/contacts?cidade=${cidade}${uf}${divergente}`;
+      const variantes = c.revisao?.variantes?.length ? c.revisao.variantes : [c.cidade];
+      const params = new URLSearchParams();
+      // A lista é a das GRAFIAS: quem cadastrou "IMBITUVA" também precisa
+      // aparecer para correção, não só a variante mais comum.
+      for (const variante of variantes) params.append("cidade", variante);
+      // NÃO mandar `uf`: o handler ANDa `uf` com `uf_divergente_de`, e a UF
+      // resolvida é justamente a que esses contatos NÃO têm. Mandar as duas dá
+      // zero por construção. O filtro da linha divergente é só o "diferente de".
+      if (alvo) params.set("uf_divergente_de", alvo);
+      return `/app/contacts?${params.toString()}`;
     }
     return `/app/pedidos?cidade=${cidade}${uf}`;
   }

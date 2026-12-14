@@ -47,6 +47,8 @@ export interface CidadeIndicador {
   revisao?: {
     cidade: string;
     uf: string | null;
+    /** Todas as grafias cruas do período para esta cidade (o link manda todas). */
+    variantes: string[];
     /** UFs cruas divergentes; `""` = contato sem UF no cadastro. */
     ufsDivergentes: string[];
     contatos: number;

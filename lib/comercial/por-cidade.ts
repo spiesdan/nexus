@@ -63,6 +63,12 @@ export type RevisaoDeUf = {
   cidade: string;
   /** UF resolvida (IBGE) quando existe; a crua quando o nome não resolve. */
   uf: string | null;
+  /**
+   * TODAS as grafias cruas do período para este código IBGE. O link de revisão
+   * manda todas: filtrar só pela variante mais comum deixaria de fora quem foi
+   * cadastrado como "majorvieira" ou "Prudentopolis" sem acento.
+   */
+  variantes: string[];
   ufsDivergentes: string[];
   contatos: number;
 };
@@ -173,10 +179,12 @@ type PedidoDoMes = {
   created_at: string;
   vendedor_user_id: string | null;
   contacts: { cidade: string | null; uf: string | null } | null;
-  financial_receivables: {
-    valor_original_cents: number | null;
-    financial_payments: { valor_cents: number | null }[] | null;
-  }[] | null;
+  financial_receivables:
+    | {
+        valor_original_cents: number | null;
+        financial_payments: { valor_cents: number | null }[] | null;
+      }[]
+    | null;
 };
 
 function centavos(valor: number | null | undefined): number {
@@ -239,7 +247,13 @@ export async function vendasPorCidade(args: {
   // Uma linha a mais para distinguir "exatamente 20.000" de "cortou".
   const { data: brutos, error } = await consulta.limit(TETO_PEDIDOS_POR_CIDADE + 1);
   if (error || !brutos) {
-    const zero = { pedidos: 0, totalPedidosCents: 0, faturadoCents: 0, recebidoCents: 0, clientes: 0 };
+    const zero = {
+      pedidos: 0,
+      totalPedidosCents: 0,
+      faturadoCents: 0,
+      recebidoCents: 0,
+      clientes: 0,
+    };
     return {
       cidades: [],
       totais: { ...zero, dia: zero },
@@ -382,6 +396,7 @@ export async function vendasPorCidade(args: {
           ? {
               cidade: rotulo,
               uf: a.uf,
+              variantes: [...a.variantes.keys()].sort((x, y) => x.localeCompare(y, "pt-BR")),
               ufsDivergentes: [...a.ufsDivergentes].sort(),
               contatos: a.contatosDivergentes.size,
             }

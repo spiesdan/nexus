@@ -10,10 +10,12 @@ type PedidoFake = {
   created_at: string;
   vendedor_user_id: string | null;
   contacts: { cidade: string | null; uf: string | null } | null;
-  financial_receivables: {
-    valor_original_cents: number | null;
-    financial_payments: { valor_cents: number | null }[] | null;
-  }[] | null;
+  financial_receivables:
+    | {
+        valor_original_cents: number | null;
+        financial_payments: { valor_cents: number | null }[] | null;
+      }[]
+    | null;
 };
 
 function pedido(extra: Partial<PedidoFake> & { id: string }): PedidoFake {
@@ -54,14 +56,17 @@ function fake(
   };
   q.select = (cols: string) => registrar(`select:${cols}`);
   q.eq = (col: string, valor: unknown) => {
-    if (tabelaAtual === "commercial_orders" && col === "vendedor_user_id") filtroVendedor = String(valor);
+    if (tabelaAtual === "commercial_orders" && col === "vendedor_user_id")
+      filtroVendedor = String(valor);
     return registrar(`eq:${col}=${String(valor)}`);
   };
   q.is = (col: string, valor: unknown) => {
-    if (tabelaAtual === "commercial_orders" && col === "vendedor_user_id") filtroVendedor = "sem_vendedor";
+    if (tabelaAtual === "commercial_orders" && col === "vendedor_user_id")
+      filtroVendedor = "sem_vendedor";
     return registrar(`is:${col}=${String(valor)}`);
   };
-  q.not = (col: string, op: string, valor: unknown) => registrar(`not:${col}:${op}:${String(valor)}`);
+  q.not = (col: string, op: string, valor: unknown) =>
+    registrar(`not:${col}:${op}:${String(valor)}`);
   q.gte = (col: string, valor: unknown) => registrar(`gte:${col}=${String(valor)}`);
   q.lt = (col: string, valor: unknown) => registrar(`lt:${col}=${String(valor)}`);
   q.limit = (n: number) => registrar(`limit:${n}`);
@@ -74,7 +79,10 @@ function fake(
               : p.vendedor_user_id === filtroVendedor,
           )
         : pedidos;
-    resolve({ data: tabelaAtual === "commercial_orders" ? filtrados : titulosSemPedido, error: null });
+    resolve({
+      data: tabelaAtual === "commercial_orders" ? filtrados : titulosSemPedido,
+      error: null,
+    });
   };
 
   return {
@@ -218,6 +226,11 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
       ufsDivergentes: ["SC"],
       contatos: 1,
     });
+    // O link manda TODAS as grafias, não só a mais comum.
+    expect(r.cidades[0]!.revisao?.variantes).toHaveLength(2);
+    expect(r.cidades[0]!.revisao?.variantes).toEqual(
+      expect.arrayContaining(["Imbituva", "IMBITUVA"]),
+    );
     // O rótulo do filtro é o mesmo que a tela mostra na linha.
     expect(r.cidades[0]!.revisao?.cidade).toBe(r.cidades[0]!.cidade);
   });
@@ -236,8 +249,16 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
     for (const nome of cidades) {
       const r = await vendasPorCidade({
         supabase: fake([
-          pedido({ id: `${nome}-sc`, contact_id: `${nome}-sc`, contacts: { cidade: nome, uf: "SC" } }),
-          pedido({ id: `${nome}-pr`, contact_id: `${nome}-pr`, contacts: { cidade: nome, uf: "PR" } }),
+          pedido({
+            id: `${nome}-sc`,
+            contact_id: `${nome}-sc`,
+            contacts: { cidade: nome, uf: "SC" },
+          }),
+          pedido({
+            id: `${nome}-pr`,
+            contact_id: `${nome}-pr`,
+            contacts: { cidade: nome, uf: "PR" },
+          }),
         ]),
         ...base,
       });
@@ -391,8 +412,18 @@ describe("vendasPorCidade — totais e faturado (aceite B)", () => {
   it("faturado por cidade soma só status faturado", async () => {
     const r = await vendasPorCidade({
       supabase: fake([
-        pedido({ id: "1", total_cents: 1000, status: "faturado", contacts: { cidade: "A", uf: "SC" } }),
-        pedido({ id: "2", total_cents: 700, status: "concluido", contacts: { cidade: "A", uf: "SC" } }),
+        pedido({
+          id: "1",
+          total_cents: 1000,
+          status: "faturado",
+          contacts: { cidade: "A", uf: "SC" },
+        }),
+        pedido({
+          id: "2",
+          total_cents: 700,
+          status: "concluido",
+          contacts: { cidade: "A", uf: "SC" },
+        }),
       ]),
       ...base,
     });
@@ -482,9 +513,24 @@ describe("vendasPorCidade — participação, ticket e clientes (aceite E)", () 
   it("ticket médio e clientes distintos por cidade", async () => {
     const r = await vendasPorCidade({
       supabase: fake([
-        pedido({ id: "1", contact_id: "c1", total_cents: 1000, contacts: { cidade: "A", uf: "SC" } }),
-        pedido({ id: "2", contact_id: "c1", total_cents: 500, contacts: { cidade: "A", uf: "SC" } }),
-        pedido({ id: "3", contact_id: "c2", total_cents: 900, contacts: { cidade: "A", uf: "SC" } }),
+        pedido({
+          id: "1",
+          contact_id: "c1",
+          total_cents: 1000,
+          contacts: { cidade: "A", uf: "SC" },
+        }),
+        pedido({
+          id: "2",
+          contact_id: "c1",
+          total_cents: 500,
+          contacts: { cidade: "A", uf: "SC" },
+        }),
+        pedido({
+          id: "3",
+          contact_id: "c2",
+          total_cents: 900,
+          contacts: { cidade: "A", uf: "SC" },
+        }),
       ]),
       ...base,
     });
