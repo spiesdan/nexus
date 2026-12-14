@@ -254,15 +254,19 @@ grep -q 'inputs\.sidecar' "$WORKFLOW" \
   || passou "workflow não referencia inputs.sidecar"
 
 # ── 10. O workflow manual NÃO pode rodar em produção nem solto ──────────────
-# Ele ESCREVE no alvo (seeds, TOTP). O degrau não é texto no cabeçalho: produção
-# é recusada pelo host, a descartabilidade é declarada, e as actions são
-# pinadas por SHA (action de terceiro roda com o .env.e2e carregado).
+# Ele ESCREVE no alvo (seeds, TOTP). O degrau não é texto no cabeçalho: o
+# guardião recusa produção nos três hosts, amarra o banco ao Supabase e exige
+# domínio do app ou allowlist; ele tem prova própria em
+# tests/shell/guardiao-alvo-descartavel.test.sh (15 casos).
 grep -q '^      descartavel:' "$WORKFLOW_E2E" \
   && passou "e2e-pos-deploy exige o input descartavel" \
   || falhou "e2e-pos-deploy sem input descartavel"
-grep -q 'crm\.billhigiene\.tech' "$WORKFLOW_E2E" \
-  && passou "e2e-pos-deploy recusa o host de produção" \
-  || falhou "e2e-pos-deploy não recusa o host de produção"
+grep -q 'guardiao-alvo-descartavel.sh' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy usa o guardião testável" \
+  || falhou "e2e-pos-deploy não usa o guardião"
+grep -q 'health-gate.sh' "$WORKFLOW_E2E" \
+  && passou "e2e-pos-deploy usa o health gate testável" \
+  || falhou "e2e-pos-deploy sem health gate testável"
 if grep -n -- '--location' "$WORKFLOW_E2E" | grep -qvE '^[0-9]+: *#'; then
   falhou "e2e-pos-deploy usa --location (3xx pode desviar o alvo)"
 else
@@ -276,23 +280,6 @@ fi
 grep -q 'nunca de produção' "$WORKFLOW_E2E" \
   && passou "e2e-pos-deploy não sugere pegar valor de produção" \
   || falhou "e2e-pos-deploy ainda sugere valor de produção"
-grep -q 'não pertence ao alvo do Supabase' "$WORKFLOW_E2E" \
-  && passou "e2e-pos-deploy amarra o banco ao host do alvo" \
-  || falhou "e2e-pos-deploy aceita banco de outro ambiente"
-# A lista de recusa tem de valer para os TRÊS hosts (app, Supabase, banco):
-# app em staging com banco em produção era o furo.
-[ "$(grep -c 'crm\.billhigiene\.tech' "$WORKFLOW_E2E")" -ge 2 ] \
-  && passou "e2e-pos-deploy recusa produção também no Supabase e no banco" \
-  || falhou "denylist só cobre o host do app"
-grep -q 'userinfo' "$WORKFLOW_E2E" \
-  && passou "e2e-pos-deploy recusa userinfo na URL" \
-  || falhou "e2e-pos-deploy aceita usuario@host"
-grep -q "tr 'A-Z' 'a-z'" "$WORKFLOW_E2E" \
-  && passou "e2e-pos-deploy normaliza o host (caixa)" \
-  || falhou "e2e-pos-deploy compara host sem normalizar"
-grep -q 'não é prova de saúde' "$WORKFLOW_E2E" \
-  && passou "health gate exige 200 explícito (3xx não passa)" \
-  || falhou "health gate aceita 3xx"
 
 echo
 if [ "$FALHAS" -eq 0 ]; then  echo "smoke-pos-deploy: $CASOS/$CASOS ok"

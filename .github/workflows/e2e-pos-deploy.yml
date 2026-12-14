@@ -19,8 +19,10 @@ name: e2e-pos-deploy
 #
 # ═══ A CADEIA ═══
 #
-#   1. Entrada validada: scheme, host (produção recusada), `confirmar` e
-#      `descartavel` literais. Nenhuma requisição antes disso.
+#   1. Entrada validada por `scripts/ci/guardiao-alvo-descartavel.sh`: scheme,
+#      host canônico (produção recusada nos três: app, Supabase e banco),
+#      banco preso ao Supabase, domínio do app ou `dominios_extra` explícito,
+#      `confirmar` e `descartavel` literais. Nenhuma requisição antes disso.
 #   2. Health gate: `GET /api/v1/health` com retry — rota PÚBLICA
 #      (lib/auth/public-paths.ts:15), sem `--location`: o redirecionamento de
 #      um alvo comprometido não pode levar o teste para outro host.
@@ -64,6 +66,11 @@ on:
         description: "Escreva EXATAMENTE 'sim' — o alvo PODE ser destruído (nunca produção)"
         required: true
         type: string
+      dominios_extra:
+        description: "Opcional: domínios registráveis aceitos para Supabase/banco quando diferem do app (vírgula). Produção é recusada de qualquer forma."
+        required: false
+        default: ""
+        type: string
 
 # Privilégio mínimo na ponta do scanner (actions/missing-workflow-permissions):
 # este workflow só LÊ o repo. Nenhum escopo de escrita — não publica imagem,
@@ -86,53 +93,22 @@ jobs:
       # `inputs.*` entra via env, nunca interpolado no script — input de
       # dispatch é texto de quem dispara, e `${{ }}` dentro de `run:` é
       # injeção de shell por definição.
+      # A trava mora em `scripts/ci/guardiao-alvo-descartavel.sh`, com teste
+      # próprio em `tests/shell/`. Aqui só entram os inputs — nada de lógica
+      # inline que ninguém consegue rodar fora do Actions.
       - name: Validar a entrada (host, confirmação de escrita e descartabilidade)
         env:
           ALVO: ${{ inputs.url }}
           CONFIRMA: ${{ inputs.confirmar }}
           DESCART: ${{ inputs.descartavel }}
+          EXTRAS: ${{ inputs.dominios_extra }}
         run: |
           set -euo pipefail
-          case "$ALVO" in
-            http://*|https://*) ;;
-            *) echo "::error::'url' precisa começar com http:// ou https:// — recebido: $ALVO"; exit 1 ;;
-          esac
-          if [ "$CONFIRMA" != "sim" ]; then
-            echo "::error::Confirmação ausente: seeds e specs ESCREVEM dados de teste no alvo. Digite 'sim' no input 'confirmar' para prosseguir."
-            exit 1
-          fi
-          if [ "$DESCART" != "sim" ]; then
-            echo "::error::Declaração ausente: este workflow só roda contra alvo DESCARTÁVEL (staging ou instância temporária). Digite 'sim' no input 'descartavel'; produção não é alvo — para ela use o smoke-pos-deploy."
-            exit 1
-          fi
-
-          # Host NORMALIZADO: minúsculo, sem userinfo, sem porta, sem barra
-          # final, sem query e sem fragmento. Sem isso, `CRM.prod.` e
-          # `https://x@crm.prod/?a=1` passariam pela lista de recusa.
-          autoridade="${ALVO#*://}"; autoridade="${autoridade%%/*}"; autoridade="${autoridade%%\?*}"; autoridade="${autoridade%%#*}"
-          case "$autoridade" in
-            *@*) echo "::error::a URL não pode levar userinfo (usuario@host) — recusado antes de qualquer requisição."; exit 1 ;;
-          esac
-          HOST="$(printf '%s' "${autoridade%%:*}" | tr 'A-Z' 'a-z')"
-          HOST="${HOST%.}"
-          [ -n "$HOST" ] || { echo "::error::não consegui extrair o host de '$ALVO'"; exit 1; }
-          case "$HOST" in
-            *[!a-z0-9.-]*) echo "::error::host inválido: '$HOST'"; exit 1 ;;
-          esac
-
-          # Lista de recusa: instalações de produção conhecidas. A declaração
-          # `descartavel` é a intenção; esta lista é a trava.
-          PROIBIDOS="crm.billhigiene.tech"
-          for p in ${PROIBIDOS//,/ }; do
-            if [ "$HOST" = "$p" ]; then
-              echo "::error::'$HOST' é produção e este workflow ESCREVE no alvo. Recusado. Use o smoke-pos-deploy.yml, que é somente leitura."
-              exit 1
-            fi
-          done
-          # Barra(s) final(is) fora: o valor vira $ALVO/api/v1/health.
-          while [ "${ALVO%/}" != "$ALVO" ]; do ALVO="${ALVO%/}"; done
-          echo "ALVO=$ALVO" >> "$GITHUB_ENV"
-          echo "Host aceito: $HOST"
+          bash scripts/ci/guardiao-alvo-descartavel.sh \
+            --url "$ALVO" \
+            --confirmar "$CONFIRMA" \
+            --descartavel "$DESCART" \
+            --dominios-extra "$EXTRAS"
 
       # Health gate. /api/v1/health é pública (lib/auth/public-paths.ts) — sem
       # autenticação, então o gate não depende de nenhum secret existir. Retry
@@ -141,29 +117,10 @@ jobs:
       # cobre 5xx e recusa de conexão; 404/erro de rota NÃO é transitório e
       # cai direto — que é o comportamento certo: app no ar mas sem a rota é
       # defeito, não azar.
-      - name: Health gate — o alvo precisa estar de pé
+      - name: Health gate — o alvo precisa responder 200
         run: |
           set -euo pipefail
-          case "$ALVO" in
-            https://*) PROTO=(--proto '=https') ;;
-            *)         PROTO=() ;;
-          esac
-          echo "GET $ALVO/api/v1/health"
-          # Sem `--location`: um 3xx do alvo não pode redirecionar o teste para
-          # outro host. `--proto '=https'` quando o alvo é https impede
-          # downgrade. Nenhum header de credencial entra nesta requisição.
-          #
-          # `--fail` NÃO reprova 3xx (só >=400) e, sem `--location`, o corpo de
-          # um 302 sai vazio. Por isso o código HTTP é conferido explicitamente:
-          # 302 "com sucesso" seria falso verde.
-          saida=$(curl --silent --show-error ${PROTO[@]+"${PROTO[@]}"} \
-            --max-time 30 --retry 5 --retry-delay 15 --retry-all-errors \
-            -w '\n%{http_code}' "$ALVO/api/v1/health") \
-            || { echo "::error::Health gate falhou em $ALVO/api/v1/health — alvo fora do ar ou sem a rota. Nada foi executado contra ele."; exit 1; }
-          codigo="$(printf '%s' "$saida" | tail -n1)"
-          corpo="$(printf '%s' "$saida" | sed '$d')"
-          [ "$codigo" = "200" ] || { echo "::error::Health gate devolveu HTTP $codigo (esperado 200) — isso não é prova de saúde. Nada foi executado contra o alvo."; exit 1; }
-          echo "health OK: $corpo"
+          bash scripts/ci/health-gate.sh --url "$ALVO/api/v1/health"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -193,6 +150,9 @@ jobs:
           E2E_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
           E2E_SUPABASE_DB_URL: ${{ secrets.E2E_SUPABASE_DB_URL }}
           E2E_INTERNAL_SECRET: ${{ secrets.E2E_INTERNAL_SECRET }}
+          CONFIRMA: ${{ inputs.confirmar }}
+          DESCART: ${{ inputs.descartavel }}
+          EXTRAS: ${{ inputs.dominios_extra }}
         run: |
           set -euo pipefail
           faltando=()
@@ -227,41 +187,18 @@ jobs:
             } >&2
             exit 1
           fi
-          # Hosts sem credencial: minúsculos, sem usuário, senha, porta, query
-          # ou fragmento — o suficiente para conferir o alvo, nada além.
-          host_de() {
-            local h="${1#*://}"
-            h="${h##*@}"; h="${h%%/*}"; h="${h%%\?*}"; h="${h%%#*}"; h="${h%%:*}"
-            h="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"
-            printf '%s' "${h%.}"
-          }
-          HOST_SUPA="$(host_de "$E2E_SUPABASE_URL")"
-          HOST_DB="$(host_de "$E2E_SUPABASE_DB_URL")"
-          echo "supabase do alvo: $HOST_SUPA"
-          echo "postgres do alvo: $HOST_DB"
+          # Segunda passada do guardião, agora com os hosts que vieram dos
+          # secrets: produção recusada nos três, banco preso ao Supabase e
+          # domínio registrável igual ao do app (ou allowlist explícita).
+          # Nenhuma credencial aparece na saída: só hostnames canônicos.
+          bash scripts/ci/guardiao-alvo-descartavel.sh \
+            --url "$ALVO" \
+            --supabase-url "$E2E_SUPABASE_URL" \
+            --db-url "$E2E_SUPABASE_DB_URL" \
+            --dominios-extra "${EXTRAS:-}" \
+            --confirmar "$CONFIRMA" \
+            --descartavel "$DESCART"
 
-          # Produção recusada TAMBÉM nos dois: o guard do app não basta. Com
-          # app em staging e banco em produção, o run passaria na porta e os
-          # seeds escreveriam no banco do cliente.
-          PROIBIDOS="crm.billhigiene.tech"
-          for p in ${PROIBIDOS//,/ }; do
-            for h in "$HOST_SUPA" "$HOST_DB"; do
-              if [ "$h" = "$p" ]; then
-                echo "::error::'$h' é produção e este workflow ESCREVE no alvo. Recusado antes de qualquer requisição."
-                exit 1
-              fi
-            done
-          done
-
-          # O banco tem de pertencer ao mesmo alvo do Supabase: host igual ou
-          # subdomínio dele. Alvo staging com DB_URL de produção cai aqui.
-          case "$HOST_DB" in
-            "$HOST_SUPA"|*".$HOST_SUPA") ;;
-            *)
-              echo "::error::o banco ($HOST_DB) não pertence ao alvo do Supabase ($HOST_SUPA): precisa ser o mesmo host ou subdomínio dele. Os seeds escrevem no banco — banco de outro ambiente é recusado."
-              exit 1 ;;
-          esac
-          echo "banco pertence ao alvo: $HOST_DB ⊂ $HOST_SUPA"
           {
             printf 'NEXT_PUBLIC_SUPABASE_URL=%s\n'   "$E2E_SUPABASE_URL"
             printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$E2E_SUPABASE_ANON_KEY"
