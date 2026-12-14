@@ -644,6 +644,14 @@ class ServicoNfe
             if (!empty($item['cclass_trib']) && preg_match('/^[0-9]{6}$/', (string)$item['cclass_trib']) !== 1) {
                 return 'Item ' . ($i + 1) . ': cclass_trib tem 6 dígitos.';
             }
+            // cAtivSN do item (NT 2026.005): o formato é o mesmo do config; o
+            // valor vence o da configuração, e 05–09 (serviço) são barrados no
+            // app, que sabe nomear o item ou a organização.
+            $cativsnItem = $item['cativsn'] ?? null;
+            if ($cativsnItem !== null && $cativsnItem !== ''
+                && preg_match('/^[0-9]{2}$/', (string)$cativsnItem) !== 1) {
+                return 'Item ' . ($i + 1) . ': cativsn tem 2 dígitos.';
+            }
             if (
                 !empty($item['cst_ibscbs']) && !empty($item['cclass_trib'])
                 && substr((string)$item['cclass_trib'], 0, 3) !== (string)$item['cst_ibscbs']
@@ -1017,6 +1025,15 @@ class ServicoNfe
         $n = 0;
         foreach ($this->itens as $item) {
             $n++;
+            // cAtivSN é do item: mercadoria (01) e não tributável (90) podem
+            // conviver na mesma nota. O código do item vence; o da
+            // configuração é o padrão de quem não tem código próprio. Sem RTC
+            // no payload não há gTribSN, então também não há cAtivSN.
+            $cativsnDoItem = $cativsn;
+            if ($cativsn !== null && isset($item['cativsn'])
+                && preg_match('/^[0-9]{2}$/', (string)$item['cativsn']) === 1) {
+                $cativsnDoItem = (string)$item['cativsn'];
+            }
             $qtd = (float)$item['quantidade'];
             $unit = ((float)($item['preco_cents'] ?? 0)) / 100;
             $descPct = (float)($item['desconto_pct'] ?? 0);
@@ -1044,7 +1061,7 @@ class ServicoNfe
                 // cAtivSN (NT 2026.005) só existe para CRT 1/2 com RTC; fora
                 // disso a chave não é nem enviada — nulo no leiaute é campo
                 // presente.
-                'cAtivSN' => $cativsn,
+                'cAtivSN' => $cativsnDoItem,
             ]);
             if ($crt === '1') {
                 // Simples Nacional: CSOSN do item, sem destaque de ICMS.

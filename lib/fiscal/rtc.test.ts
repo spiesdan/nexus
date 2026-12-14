@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  motivoCativsnRecusado,
   motivoRtcIncompleto,
   rtcDaConfig,
   rtcDeTesteEm2027,
@@ -125,6 +126,17 @@ describe("motivoRtcIncompleto", () => {
         motivoRtcIncompleto({ ...BASE, rtc_cativsn: codigo }, ALIQUOTA_2027),
       ).toBeNull();
     }
+  });
+
+  it("a mesma recusa de mercadoria vale para o cAtivSN do item", () => {
+    for (const codigo of ["05", "06", "07", "08", "09"]) {
+      expect(motivoCativsnRecusado(codigo)).toMatch(
+        new RegExp(`cAtivSN ${codigo}.*não se aplica a NF-e de mercadoria`),
+      );
+    }
+    expect(motivoCativsnRecusado("90")).toBeNull();
+    expect(motivoCativsnRecusado("1")).toMatch(/2 dígitos/);
+    expect(motivoCativsnRecusado("")).toMatch(/2 dígitos/);
   });
 });
 

@@ -85,19 +85,27 @@ export const CATIVSN_CONHECIDOS: Record<string, string> = {
 const CATIVSN_DE_SERVICO = new Set(["05", "06", "07", "08", "09"]);
 
 /**
- * Formato e faixa do cAtivSN.
+ * O cAtivSN pode sair numa NF-e de mercadoria? `null` = sim; a frase = não.
  *
- * Dois dígitos NÃO bastam: 05–09 são de serviço e não se aplicam a NF-e de
- * mercadoria. Aceitá-los faria a nota sair com um código que o emissor não
- * sustenta. A lista de códigos conhecidos continua parcial de propósito; o que
- * se recusa aqui é a faixa que nenhuma fonte reproduziu para mercadoria.
+ * Dois dígitos NÃO bastam: 05–09 são de serviço e não se aplicam a mercadoria.
+ * A frase é a mesma para o código da organização e para o do item; quem chama
+ * prefixa o campo (`Item "sabão": …`) para a pessoa saber onde corrigir. A
+ * lista de códigos conhecidos continua parcial de propósito.
  */
+export function motivoCativsnRecusado(codigo: string | null | undefined): string | null {
+  if (codigo === null || codigo === undefined || codigo === "") {
+    return "cAtivSN (2 dígitos)";
+  }
+  if (CATIVSN_DE_SERVICO.has(codigo)) {
+    return `cAtivSN ${codigo} é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)`;
+  }
+  if (!/^\d{2}$/.test(codigo)) return "cAtivSN (2 dígitos)";
+  return null;
+}
+
+/** Formato e faixa do cAtivSN (ver `motivoCativsnRecusado`). */
 export function cativsnValido(codigo: string | null | undefined): boolean {
-  return (
-    typeof codigo === "string" &&
-    /^\d{2}$/.test(codigo) &&
-    !CATIVSN_DE_SERVICO.has(codigo)
-  );
+  return motivoCativsnRecusado(codigo) === null;
 }
 
 function numero(v: number | string | null | undefined): number | null {
@@ -199,10 +207,9 @@ export function motivoRtcIncompleto(
   if (row.rtc_cst !== row.rtc_cclass_trib.slice(0, 3)) {
     return "cClassTrib do IBS/CBS coerente com o CST (os 3 primeiros dígitos são o CST)";
   }
-  if (row.rtc_cativsn && CATIVSN_DE_SERVICO.has(row.rtc_cativsn)) {
-    return `cAtivSN ${row.rtc_cativsn} é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)`;
-  }
-  if (!cativsnValido(row.rtc_cativsn)) return "cAtivSN do Simples (2 dígitos)";
+  if (!row.rtc_cativsn) return "cAtivSN do Simples (2 dígitos)";
+  const motivoCativsn = motivoCativsnRecusado(row.rtc_cativsn);
+  if (motivoCativsn) return motivoCativsn;
   if (rtcDeTesteEm2027(rtcDaConfig(row, aliquotaDoMes, null), competencia)) {
     return "alíquota e classificação de teste de 2026 (cClassTrib 000001, 0,10%/0,90%) numa competência de 2027";
   }

@@ -6,6 +6,7 @@ import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
 import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
 import { competenciaDoMesDoDia } from "@/lib/fiscal/rtc-aliquotas";
 import {
+  motivoCativsnRecusado,
   rtcDaConfig,
   rtcDeTesteEm2027,
   rtcParaPayload,
@@ -86,6 +87,8 @@ export interface ItemSped {
   /** Redução de alíquota do item, em % (0-99,99). Só no regime regular. */
   p_red_ibs?: number | null;
   p_red_cbs?: number | null;
+  /** cAtivSN do item (NT 2026.005); ausente = o da configuração fiscal. */
+  cativsn?: string | null;
 }
 
 export interface PayloadSped {
@@ -166,6 +169,15 @@ export function montarPayloadSped(
 
   for (const item of itens) {
     if (!item.ncm) return { ok: false, falta: `NCM do produto "${item.descricao}"` };
+    // O cAtivSN do item vence o da configuração, mas precisa ser de mercadoria:
+    // 05–09 são de serviço. A mensagem nomeia o item para a pessoa saber onde
+    // corrigir, em vez de a nota sair com um código que o emissor não sustenta.
+    if (item.cativsn != null && item.cativsn !== "") {
+      const motivoCativsn = motivoCativsnRecusado(item.cativsn);
+      if (motivoCativsn) {
+        return { ok: false, falta: `Item "${item.descricao}": ${motivoCativsn}` };
+      }
+    }
   }
 
   // O local de entrega é um TLocal: o leiaute exige CNPJ ou CPF no grupo, e
@@ -270,6 +282,11 @@ export function montarPayloadSped(
           cclass_trib: classificacao.cclassTrib,
           p_red_ibs: i.p_red_ibs ?? reducaoPadrao,
           p_red_cbs: i.p_red_cbs ?? reducaoPadrao,
+          // O código vai RESOLVIDO por item: o do cadastro vence, e o da
+          // configuração é o padrão de quem não tem código próprio. O leiaute
+          // põe o cAtivSN dentro do gTribSN de cada item, então mercadoria e
+          // não tributável convivem na mesma nota.
+          cativsn: i.cativsn ?? rtcNoPayload?.cativsn ?? null,
         };
       }),
       extras: extrasParaOSidecar,

@@ -73,6 +73,8 @@ export interface ItemDaNota {
   /** Redução de alíquota do item, em % (0-99,99). Só no regime regular. */
   p_red_ibs?: number | null;
   p_red_cbs?: number | null;
+  /** cAtivSN do item; nulo = herda o da configuração fiscal. */
+  cativsn?: string | null;
   quantidade: number;
   preco_cents: number;
   desconto_pct: number;

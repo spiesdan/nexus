@@ -47,6 +47,24 @@ if ($modo === 'teste2026') {
 }
 $base['rtc'] = $rtc;
 
+$itens = [[
+  'codigo' => 'P1', 'descricao' => 'Sabao de toucador', 'ncm' => '34011190',
+  'cfop' => '5102', 'unidade' => 'UN', 'quantidade' => 1, 'preco_cents' => 1000,
+  'desconto_pct' => 0, 'cst_ibscbs' => '200', 'cclass_trib' => '200035',
+  'p_red_ibs' => 60, 'p_red_cbs' => 60,
+]];
+// cAtivSN por item: mercadoria (01) e não tributável (90) na MESMA nota.
+// O código do item vence o da configuração, que aqui é 01.
+if ($modo === 'doisitens') {
+  $itens[0]['cativsn'] = '01';
+  $itens[] = [
+    'codigo' => 'P2', 'descricao' => 'Item nao tributavel', 'ncm' => '99999999',
+    'cfop' => '5102', 'unidade' => 'UN', 'quantidade' => 1, 'preco_cents' => 500,
+    'desconto_pct' => 0, 'cst_ibscbs' => '000', 'cclass_trib' => '000001',
+    'p_red_ibs' => null, 'p_red_cbs' => null, 'cativsn' => '90',
+  ];
+}
+
 $payload = [
   'config' => $base,
   'certificado_arquivo' => '/certs/00000000-0000-4000-8000-000000000000/certificado.pfx',
@@ -55,12 +73,7 @@ $payload = [
     'numero_nota' => 1, 'nome' => 'Cliente Teste', 'documento' => '12345678901',
     'ie' => null, 'indicador_ie' => '9', 'frete_cents' => 0,
   ],
-  'itens' => [[
-    'codigo' => 'P1', 'descricao' => 'Sabao de toucador', 'ncm' => '34011190',
-    'cfop' => '5102', 'unidade' => 'UN', 'quantidade' => 1, 'preco_cents' => 1000,
-    'desconto_pct' => 0, 'cst_ibscbs' => '200', 'cclass_trib' => '200035',
-    'p_red_ibs' => 60, 'p_red_cbs' => 60,
-  ]],
+  'itens' => $itens,
   'extras' => ['entrega' => [
     'logradouro' => 'Rua B', 'numero' => '2', 'bairro' => 'Centro',
     'municipio' => 'Sao Paulo', 'codigo_municipio' => '3550308', 'uf' => 'SP', 'cep' => '01310100',
@@ -73,6 +86,10 @@ if (!($r['ok'] ?? false)) {
   exit(1);
 }
 $xml = $r['xml'];
+$dets = [];
+if (preg_match_all('/<det\b.*?<\/det>/s', $xml, $m) > 0) {
+  $dets = $m[0];
+}
 $tot = '';
 if (str_contains($xml, '<IBSCBSTot>')) {
   $i = strpos($xml, '<IBSCBSTot>');
@@ -87,6 +104,29 @@ $checks = match ($modo) {
   'teste2026' => [
     ['presente', 'grupo de teste 000001', str_contains($xml, '<cClassTrib>000001</cClassTrib>')],
     ['presente', 'IBS 0.10', str_contains($xml, '<pIBSUF>0.1000</pIBSUF>')],
+  ],
+  'doisitens' => [
+    ['2 itens', 'dois <det> no XML', count($dets) === 2],
+    [
+      'presente',
+      'gTribSN e cAtivSN 01 no item 1',
+      isset($dets[0])
+        && str_contains($dets[0], '<gTribSN>')
+        && str_contains($dets[0], '<cAtivSN>01</cAtivSN>'),
+    ],
+    [
+      'presente',
+      'gTribSN e cAtivSN 90 no item 2',
+      isset($dets[1])
+        && str_contains($dets[1], '<gTribSN>')
+        && str_contains($dets[1], '<cAtivSN>90</cAtivSN>'),
+    ],
+    [
+      'presente',
+      '01 e 90 distintos, um por item',
+      substr_count($xml, '<cAtivSN>01</cAtivSN>') === 1
+        && substr_count($xml, '<cAtivSN>90</cAtivSN>') === 1,
+    ],
   ],
   'regular' => [
     ['presente', 'tpRegimeIBSCBS=1', str_contains($xml, '<tpRegimeIBSCBS>1</tpRegimeIBSCBS>')],

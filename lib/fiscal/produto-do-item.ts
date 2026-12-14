@@ -47,6 +47,8 @@ export interface ProdutoFiscal {
   /** Redução de alíquota do item, em % (0-99,99). Só no regime regular. */
   p_red_ibs?: number | null;
   p_red_cbs?: number | null;
+  /** cAtivSN do item (NT 2026.005); nulo = herda o da configuração fiscal. */
+  cativsn?: string | null;
 }
 
 /** O que o item do pedido oferece para achar esse produto. */
@@ -133,7 +135,7 @@ export function resolverProdutoDoItem(
 }
 
 const COLUNAS_DO_PRODUTO =
-  "id, codigo, nome, ativo, ncm, cfop, unidade, cst_ibscbs, cclass_trib, p_red_ibs, p_red_cbs";
+  "id, codigo, nome, ativo, ncm, cfop, unidade, cst_ibscbs, cclass_trib, p_red_ibs, p_red_cbs, cativsn";
 
 /** O PostgREST corta a resposta em 1000 linhas: sem paginar, o catálogo
  *  mentiria por omissão — e um catálogo pela metade resolve menos do que

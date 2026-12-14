@@ -176,7 +176,6 @@ describe("classificação do item no payload", () => {
       p_red_cbs: number | null;
     }[];
   }
-
   it("NCM da lista vira 200035 com redução de 60%", () => {
     expect(itensDoPayload(RTC_REAL, "3401.11.90")[0]).toMatchObject({
       cst_ibscbs: "200",
@@ -192,5 +191,57 @@ describe("classificação do item no payload", () => {
       cclass_trib: "000001",
       p_red_ibs: null,
     });
+  });
+});
+
+/**
+ * O cAtivSN É DO ITEM, NÃO SÓ DA EMPRESA.
+ *
+ * O leiaute põe o código dentro de cada item, então mercadoria (01) e não
+ * tributável (90) convivem na mesma nota. O cadastro do produto vence; a
+ * configuração é o padrão de quem não tem código próprio. 05–09 são de
+ * serviço e não podem sair numa NF-e de mercadoria.
+ */
+describe("cAtivSN por item no payload", () => {
+  function payloadCom(cativsnDoItem: string | null | undefined, rtc = RTC_REAL) {
+    const item = { ...ITENS[0]!, cativsn: cativsnDoItem };
+    const r = montarPayloadSped(
+      { ...EMITENTE, rtc },
+      "senha",
+      ORGANIZACAO,
+      PEDIDO,
+      [item],
+      null,
+      { dataCompetencia: "2027-01-01" },
+    );
+    if (!r.ok) return { ok: false as const, falta: r.falta };
+    const itens = r.payload.itens as { cativsn: string | null }[];
+    return { ok: true as const, cativsn: itens[0]!.cativsn, itemEnviado: itens[0] };
+  }
+
+  it("o código do item vence o da organização", () => {
+    expect(payloadCom("90")).toMatchObject({ ok: true, cativsn: "90" });
+  });
+
+  it("item sem código herda o da organização", () => {
+    expect(payloadCom(null)).toMatchObject({ ok: true, cativsn: "01" });
+    expect(payloadCom(undefined)).toMatchObject({ ok: true, cativsn: "01" });
+  });
+
+  it("recusa 05–09 no item, nomeando o item e dizendo que é de serviço", () => {
+    for (const codigo of ["05", "06", "07", "08", "09"]) {
+      const r = payloadCom(codigo);
+      expect(r.ok).toBe(false);
+      if (r.ok) continue;
+      expect(r.falta).toContain('Item "Produto"');
+      expect(r.falta).toContain(`cAtivSN ${codigo}`);
+      expect(r.falta).toContain("não se aplica a NF-e de mercadoria");
+    }
+  });
+
+  it("aceita os códigos de mercadoria no item", () => {
+    for (const codigo of ["01", "02", "03", "04", "90"]) {
+      expect(payloadCom(codigo)).toMatchObject({ ok: true, cativsn: codigo });
+    }
   });
 });

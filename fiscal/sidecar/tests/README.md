@@ -1,7 +1,7 @@
 # Provas manuais do sidecar
 
 `prova-rtc.php` monta a prévia de uma NF-e de 2027 sem transmitir e confere o
-XML do RTC nos quatro caminhos que importam:
+XML do RTC nos cinco caminhos que importam:
 
 | argumento | o que prova |
 |---|---|
@@ -9,6 +9,7 @@ XML do RTC nos quatro caminhos que importam:
 | `regular` | regime regular: `tpRegimeIBSCBS=1`, `pCBS` e `gRed/pRedAliq` do item 200035 |
 | `guarda` | 2027 sem RTC: nenhum `IBSCBS`/`IBSCBSTot`/`gTribSN` no XML |
 | `teste2026` | 2026 sem RTC: grupo de teste `000001` com IBS 0,10% |
+| `doisitens` | cAtivSN por item: `01` no item de mercadoria e `90` no não tributável, cada `gTribSN` com o seu código |
 
 Não é suíte de CI (o sidecar é PHP e a imagem é construída fora do vitest). É a
 prova reproduzível usada no PR da #1248:

@@ -624,13 +624,13 @@ jobs:
             -v "$PWD/fiscal/sidecar/tests/competencia.php:/tmp/competencia.php:ro" \
             nexus-fiscal-sidecar:test php /tmp/competencia.php
 
-      # A prova do XML do RTC também é gate: os quatro caminhos montam o XML e
+      # A prova do XML do RTC também é gate: os cinco caminhos montam o XML e
       # passam pelo XSD REAL do pin (`schemes/PL_010h`), com o caminho e o
       # sha256 impressos. Sem esta etapa, `prova-rtc.php` seria só manual.
-      - name: O XML do RTC passa no XSD real (quatro modos)
+      - name: O XML do RTC passa no XSD real (cinco modos)
         run: |
           set -euo pipefail
-          for modo in simples0 regular guarda teste2026; do
+          for modo in simples0 regular guarda teste2026 doisitens; do
             echo "### $modo"
             docker run --rm \
               -e FISCAL_RESP_TEC_CNPJ=22345678000190 \

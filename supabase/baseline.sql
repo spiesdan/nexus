@@ -36177,12 +36177,13 @@ comment on table public.fiscal_action_proposals is
   'Proposta de escrita fiscal do agente (spike): estado anterior, hash do código de confirmação com prazo e consumo atômico. Service-role-only; o código em claro nunca é gravado.';
 
 -- ============================================================================
--- APÊNDICE 0380–0382 — RTC/IBS-CBS: configuração, item e alíquota do mês
+-- APÊNDICE 0380–0383 — RTC/IBS-CBS: configuração, item e alíquota do mês
 --
 -- Idempotente. Fonte:
 --   supabase/migrations/20261214090000_0380_rtc_ibscbs.sql
 --   supabase/migrations/20261214091000_0381_rtc_por_produto.sql
 --   supabase/migrations/20261214092000_0382_rtc_reducao_produto.sql
+--   supabase/migrations/20261214093000_0383_cativsn_por_produto.sql
 --
 -- Entra ANTES da varredura anon: nada aqui cria função.
 -- ============================================================================
@@ -36339,7 +36340,8 @@ alter table public.catalog_products
   add column if not exists cst_ibscbs text,
   add column if not exists cclass_trib text,
   add column if not exists p_red_ibs numeric(5, 2),
-  add column if not exists p_red_cbs numeric(5, 2);
+  add column if not exists p_red_cbs numeric(5, 2),
+  add column if not exists cativsn text;
 
 do $$
 begin
@@ -36386,6 +36388,14 @@ begin
       add constraint catalog_products_p_red_cbs_faixa
       check (p_red_cbs is null or (p_red_cbs >= 0 and p_red_cbs < 100));
   end if;
+
+  if not exists (
+    select 1 from pg_constraint where conname = 'catalog_products_cativsn_formato'
+  ) then
+    alter table public.catalog_products
+      add constraint catalog_products_cativsn_formato
+      check (cativsn is null or cativsn ~ '^[0-9]{2}$');
+  end if;
 end
 $$;
 
@@ -36397,6 +36407,8 @@ comment on column public.catalog_products.p_red_ibs is
   'Percentual de redução da alíquota do IBS no item (0-99,99). Nulo = sem redução.';
 comment on column public.catalog_products.p_red_cbs is
   'Percentual de redução da alíquota da CBS no item (0-99,99). Nulo = sem redução.';
+comment on column public.catalog_products.cativsn is
+  'cAtivSN do item (2 dígitos, NT 2026.005). Nulo = usa o da configuração fiscal.';
 
 notify pgrst, 'reload schema';
 
