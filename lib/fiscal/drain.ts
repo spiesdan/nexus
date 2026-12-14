@@ -6,7 +6,6 @@ import { logger } from "@/lib/logger";
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
 import { subtotalDoItem } from "@/lib/schemas/pedidos";
 import { aplicarAjusteNosItens, type ItemDaNota } from "./ajustes-da-nota";
-import { competenciaDaEmissao } from "./competencia";
 import { carregarDestinatario, type LocalDeEntrega } from "./destinatario-da-nota";
 import { anoDaNumeracao, inutilizarNumeroQueimado, podeInutilizar } from "./inutilizacao-automatica";
 import { destinoAposFalha, eRetentavel } from "./fila";
@@ -14,6 +13,7 @@ import { FALTA_EMISSOR, provedorStub, resolverProvedor, type ResultadoDeEmissao 
 import { devolverNumeroDaNota, podeDevolverNumero, reservarNumeroDaNota } from "./numeracao";
 import { resolverProdutosDosItens } from "./produto-do-item";
 import { decidirIbsCbsDaCompetencia } from "./ibscbs-2027";
+import { rtcDeTesteEm2027 } from "./rtc";
 import { emitirViaSpedNfe } from "./provedor-spednfe";
 import { carregarContextoSped, type ItemSped } from "./sped-payload";
 
@@ -211,6 +211,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         ncm: produto?.ncm ?? item.ncm ?? null,
         cfop: produto?.cfop ?? item.cfop ?? null,
         unidade: produto?.unidade ?? item.unidade ?? null,
+        cst_ibscbs: produto?.cst_ibscbs ?? null,
+        cclass_trib: produto?.cclass_trib ?? null,
+        p_red_ibs: produto?.p_red_ibs ?? null,
+        p_red_cbs: produto?.p_red_cbs ?? null,
+        cativsn: produto?.cativsn ?? null,
         quantidade: item.quantidade,
         preco_cents: item.preco_cents,
         desconto_pct: item.desconto_pct,
@@ -331,6 +336,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         ncm: produto?.ncm ?? null,
         cfop: produto?.cfop ?? null,
         unidade: produto?.unidade ?? null,
+        cst_ibscbs: produto?.cst_ibscbs ?? null,
+        cclass_trib: produto?.cclass_trib ?? null,
+        p_red_ibs: produto?.p_red_ibs ?? null,
+        p_red_cbs: produto?.p_red_cbs ?? null,
+        cativsn: produto?.cativsn ?? null,
         quantidade: i.quantidade,
         preco_cents: i.preco_unit_cents,
         desconto_pct: Number(i.desconto_pct),
@@ -352,6 +362,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       ncm: i.ncm,
       cfop: i.cfop,
       unidade: i.unidade,
+      cst_ibscbs: i.cst_ibscbs ?? null,
+      cclass_trib: i.cclass_trib ?? null,
+      p_red_ibs: i.p_red_ibs ?? null,
+      p_red_cbs: i.p_red_cbs ?? null,
+      cativsn: i.cativsn ?? null,
       quantidade: i.quantidade,
       preco_cents: i.preco_cents,
       desconto_pct: i.desconto_pct,
@@ -393,7 +408,11 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
     }
 
     await evento(admin, nota.organization_id, nota.id, "enviada", { status: "em_emissao" });
-    const ctx = await carregarContextoSped(nota.organization_id);
+    // O instante da emissão é UM só: a competência nasce dele e acompanha o
+    // contexto até o payload. O S2 não relê o relógio em nenhuma etapa.
+    const ctx = await carregarContextoSped(nota.organization_id, {
+      instante: new Date(),
+    });
     if (!ctx) {
       await finalizar(admin, job, nota, "erro", "Configuração fiscal sumiu no meio da emissão.", null);
       return { saidas: "concluido", destino: "erro" };
@@ -412,21 +431,18 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       .eq("id", nota.id);
 
     const em = ctx.emitente as unknown as Record<string, string | null>;
-    // A competência é a data da EMISSÃO no fuso da UF do emitente (o mesmo do
-    // `dhEmi`); `organizations.timezone` só entra quando a UF falta. Não é a
-    // data de criação da nota nem o dia UTC do contêiner: nota criada em 2026
-    // e emitida em 2027 não pode escapar da guarda com o grupo de 2026, e a
-    // nota das 23h30 de 31/12 num estado UTC−4 ainda é de 2026. Vai explícita
-    // no payload; o sidecar só usa o próprio relógio quando ela falta
-    // (payload antigo).
-    const dataCompetencia = competenciaDaEmissao(
-      new Date(),
-      (em.uf as string | null) ?? null,
-      ctx.emitente.timezone,
-    );
+    // A competência foi resolvida no contexto (fuso da UF do emitente, com
+    // `organizations.timezone` só como fallback), a partir do instante único
+    // da emissão: nota criada em 2026 e emitida em 2027 não escapa da guarda
+    // com o grupo de 2026, e a nota das 23h30 de 31/12 num estado UTC−4 ainda
+    // é de 2026. Vai explícita no payload; o sidecar só usa o próprio relógio
+    // quando ela falta (payload antigo).
+    const dataCompetencia = ctx.competencia;
+    const rtcConfigurado =
+      ctx.emitente.rtc != null && !rtcDeTesteEm2027(ctx.emitente.rtc, dataCompetencia);
     const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
       dataCompetencia,
-      rtcConfigurado: false,
+      rtcConfigurado,
     });
     if (!decisaoIbsCbs.incluir && decisaoIbsCbs.aviso) {
       // Aviso na timeline da nota (a tela do cliente lê fiscal_events): sem
@@ -454,6 +470,8 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
         cep: em.cep ?? null,
         ambiente: (em.ambiente as string) ?? "homologacao",
         certificado_path: em.certificado_path ?? null,
+        timezone: ctx.emitente.timezone ?? null,
+        rtc: ctx.emitente.rtc ?? null,
       },
       senhaCertificado: ctx.senhaCertificado ?? "",
       pedido: {
@@ -467,7 +485,6 @@ export async function processarJob(admin: SupabaseClient, job: JobFiscal): Promi
       extras,
       itens: contexto.itens,
       dataCompetencia,
-      rtcConfigurado: false,
     });
   } else {
     resultado = await provedorStub.emitir({

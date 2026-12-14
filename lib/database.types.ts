@@ -2767,6 +2767,7 @@ export type Database = {
           caixa_peso_bruto_kg: number | null;
           categoria: string | null;
           categoria_id: string | null;
+          cativsn: string | null;
           cclass_trib: string | null;
           cfop: string | null;
           codigo: string;
@@ -2812,6 +2813,7 @@ export type Database = {
           caixa_peso_bruto_kg?: number | null;
           categoria?: string | null;
           categoria_id?: string | null;
+          cativsn?: string | null;
           cclass_trib?: string | null;
           cfop?: string | null;
           codigo: string;
@@ -2857,6 +2859,7 @@ export type Database = {
           caixa_peso_bruto_kg?: number | null;
           categoria?: string | null;
           categoria_id?: string | null;
+          cativsn?: string | null;
           cclass_trib?: string | null;
           cfop?: string | null;
           codigo?: string;

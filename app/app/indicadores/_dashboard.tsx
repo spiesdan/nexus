@@ -53,6 +53,12 @@ import {
 } from "@/lib/ui/icons";
 
 import type { DadosIndicadores } from "./_indicadores";
+import {
+  ORDEM_PADRAO,
+  ordenarCidades as ordenarLinhasDeCidades,
+  type ChaveDeOrdemCidade,
+  type DirecaoDeOrdem,
+} from "./_ordenacao-cidades";
 
 type Painel = { nome: string; mes: string; vendedor: string };
 type Custom = { nome: string; instrucoes: string; resposta: string };
@@ -182,10 +188,8 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [iaInstrucoes, setIaInstrucoes] = React.useState("");
   const [iaGerando, setIaGerando] = React.useState(false);
   const [cidadeModo, setCidadeModo] = React.useState<"mes" | "dia">("mes");
-  const [cidadeOrdem, setCidadeOrdem] = React.useState<
-    "pedidos" | "faturado" | "recebido" | "participacao" | "clientes"
-  >("faturado");
-  const [cidadeDir, setCidadeDir] = React.useState<"asc" | "desc">("desc");
+  const [cidadeOrdem, setCidadeOrdem] = React.useState<ChaveDeOrdemCidade>(ORDEM_PADRAO.chave);
+  const [cidadeDir, setCidadeDir] = React.useState<DirecaoDeOrdem>(ORDEM_PADRAO.direcao);
   const [verTodasCidades, setVerTodasCidades] = React.useState(false);
 
   const [ano, mesNumero] = mes.split("-");
@@ -294,26 +298,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     participacao: cidadeModo === "dia" ? c.dia.participacaoPct : c.participacaoPct,
   }));
   const semCidade = comParticipacao.find((c) => c.semCidade) ?? null;
-  const cidadesRanqueadas = comParticipacao
-    .filter((c) => !c.semCidade)
-    .sort((a, b) => {
-      const valor = (c: (typeof comParticipacao)[number]) => {
-        if (cidadeOrdem === "pedidos") return c.pedidosPeriodo;
-        if (cidadeOrdem === "faturado") return c.faturadoPeriodo;
-        if (cidadeOrdem === "recebido") return c.recebidoPeriodo;
-        if (cidadeOrdem === "participacao") return c.participacao;
-        return c.clientesPeriodo;
-      };
-      const va = valor(a);
-      const vb = valor(b);
-      // Ausência (recebido sem título/clientes desconhecidos) vai para o fim
-      // em qualquer direção: não é zero.
-      if (va == null && vb == null) return a.cidade.localeCompare(b.cidade, "pt-BR");
-      if (va == null) return 1;
-      if (vb == null) return -1;
-      const diff = va - vb;
-      return cidadeDir === "asc" ? diff : -diff;
-    });
+  const cidadesRanqueadas = ordenarLinhasDeCidades(
+    comParticipacao.filter((c) => !c.semCidade),
+    cidadeOrdem,
+    cidadeDir,
+  );
   // Top-10 só quando há ranking de FATURAMENTO de verdade. Cidade sem nota
   // (faturado 0) não entra num "maior faturamento": cortar em 10 entre zeros
   // esconderia justamente as cidades que o operador precisa ver/corrigir.

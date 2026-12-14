@@ -39,6 +39,7 @@ function contexto(
     },
     orgId: "4bc721ce-157a-41b9-97ae-ba633650859c",
     senhaCertificado: senha,
+    competencia: "2026-12-14",
   };
 }
 
