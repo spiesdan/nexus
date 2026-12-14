@@ -39,6 +39,14 @@ class ServicoNfe
     /** `dup` no XSD do leiaute 4.00 — espelho de `MAX_DUPLICATAS`. */
     private const MAX_DUPLICATAS = 120;
 
+    /**
+     * cAtivSN 05–09 (NT 2026.005) são de SERVIÇO; NF-e de mercadoria não os
+     * usa. Espelho de `CATIVSN_DE_SERVICO` em lib/fiscal/rtc.ts — mudou lá,
+     * muda aqui. `tests/unit/fiscal-sidecar-cativsn.test.ts` reprova se as
+     * duas listas divergirem.
+     */
+    private const CATIVSN_DE_SERVICO = ['05', '06', '07', '08', '09'];
+
     /** @var array<string,mixed> */
     private array $config;
     /** @var array<string,mixed> */
@@ -133,7 +141,7 @@ class ServicoNfe
             $tools = new Tools($this->montarConfigTools(), $cert);
             $tools->model(55);
 
-            $make = new Make('PL_010');
+            $make = new Make('PL_010h');
             $this->montarNFe($make);
             $xml = $make->montaNFe();
             // O render() do sped-nfe engole a exceção em getErrors(): preenchimento
@@ -146,8 +154,8 @@ class ServicoNfe
                 return ['ok' => false, 'codigo' => 'VALIDACAO', 'mensagem' => 'Montagem do XML não produziu nada (Make::render sem saída).'];
             }
             try {
-                // signNFe assina E valida contra schemes/PL_010_V1.30/nfe_v4.00.xsd
-                // (o PL_010 é o que tem IBS/CBS): XML fora do leiaute volta como
+                // signNFe assina E valida contra schemes/PL_010h/nfe_v4.00.xsd
+                // (o PL_010h é o que tem IBS/CBS e cAtivSN): XML fora do leiaute volta como
                 // exceção nomeando o campo.
                 $xmlAssinado = $tools->signNFe($xml);
             } catch (\Throwable $e) {
@@ -298,7 +306,7 @@ class ServicoNfe
     public function previa(): array
     {
         try {
-            $make = new Make('PL_010');
+            $make = new Make('PL_010h');
             $this->montarNFe($make);
             $xml = $make->montaNFe();
             $erros = $make->getErrors();
@@ -582,6 +590,25 @@ class ServicoNfe
         }
     }
 
+    /**
+     * O cAtivSN pode sair numa NF-e de mercadoria? `null` = sim; a frase = não.
+     *
+     * Mesmas palavras de `motivoCativsnRecusado` em lib/fiscal/rtc.ts. Dois
+     * dígitos NÃO bastam: sem esta recusa o 05 atravessava a prévia e só caía
+     * no `schemaValidate` do XSD, com erro de schema em vez da frase.
+     */
+    private function motivoCativsnRecusado(string $codigo): ?string
+    {
+        if (in_array($codigo, self::CATIVSN_DE_SERVICO, true)) {
+            return 'cAtivSN ' . $codigo
+                . ' é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)';
+        }
+        if (preg_match('/^[0-9]{2}$/', $codigo) !== 1) {
+            return 'cAtivSN (2 dígitos)';
+        }
+        return null;
+    }
+
     private function validar(): ?string
     {
         // Responsável técnico: obrigatório (rejeição 972) e com CNPJ diferente
@@ -616,12 +643,60 @@ class ServicoNfe
             return 'Ao menos 1 item é obrigatório.';
         }
         $crt = (string)$this->config['crt'];
+        $rtcCfg = is_array($this->config['rtc'] ?? null) ? $this->config['rtc'] : null;
+        $rtcLigadoNoPayload = $rtcCfg !== null && ($rtcCfg['incluir'] ?? true) !== false;
+        if ($rtcLigadoNoPayload) {
+            $rtcModo = (string)($rtcCfg['modo'] ?? '');
+            if (!in_array($rtcModo, ['simples', 'regular'], true)) {
+                return 'config.rtc.modo deve ser simples ou regular quando o RTC está ligado.';
+            }
+            $motivoCativsnCfg = $this->motivoCativsnRecusado((string)($rtcCfg['cativsn'] ?? ''));
+            if ($motivoCativsnCfg !== null) {
+                return 'config.rtc.cativsn: ' . $motivoCativsnCfg
+                    . '. É obrigatório quando o RTC está ligado.';
+            }
+            if (preg_match('/^[0-9]{3}$/', (string)($rtcCfg['cst'] ?? '')) !== 1
+                || preg_match('/^[0-9]{6}$/', (string)($rtcCfg['cclass_trib'] ?? '')) !== 1) {
+                return 'config.rtc.cst (3 dígitos) e cclass_trib (6 dígitos) são obrigatórios quando o RTC está ligado.';
+            }
+        }
         foreach ($this->itens as $i => $item) {
             if (empty($item['codigo']) || empty($item['descricao']) || empty($item['quantidade'])) {
                 return 'Item ' . ($i + 1) . ': codigo, descricao e quantidade são obrigatórios.';
             }
             if (($crt === '2' || $crt === '3') && (empty($item['cst']) || !isset($item['aliquota_pct']))) {
                 return 'Item ' . ($i + 1) . ': CRT 2/3 exige cst e aliquota_pct — sem isso, recuso em vez de chutar alíquota.';
+            }
+            if (!empty($item['cst_ibscbs']) && preg_match('/^[0-9]{3}$/', (string)$item['cst_ibscbs']) !== 1) {
+                return 'Item ' . ($i + 1) . ': cst_ibscbs tem 3 dígitos.';
+            }
+            if (!empty($item['cclass_trib']) && preg_match('/^[0-9]{6}$/', (string)$item['cclass_trib']) !== 1) {
+                return 'Item ' . ($i + 1) . ': cclass_trib tem 6 dígitos.';
+            }
+            // cAtivSN do item (NT 2026.005): o valor vence o da configuração, e
+            // a regra é a mesma dos dois lados — formato E faixa (05–09 é
+            // serviço). Quem nomeia o item na tela é o app; aqui a frase é a
+            // mesma para a prévia não divergir do que a API recusa.
+            $cativsnItem = $item['cativsn'] ?? null;
+            if ($cativsnItem !== null && $cativsnItem !== '') {
+                $motivoCativsnItem = $this->motivoCativsnRecusado((string)$cativsnItem);
+                if ($motivoCativsnItem !== null) {
+                    return 'Item ' . ($i + 1) . ': ' . $motivoCativsnItem . '.';
+                }
+            }
+            if (
+                !empty($item['cst_ibscbs']) && !empty($item['cclass_trib'])
+                && substr((string)$item['cclass_trib'], 0, 3) !== (string)$item['cst_ibscbs']
+            ) {
+                return 'Item ' . ($i + 1) . ': cClassTrib e CST do IBS/CBS não combinam (os 3 primeiros dígitos do cClassTrib são o CST).';
+            }
+            if ($rtcLigadoNoPayload && (string)($rtcCfg['modo'] ?? '') === 'regular') {
+                $cstDoItem = (string)($item['cst_ibscbs'] ?? $rtcCfg['cst'] ?? '');
+                if (str_starts_with($cstDoItem, '200')
+                    && (empty($item['p_red_ibs']) || empty($item['p_red_cbs']))) {
+                    return 'Item ' . ($i + 1) . ': CST ' . $cstDoItem
+                        . ' é de alíquota reduzida e p_red_ibs/p_red_cbs (percentual de redução) não foi informado.';
+                }
             }
         }
         if ((int)($this->pedido['numero_nota'] ?? 0) < 1) {
@@ -810,7 +885,7 @@ class ServicoNfe
             'crt' => (string)($c['crt'] ?? ''),
             // O campo é `schemes` (plural) no config.schema e define qual pasta
             // de XSD o signNFe() usa. PL_009_V4 é a que acompanha a v5.x.
-            'schemes' => 'PL_010_V1.30',
+            'schemes' => 'PL_010h',
             'versao' => '4.00',
         ]);
     }
@@ -833,6 +908,41 @@ class ServicoNfe
         $vProd = $this->somaDosProdutos();
         $vNF = round($vProd + $frete, 2);
         $devolucao = $this->isDevolucao();
+
+        // GUARDA DE 2027 — o grupo de transição de 2026 (cClassTrib 000001,
+        // IBS-UF 0,10% e CBS 0,90%) NÃO atravessa a virada. A partir de
+        // 2027-01-01, sem RTC/cAtivSN configurado, a nota sai SEM o grupo
+        // IBSCBS: o cliente fica sem crédito, mas não há tributo errado.
+        // O app manda `ibscbs_incluir`/`rtc_configurado`; a data é a última
+        // palavra para uma nota emitida com app antigo. Ela vem do payload
+        // (`data_competencia`), já calculada em America/Sao_Paulo — o
+        // `date()` do contêiner é UTC e virava o dia às 21h de Brasília.
+        $competencia = is_string($c['data_competencia'] ?? null)
+            ? trim((string)$c['data_competencia'])
+            : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $competencia) !== 1) {
+            // Payload antigo, sem a chave: o relógio local é a última palavra.
+            // Com `TZ=America/Sao_Paulo` no compose, é o mesmo dia civil.
+            $competencia = date('Y-m-d');
+        }
+        $incluirIbsCbs = ($c['ibscbs_incluir'] ?? true)
+            && ($competencia < '2027-01-01' || !empty($c['rtc_configurado']));
+        if (!$incluirIbsCbs) {
+            error_log(json_encode([
+                'worker' => 'fiscal-sidecar',
+                'evento' => 'ibscbs_omitido',
+                'competencia' => $competencia,
+                'motivo' => 'competencia >= 2027-01-01 sem RTC configurado',
+            ]));
+        }
+        // ── RTC (reforma): configuração vinda do app ────────────────────────
+        // `rtc` ausente = payload antigo (comportamento de 2026 mantido).
+        // `incluir: false` = ordem explícita de NÃO escrever o grupo. O
+        // `incluirIbsCbs` acima continua valendo: a data é a última palavra
+        // mesmo quando o app (ou um payload manual) manda incluir.
+        $rtc = is_array($c['rtc'] ?? null) ? $c['rtc'] : null;
+        $rtcIncluir = $incluirIbsCbs && ($rtc === null || ($rtc['incluir'] ?? true) !== false);
+        $rtcModo = $rtcIncluir ? (string)($rtc['modo'] ?? '') : '';
 
         $make->taginfNFe((object)['versao' => '4.00']);
         // idDest é FUNÇÃO do destino, não escolha de quem chama: 1 = operação
@@ -905,6 +1015,9 @@ class ServicoNfe
             'CNPJ' => preg_replace('/\D/', '', (string)$c['cnpj']),
             'IE' => preg_replace('/\D/', '', (string)$c['ie']),
             'CRT' => (string)$c['crt'],
+            // Só o Simples com regime regular informa este grupo (NT 2026.005):
+            // "1". Simples no DAS não informa a tag.
+            'tpRegimeIBSCBS' => ($rtcModo === 'regular') ? '1' : null,
         ]);
         $make->tagenderEmit((object)[
             'xLgr' => $this->limitar((string)($c['logradouro'] ?? ''), 60),
@@ -938,9 +1051,21 @@ class ServicoNfe
                 'motivo' => 'competencia >= 2027-01-01 sem RTC configurado',
             ]));
         }
+        $cativsn = ($rtcIncluir && ($crt === '1' || $crt === '2') && !empty($rtc['cativsn']))
+            ? (string)$rtc['cativsn']
+            : null;
         $n = 0;
         foreach ($this->itens as $item) {
             $n++;
+            // cAtivSN é do item: mercadoria (01) e não tributável (90) podem
+            // conviver na mesma nota. O código do item vence; o da
+            // configuração é o padrão de quem não tem código próprio. Sem RTC
+            // no payload não há gTribSN, então também não há cAtivSN.
+            $cativsnDoItem = $cativsn;
+            if ($cativsn !== null && isset($item['cativsn'])
+                && preg_match('/^[0-9]{2}$/', (string)$item['cativsn']) === 1) {
+                $cativsnDoItem = (string)$item['cativsn'];
+            }
             $qtd = (float)$item['quantidade'];
             $unit = ((float)($item['preco_cents'] ?? 0)) / 100;
             $descPct = (float)($item['desconto_pct'] ?? 0);
@@ -965,6 +1090,10 @@ class ServicoNfe
                 'qTrib' => $this->moeda($qtd, 4),
                 'vUnTrib' => $this->moeda($unitLiquido),
                 'indTot' => '1',
+                // cAtivSN (NT 2026.005) só existe para CRT 1/2 com RTC; fora
+                // disso a chave não é nem enviada — nulo no leiaute é campo
+                // presente.
+                'cAtivSN' => $cativsnDoItem,
             ]);
             if ($crt === '1') {
                 // Simples Nacional: CSOSN do item, sem destaque de ICMS.
@@ -990,25 +1119,109 @@ class ServicoNfe
             // IPI não tributado (CST 53), como no XML autorizado do emissor
             // anterior — o Simples não destaca IPI, mas o grupo vai no leiaute.
             $make->tagIPI((object)['item' => $n, 'cEnq' => '999', 'CST' => '53']);
-            // IBS/CBS da transição de 2026, iguais aos do XML autorizado:
-            // CST 000, cClassTrib 000001, IBS-UF 0,10% e CBS 0,90% (IBS-Mun 0).
-            // Valores por item e o totalizador é somado pelo próprio Make.
-            if ($incluirIbsCbs) {
-                $vIbsUf = round($vItem * 0.001, 2);
-                $vCbs = round($vItem * 0.009, 2);
+            // ── IBS/CBS do item ────────────────────────────────────────────
+            // O item vence o padrão da empresa: higiene (200035) e venda
+            // comum (000001) convivem na mesma nota. Sem RTC (`rtcModo`
+            // vazio) e competência de 2026, sai o grupo de teste, como antes.
+            if (!$rtcIncluir) {
+                // 2027 sem RTC: sem grupo. Melhor sem crédito do que com
+                // alíquota errada — a decisão é da data, e o app já avisou.
+                continue;
+            }
+            $cstItem = !empty($item['cst_ibscbs'])
+                ? (string)$item['cst_ibscbs']
+                : (string)($rtc['cst'] ?? '');
+            $cclassItem = !empty($item['cclass_trib'])
+                ? (string)$item['cclass_trib']
+                : (string)($rtc['cclass_trib'] ?? '');
+            if ($rtcModo === 'simples') {
+                // Simples no DAS: CST/cClassTrib do contador + gTribSN com a
+                // alíquota efetiva (pIBSSN/pCBSSN). Não vai gIBSCBS: o IBS/CBS
+                // do Simples é o do DAS, não o do regime regular.
+                $pIbsSn = (float)($rtc['p_ibs_sn'] ?? 0);
+                $pCbsSn = (float)($rtc['p_cbs_sn'] ?? 0);
                 $make->tagIBSCBS((object)[
                     'item' => $n,
-                    'CST' => '000',
-                    'cClassTrib' => '000001',
-                    'vBC' => $this->moeda($vItem),
-                    'gIBSUF_pIBSUF' => '0.10',
-                    'gIBSUF_vIBSUF' => $this->moeda($vIbsUf),
-                    'gIBSMun_pIBSMun' => '0.00',
-                    'gIBSMun_vIBSMun' => '0.00',
-                    'gCBS_pCBS' => '0.90',
-                    'gCBS_vCBS' => $this->moeda($vCbs),
+                    'CST' => $cstItem,
+                    'cClassTrib' => $cclassItem,
                 ]);
+                // pIBSSN 0 é valor legítimo (6ª faixa do Anexo I): o grupo vai
+                // SEMPRE, inclusive com valor zero. O `taggTribSN` do pin
+                // acumula os totais sem condicionar a zero (rejeição 1275).
+                $make->taggTribSN((object)[
+                    'item' => $n,
+                    'pIBSSN' => $this->moeda($pIbsSn, 4),
+                    'vIBSSN' => $this->moeda(round($vItem * $pIbsSn / 100, 2)),
+                    'pCBSSN' => $this->moeda($pCbsSn, 4),
+                    'vCBSSN' => $this->moeda(round($vItem * $pCbsSn / 100, 2)),
+                ]);
+                continue;
             }
+            if ($rtcModo === 'regular') {
+                // Simples que optou pelo regime regular: gIBSCBS completo, com
+                // as alíquotas configuradas (nada de 0,10/0,90 de teste).
+                $pUf = (float)($rtc['p_ibs_uf'] ?? 0);
+                $pMun = (float)($rtc['p_ibs_mun'] ?? 0);
+                $pCbs = (float)($rtc['p_cbs'] ?? 0);
+
+                // Redução de alíquota do item (0382). O CST 200 significa
+                // "alíquota reduzida": sem o percentual, o `gRed` não vai e o
+                // destinatário calcula crédito cheio sobre uma operação
+                // reduzida — por isso aqui é 422, e não silêncio.
+                $pRedIbs = $this->reducao($item['p_red_ibs'] ?? null);
+                $pRedCbs = $this->reducao($item['p_red_cbs'] ?? null);
+                if (str_starts_with($cstItem, '200') && ($pRedIbs === null || $pRedCbs === null)) {
+                    // `validar()` já recusa isto antes do certificado; aqui é a
+                    // última barreira para um payload montado fora do app.
+                    throw new \RuntimeException(
+                        "Item $n: CST $cstItem é de alíquota reduzida e o percentual "
+                        . "de redução (p_red_ibs/p_red_cbs) não foi informado."
+                    );
+                }
+
+                $stdIbs = (object)[
+                    'item' => $n,
+                    'CST' => $cstItem,
+                    'cClassTrib' => $cclassItem,
+                    'vBC' => $this->moeda($vItem),
+                    'gIBSUF_pIBSUF' => $this->moeda($pUf, 4),
+                    'gIBSUF_vIBSUF' => $this->moeda(round($vItem * $pUf / 100, 2)),
+                    'gIBSMun_pIBSMun' => $this->moeda($pMun, 4),
+                    'gIBSMun_vIBSMun' => $this->moeda(round($vItem * $pMun / 100, 2)),
+                    'gCBS_pCBS' => $this->moeda($pCbs, 4),
+                    'gCBS_vCBS' => $this->moeda(round($vItem * $pCbs / 100, 2)),
+                ];
+                // `pAliqEfet` é a alíquota que SOBRA depois da redução — não é
+                // a alíquota cheia. 60% de redução sobre 10% = 4% efetivo.
+                if ($pRedIbs !== null) {
+                    $stdIbs->{'gIBSUF_pRedAliq'} = $this->moeda($pRedIbs, 4);
+                    $stdIbs->{'gIBSUF_pAliqEfet'} = $this->moeda($pUf * (100 - $pRedIbs) / 100, 4);
+                    $stdIbs->{'gIBSMun_pRedAliq'} = $this->moeda($pRedIbs, 4);
+                    $stdIbs->{'gIBSMun_pAliqEfet'} = $this->moeda($pMun * (100 - $pRedIbs) / 100, 4);
+                }
+                if ($pRedCbs !== null) {
+                    $stdIbs->{'gCBS_pRedAliq'} = $this->moeda($pRedCbs, 4);
+                    $stdIbs->{'gCBS_pAliqEfet'} = $this->moeda($pCbs * (100 - $pRedCbs) / 100, 4);
+                }
+                $make->tagIBSCBS($stdIbs);
+                continue;
+            }
+            // Payload sem RTC e competência de 2026: grupo de teste, igual ao
+            // XML autorizado do emissor anterior (CST 000, 000001, 0,10%/0,90%).
+            $vIbsUf = round($vItem * 0.001, 2);
+            $vCbs = round($vItem * 0.009, 2);
+            $make->tagIBSCBS((object)[
+                'item' => $n,
+                'CST' => '000',
+                'cClassTrib' => '000001',
+                'vBC' => $this->moeda($vItem),
+                'gIBSUF_pIBSUF' => '0.10',
+                'gIBSUF_vIBSUF' => $this->moeda($vIbsUf),
+                'gIBSMun_pIBSMun' => '0.00',
+                'gIBSMun_vIBSMun' => '0.00',
+                'gCBS_pCBS' => '0.90',
+                'gCBS_vCBS' => $this->moeda($vCbs),
+            ]);
         }
 
         // Totais: o Make já soma vProd/vBC/vICMS a partir das tags de item e
@@ -1018,8 +1231,10 @@ class ServicoNfe
         // construção, e não por dois arredondamentos paralelos.
         $make->tagICMSTot((object)['vFrete' => $this->moeda($frete)]);
         // Total do IBS/CBS: o Make somou cada item em `stdIBSCBSTot`; aqui o
-        // grupo é escrito no `<total>`, como no XML do emissor anterior.
-        if ($incluirIbsCbs) {
+        // grupo é escrito no `<total>`. Com gTribSN a 0% (6ª faixa), o
+        // acumulador do pin soma zero sem descartar o grupo — que é o caso da
+        // rejeição 1275 que o commit 65f45b2 corrige.
+        if ($rtcIncluir) {
             $make->tagIBSCBSTot((object)[]);
         }
 
@@ -1315,6 +1530,25 @@ class ServicoNfe
     }
 
     /** Dinheiro no leiaute da NF-e: ponto como separador, N casas. */
+    /**
+     * Percentual de redução do item (`p_red_ibs`/`p_red_cbs`).
+     *
+     * `null` = não informado (sem redução). `0` não reduz nada, e o `gRed` com
+     * pRedAliq 0 é ruído — tratamos como "sem redução". Fora da faixa 0-99,99 é
+     * erro de cadastro e vira 422 no chamador, nunca número truncado.
+     */
+    private function reducao(mixed $valor): ?float
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+        $n = (float)$valor;
+        if ($n <= 0 || $n >= 100) {
+            return null;
+        }
+        return $n;
+    }
+
     private function moeda(float $v, int $casas = 2): string
     {
         return number_format($v, $casas, '.', '');

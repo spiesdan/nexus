@@ -1,6 +1,19 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { caminhoDoCertificadoNoSidecar } from "@/lib/fiscal/certificado";
+import { classificacaoDoNcm } from "@/lib/fiscal/classificacao-por-ncm";
 import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
 import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
+import { competenciaDoMesDoDia } from "@/lib/fiscal/rtc-aliquotas";
+import {
+  motivoCativsnRecusado,
+  rtcDaConfig,
+  rtcDeTesteEm2027,
+  rtcParaPayload,
+  type AliquotaSnDoMes,
+  type RtcDaEmissao,
+  type RtcNoPayload,
+} from "@/lib/fiscal/rtc";
 import type { ExtrasFiscais } from "@/lib/schemas/fiscal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
@@ -52,6 +65,11 @@ export interface EmitenteSped {
    * da nota; vazio/inválido cai no padrão do produto.
    */
   timezone?: string | null;
+  /**
+   * RTC configurado pelo contador (modo, cAtivSN, CST/cClassTrib, alíquotas).
+   * `null` = não configurado — em 2026 sai o grupo de teste; em 2027, sem grupo.
+   */
+  rtc?: RtcDaEmissao | null;
 }
 
 export interface ItemSped {
@@ -63,6 +81,14 @@ export interface ItemSped {
   quantidade: number;
   preco_cents: number;
   desconto_pct: number;
+  /** CST/cClassTrib do item; ausente = a classificação pelo NCM. */
+  cst_ibscbs?: string | null;
+  cclass_trib?: string | null;
+  /** Redução de alíquota do item, em % (0-99,99). Só no regime regular. */
+  p_red_ibs?: number | null;
+  p_red_cbs?: number | null;
+  /** cAtivSN do item (NT 2026.005); ausente = o da configuração fiscal. */
+  cativsn?: string | null;
 }
 
 export interface PayloadSped {
@@ -109,7 +135,7 @@ export function montarPayloadSped(
   itens: ItemSped[],
   extras?: ExtrasFiscais | null,
   /** Competência da nota e se o RTC/cAtivSN já está configurado (guarda de 2027). */
-  opcoes: { dataCompetencia?: string; rtcConfigurado?: boolean } = {},
+  opcoes: { dataCompetencia?: string } = {},
 ): ProntoSped | FaltaSped {
   if (!emitente.emitente_documento)
     return { ok: false, falta: "CNPJ do emitente (configuração fiscal)" };
@@ -143,6 +169,15 @@ export function montarPayloadSped(
 
   for (const item of itens) {
     if (!item.ncm) return { ok: false, falta: `NCM do produto "${item.descricao}"` };
+    // O cAtivSN do item vence o da configuração, mas precisa ser de mercadoria:
+    // 05–09 são de serviço. A mensagem nomeia o item para a pessoa saber onde
+    // corrigir, em vez de a nota sair com um código que o emissor não sustenta.
+    if (item.cativsn != null && item.cativsn !== "") {
+      const motivoCativsn = motivoCativsnRecusado(item.cativsn);
+      if (motivoCativsn) {
+        return { ok: false, falta: `Item "${item.descricao}": ${motivoCativsn}` };
+      }
+    }
   }
 
   // O local de entrega é um TLocal: o leiaute exige CNPJ ou CPF no grupo, e
@@ -168,10 +203,20 @@ export function montarPayloadSped(
   const competencia =
     opcoes.dataCompetencia ??
     competenciaDaEmissao(new Date(), emitente.uf, emitente.timezone);
+  // O grupo de teste de 2026 não atravessa a virada, nem "configurado": a
+  // recusa é pela competência, na camada pura, e o payload a repete aqui para
+  // que um chamador manual (ou versão antiga) não a contorne.
+  const rtcValido =
+    emitente.rtc && !rtcDeTesteEm2027(emitente.rtc, competencia) ? emitente.rtc : null;
   const decisaoIbsCbs = decidirIbsCbsDaCompetencia({
     dataCompetencia: competencia,
-    rtcConfigurado: opcoes.rtcConfigurado ?? false,
+    rtcConfigurado: rtcValido != null,
   });
+  const rtcNoPayload: RtcNoPayload | null = rtcValido
+    ? rtcParaPayload(rtcValido)
+    : decisaoIbsCbs.incluir
+      ? null
+      : { incluir: false };
 
   return {
     ok: true,
@@ -186,7 +231,8 @@ export function montarPayloadSped(
         ibscbs_aviso: decisaoIbsCbs.aviso,
         // O sidecar exige esta chave para saber que o RTC existe. Sem ela,
         // a partir de 2027 ele omite SEMPRE, mesmo quando o app manda incluir.
-        rtc_configurado: opcoes.rtcConfigurado ?? false,
+        rtc_configurado: rtcValido != null,
+        rtc: rtcNoPayload,
         ambiente: emitente.ambiente,
         serie: emitente.serie,
         cnpj: emitente.emitente_documento,
@@ -213,16 +259,36 @@ export function montarPayloadSped(
         indicador_ie: pedido.indicador_ie ?? "9",
         frete_cents: pedido.frete_cents,
       },
-      itens: itens.map((i) => ({
-        codigo: i.codigo,
-        descricao: i.descricao,
-        ncm: i.ncm,
-        cfop: i.cfop,
-        unidade: i.unidade ?? "UN",
-        quantidade: i.quantidade,
-        preco_cents: i.preco_cents,
-        desconto_pct: i.desconto_pct,
-      })),
+      itens: itens.map((i) => {
+        // O item vence o padrão da empresa. A classificação explícita (cadastro
+        // ou ajuste da nota) manda; sem ela, a lista fechada por NCM decide —
+        // 200035 nos 7 NCMs do Anexo VIII, 000001 em todo o resto. A redução
+        // de 60% acompanha o 200035 quando o item não traz o percentual.
+        const classificacao =
+          i.cst_ibscbs && i.cclass_trib
+            ? { cst: i.cst_ibscbs, cclassTrib: i.cclass_trib, reducao: null as number | null }
+            : classificacaoDoNcm(i.ncm);
+        const reducaoPadrao = classificacao.cclassTrib === "200035" ? 60 : null;
+        return {
+          codigo: i.codigo,
+          descricao: i.descricao,
+          ncm: i.ncm,
+          cfop: i.cfop,
+          unidade: i.unidade ?? "UN",
+          quantidade: i.quantidade,
+          preco_cents: i.preco_cents,
+          desconto_pct: i.desconto_pct,
+          cst_ibscbs: classificacao.cst,
+          cclass_trib: classificacao.cclassTrib,
+          p_red_ibs: i.p_red_ibs ?? reducaoPadrao,
+          p_red_cbs: i.p_red_cbs ?? reducaoPadrao,
+          // O código vai RESOLVIDO por item: o do cadastro vence, e o da
+          // configuração é o padrão de quem não tem código próprio. O leiaute
+          // põe o cAtivSN dentro do gTribSN de cada item, então mercadoria e
+          // não tributável convivem na mesma nota.
+          cativsn: i.cativsn ?? rtcNoPayload?.cativsn ?? null,
+        };
+      }),
       extras: extrasParaOSidecar,
     },
   };
@@ -241,18 +307,44 @@ export interface ContextoSped {
    * um dia gravou.
    */
   orgId: string;
+  /**
+   * Competência da nota (`YYYY-MM-DD`) no fuso da organização, resolvida uma
+   * única vez a partir do instante da emissão.
+   *
+   * O drain passa este valor no payload; nenhuma etapa do S2 pergunta a hora
+   * de novo. É o que impede a nota das 23h30 de 31/12 de virar 2027 no meio do
+   * caminho.
+   */
+  competencia: string;
 }
 
-/** Lê config + senha (decifrada) com admin client. Fonte confiável: org do JWT. */
-export async function carregarContextoSped(orgId: string): Promise<ContextoSped | null> {
-  const admin = createAdminClient();
+/**
+ * Lê config + senha (decifrada) com admin client. Fonte confiável: org do JWT.
+ *
+ * `instante` é o momento da EMISSÃO (o drain captura um só e reaproveita);
+ * `dataCompetencia` existe para um chamador que já tenha resolvido o dia no
+ * fuso da UF. Sem nenhum dos dois, o relógio é lido aqui — e só aqui.
+ * `admin` é injetável para o teste da consulta da alíquota com admin falso;
+ * em produção é o service role.
+ */
+export async function carregarContextoSped(
+  orgId: string,
+  opcoes?: {
+    instante?: Date;
+    dataCompetencia?: string | null;
+    admin?: SupabaseClient;
+  },
+): Promise<ContextoSped | null> {
+  const admin = opcoes?.admin ?? createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin
       .from("fiscal_settings")
       .select(
         "serie, natureza_operacao, cfop_padrao, emitente_documento, ie, crt, " +
           "logradouro, numero_end, bairro, municipio, codigo_municipio, uf, cep, ambiente, provedor, " +
-          "certificado_path, certificado_senha_encrypted",
+          "certificado_path, certificado_senha_encrypted, " +
+          "rtc_modo, rtc_cativsn, rtc_cst, rtc_cclass_trib, " +
+          "rtc_p_ibs_uf, rtc_p_ibs_mun, rtc_p_cbs",
       )
       .eq("organization_id", orgId)
       .maybeSingle(),
@@ -282,14 +374,62 @@ export async function carregarContextoSped(orgId: string): Promise<ContextoSped 
     display_name: string | null;
     timezone: string | null;
   } | null;
+  const fuso = organizacao?.timezone ?? null;
+  // O instante da emissão vem de cima; a data é o dia civil da UF DO
+  // EMITENTE (mesma base do `dhEmi`), com `organizations.timezone` só como
+  // fallback quando a UF falta. A competência resolvida acompanha o contexto:
+  // a busca da alíquota e a guarda de 2027 usam ESTE valor, sem segunda
+  // leitura de relógio.
+  const competencia =
+    opcoes?.dataCompetencia && /^\d{4}-\d{2}-\d{2}$/.test(opcoes.dataCompetencia)
+      ? opcoes.dataCompetencia
+      : competenciaDaEmissao(
+          opcoes?.instante ?? new Date(),
+          (emitente as { uf?: string | null }).uf,
+          fuso,
+        );
+  const competenciaDoMesDaNota = competenciaDoMesDoDia(competencia);
+
+  // A alíquota do Simples é a EFETIVA do mês: sai do RBT12 e do anexo, e muda
+  // todo mês. Buscar a linha da competência é o que impede a nota de janeiro
+  // de sair com a alíquota de dezembro. Sem linha, `rtcDaConfig` devolve null
+  // e a nota de 2027 sai sem o grupo (a decisão segura), nunca com a antiga.
+  let aliquotaDoMes: AliquotaSnDoMes | null = null;
+  const cfgRtc = emitente as unknown as { rtc_modo?: string | null };
+  if (cfgRtc.rtc_modo === "simples" && competenciaDoMesDaNota) {
+    const { data: linha } = await admin
+      .from("fiscal_rtc_aliquotas_sn")
+      .select("competencia, p_ibs_sn, p_cbs_sn")
+      .eq("organization_id", orgId)
+      .eq("competencia", competenciaDoMesDaNota)
+      .maybeSingle();
+    if (linha) {
+      aliquotaDoMes = {
+        competencia: (linha as { competencia: string }).competencia,
+        pIbsSn: Number((linha as { p_ibs_sn: number }).p_ibs_sn),
+        pCbsSn: Number((linha as { p_cbs_sn: number }).p_cbs_sn),
+      };
+    }
+  }
+
   return {
     emitente: {
       ...(emitente as unknown as EmitenteSped),
       razao_social:
         organizacao?.legal_name?.trim() || organizacao?.display_name?.trim() || null,
-      timezone: organizacao?.timezone ?? null,
+      timezone: fuso,
+      // As colunas `rtc_*` são planas no banco; o contrato do emissor usa um
+      // bloco só. `rtcDaConfig` devolve `null` quando a configuração está
+      // incompleta — e a nota de 2027 então sai sem o grupo, nunca com
+      // alíquota parcial ou com o grupo de teste de 2026.
+      rtc: rtcDaConfig(
+        emitente as unknown as Parameters<typeof rtcDaConfig>[0],
+        aliquotaDoMes,
+        competencia,
+      ),
     },
     senhaCertificado: senha,
     orgId,
+    competencia,
   };
 }

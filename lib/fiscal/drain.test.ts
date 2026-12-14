@@ -529,6 +529,9 @@ describe("processarJob — competência pela UF do emitente na fiação", () => 
       },
       senhaCertificado: "senha",
       orgId: "org-1",
+      // O S2 moveu a resolução para o contexto: o drain usa ESTE valor e não
+      // relê o relógio. AM em 03h30Z é 31/12/2026; São Paulo seria 01/01/2027.
+      competencia: "2026-12-31",
     });
     dubles.carregarDestinatario.mockResolvedValue({
       nome: "Cliente",

@@ -17,15 +17,19 @@ RUN apt-get update && apt-get install -y \
     libwebp-dev \
     unzip \
   && docker-php-ext-configure gd --with-jpeg --with-webp \
-  && docker-php-ext-install -j$(nproc) soap mbstring dom xml zip gd \
+  && docker-php-ext-install -j$(nproc) soap mbstring dom xml zip gd bcmath \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
-COPY composer.json ./
-# Sem composer.lock de propósito: o lock do OPERADOR (gerado no primeiro build
-# na VPS dele) é o que vale — travar versão daqui envelhece na primeira NT nova.
+# `composer.lock` é versionado DE PROPÓSITO: o `sped-nfe` está pinado por
+# commit (`dev-master#65f45b2599c2`), porque não existe release com `gTribSN`/
+# `cAtivSN`/`tpRegimeIBSCBS` (NT 2026.005) e o commit de 05/12/2026 corrige o
+# grupo de totais com `vIBSSN` zero (rejeição 1275, 6ª faixa do Anexo I).
+# Sem lock, o `composer install` resolveria `dev-master` de novo a cada build e
+# o XML mudaria sem ninguém tocar no código.
+COPY composer.json composer.lock ./
 RUN composer install --no-dev --prefer-dist --no-interaction
 
 COPY public/ ./public/
