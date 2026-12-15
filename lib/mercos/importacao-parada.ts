@@ -55,6 +55,7 @@ export interface RunDaImportacao {
   orders_new: number;
   created_at?: string | null;
   summary?: Record<string, unknown> | null;
+  errors?: unknown;
 }
 
 export interface AvaliacaoDaImportacao {
@@ -64,6 +65,18 @@ export interface AvaliacaoDaImportacao {
   maiorLista: number;
   pendentes: number;
   runsSemNovos: number;
+  contaBloqueada: boolean;
+}
+
+const MOTIVO_CONTA_BLOQUEADA = "mercos_conta_bloqueada";
+
+function bloqueioDePagamentoNoErro(run: RunDaImportacao | undefined): boolean {
+  if (!run?.errors) return false;
+  try {
+    return JSON.stringify(run.errors).includes(MOTIVO_CONTA_BLOQUEADA);
+  } catch {
+    return false;
+  }
 }
 
 function inteiro(valor: unknown): number | null {
@@ -119,6 +132,7 @@ export function avaliarImportacaoParada(
       maiorLista: 0,
       pendentes: 0,
       runsSemNovos: 0,
+      contaBloqueada: false,
     };
   }
 
@@ -144,10 +158,20 @@ export function avaliarImportacaoParada(
     maiorLista,
     pendentes: 0,
     runsSemNovos,
+    contaBloqueada: false,
   };
 
   if (ultimaConcluida?.status === "error") {
-    return { ...base, parada: true, motivo: "A última importação do Mercos falhou." };
+    const contaBloqueada = bloqueioDePagamentoNoErro(ultimaConcluida);
+    return {
+      ...base,
+      parada: true,
+      contaBloqueada,
+      motivo: contaBloqueada
+        ? "A conta do Mercos está bloqueada temporariamente por pagamento não identificado; " +
+          "regularize os boletos em aberto no Mercos para retomar a importação."
+        : "A última importação do Mercos falhou.",
+    };
   }
 
   const criadaEm = Date.parse(maisRecente.created_at ?? "");

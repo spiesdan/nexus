@@ -136,3 +136,65 @@ describe("montarPedidosPdf — o bloco do cliente do impresso", () => {
     expect(p!.cliente.cidade).toBeNull();
   });
 });
+
+describe("montarPedidosPdf — volumes somados dos itens de cada pedido", () => {
+  function item(order_id: string, quantidade: unknown, indice = 0) {
+    return {
+      order_id,
+      produto_codigo: `P${indice}`,
+      produto_nome: "Produto de teste",
+      quantidade,
+      unidade: "UN",
+      preco_unit_cents: 1000,
+      desconto_pct: 0,
+      subtotal_cents: 1000,
+    };
+  }
+
+  it("um lote com somas diferentes guarda os volumes próprios de cada pedido", async () => {
+    const pedidos = await montarPedidosPdf(
+      fakeSupabase({
+        commercial_orders: [
+          pedidoCru({ id: "p1", numero: 1 }),
+          pedidoCru({ id: "p2", numero: 2 }),
+          pedidoCru({ id: "p3", numero: 3 }),
+        ],
+        commercial_order_items: [
+          item("p1", 2, 0),
+          item("p1", 3, 1),
+          ...Array.from({ length: 11 }, (_, i) => item("p2", 1, i)),
+        ],
+        contacts: [],
+        catalog_products: [],
+      }),
+      "org-1",
+      ["p1", "p2", "p3"],
+    );
+
+    expect(pedidos.map((p) => [p.numero, p.volumes])).toEqual([
+      [1, 5],
+      [2, 11],
+      [3, 0],
+    ]);
+  });
+
+  it("quantidade nula, negativa ou não numérica não entra na soma", async () => {
+    const [p] = await montarPedidosPdf(
+      fakeSupabase({
+        commercial_orders: [pedidoCru({ id: "p1", numero: 1 })],
+        commercial_order_items: [
+          item("p1", 4, 0),
+          item("p1", null, 1),
+          item("p1", -3, 2),
+          item("p1", "7", 3),
+          item("p1", Number.NaN, 4),
+        ],
+        contacts: [],
+        catalog_products: [],
+      }),
+      "org-1",
+      ["p1"],
+    );
+    expect(p!.volumes).toBe(4);
+  });
+});

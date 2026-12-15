@@ -32,6 +32,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { rotuloDoDocumento } from "./documento";
 import type { PedidoPdfCliente, PedidoPdfDados, PedidoPdfItem } from "./pedido-pdf";
+import { somarVolumes } from "./volumes";
 
 type ClienteServidor = Awaited<ReturnType<typeof createClient>>;
 
@@ -103,8 +104,17 @@ export async function montarPedidosPdf(
     carregarVendedores(linhas),
   ]);
 
-  return linhas.map(
-    (linha): PedidoPdfDados => ({
+  return linhas.map((linha): PedidoPdfDados => {
+    const itens = (itensPorPedido.get(linha.id) ?? []).map((item) => ({
+      produto_codigo: item.produto_codigo,
+      produto_nome: item.produto_nome,
+      quantidade: item.quantidade,
+      unidade: (item.product_id && unidadePorProduto.get(item.product_id)) || "UN",
+      preco_unit_cents: item.preco_unit_cents,
+      desconto_pct: item.desconto_pct,
+      subtotal_cents: item.subtotal_cents,
+    }));
+    return {
       numero: linha.numero,
       status: linha.status,
       subtotal_cents: linha.subtotal_cents,
@@ -117,17 +127,10 @@ export async function montarPedidosPdf(
       created_at: linha.created_at,
       cliente: clienteDe(linha, clientePorId.get(linha.contact_id ?? "")),
       vendedor_nome: nomeDeVendedor(linha, nomesDeVendedor),
-      itens: (itensPorPedido.get(linha.id) ?? []).map((item) => ({
-        produto_codigo: item.produto_codigo,
-        produto_nome: item.produto_nome,
-        quantidade: item.quantidade,
-        unidade: (item.product_id && unidadePorProduto.get(item.product_id)) || "UN",
-        preco_unit_cents: item.preco_unit_cents,
-        desconto_pct: item.desconto_pct,
-        subtotal_cents: item.subtotal_cents,
-      })),
-    }),
-  );
+      volumes: somarVolumes(itens),
+      itens,
+    };
+  });
 }
 
 function agruparItens(

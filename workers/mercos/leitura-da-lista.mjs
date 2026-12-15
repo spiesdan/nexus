@@ -21,6 +21,66 @@
 
 export const SELETOR_PAINEL_PEDIDOS = "#aba-pedidos-react-root";
 
+/**
+ * Conta do Mercos bloqueada temporariamente por pagamento não identificado.
+ *
+ * Medido em 14/12/2026 com a conta do dono: login funciona, mas `/pedidos/`
+ * (e `/clientes/`, `/indicadores/`) responde 302 para `/meu_plano/` com
+ * "Seu sistema foi bloqueado temporariamente porque não identificamos o seu
+ * pagamento". O painel de pedidos nunca renderiza; esperar o seletor por 60s
+ * só atrasa o diagnóstico. O bloqueio é externo: o dono precisa regularizar o
+ * boleto no Mercos — o coletor não tenta contornar nem repetir login.
+ */
+export const ERRO_CONTA_BLOQUEADA = "mercos_conta_bloqueada";
+export const AVISO_BLOQUEIO_PAGAMENTO = /bloqueado temporariamente|não identificamos o seu pagamento/i;
+const CAMINHO_MEU_PLANO = /(?:^|\/)meu_plano\/?$/;
+
+export function erroDeContaBloqueada() {
+  const err = new Error(
+    "mercos_conta_bloqueada: a conta do Mercos está bloqueada temporariamente por " +
+      "pagamento não identificado; o dono precisa regularizar os boletos em aberto no Mercos",
+  );
+  err.name = "ErroDeContaBloqueadaDoMercos";
+  err.codigo = ERRO_CONTA_BLOQUEADA;
+  err.motivo = "conta bloqueada temporariamente por pagamento não identificado";
+  return err;
+}
+
+export function ehUrlMeuPlano(url) {
+  try {
+    return CAMINHO_MEU_PLANO.test(new URL(String(url ?? "")).pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function ehBloqueioDePagamento({ url = "", texto = "" } = {}) {
+  return ehUrlMeuPlano(url) || AVISO_BLOQUEIO_PAGAMENTO.test(String(texto ?? ""));
+}
+
+async function textoDaPagina(pagina) {
+  try {
+    if (typeof pagina.locator === "function") {
+      const corpo = pagina.locator("body");
+      if (corpo && typeof corpo.innerText === "function") {
+        return await corpo.innerText({ timeout: 2_000 });
+      }
+    }
+    if (typeof pagina.evaluate === "function") {
+      return await pagina.evaluate(() => document.body?.innerText ?? "");
+    }
+  } catch {
+    // Texto é diagnóstico adicional; a URL /meu_plano/ já basta.
+  }
+  return "";
+}
+
+async function paginaBloqueada(pagina) {
+  const url = typeof pagina.url === "function" ? pagina.url() : "";
+  if (ehUrlMeuPlano(url)) return true;
+  return AVISO_BLOQUEIO_PAGAMENTO.test(await textoDaPagina(pagina));
+}
+
 /** Timeout da primeira tentativa, igual ao que já existia. */
 export const TIMEOUT_PAINEL_MS = 30_000;
 
@@ -61,9 +121,14 @@ export async function abrirPaginaDaLista(pagina, url, opcoes = {}) {
     const timeout = timeouts[i];
     try {
       await pagina.goto(url, { waitUntil: "domcontentloaded", timeout });
+      // A conta bloqueada redireciona /pedidos/ para /meu_plano/ antes de o
+      // painel existir: erro nomeado imediato, sem esperar nem retentar.
+      if (await paginaBloqueada(pagina)) throw erroDeContaBloqueada();
       await pagina.waitForSelector(SELETOR_PAINEL_PEDIDOS, { timeout });
       return { tentativas: i + 1 };
     } catch (err) {
+      if (err instanceof Error && err.codigo === ERRO_CONTA_BLOQUEADA) throw err;
+      if (await paginaBloqueada(pagina)) throw erroDeContaBloqueada();
       ultimoErro = err;
       const restam = i < timeouts.length - 1;
       if (restam) {

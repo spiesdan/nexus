@@ -13,9 +13,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
+  ERRO_CONTA_BLOQUEADA,
   SELETOR_PAINEL_PEDIDOS,
   TIMEOUT_PAINEL_MS,
   TIMEOUT_PAINEL_RETENTATIVA_MS,
@@ -29,9 +30,16 @@ const COLETOR = readFileSync(join(RAIZ, "workers/mercos/coletar.mjs"), "utf8");
 type OpcoesGoto = { waitUntil?: string; timeout?: number };
 type OpcoesEspera = { timeout?: number };
 
-function paginaFalsa(opcoes: { falharGoto?: number; falharEspera?: number }) {
+function paginaFalsa(opcoes: {
+  falharGoto?: number;
+  falharEspera?: number;
+  urlFinal?: string;
+  texto?: string;
+  urlDuranteEspera?: string;
+}) {
   let gotos = 0;
   let esperas = 0;
+  let urlAtual = "https://app.mercos.com/338282/pedidos/";
   const timeoutsGoto: number[] = [];
   const timeoutsEspera: number[] = [];
   const pagina = {
@@ -39,11 +47,17 @@ function paginaFalsa(opcoes: { falharGoto?: number; falharEspera?: number }) {
       gotos++;
       timeoutsGoto.push(o?.timeout ?? 0);
       if (gotos <= (opcoes.falharGoto ?? 0)) throw new Error("Timeout goto");
+      if (opcoes.urlFinal) urlAtual = opcoes.urlFinal;
     },
+    url: () => urlAtual,
+    locator: (seletor: string) => ({
+      innerText: async () => (seletor === "body" ? (opcoes.texto ?? "") : ""),
+    }),
     waitForSelector: async (seletor: string, o?: OpcoesEspera) => {
       esperas++;
       timeoutsEspera.push(o?.timeout ?? 0);
       if (seletor !== SELETOR_PAINEL_PEDIDOS) throw new Error(`seletor inesperado: ${seletor}`);
+      if (opcoes.urlDuranteEspera) urlAtual = opcoes.urlDuranteEspera;
       if (esperas <= (opcoes.falharEspera ?? 0)) throw new Error("Timeout 30000ms exceeded");
     },
   };
@@ -106,6 +120,58 @@ describe("abrirPaginaDaLista — painel que não renderizou é falha, não lista
   });
 });
 
+describe("abrirPaginaDaLista — conta bloqueada por pagamento falha rápido", () => {
+  it("redirecionamento de /pedidos/ para /meu_plano/ lança mercos_conta_bloqueada sem esperar o seletor", async () => {
+    const { pagina, contagem } = paginaFalsa({
+      urlFinal: "https://app.mercos.com/338282/meu_plano/",
+    });
+    const erro = await abrirPaginaDaLista(pagina, "https://exemplo/pedidos/").catch((e) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro.name).toBe("ErroDeContaBloqueadaDoMercos");
+    expect(erro.codigo).toBe(ERRO_CONTA_BLOQUEADA);
+    expect(erro.message).toMatch(
+      /mercos_conta_bloqueada: .*bloqueada temporariamente.*pagamento não identificado/,
+    );
+    // Sem waitForSelector e sem retentativa: o bloqueio é externo e imediato.
+    expect(contagem()).toEqual({ gotos: 1, esperas: 0 });
+  });
+
+  it("texto do aviso de bloqueio na página também falha rápido", async () => {
+    const { pagina, contagem } = paginaFalsa({
+      texto:
+        "Seu sistema foi bloqueado temporariamente porque não identificamos o seu pagamento. " +
+        "Para continuar utilizando o Mercos, realize o pagamento do(s) boleto(s) em aberto.",
+    });
+    await expect(abrirPaginaDaLista(pagina, "https://exemplo/pedidos/")).rejects.toMatchObject({
+      codigo: ERRO_CONTA_BLOQUEADA,
+    });
+    expect(contagem()).toEqual({ gotos: 1, esperas: 0 });
+  });
+
+  it("redirecionamento durante a espera do seletor não gasta a retentativa de 60s", async () => {
+    const { pagina, contagem } = paginaFalsa({
+      falharEspera: 99,
+      urlDuranteEspera: "https://app.mercos.com/338282/meu_plano/",
+    });
+    await expect(abrirPaginaDaLista(pagina, "https://exemplo/pedidos/")).rejects.toMatchObject({
+      codigo: ERRO_CONTA_BLOQUEADA,
+    });
+    expect(contagem()).toEqual({ gotos: 1, esperas: 1 });
+  });
+});
+
+describe("mutação: a detecção de conta bloqueada fica antes do seletor", () => {
+  it("leitura-da-lista.mjs checa paginaBloqueada antes de waitForSelector", () => {
+    const FONTE = readFileSync(join(RAIZ, "workers/mercos/leitura-da-lista.mjs"), "utf8");
+    const posBloqueio = FONTE.indexOf("if (await paginaBloqueada(pagina)) throw erroDeContaBloqueada();");
+    const posEspera = FONTE.indexOf("await pagina.waitForSelector(SELETOR_PAINEL_PEDIDOS");
+    expect(posBloqueio, "detecção de bloqueio ausente").toBeGreaterThan(-1);
+    expect(posEspera, "espera do seletor ausente").toBeGreaterThan(-1);
+    expect(posBloqueio).toBeLessThan(posEspera);
+  });
+});
+
 describe("classificarPaginaDaLista — vazio legítimo vs layout mudou", () => {
   it("painel renderizou com cartões: segue normalmente", () => {
     expect(classificarPaginaDaLista({ cartoes: 31, primeiraColeta: false })).toEqual({
@@ -159,11 +225,20 @@ describe("health e status do worker", () => {
 
   it("o worker marca a run como error com motivo de leitura nomeado", () => {
     expect(MAIN).toMatch(/detalhe\.includes\("mercos_leitura_falhou"\)/);
+    expect(MAIN).toMatch(/detalhe\.includes\("mercos_conta_bloqueada"\)/);
     expect(MAIN).toContain('status: "error"');
   });
 
   it("o health trata a última importação em error como parada (nunca ok)", () => {
     expect(PARADA).toMatch(/ultimaConcluida\?\.status === "error"/);
-    expect(PARADA).toContain('motivo: "A última importação do Mercos falhou."');
+    expect(PARADA).toContain("A última importação do Mercos falhou.");
+  });
+
+  it("o health lê errors da run e publica reason conta_bloqueada em vez de só erro_ao_consultar", () => {
+    const HEALTH = readFileSync(join(RAIZ, "app/api/v1/health/route.ts"), "utf8");
+    expect(HEALTH).toContain("summary, errors");
+    expect(HEALTH).toContain('reason: "conta_bloqueada"');
+    expect(PARADA).toContain("contaBloqueada");
+    expect(PARADA).toContain("A conta do Mercos está bloqueada temporariamente");
   });
 });

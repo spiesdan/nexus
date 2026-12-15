@@ -22,13 +22,15 @@
  * pdf.js devolve a linha de base. Quem converte para o `top` do @react-pdf é
  * `topo()` — e é ela a única fronteira entre os dois referenciais.
  *
- * ## O que não vem do modelo do Mercos, porque o dado não existe
+ * ## "Qtde. volumes": a nossa regra, não a do Mercos
  *
- * - **"Qtde. volumes"** é contagem de embalagens do Mercos. Não existe em
- *   `commercial_orders`/`commercial_order_items`. Sai `0 Vol`, que é
- *   exatamente o que o Mercos imprime quando ninguém preencheu o campo
- *   (medido no `exemplo 1`: um pedido com o campo vazio imprime `0 Vol`).
- *   Não é um número inventado nosso: é o valor deles para "não informado".
+ * - **"Qtde. volumes"** é a SOMA DAS QUANTIDADES DOS ITENS do pedido — a
+ *   mesma convenção de `lib/comercial/fechamento.ts` e da tela de Expedição
+ *   ("Volumes ... un."). O Mercos tem um campo próprio de contagem de
+ *   embalagens que não existe em `commercial_orders`/`commercial_order_items`
+ *   nem é importado; por isso o que sai aqui NÃO é a contagem de embalagens do
+ *   ERP deles quando esse campo está preenchido. Se o dono pedir aquele
+ *   número, vira item próprio (com importação), não uma mudança neste cálculo.
  * - **"Desc."** do item sai `-----` quando não há desconto — igual ao
  *   Mercos — e `N%` quando há (o modelo não mostra desconto nos dois
  *   arquivos, então o formato do valor positivo é o nosso).
@@ -309,6 +311,8 @@ export interface PedidoPdfDados {
   created_at: string;
   cliente: PedidoPdfCliente;
   vendedor_nome: string | null;
+  /** Soma das quantidades dos itens (`somarVolumes`), impressa em "Qtde. volumes". */
+  volumes: number;
   itens: PedidoPdfItem[];
 }
 
@@ -1232,7 +1236,7 @@ function Pagina({
             largura={GEO.valorTotal.largura}
             alinhamento="right"
           >
-            0 Vol
+            {pedido.volumes} Vol
           </Linha>
 
           <Linha

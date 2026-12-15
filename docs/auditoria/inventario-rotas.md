@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 471)
+## Delta de handlers desde o baseline de 17/11 (419 → 479)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -800,7 +800,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Observabilidade — painel | 1 | Painel de SLOs lido por platform_admin, alimentado pela série 0330–0332. | `/api/v1/admin/observabilidade` |
 | Outros | 1 | Sem razão declarada. | `/api/v1/commercial-orders/orcamentos-parados` |
 | Contatos | 2 | Crédito do cliente e busca de cidades — apoio à venda. | `/api/v1/contacts/:id/credito`<br>`/api/v1/contacts/cidades` |
-| Sentinel — correção de UF | 1 | Job fora do runner (que é somente leitura): corrige a UF só quando o município existe em uma única UF. | `/api/v1/cron/sentinel-correcoes-uf` |
+| Sentinel — correção de UF | 9 | Frente (c): o cron antigo de escrita sai e entra o fluxo do gerente com ensaio a seco, aplicação com hash, confirmação humana e reversão por contato, lote e legado. | `/api/v1/contacts/uf/ensaio`<br>`/api/v1/contacts/uf/correcao`<br>`/api/v1/contacts/uf/correcao/:id/reverter`<br>`/api/v1/contacts/uf/correcao/lote/:lote/reverter`<br>`/api/v1/contacts/uf/confirmacao`<br>`/api/v1/contacts/uf/confirmacao/:id/revogar`<br>`/api/v1/contacts/uf/historico`<br>`/api/v1/contacts/uf/legado`<br>`/api/v1/contacts/uf/legado/:id/reverter` |
 | Cobrança SaaS — tela e webhook | 4 | Assinatura lida do Stripe, checkout e portal com tenant da sessão, e webhook com assinatura sobre o corpo bruto e `stripe_event_id` único. | `/api/v1/billing/subscription`<br>`/api/v1/billing/checkout`<br>`/api/v1/billing/portal`<br>`/api/v1/webhooks/stripe` |
 | Cobrança SaaS — crons | 2 | Avisos D-3/D-2/D-1 persistidos e reconciliação local × Stripe. | `/api/v1/cron/billing-notices`<br>`/api/v1/cron/billing-reconcile` |
 | Cobrança SaaS — plataforma | 3 | Lista cross-tenant "quem está pagando e quem não está" (leitura do banco, sem Stripe por linha) e as duas ações por clique: portal e criação de assinatura para OUTRA organização, com escopo `full` e `audit()`. | `/api/v1/admin/billing`<br>`/api/v1/admin/billing/:organizationId/portal`<br>`/api/v1/admin/billing/:organizationId/checkout` |

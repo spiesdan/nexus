@@ -3864,6 +3864,138 @@ export type Database = {
           },
         ];
       };
+      contact_uf_correction_batches: {
+        Row: {
+          aplicado_em: string;
+          aplicados: number;
+          criado_por: string | null;
+          id: string;
+          organization_id: string;
+          plano_hash: string;
+          pulados: number;
+          resumo: Json;
+          revertido_em: string | null;
+          revertido_por: string | null;
+        };
+        Insert: {
+          aplicado_em?: string;
+          aplicados?: number;
+          criado_por?: string | null;
+          id?: string;
+          organization_id: string;
+          plano_hash: string;
+          pulados?: number;
+          resumo?: Json;
+          revertido_em?: string | null;
+          revertido_por?: string | null;
+        };
+        Update: {
+          aplicado_em?: string;
+          aplicados?: number;
+          criado_por?: string | null;
+          id?: string;
+          organization_id?: string;
+          plano_hash?: string;
+          pulados?: number;
+          resumo?: Json;
+          revertido_em?: string | null;
+          revertido_por?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_uf_correction_batches_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      contact_uf_decisions: {
+        Row: {
+          ator_user_id: string | null;
+          contact_id: string;
+          de: string | null;
+          em: string;
+          estado: string;
+          id: string;
+          lote_id: string | null;
+          motivo: string | null;
+          organization_id: string;
+          para: string | null;
+          prova: Json | null;
+          regra: string | null;
+          revogada_em: string | null;
+          revogada_por: string | null;
+          revertida_em: string | null;
+          revertida_por: string | null;
+          tipo: string;
+          uf_confirmada: string | null;
+        };
+        Insert: {
+          ator_user_id?: string | null;
+          contact_id: string;
+          de?: string | null;
+          em?: string;
+          estado: string;
+          id?: string;
+          lote_id?: string | null;
+          motivo?: string | null;
+          organization_id: string;
+          para?: string | null;
+          prova?: Json | null;
+          regra?: string | null;
+          revogada_em?: string | null;
+          revogada_por?: string | null;
+          revertida_em?: string | null;
+          revertida_por?: string | null;
+          tipo: string;
+          uf_confirmada?: string | null;
+        };
+        Update: {
+          ator_user_id?: string | null;
+          contact_id?: string;
+          de?: string | null;
+          em?: string;
+          estado?: string;
+          id?: string;
+          lote_id?: string | null;
+          motivo?: string | null;
+          organization_id?: string;
+          para?: string | null;
+          prova?: Json | null;
+          regra?: string | null;
+          revogada_em?: string | null;
+          revogada_por?: string | null;
+          revertida_em?: string | null;
+          revertida_por?: string | null;
+          tipo?: string;
+          uf_confirmada?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_uf_decisions_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "contact_uf_decisions_lote_id_fkey";
+            columns: ["lote_id"];
+            isOneToOne: false;
+            referencedRelation: "contact_uf_correction_batches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "contact_uf_decisions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       contacts: {
         Row: {
           anonymized_at: string | null;
@@ -11942,6 +12074,32 @@ export type Database = {
       fn_upsert_wa_conversation: {
         Args: { p_contact: string; p_org: string; p_session: string };
         Returns: string;
+      };
+      fn_contact_uf_aplicar_lote: {
+        Args: {
+          p_criado_por: string;
+          p_itens: Json;
+          p_organization_id: string;
+          p_plano_hash: string;
+          p_resumo: Json;
+        };
+        Returns: Json;
+      };
+      fn_contact_uf_contatos_com_nota: {
+        Args: { p_organization_id: string };
+        Returns: { contact_id: string }[];
+      };
+      fn_contact_uf_reverter: {
+        Args: { p_ator: string; p_decision_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      fn_contact_uf_reverter_legado: {
+        Args: { p_ator: string; p_audit_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      fn_contact_uf_reverter_lote: {
+        Args: { p_ator: string; p_lote_id: string; p_organization_id: string };
+        Returns: Json;
       };
       fn_user_org_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       fn_frota_chave_grafia: { Args: { p_grafia: string }; Returns: string };
