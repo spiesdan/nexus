@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
-import { Plus, UploadSimple, UsersThree } from "@/lib/ui/icons";
+import { useAuth } from "@/hooks/auth/AuthProvider";
+import { ROLE_RANK } from "@/lib/auth/types";
+import { MapPin, Plus, UploadSimple, UsersThree } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NexusErrorState } from "@/components/nexus-ui/feedback/NexusErrorState";
@@ -46,6 +48,11 @@ export function ContactsListClient({
   inicial?: { cidades?: string[]; uf?: string; ufDivergenteDe?: string };
 } = {}) {
   const t = useT();
+  const { user, activeOrg } = useAuth();
+  const podeCorrigirUf = Boolean(
+    user.is_platform_admin ||
+      (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager),
+  );
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | undefined>(undefined);
@@ -161,7 +168,7 @@ export function ContactsListClient({
             rótulos. O `NexusPageHeader` já empilha título × ações; aqui só
             faltava as ações empilharem entre si.
           */
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             {/* A fila de revisão de duplicados nasce aqui: é onde o operador
                 vê o cadastro. A tela consulta para agent+ e só deixa fundir
                 ou descartar com gestor — o botão não é um link morto. */}
@@ -171,6 +178,14 @@ export function ContactsListClient({
                 <span>{t("Revisar duplicados")}</span>
               </Link>
             </Button>
+            {podeCorrigirUf ? (
+              <Button asChild variant="outline" className="w-full sm:w-auto">
+                <Link href="/app/clientes/corrigir-uf">
+                  <MapPin size={16} weight="bold" aria-hidden />
+                  <span>{t("Corrigir UF")}</span>
+                </Link>
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               onClick={() => setImportOpen(true)}

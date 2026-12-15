@@ -58,3 +58,4 @@ capturas-1054-seletor.spec.ts
 capturas-1052-ficha.spec.ts
 campanhas-pesquisas.spec.ts
 vinculo-telefone.spec.ts
+correcao-uf-tela.spec.ts
