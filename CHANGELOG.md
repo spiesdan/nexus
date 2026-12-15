@@ -8,6 +8,83 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [4.11.0] — 2026-12-15
+
+### Adicionado
+
+- **Cliente no Criar pedido mostra CNPJ e cidade e busca por CNPJ** Na busca de cliente do "Criar pedido", cada sugestão agora mostra o CNPJ
+  formatado junto ao telefone e à Cidade/UF, e o vendedor pode procurar o cliente
+  digitando o CNPJ formatado ou só os dígitos — o contato criado na hora no
+  diálogo de novo cliente também já entra com o CNPJ.
+
+  Contatos sem CNPJ continuam com a segunda linha só com o que existe, sem
+  "null" nem separador solto. CPF nunca aparece nessa lista; quando o CNPJ veio
+  do cadastro do Mercos e está só nos metadados, ele é lido de lá e formatado do
+  mesmo jeito.
+
+- **Tela para corrigir a UF dos clientes com ensaio, lote e reversão** Até agora a correção de UF só existia no servidor. O gestor ganhou a tela
+  **Clientes → Corrigir UF**, que gera um ensaio a seco da base inteira e mostra
+  o que é corrigível, o que precisa de revisão e o que está barrado por NF-e.
+
+  O ensaio devolve um código do plano. A aplicação em lote só acontece depois de
+  o gestor revisar o resumo e confirmar o envio; cada lote fica no histórico e
+  pode ser revertido por contato ou inteiro. Homônimos como Irati/PR e Irati/SC
+  não são escolhidos no chute: o gestor confirma a UF atual do cliente ou deixa
+  para revisão, e a confirmação também pode ser revogada. Correções antigas do
+  cron aparecem na mesma tela e podem ser desfeitas quando o contato não tem nota
+  fiscal viva ou emitida.
+
+  A correção muda apenas a UF do contato. Cidade, CEP e endereço não são tocados.
+
+### Corrigido
+
+- **Busca de contatos encontra CNPJ com ou sem pontuação** A busca da lista de contatos procurava o termo só em nome, fantasia, e-mail e
+  telefone. Quem digitava um CNPJ, com ou sem máscara, não encontrava o contato.
+
+  Agora o CNPJ de 8 a 14 dígitos (exceto 11 dígitos, que continuam sendo CPF ou
+  telefone) também é procurado na coluna de CNPJ e, quando completo, no documento
+  guardado pela importação do Mercos. A busca por CPF e telefone não mudou.
+
+- **Correção de UF do contato passa a ter ensaio, prova e reversão** A correção automática de UF rodava todo dia às 6:45 sem ensaio, olhava só os
+  500 primeiros contatos, não respeitava nota fiscal emitida e não deixava
+  trilha reversível. Homônimos como Irati/SC e Irati/PR nunca apareciam para
+  revisão, e um contato com NF-e podia ter a UF reescrita.
+
+  Agora o gerente abre o ensaio a seco, que varre a base inteira sem escrever,
+  mostra corrigíveis, homônimos para revisar, barrados por NF-e e o que ficou
+  fora, e devolve um código do plano. A correção só roda com esse código e
+  grava um lote reversível: cada contato guarda de/para, a regra e a prova (IBGE
+  ou ViaCEP), e a escrita repete no banco a barreira de NF-e. Homônimo pode ser
+  confirmado como está pelo operador, saindo da fila de revisão, e a confirmação
+  também pode ser desfeita. Correções antigas feitas pelo cron aparecem no
+  histórico e podem ser revertidas a partir da auditoria, exceto contatos com
+  nota. O cron antigo deixou de escrever.
+
+- **Correção de UF do contato ganha uma régua pura e testada** A decisão de corrigir a UF do contato saiu de uma função que misturava leitura
+  do banco e regra e virou um planejador puro, com 38 testes: nome único do IBGE,
+  CEP para desempatar homônimo (Irati/PR × Irati/SC), UF vazia pelo nome, contato
+  anonimizado/mesclado fora e NF-e viva/emitida barrada.
+
+  Não muda o comportamento de quem usa ainda: a rota, a migration e a troca do
+  cron que escreve às 6:45 entram no PR seguinte, no mesmo push. O que muda agora
+  é a garantia de que o ensaio a seco e a escrita vão usar a mesma régua.
+
+- **Coletor do Mercos nomeia a conta bloqueada por pagamento e falha rápido** Quando a conta do Mercos está bloqueada temporariamente por pagamento não
+  identificado, o painel de pedidos redireciona para a página de plano e o
+  coletor ficava esperando o seletor de pedidos por até 60 segundos, terminando
+  como erro genérico de leitura.
+
+  Agora o coletor detecta o redirecionamento para `/meu_plano/` ou o aviso de
+  bloqueio e falha na hora com o motivo `mercos_conta_bloqueada`. A run e o health
+  mostram que a conta está bloqueada no Mercos, em vez de só `erro_ao_consultar`.
+  O dono precisa regularizar o pagamento para a importação voltar.
+
+- **PDF do pedido imprime a soma das quantidades dos itens em "Qtde. volumes"** O PDF do pedido saía sempre com "Qtde. volumes: 0 Vol", mesmo em pedidos com
+  itens. Agora o campo mostra a soma das quantidades dos itens do pedido (por
+  exemplo, 11 itens de quantidade 1 imprimem "11 Vol"), a mesma convenção do
+  fechamento de carga e da tela de Expedição. Pedido sem itens continua
+  imprimindo "0 Vol".
+
 ## [4.10.1] — 2026-12-14
 
 ### Corrigido
@@ -11035,7 +11112,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.10.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v4.11.0...HEAD
+[4.11.0]: https://github.com/spiesdan/nexus/compare/v4.10.1...v4.11.0
 [4.10.1]: https://github.com/spiesdan/nexus/compare/v4.10.0...v4.10.1
 [4.10.0]: https://github.com/spiesdan/nexus/compare/v4.9.0...v4.10.0
 [4.9.0]: https://github.com/spiesdan/nexus/compare/v4.8.1...v4.9.0
