@@ -71,6 +71,8 @@ export const ApiErrorCodes = {
 
   // 409 — conflito
   idempotency_conflict: "idempotency_conflict",
+  /** Pausa oficial do Mercos (decisão do dono): importação manual recusada. */
+  mercos_pausado: "mercos_pausado",
   /**
    * A mesma chave está em execução (reivindicada por outra requisição) e não
    * terminou dentro da espera. É 409, não 500: repetir com a mesma chave

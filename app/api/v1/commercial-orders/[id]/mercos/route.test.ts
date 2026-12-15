@@ -12,7 +12,7 @@
  * operador não esperar um scrape inteiro por um "não".
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireRole } from "@/lib/auth/require-role";
 import { enfileirarImportacaoMercos } from "@/lib/mercos/importacao";
@@ -52,6 +52,7 @@ function req() {
 const params = { params: Promise.resolve({ id: PEDIDO }) };
 
 beforeEach(() => {
+  process.env.MERCOS_PAUSADO = "false";
   vi.clearAllMocks();
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -62,6 +63,10 @@ beforeEach(() => {
     execucao: { id: "run-1" },
     jaEstavaRodando: false,
   } as never);
+});
+
+afterEach(() => {
+  delete process.env.MERCOS_PAUSADO;
 });
 
 describe("POST /api/v1/commercial-orders/[id]/mercos", () => {

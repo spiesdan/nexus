@@ -29,7 +29,16 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { buracosParaReprocessar } from "./buracos.mjs";
-import { carregarCache, chaveCache, lerEnderecoDaFicha, salvarCache } from "./endereco-cliente.mjs";
+import {
+  carregarCache,
+  chaveCache,
+  escolherFichaDaBusca,
+  fichaPertenceAoDocumento,
+  lerEnderecoDaFicha,
+  lerEnderecoDoCache,
+  montarEntradaCache,
+  salvarCache,
+} from "./endereco-cliente.mjs";
 
 import { chromium } from "@playwright/test";
 
@@ -97,6 +106,19 @@ const RECUO_MAXIMO = 600_000;
  * orçamento do scrape (MERCOS_SCRAPE_TIMEOUT_MS padrão = 30 min).
  */
 const LOGIN_TIMEOUT_MS = Number(process.env.MERCOS_LOGIN_TIMEOUT_MS || "90000");
+
+// Pausa oficial: ausente = pausado; só `MERCOS_PAUSADO=false` (ou 0/no/off)
+// reativa o coletor. Sem isso, um `compose up`/`update.sh` religaria o Mercos.
+const PAUSA_MOTIVO = "pausado por decisão do dono";
+const PAUSADO = (() => {
+  const valor = String(process.env.MERCOS_PAUSADO ?? "").trim().toLowerCase();
+  if (!valor) return true;
+  return !["0", "false", "nao", "não", "no", "off"].includes(valor);
+})();
+if (PAUSADO) {
+  console.log(`  ${PAUSA_MOTIVO}: coletor não abre o Mercos.`);
+  process.exit(0);
+}
 
 const email = process.env.MERCOS_EMAIL;
 const senha = process.env.MERCOS_SENHA;
@@ -171,10 +193,15 @@ let cacheEndereco = carregarCache(CACHE_ENDERECO);
 const tentadosEndereco = new Set();
 let enderecosFeitos = 0;
 
+function mascararDocumento(chave) {
+  return chave ? `${chave.slice(0, 4)}…${chave.slice(-2)}` : "?";
+}
+
 async function enriquecerEndereco(documento) {
   const chave = chaveCache(documento);
   if (!chave) return null;
-  if (cacheEndereco[chave]?.endereco) return cacheEndereco[chave].endereco;
+  const doCache = lerEnderecoDoCache(cacheEndereco, chave);
+  if (doCache) return doCache;
   if (tentadosEndereco.has(chave) || enderecosFeitos >= MAX_ENDERECOS) return null;
   tentadosEndereco.add(chave);
   enderecosFeitos++;
@@ -187,23 +214,57 @@ async function enriquecerEndereco(documento) {
     await campo.fill(documento);
     await campo.press("Enter");
     await aba.waitForTimeout(1500);
-    const href = await aba.evaluate(() => {
-      const link = [...document.querySelectorAll('a[href*="/clientes/"]')]
-        .find((a) => /\/clientes\/\d+/.test(a.getAttribute("href") || ""));
-      return link?.getAttribute("href") ?? null;
+    // Nunca pegar o primeiro link `/clientes/<id>` da página: ele é o mesmo
+    // (a ficha da própria BILL, em Fraiburgo) para qualquer documento. Cada
+    // candidato leva o texto da linha/cartão que o contém, e o link só vale
+    // se essa linha mostrar o documento pesquisado.
+    const candidatos = await aba.evaluate(() => {
+      const vistos = new Set();
+      return [...document.querySelectorAll('a[href*="/clientes/"]')]
+        .map((a) => {
+          const href = a.getAttribute("href") || "";
+          if (!/\/clientes\/\d+/.test(href)) return null;
+          let caixa = a.closest("tr, li, [role='row'], .card, .list-group-item");
+          if (!caixa) {
+            let pai = a.parentElement;
+            for (let i = 0; i < 3 && pai; i++) {
+              if ((pai.innerText || "").trim().length > 20) {
+                caixa = pai;
+                break;
+              }
+              pai = pai.parentElement;
+            }
+          }
+          return { href, texto: (caixa?.innerText || a.innerText || "").trim() };
+        })
+        .filter(Boolean)
+        .filter((c) => {
+          if (vistos.has(c.href)) return false;
+          vistos.add(c.href);
+          return true;
+        });
     });
-    let endereco = lerEnderecoDaFicha([]);
-    if (href) {
-      await aba.goto(new URL(href, BASE).toString(), { waitUntil: "domcontentloaded" });
-      endereco = lerEnderecoDaFicha(await aba.evaluate(() => document.body.innerText.split("\n")));
+    const href = escolherFichaDaBusca(candidatos, chave);
+    if (!href) {
+      console.log(`\n  endereço ${mascararDocumento(chave)}: documento não encontrado na busca`);
+      return null;
     }
-    cacheEndereco[chave] = { lido_em: new Date().toISOString(), endereco };
+    await aba.goto(new URL(href, BASE).toString(), { waitUntil: "domcontentloaded" });
+    const linhas = await aba.evaluate(() => document.body.innerText.split("\n"));
+    if (!fichaPertenceAoDocumento(linhas, chave)) {
+      // Ficha de outro cliente (a BILL, em Fraiburgo): não lê nem cacheia.
+      console.log(`\n  endereço ${mascararDocumento(chave)}: ficha aberta não é do documento`);
+      return null;
+    }
+    const entrada = montarEntradaCache(chave, lerEnderecoDaFicha(linhas));
+    if (!entrada) return null;
+    cacheEndereco[chave] = entrada;
     salvarCache(CACHE_ENDERECO, cacheEndereco);
-    return endereco;
+    return { ...entrada.endereco, documento: chave };
   } catch (err) {
     // Não gravamos cache de falha: um 503 de hoje não pode virar "sem endereço"
     // por 30 dias. Na próxima rodada tenta de novo, dentro do teto.
-    console.log(`\n  endereço ${chave}: falha ${err instanceof Error ? err.message : String(err)}`);
+    console.log(`\n  endereço ${mascararDocumento(chave)}: falha ${err instanceof Error ? err.message : String(err)}`);
     return null;
   } finally {
     await aba.close();

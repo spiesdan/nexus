@@ -744,9 +744,18 @@ export function PedidosClient({
     setImportandoMercos(true);
     try {
       const inicio = await apiClient.post<{
-        data: { execucao: { id: string; status: string }; jaEstavaRodando: boolean };
+        data: {
+          execucao: { id: string; status: string } | null;
+          jaEstavaRodando: boolean;
+          pausado?: boolean;
+          motivo?: string;
+        };
       }>("/api/v1/commercial-orders/importar-mercos", {});
-      const execucaoId = inicio.data.execucao.id;
+      if (inicio.data.pausado) {
+        toast.info(t(inicio.data.motivo ?? "Mercos pausado por decisão do dono"));
+        return;
+      }
+      const execucaoId = inicio.data.execucao!.id;
       if (inicio.data.jaEstavaRodando) {
         toast.info(t("Já existe uma importação em curso; acompanhando ela."));
       } else {

@@ -22,6 +22,7 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { enfileirarImportacaoMercos } from "@/lib/mercos/importacao";
+import { estadoDaPausaDoMercos, mercosPausado } from "@/lib/mercos/pausa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,6 +35,13 @@ export async function POST(
   const requestId = randomUUID();
   const authz = await requireRole("manager", { requestId, resource: "commercial_orders" });
   if (!authz.ok) return authz.response;
+
+  if (mercosPausado()) {
+    return ok(
+      { ...estadoDaPausaDoMercos(), execucao: null, jaEstavaRodando: false },
+      { requestId },
+    );
+  }
 
   const { id } = await params;
   const supabase = await createClient();
