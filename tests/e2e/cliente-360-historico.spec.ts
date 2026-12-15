@@ -175,3 +175,105 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   );
   expect(overflow, "a aba não pode ter scroll horizontal em 390").toBeLessThanOrEqual(1);
 });
+
+/**
+ * A CASCA SEGURA A ROLAGEM — E O MENU NÃO SAI DA TELA.
+ *
+ * Na ficha do cliente, o histórico paginado traz um `span.sr-only`
+ * ("Página 1 de N"). `sr-only` é `position: absolute`; sem ancestral
+ * posicionado, ele usa o bloco inicial como referência, escapa do `main` que
+ * rola e estica o documento. A janela então rola para além da casca, levando
+ * TopBar e Sidebar embora (medido em produção em 15/12/2026).
+ *
+ * A prova é o viewport real nos dois tamanhos do aceite: o documento não pode
+ * passar da altura da janela, a janela não rola, o menu fica ancorado e o
+ * conteúdo chega ao fim pelo `main`.
+ */
+test("cliente 360: documento não rola para além do menu em 1440x900 e 390x844", async ({
+  page,
+}) => {
+  await entrar(page);
+  const sufixo = String(Date.now()).slice(-6);
+  const produtoId = await semearProduto(page, `Produto Scroll ${sufixo}`);
+  const contatoId = await criarContato(page, `Cliente Scroll ${sufixo}`);
+  for (let i = 0; i < 7; i += 1) {
+    await semearPedido(page, `Cliente Scroll ${sufixo} ${i}`, {
+      produtoId,
+      contactId: contatoId,
+      precoCents: 10000 + i,
+    });
+  }
+
+  await page.goto(`/app/contacts/${contatoId}`);
+  const historico = page.getByTestId("visao-historico");
+  await expect(historico).toBeVisible({ timeout: 30_000 });
+  // O span que causava o estouro precisa continuar no DOM: é ele que prova
+  // que o `main` posicionado contém o `absolute`, em vez de o teste passar
+  // porque a paginação sumiu.
+  await expect(page.getByText("Página 1 de 2", { exact: true })).toBeAttached();
+
+  for (const viewport of [
+    { nome: "1440x900", width: 1440, height: 900 },
+    { nome: "390x844", width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await expect(historico).toBeVisible();
+
+    // Tenta rolar a janela (não o main) até o fim. Antes da correção o
+    // documento esticava e a janela saía do zero levando o menu junto.
+    const janela = await page.evaluate(() => {
+      const raiz = document.scrollingElement!;
+      window.scrollTo(0, 999_999);
+      const header = document.querySelector("header")!;
+      const aside = document.querySelector("aside");
+      return {
+        scrollHeight: raiz.scrollHeight,
+        innerHeight: window.innerHeight,
+        scrollY: window.scrollY,
+        headerTop: header.getBoundingClientRect().top,
+        asideTop: aside?.getBoundingClientRect().top ?? null,
+        asideBottom: aside?.getBoundingClientRect().bottom ?? null,
+      };
+    });
+    expect(
+      janela.scrollHeight,
+      `${viewport.nome}: o documento não pode passar da altura da janela`,
+    ).toBeLessThanOrEqual(viewport.height + 1);
+    expect(janela.scrollY, `${viewport.nome}: a janela não pode rolar`).toBe(0);
+    expect(janela.headerTop, `${viewport.nome}: TopBar ancorada no topo`).toBe(0);
+    if (viewport.width >= 1024) {
+      expect(janela.asideTop, `${viewport.nome}: Sidebar no topo`).toBe(0);
+      expect(janela.asideBottom, `${viewport.nome}: Sidebar ocupa a viewport`).toBe(
+        viewport.height,
+      );
+    }
+
+    // O conteúdo continua rolando pelo main, até o fim, sem mover a casca.
+    const conteudo = await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>("main#conteudo")!;
+      main.scrollTop = main.scrollHeight;
+      const header = document.querySelector("header")!;
+      return {
+        scrollTop: main.scrollTop,
+        scrollHeight: main.scrollHeight,
+        clientHeight: main.clientHeight,
+        headerTop: header.getBoundingClientRect().top,
+        docScrollY: window.scrollY,
+      };
+    });
+    expect(conteudo.scrollTop, `${viewport.nome}: o main precisa rolar`).toBeGreaterThan(0);
+    expect(
+      Math.abs(conteudo.scrollHeight - conteudo.clientHeight - conteudo.scrollTop),
+      `${viewport.nome}: o main precisa chegar ao fim`,
+    ).toBeLessThanOrEqual(1);
+    expect(conteudo.headerTop, `${viewport.nome}: TopBar fica visível ao rolar`).toBe(0);
+    expect(conteudo.docScrollY, `${viewport.nome}: rolar o main não rola a janela`).toBe(0);
+
+    // O menu acessível do viewport: Sidebar no desktop, dock no mobile.
+    if (viewport.width >= 1024) {
+      await expect(page.getByRole("navigation", { name: "Navegação principal" }).first()).toBeVisible();
+    } else {
+      await expect(page.getByRole("navigation", { name: "Navegação rápida" })).toBeVisible();
+    }
+  }
+});
