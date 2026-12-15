@@ -104,6 +104,7 @@ export interface ResumoPlanoCorrecaoUf {
   fora: number;
   ja_corretos: number;
   sem_cidade: number;
+  confirmados: number;
 }
 
 export interface PlanoCorrecaoUf {
@@ -119,6 +120,13 @@ export interface OpcoesDoPlano {
   contatosComNota: ReadonlySet<string>;
   /** Resultado do CEP por contato. Ausente = não consultado. */
   provasCep?: ReadonlyMap<string, ProvaCep>;
+  /**
+   * UF confirmada por humano para homônimo (`contact_uf_decisions` tipo
+   * confirmacao, estado confirmada). A confirmação só vale enquanto a UF atual
+   * do contato ainda for essa e o nome continuar homônimo; se a UF ou a cidade
+   * mudou, ela fica obsoleta e o contato volta ao plano.
+   */
+  confirmacoes?: ReadonlyMap<string, string>;
 }
 
 /** " sc " → "SC"; vazio → null. Valor estranho ("X") é preservado para a trilha. */
@@ -212,12 +220,13 @@ function item(
   };
 }
 
-type ResultadoClassificacao = ItemCorrecaoUf | "ja_correto" | "sem_cidade";
+type ResultadoClassificacao = ItemCorrecaoUf | "ja_correto" | "sem_cidade" | "confirmado";
 
 function classificarContato(
   contato: ContatoParaCorrecaoUf,
   temNota: boolean,
   provaCep: ProvaCep | undefined,
+  ufConfirmada?: string,
 ): ResultadoClassificacao {
   // LGPD primeiro: anonimizado/mesclado nem entra na conta de corrigíveis.
   if (contato.is_anonymized) {
@@ -280,6 +289,18 @@ function classificarContato(
           ? `UF vazia; "${municipio.nome}" só existe em ${alvo}.`
           : `"${municipio.nome}" só existe em ${alvo}; a UF do cadastro está errada.`,
     });
+  }
+
+  // Confirmação humana: homônimo cuja UF atual é uma das possíveis e bate com
+  // a UF confirmada. Se a UF (ou a cidade) mudou, a confirmação fica obsoleta
+  // e o contato segue o fluxo normal — confirmação não é passe livre.
+  if (
+    ufConfirmada !== undefined &&
+    ufAtual !== null &&
+    normalizarUf(ufConfirmada) === ufAtual &&
+    ufsPossiveis.includes(ufAtual)
+  ) {
+    return "confirmado";
   }
 
   // Homônimo: o nome sozinho não escolhe. A nota barra antes de gastar CEP.
@@ -346,6 +367,7 @@ export function montarPlano(
     fora: 0,
     ja_corretos: 0,
     sem_cidade: 0,
+    confirmados: 0,
   };
 
   for (const contato of contatos) {
@@ -353,6 +375,7 @@ export function montarPlano(
       contato,
       opcoes.contatosComNota.has(contato.id),
       opcoes.provasCep?.get(contato.id),
+      opcoes.confirmacoes?.get(contato.id),
     );
     if (resultado === "ja_correto") {
       resumo.ja_corretos += 1;
@@ -360,6 +383,10 @@ export function montarPlano(
     }
     if (resultado === "sem_cidade") {
       resumo.sem_cidade += 1;
+      continue;
+    }
+    if (resultado === "confirmado") {
+      resumo.confirmados += 1;
       continue;
     }
 

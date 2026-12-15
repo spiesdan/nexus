@@ -114,6 +114,8 @@ export const ApiErrorCodes = {
   plano_desatualizado: "plano_desatualizado",
   /** A RPC recusou o CAS: o worker reclamou o job antes da execução. */
   correcao_nao_aplicada: "correcao_nao_aplicada",
+  /** A reversão de UF não pode desfazer um cadastro que mudou depois da correção. */
+  reversao_bloqueada: "reversao_bloqueada",
   /** Não há reversão honesta: o job já foi reclamado ou não está mais no valor gravado. */
   reversao_indisponivel: "reversao_indisponivel",
   invalid_state: "invalid_state", // resposta a um agent_case que saiu de awaiting_human (spec 15 §7)
@@ -137,6 +139,13 @@ export const ApiErrorCodes = {
   invalid_state_transition: "invalid_state_transition",
   invalid_owner: "invalid_owner",
   invalid_contact: "invalid_contact", // contato do corpo não pertence à organização
+  /**
+   * Confirmação humana de UF pedida para contato que não entra na regra
+   * (anonimizado/mesclado ou cidade que não é homônima no IBGE).
+   */
+  confirmacao_invalida: "confirmacao_invalida",
+  /** A UF confirmada não é a UF atual do contato nem uma das UFs possíveis do município. */
+  uf_nao_confere: "uf_nao_confere",
   invalid_condicao: "invalid_condicao", // condição de pagamento não cadastrada/ativa // novo dono não é membro ativo agent+ da org (bulk assign, G3-04)
   trigger_kind_not_implemented: "trigger_kind_not_implemented", // publish de followup-flow com kind sem motor de enrollment (stage_change/conversation_end)
   // Pedido por IA: os três desfechos que a tela precisa distinguir.

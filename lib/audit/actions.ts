@@ -662,6 +662,8 @@ export const AUDIT_ACTIONS = [
   "relatorio_diario.config_changed",
   "sentinel.correction_applied",
   "sentinel.correction_reverted",
+  "sentinel.uf_confirmed",
+  "sentinel.uf_confirmation_revoked",
   /** Cobrança da instalação vista pelo dono (lista cross-tenant, sem Stripe). */
   "platform_admin.billing_listed",
   /** Portal/checkout do Stripe abertos pela plataforma para OUTRA organização. */
