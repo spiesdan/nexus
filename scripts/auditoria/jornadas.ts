@@ -281,6 +281,7 @@ export const JORNADAS: Jornada[] = [
       "criador-de-pedidos-matriz",
       "criador-pedido-acessivel-320",
       "pedido-cliente-cnpj",
+      "busca-produto-no-pedido",
     ],
   },
   {
