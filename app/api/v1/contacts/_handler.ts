@@ -157,6 +157,15 @@ export async function listContactsHandler(
         if (d && d !== digits) orParts.push(`phone_number.ilike.%${d}%`);
       }
     }
+    if (digits.length >= 8 && digits.length <= 14 && digits.length !== 11) {
+      // CNPJ: a coluna guarda 14 dígitos puros (medido em produção: 3.244
+      // contatos, 0 com máscara). 11 dígitos puros ficam só com CPF/telefone.
+      orParts.push(`cnpj.ilike.%${digits}%`);
+      if (digits.length === 14) {
+        // Importados do Mercos guardam o CNPJ só em source_metadata.mercos.
+        orParts.push(`source_metadata->mercos->>documento.ilike.%${digits}%`);
+      }
+    }
     if (digits.length === 11) {
       orParts.push(`cpf_hash.eq.${hashCpf(digits)}`);
     }
