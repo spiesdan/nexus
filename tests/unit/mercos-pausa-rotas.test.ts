@@ -28,6 +28,14 @@ vi.mock("@/lib/auth/require-role", () => ({
   }),
 }));
 
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: () => {
+    throw new Error("não deveria abrir client de sessão com o Mercos pausado");
+  },
+}));
+
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+
 describe("pausa oficial do Mercos nas rotas", () => {
   beforeEach(() => {
     process.env.MERCOS_PAUSADO = "true";
@@ -70,7 +78,7 @@ describe("pausa oficial do Mercos nas rotas", () => {
     });
   });
 
-  it("botão manual recebe 409 mercos_pausado", async () => {
+  it("botão manual recebe 200 pausado (no-op) sem execução, sem quebrar 'Confirmar carga'", async () => {
     const { POST } = await import("@/app/api/v1/commercial-orders/importar-mercos/route");
     const req = new NextRequest("https://crm.exemplo.com.br/api/v1/commercial-orders/importar-mercos", {
       method: "POST",
@@ -78,9 +86,30 @@ describe("pausa oficial do Mercos nas rotas", () => {
       headers: { "content-type": "application/json" },
     });
     const res = await POST(req);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.error.code).toBe("mercos_pausado");
-    expect(body.error.details.estado).toBe("pausado_por_decisao_do_dono");
+    expect(body.data).toMatchObject({
+      pausado: true,
+      estado: "pausado_por_decisao_do_dono",
+      motivo: "pausado por decisão do dono",
+      execucao: null,
+      jaEstavaRodando: false,
+    });
+  });
+
+  it("atualizar do Mercos por pedido também é no-op pausado sem tocar no banco", async () => {
+    const { POST } = await import("@/app/api/v1/commercial-orders/[id]/mercos/route");
+    const req = new NextRequest("https://crm.exemplo.com.br/api/v1/commercial-orders/ped-1/mercos", {
+      method: "POST",
+    });
+    const res = await POST(req, { params: Promise.resolve({ id: "ped-1" }) });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toMatchObject({
+      pausado: true,
+      estado: "pausado_por_decisao_do_dono",
+      execucao: null,
+      jaEstavaRodando: false,
+    });
   });
 });

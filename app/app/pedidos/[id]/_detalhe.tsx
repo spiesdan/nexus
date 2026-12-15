@@ -654,10 +654,19 @@ export function DetalheDoPedido({
     setSincronizandoMercos(true);
     try {
       const enfileirado = await apiClient.post<{
-        data: { execucao: { id: string }; jaEstavaRodando: boolean };
+        data: {
+          execucao: { id: string } | null;
+          jaEstavaRodando: boolean;
+          pausado?: boolean;
+          motivo?: string;
+        };
       }>(`/api/v1/commercial-orders/${pedido.id}/mercos`, {});
+      if (enfileirado.data.pausado) {
+        toast.info(t(enfileirado.data.motivo ?? "Mercos pausado por decisão do dono"));
+        return;
+      }
 
-      const execucaoId = enfileirado.data.execucao.id;
+      const execucaoId = enfileirado.data.execucao!.id;
       if (enfileirado.data.jaEstavaRodando) {
         toast.info(t("Já havia uma sincronização rodando. Aviso assim que ela terminar."));
       }

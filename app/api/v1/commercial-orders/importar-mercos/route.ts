@@ -19,11 +19,7 @@ import {
   ultimaExecucaoMercos,
 } from "@/lib/mercos/importacao";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  MERCOS_PAUSA_ESTADO,
-  MERCOS_PAUSA_MOTIVO,
-  mercosPausado,
-} from "@/lib/mercos/pausa";
+import { estadoDaPausaDoMercos, mercosPausado } from "@/lib/mercos/pausa";
 
 export const dynamic = "force-dynamic";
 
@@ -52,10 +48,12 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
 
   if (mercosPausado()) {
-    return fail("mercos_pausado", MERCOS_PAUSA_MOTIVO, 409, {
-      requestId,
-      details: { estado: MERCOS_PAUSA_ESTADO },
-    });
+    // No-op compatível: o "Confirmar carga" chama esta revisão depois de
+    // criar a carga, e o botão manual espera a mesma forma. Nada é enfileirado.
+    return ok(
+      { ...estadoDaPausaDoMercos(), execucao: null, jaEstavaRodando: false },
+      { requestId },
+    );
   }
 
   try {
