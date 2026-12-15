@@ -15,8 +15,6 @@ vi.mock("@/lib/env", () => ({
     UPSTASH_REDIS_REST_TOKEN: "token-de-teste",
     INTERNAL_CRON_SECRET: "segredo-interno-de-teste-com-tamanho-suficiente",
     INTERNAL_SECRET: "",
-    WAHA_API_BASE_URL: "http://127.0.0.1:9",
-    WAHA_API_KEY: "waha-de-teste",
   },
 }));
 
