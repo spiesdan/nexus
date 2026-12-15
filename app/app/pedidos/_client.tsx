@@ -53,6 +53,7 @@ import {
 } from "@/lib/ui/icons";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { apiClient } from "@/lib/api/client";
+import { ehOrcamento } from "@/lib/comercial/eh-orcamento";
 import { paraCSV } from "@/lib/comercial/relatorios";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import { idsDoLote } from "@/lib/comercial/ids-do-lote";
@@ -875,6 +876,10 @@ export function PedidosClient({
    * e o "todos do dia" não pode depender do que por acaso está visível.
    *
    * Dia = `YYYY-MM-DD` local, o mesmo dos atalhos e do agrupamento "Hoje".
+   *
+   * Orçamento (`rascunho`/`em_analise`) NÃO entra: "Imprimir o dia" é dos
+   * pedidos. A API devolve todos os status do dia; o filtro e a contagem do
+   * aviso de teto são feitos sobre os pedidos que de fato vão para o papel.
    */
   async function imprimirODia(): Promise<void> {
     const hoje = hojeEmChave();
@@ -885,20 +890,27 @@ export function PedidosClient({
         `/api/v1/commercial-orders?${qs.toString()}`,
       );
       const dados = (corpo as { data?: unknown } | null)?.data;
-      const lista = Array.isArray(dados) ? (dados as { id: string }[]) : [];
-      if (lista.length === 0) {
-        toast.info(t("Nenhum pedido hoje."));
+      const lista = Array.isArray(dados)
+        ? (dados as { id: string; status?: string | null }[])
+        : [];
+      const doDia = lista.filter((x) => !ehOrcamento(x.status));
+      if (doDia.length === 0) {
+        toast.info(
+          lista.length > 0
+            ? t("O dia tem apenas orçamentos; nenhum pedido para imprimir.")
+            : t("Nenhum pedido hoje."),
+        );
         return;
       }
       // A tela passa a mostrar o dia impresso — o que sai no papel é o que
       // fica na tela, sem surpresa.
       mudar({ ...FILTROS_VAZIOS, de: hoje, ate: hoje });
-      const ids = idsDoLote(lista.map((x) => x.id).join(","));
-      if (ids.length < lista.length) {
+      const ids = idsDoLote(doDia.map((x) => x.id).join(","));
+      if (ids.length < doDia.length) {
         toast.warning(
           t("O dia tem {total} pedidos; o impresso leva os 50 mais recentes.").replace(
             "{total}",
-            String(lista.length),
+            String(doDia.length),
           ),
         );
       }
