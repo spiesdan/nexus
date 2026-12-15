@@ -30,11 +30,12 @@ antes (`nexus/main` `66678b827`) e depois deste PR. O contato usado é
 - E2E real: `tests/e2e/pedido-cliente-cnpj.spec.ts` (2/2 verdes no Chromium
   local em 18/12/2026), com asserção de `scrollWidth <= innerWidth + 1` nos dois
   viewports para sugestão selecionada e para "Trocar cliente".
-- Unitário novo: `tests/unit/pedido-cliente-cnpj-selecionado.test.tsx` (6/6) —
-  estado selecionado, fallback limpo, CNPJ inválido/CPF nunca exibido,
-  cidade/UF de `source_metadata.mercos`, escolha remota persistente, e a lista
-  de "Trocar cliente" com aria-label e troca via PATCH.
+- Unitário novo: `tests/unit/pedido-cliente-cnpj-selecionado.test.tsx` (7/7) —
+  estado selecionado, fallback limpo, CNPJ de 14 dígitos com DV inválido, CPF
+  e lixo nunca exibidos, cidade/UF de `source_metadata.mercos`, escolha remota
+  persistente, e a lista de "Trocar cliente" com aria-label e troca via PATCH.
 - Focados relacionados: `pedido-cliente-cnpj-selecionado`, `pedido-cliente-cidade`,
-  `pedido-cliente-fantasia`, `criador-pedido-cliente-do-link` = 45/45 verdes.
+  `pedido-cliente-fantasia`, `criador-pedido-cliente-do-link` = 46/46 verdes;
+  `jornadas-fecham` 8/8 e `evidencia-citada` 77/77 no lote.
 - `GET /api/v1/contacts` já devolvia `cnpj`, `tipo_pessoa`, `cidade`, `uf` e
   `source_metadata`; nenhuma rota de backend foi alterada.

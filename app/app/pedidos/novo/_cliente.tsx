@@ -59,8 +59,9 @@ export interface ResumoDoCliente {
  *
  * Reusa `documentoDoCadastro`: a coluna `cnpj` vence; na falta dela, o
  * importador do Mercos pode ter deixado o número em
- * `source_metadata.mercos.documento`. Só aceita tipo CNPJ e exatamente 14
- * dígitos — CPF (11 dígitos), lixo ou documento pela metade ficam de fora.
+ * `source_metadata.mercos.documento`. Só aceita tipo CNPJ, exatamente 14
+ * dígitos e dígitos verificadores válidos — CPF (11 dígitos), lixo, documento
+ * pela metade ou CNPJ de 14 dígitos com DV inválido ficam de fora.
  */
 export function cnpjDoContato(contato: ContatoOpcao | null | undefined): string | null {
   return cnpjDoCadastro(contato);

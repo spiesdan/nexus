@@ -62,8 +62,11 @@ const textos = {
   clienteAvulso: "Cliente avulso",
 };
 
-const CNPJ = "12345678000190";
-const CNPJ_FORMATADO = "12.345.678/0001-90";
+const CNPJ = "11222333000181";
+const CNPJ_FORMATADO = "11.222.333/0001-81";
+// 14 dígitos, mas o DV não fecha — não é CNPJ válido e nunca pode ser exibido.
+const CNPJ_DV_INVALIDO = "12345678000190";
+const CNPJ_DV_INVALIDO_FORMATADO = "12.345.678/0001-90";
 
 function contato(parcial: Partial<ContatoOpcao> & { id: string; display_name: string }): ContatoOpcao {
   return {
@@ -159,6 +162,38 @@ describe("seletor do Criar pedido — estado selecionado com CNPJ e cidade", () 
     expect(campo.getAttribute("aria-describedby")).toBeNull();
     // O campo segue com o nome escolhido.
     expect((campo as HTMLInputElement).value).toBe("Cliente Sem Dados");
+  });
+
+  it("CNPJ de 14 dígitos com DV inválido não aparece na sugestão nem no selecionado", () => {
+    render(
+      <SeletorControlado
+        contatos={[
+          contato({
+            id: "c-dv-invalido",
+            display_name: "Empresa DV Invalido",
+            cnpj: CNPJ_DV_INVALIDO,
+            tipo_pessoa: "J",
+            cidade: "Curitiba",
+            uf: "PR",
+          }),
+        ]}
+      />,
+    );
+
+    const campo = screen.getByLabelText("Cliente");
+    fireEvent.change(campo, { target: { value: "Empresa DV" } });
+    const opcao = screen.getByRole("button", { name: /Empresa DV Invalido/ });
+    // Sem a validação de DV este fixture apareceria como CNPJ 12.345.678/0001-90.
+    expect(opcao).not.toHaveTextContent("CNPJ");
+    expect(opcao).not.toHaveTextContent(CNPJ_DV_INVALIDO_FORMATADO);
+    expect(opcao).not.toHaveTextContent(CNPJ_DV_INVALIDO);
+    expect(opcao).toHaveTextContent("Curitiba/PR");
+
+    fireEvent.click(opcao);
+    const resumo = document.querySelector("[data-cliente-selecionado]");
+    expect(resumo?.textContent).toBe("Curitiba/PR");
+    expect(resumo?.textContent).not.toContain("CNPJ");
+    expect(resumo?.textContent).not.toContain(CNPJ_DV_INVALIDO_FORMATADO);
   });
 
   it("cidade/UF vêm de source_metadata.mercos quando a coluna está vazia", () => {
@@ -309,7 +344,7 @@ describe("ficha do pedido — Trocar cliente mostra nome + CNPJ/cidade", () => {
   });
 
   it("não mostra CNPJ inválido/CPF nem 'null'; clicar no candidato troca o cliente", async () => {
-    const candidato = {
+    const cpf = {
       id: "55555555-5555-4555-8555-555555555555",
       fantasia: null,
       display_name: "Cliente CPF Sem Cnpj",
@@ -320,9 +355,20 @@ describe("ficha do pedido — Trocar cliente mostra nome + CNPJ/cidade", () => {
       cnpj: "42040906991",
       tipo_pessoa: "F",
     };
+    const dvInvalido = {
+      id: "66666666-6666-4666-8666-666666666666",
+      fantasia: null,
+      display_name: "Empresa DV Invalido",
+      name: "Empresa DV Invalido",
+      phone_number: null,
+      cidade: "Curitiba",
+      uf: "PR",
+      cnpj: CNPJ_DV_INVALIDO,
+      tipo_pessoa: "J",
+    };
     get.mockImplementation(async (url: string) =>
       (String(url).includes("/api/v1/contacts?")
-        ? { data: [candidato] }
+        ? { data: [cpf, dvInvalido] }
         : { data: [] }) as never,
     );
 
@@ -339,10 +385,17 @@ describe("ficha do pedido — Trocar cliente mostra nome + CNPJ/cidade", () => {
     expect(opcao.textContent?.trim()).not.toMatch(/[·—]$/);
     expect(opcao.getAttribute("aria-label")).toBe("Cliente CPF Sem Cnpj");
 
+    const opcaoDv = screen.getByRole("button", { name: /Empresa DV Invalido/ });
+    // Sem a validação de DV este candidato mostraria "CNPJ 12.345.678/0001-90".
+    expect(opcaoDv).not.toHaveTextContent("CNPJ");
+    expect(opcaoDv).not.toHaveTextContent(CNPJ_DV_INVALIDO_FORMATADO);
+    expect(opcaoDv).not.toHaveTextContent(CNPJ_DV_INVALIDO);
+    expect(opcaoDv).toHaveTextContent("Curitiba/PR");
+
     fireEvent.click(opcao);
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith(`/api/v1/commercial-orders/${PEDIDO.id}`, {
-        contact_id: candidato.id,
+        contact_id: cpf.id,
       }),
     );
   });

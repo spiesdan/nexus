@@ -15,7 +15,7 @@
  * e na falta dele o número de dígitos decide. A coluna vence o metadado — se
  * alguém corrigiu o cadastro à mão, a correção vale.
  */
-import { formatarCnpj } from "@/lib/brasil/cnpj";
+import { formatarCnpj, isValidCnpj } from "@/lib/brasil/cnpj";
 import { rotuloDoDocumento } from "@/lib/comercial/documento";
 
 export interface DocumentoDoCadastro {
@@ -90,9 +90,10 @@ export function documentoDoCadastro(
 /**
  * O CNPJ do contato, só dígitos, quando o cadastro tem um CNPJ de verdade.
  *
- * Só aceita tipo CNPJ e exatamente 14 dígitos — CPF (11 dígitos), lixo ou
- * documento pela metade ficam de fora. A coluna `cnpj` vence; na falta dela, o
- * importador do Mercos pode ter deixado o número em
+ * Só aceita tipo CNPJ, exatamente 14 dígitos E dígitos verificadores válidos
+ * (`isValidCnpj`) — CPF (11 dígitos), lixo, documento pela metade ou sequência
+ * de 14 dígitos com DV inválido ficam de fora. A coluna `cnpj` vence; na falta
+ * dela, o importador do Mercos pode ter deixado o número em
  * `source_metadata.mercos.documento`.
  */
 export function cnpjDoCadastro(
@@ -100,7 +101,7 @@ export function cnpjDoCadastro(
 ): string | null {
   const documento = documentoDoCadastro(contato);
   if (!documento || documento.tipo !== "CNPJ" || documento.digitos.length !== 14) return null;
-  return documento.digitos;
+  return isValidCnpj(documento.digitos) ? documento.digitos : null;
 }
 
 /** O CNPJ pronto para leitura humana, ou `null` quando não há um válido. */
