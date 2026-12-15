@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
+import { formatarCnpj } from "@/lib/brasil/cnpj";
 import { STATUS_EM_ABERTO } from "@/lib/comercial/credito";
+import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
 import { municipioEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { comoMoeda } from "@/lib/format/moeda";
@@ -30,6 +32,16 @@ export interface ContatoOpcao {
    */
   cidade?: string | null;
   uf?: string | null;
+  /**
+   * CNPJ do cadastro (dígitos ou formatado). Opcional porque nem toda origem
+   * tem o campo (contato criado no diálogo inline, importação antiga) e a
+   * segunda linha só mostra o que existe.
+   */
+  cnpj?: string | null;
+  /** Tipo declarado no cadastro; o resolvedor de documento manda nele. */
+  tipo_pessoa?: string | null;
+  /** Metadados de origem (Mercos); documentoDoCadastro lê o CNPJ de lá. */
+  source_metadata?: unknown;
 }
 
 export interface ResumoDoCliente {
@@ -38,6 +50,41 @@ export interface ResumoDoCliente {
   emAberto_cents: number;
   diasSemCompra: number | null;
   ultimoTotal_cents: number | null;
+}
+
+/**
+ * O CNPJ do contato, só dígitos, quando o cadastro tem um CNPJ de verdade.
+ *
+ * Reusa `documentoDoCadastro`: a coluna `cnpj` vence; na falta dela, o
+ * importador do Mercos pode ter deixado o número em
+ * `source_metadata.mercos.documento`. Só aceita tipo CNPJ e exatamente 14
+ * dígitos — CPF (11 dígitos), lixo ou documento pela metade ficam de fora.
+ */
+export function cnpjDoContato(contato: ContatoOpcao | null | undefined): string | null {
+  const documento = documentoDoCadastro(contato);
+  if (!documento || documento.tipo !== "CNPJ" || documento.digitos.length !== 14) return null;
+  return documento.digitos;
+}
+
+/** O CNPJ pronto para leitura humana, ou `null` quando não há um válido. */
+export function cnpjFormatadoDoContato(
+  contato: ContatoOpcao | null | undefined,
+): string | null {
+  const digitos = cnpjDoContato(contato);
+  return digitos ? formatarCnpj(digitos) : null;
+}
+
+/**
+ * O termo digitado é uma busca de CNPJ? Devolve só os dígitos (8 a 14), ou
+ * `null`. Aceita CNPJ formatado (`12.345.678/0001-90`) ou dígitos; recusa
+ * 11 dígitos puros para não confundir com CPF/telefone.
+ */
+export function termoDeCnpjDaBusca(termo: string): string | null {
+  const limpo = termo.trim();
+  if (!limpo || !/^[\d./\-\s]+$/.test(limpo)) return null;
+  const digitos = limpo.replace(/\D/g, "");
+  if (digitos.length < 8 || digitos.length > 14 || digitos.length === 11) return null;
+  return digitos;
 }
 
 /**
@@ -54,10 +101,12 @@ export function filtrarContatos(
 ): ContatoOpcao[] {
   const b = termo.trim().toLowerCase();
   if (!b) return [];
+  const cnpjBuscado = termoDeCnpjDaBusca(termo);
   const combina = (c: ContatoOpcao) =>
     [c.fantasia, c.display_name, c.name, c.phone_number, c.email]
       .filter(Boolean)
-      .some((v) => (v as string).toLowerCase().includes(b));
+      .some((v) => (v as string).toLowerCase().includes(b)) ||
+    (cnpjBuscado !== null && (cnpjDoContato(c)?.includes(cnpjBuscado) ?? false));
   const locais = contatos.filter(combina);
   const vistos = new Set(locais.map((c) => c.id));
   // O remoto também passa pelo termo VIGENTE: a resposta da busca anterior
@@ -247,11 +296,17 @@ export function CustomerSelector({
         {aberto && filtrados.length > 0 && (
           <ul className="rounded-lg border bg-background shadow-sm">
             {filtrados.map((c) => {
-              // Nome na primeira linha; telefone e cidade na segunda. A cidade
-              // só entra quando o cadastro tem — nunca "null" nem barra solta.
+              // Nome na primeira linha; CNPJ, telefone e cidade na segunda. O
+              // CNPJ só entra quando é CNPJ válido de 14 dígitos (nunca CPF);
+              // cada campo só aparece quando o cadastro tem — nunca "null" nem
+              // separador solto.
               const nome = nomeDeExibicao(c, t);
               const municipio = municipioEmLinha(c);
-              const secundaria = [c.phone_number, municipio].filter(Boolean).join(" · ");
+              const cnpj = cnpjFormatadoDoContato(c);
+              const cnpjRotulo = cnpj ? `CNPJ ${cnpj}` : null;
+              const secundaria = [cnpjRotulo, c.phone_number, municipio]
+                .filter(Boolean)
+                .join(" · ");
               return (
                 <li key={c.id}>
                   <button
@@ -263,7 +318,9 @@ export function CustomerSelector({
                       setAberto(false);
                       aoEscolher(c.id, nome);
                     }}
-                    aria-label={[nome, c.phone_number, municipio].filter(Boolean).join(" — ")}
+                    aria-label={[nome, cnpjRotulo, c.phone_number, municipio]
+                      .filter(Boolean)
+                      .join(" — ")}
                   >
                     <span>{nome}</span>
                     {secundaria && (
