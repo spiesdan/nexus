@@ -467,6 +467,13 @@ const schema = z.object({
    */
   SENTINEL_ENABLED: z.enum(["true", "false"]).optional().default("true").catch("true"),
 
+  /**
+   * Pausa oficial do Mercos (decisão do dono, 15/12/2026): ausente = pausado;
+   * só `false`/`0`/`no`/`off` reativa. Lida pelo worker e pelas rotas/cron;
+   * não derruba o boot com valor estranho (mantém a pausa).
+   */
+  MERCOS_PAUSADO: z.string().optional().default("true"),
+
   // LGPD export (S-08.04)
   LGPD_SIGNING_KEY: z.string().optional().default(""),
   /**

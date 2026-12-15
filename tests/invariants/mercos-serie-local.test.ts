@@ -140,13 +140,16 @@ describe("0344 — série local separada e colisões visíveis", () => {
     );
     expect(antes).toBe("<null>");
     expect(depois).toBe("Rua das Palmeiras|Centro");
+    // 0385: a UF da ficha (SC) nunca vira UF do contato; fica nula até o
+    // pedido/cidade informar.
+    expect(sql(`select coalesce(uf, '<null>') from public.contacts where id='${contato}'`)).toBe("<null>");
 
     // O operador corrigiu e o ERP não pode desfazer.
-    sql(`update public.contacts set logradouro = 'Rua Corrigida Pelo Operador' where cnpj='${doc}'`);
-    const outro = `jsonb_build_object('logradouro', 'Rua Errada Do Erp', 'bairro', 'Outro')`;
+    sql(`update public.contacts set logradouro = 'Rua Corrigida Pelo Operador', uf = 'PR' where cnpj='${doc}'`);
+    const outro = `jsonb_build_object('logradouro', 'Rua Errada Do Erp', 'bairro', 'Outro', 'uf', 'SC')`;
     sql(`select public.fn_mercos_enriquecer_endereco('${ORG_A}', '${doc}', ${outro})`);
-    expect(sql(`select logradouro from public.contacts where cnpj='${doc}'`))
-      .toBe("Rua Corrigida Pelo Operador");
+    expect(sql(`select logradouro || '|' || coalesce(uf, '<null>') from public.contacts where cnpj='${doc}'`))
+      .toBe("Rua Corrigida Pelo Operador|PR");
   });
 
   it("as três tabelas de reconciliação são isoladas por tenant e negam escrita a authenticated", () => {

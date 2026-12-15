@@ -19,6 +19,11 @@ import {
   ultimaExecucaoMercos,
 } from "@/lib/mercos/importacao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  MERCOS_PAUSA_ESTADO,
+  MERCOS_PAUSA_MOTIVO,
+  mercosPausado,
+} from "@/lib/mercos/pausa";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +50,13 @@ export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("manager", { requestId, resource: "commercial_orders" });
   if (!authz.ok) return authz.response;
+
+  if (mercosPausado()) {
+    return fail("mercos_pausado", MERCOS_PAUSA_MOTIVO, 409, {
+      requestId,
+      details: { estado: MERCOS_PAUSA_ESTADO },
+    });
+  }
 
   try {
     // Revisão sobre TODOS os pedidos pedidos na carga (o botão "gerar carga"

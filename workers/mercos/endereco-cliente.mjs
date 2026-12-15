@@ -129,9 +129,103 @@ export function chaveCache(documento) {
   return (String(documento ?? "").replace(/\D/g, "") || null);
 }
 
+const RE_DOCUMENTO = /(?<!\d)(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\d)/g;
+
+/**
+ * Documentos (CNPJ/CPF, com ou sem pontuação) presentes nas linhas.
+ * Usado para conferir a ficha aberta contra o documento pesquisado: o seletor
+ * antigo pegava o primeiro link `/clientes/<id>` da página e lia sempre a
+ * mesma ficha (a da BILL, em Fraiburgo) para qualquer cliente.
+ */
+export function documentosDaFicha(linhas) {
+  const achados = new Set();
+  for (const linha of linhas ?? []) {
+    for (const m of String(linha ?? "").matchAll(RE_DOCUMENTO)) {
+      const digitos = (m[1] ?? "").replace(/\D/g, "");
+      if (digitos.length === 11 || digitos.length === 14) achados.add(digitos);
+    }
+  }
+  return achados;
+}
+
+/** A ficha aberta é mesmo do documento pesquisado? Sem isso, não lê nada. */
+export function fichaPertenceAoDocumento(linhas, documento) {
+  const esperado = chaveCache(documento);
+  if (!esperado || (esperado.length !== 11 && esperado.length !== 14)) return false;
+  return documentosDaFicha(linhas).has(esperado);
+}
+
+/**
+ * Escolhe, entre os links candidatos da busca, o que pertence ao documento.
+ * `candidatos` é `[{ href, texto }]`; o `texto` é a linha/cartão que contém o
+ * link. Sem candidato com o documento, devolve null — nunca o primeiro link.
+ */
+export function escolherFichaDaBusca(candidatos, documento) {
+  const esperado = chaveCache(documento);
+  if (!esperado || (esperado.length !== 11 && esperado.length !== 14)) return null;
+  for (const candidato of candidatos ?? []) {
+    const href = String(candidato?.href ?? "");
+    if (!/\/clientes\/\d+(?:[/?#]|$)/.test(href)) continue;
+    if (documentosDaFicha([candidato?.texto ?? ""]).has(esperado)) return href;
+  }
+  return null;
+}
+
+/**
+ * UF da ficha NUNCA vai para o contato: a fonte da UF é a linha
+ * "<cidade>, <estado>" do próprio pedido. Devolve o endereço com uf nula.
+ */
+export function enderecoSemUf(endereco) {
+  if (!endereco || typeof endereco !== "object") return null;
+  return {
+    logradouro: endereco.logradouro ?? null,
+    numero_end: endereco.numero_end ?? null,
+    complemento: endereco.complemento ?? null,
+    bairro: endereco.bairro ?? null,
+    cep: endereco.cep ?? null,
+    cidade: endereco.cidade ?? null,
+    uf: null,
+  };
+}
+
+export const VERSAO_CACHE_ENDERECO = 2;
+
 export function cacheValido(entrada, agoraMs = Date.now(), dias = DIAS_VALIDADE_CACHE) {
   const t = Date.parse(entrada?.lido_em ?? "");
   return Number.isFinite(t) && agoraMs - t < dias * 86_400_000;
+}
+
+/**
+ * Cache protegido por documento: a entrada tem que declarar a mesma versão e
+ * o mesmo documento da chave. Cache legado (sem `documento`) ou com documento
+ * cruzado é descartado — era assim que o endereço da BILL ficava gravado sob
+ * o documento da Knorek.
+ */
+export function entradaCachePertenceAoDocumento(entrada, documento) {
+  const chave = chaveCache(documento);
+  if (!chave || !entrada || typeof entrada !== "object") return false;
+  if (entrada.versao !== VERSAO_CACHE_ENDERECO) return false;
+  return chaveCache(entrada.documento) === chave;
+}
+
+export function montarEntradaCache(documento, endereco, lidoEm = new Date().toISOString()) {
+  const chave = chaveCache(documento);
+  if (!chave) return null;
+  return {
+    versao: VERSAO_CACHE_ENDERECO,
+    documento: chave,
+    lido_em: lidoEm,
+    endereco: enderecoSemUf(endereco),
+  };
+}
+
+export function lerEnderecoDoCache(cache, documento, agoraMs = Date.now(), dias = DIAS_VALIDADE_CACHE) {
+  const chave = chaveCache(documento);
+  if (!chave || !cache) return null;
+  const entrada = cache[chave];
+  if (!entradaCachePertenceAoDocumento(entrada, chave)) return null;
+  if (!cacheValido(entrada, agoraMs, dias)) return null;
+  return { ...enderecoSemUf(entrada.endereco), documento: chave };
 }
 
 export function carregarCache(caminho, agoraMs = Date.now(), dias = DIAS_VALIDADE_CACHE) {
@@ -140,6 +234,7 @@ export function carregarCache(caminho, agoraMs = Date.now(), dias = DIAS_VALIDAD
     const dados = JSON.parse(readFileSync(caminho, "utf8"));
     const valido = {};
     for (const [chave, entrada] of Object.entries(dados ?? {})) {
+      if (!entradaCachePertenceAoDocumento(entrada, chave)) continue;
       if (cacheValido(entrada, agoraMs, dias)) valido[chave] = entrada;
     }
     return valido;
@@ -157,9 +252,22 @@ export function salvarCache(caminho, cache) {
 export function selecionarParaEnriquecer(documentos, cache, limite = 20) {
   const vistos = new Set();
   return [...new Set(documentos.map(chaveCache).filter(Boolean))]
-    .filter((chave) => !cache[chave])
+    .filter((chave) => !cache?.[chave] || !entradaCachePertenceAoDocumento(cache[chave], chave))
     .slice(0, Math.max(0, limite))
     .filter((chave) => (vistos.add(chave), true));
+}
+
+/**
+ * Endereço que pode entrar no pedido: só existe se a proveniência (documento)
+ * bate com o documento do cliente do pedido. Payload legado sem essa prova é
+ * descartado, e a UF sempre sai nula.
+ */
+export function enderecoDeFichaParaPedido(documento, endereco) {
+  if (!endereco || typeof endereco !== "object") return null;
+  const esperado = chaveCache(documento);
+  if (!esperado) return null;
+  if (chaveCache(endereco.documento) !== esperado) return null;
+  return enderecoSemUf(endereco);
 }
 
 /**

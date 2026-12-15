@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { enfileirarImportacaoMercos } from "@/lib/mercos/importacao";
 
@@ -49,6 +49,13 @@ const execucao = {
 };
 
 describe("enfileirarImportacaoMercos", () => {
+  beforeEach(() => {
+    process.env.MERCOS_PAUSADO = "false";
+  });
+  afterEach(() => {
+    delete process.env.MERCOS_PAUSADO;
+  });
+
   it("abre uma execução nova quando não há outra ativa", async () => {
     const admin = adminDe({ insert: async () => ({ data: execucao, error: null }) });
     const r = await enfileirarImportacaoMercos(admin, {

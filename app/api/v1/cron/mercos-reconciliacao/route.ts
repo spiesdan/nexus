@@ -15,6 +15,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { enfileirarImportacaoMercos, organizacoesComMercos } from "@/lib/mercos/importacao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { estadoDaPausaDoMercos, mercosPausado } from "@/lib/mercos/pausa";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,11 @@ async function handle(req: NextRequest): Promise<Response> {
   if (env.INTERNAL_SECRET) aceitos.push(env.INTERNAL_SECRET);
   if (aceitos.length === 0 || !provided || !aceitos.includes(provided)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
+  }
+
+  if (mercosPausado()) {
+    logger.info("[mercos-reconciliacao.cron] pausado", { requestId, estado: estadoDaPausaDoMercos().estado });
+    return ok({ ...estadoDaPausaDoMercos(), organizacoes: [], aplicar: false }, { requestId });
   }
 
   try {

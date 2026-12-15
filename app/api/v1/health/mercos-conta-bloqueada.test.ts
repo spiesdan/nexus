@@ -58,6 +58,7 @@ function pedido(query = "", headers: Record<string, string> = {}) {
 
 describe("GET /api/v1/health — conta do Mercos bloqueada", () => {
   beforeEach(() => {
+    process.env.MERCOS_PAUSADO = "false";
     process.env.ORCAMENTO_CODE_PEPPER = "p".repeat(44);
     estado.runs = [
       {
@@ -85,6 +86,7 @@ describe("GET /api/v1/health — conta do Mercos bloqueada", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env.ORCAMENTO_CODE_PEPPER;
+    delete process.env.MERCOS_PAUSADO;
   });
 
   it("publica reason conta_bloqueada no check público, não só erro_ao_consultar", async () => {

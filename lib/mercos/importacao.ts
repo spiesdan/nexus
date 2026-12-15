@@ -8,6 +8,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { MercosPausadoError, mercosPausado } from "./pausa";
+
 export type StatusDaImportacao = "queued" | "running" | "success" | "partial" | "error";
 
 export interface ExecucaoMercos {
@@ -59,6 +61,7 @@ export async function enfileirarImportacaoMercos(
     revisarNumeros?: number[] | null;
   },
 ): Promise<ResultadoDoEnfileiramento> {
+  if (mercosPausado()) throw new MercosPausadoError();
   const { data, error } = await admin
     .from("mercos_import_runs")
     .insert({
