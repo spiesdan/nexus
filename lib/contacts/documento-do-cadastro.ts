@@ -87,6 +87,30 @@ export function documentoDoCadastro(
   return null;
 }
 
+/**
+ * O CNPJ do contato, só dígitos, quando o cadastro tem um CNPJ de verdade.
+ *
+ * Só aceita tipo CNPJ e exatamente 14 dígitos — CPF (11 dígitos), lixo ou
+ * documento pela metade ficam de fora. A coluna `cnpj` vence; na falta dela, o
+ * importador do Mercos pode ter deixado o número em
+ * `source_metadata.mercos.documento`.
+ */
+export function cnpjDoCadastro(
+  contato: (ContatoComDocumento & { tipo_pessoa?: string | null }) | null | undefined,
+): string | null {
+  const documento = documentoDoCadastro(contato);
+  if (!documento || documento.tipo !== "CNPJ" || documento.digitos.length !== 14) return null;
+  return documento.digitos;
+}
+
+/** O CNPJ pronto para leitura humana, ou `null` quando não há um válido. */
+export function cnpjFormatadoDoCadastro(
+  contato: (ContatoComDocumento & { tipo_pessoa?: string | null }) | null | undefined,
+): string | null {
+  const digitos = cnpjDoCadastro(contato);
+  return digitos ? formatarCnpj(digitos) : null;
+}
+
 /** Só o número, para quem não se importa com o rótulo. */
 export function documentoDigitos(
   contato: ContatoComDocumento | null | undefined,

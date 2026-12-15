@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
-import { formatarCnpj } from "@/lib/brasil/cnpj";
 import { STATUS_EM_ABERTO } from "@/lib/comercial/credito";
-import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
-import { municipioEmLinha } from "@/lib/contacts/endereco-em-linha";
+import {
+  cnpjDoCadastro,
+  cnpjFormatadoDoCadastro,
+} from "@/lib/contacts/documento-do-cadastro";
+import { municipioDoContato } from "@/lib/contacts/endereco-em-linha";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { comoMoeda } from "@/lib/format/moeda";
 
@@ -61,17 +63,14 @@ export interface ResumoDoCliente {
  * dígitos — CPF (11 dígitos), lixo ou documento pela metade ficam de fora.
  */
 export function cnpjDoContato(contato: ContatoOpcao | null | undefined): string | null {
-  const documento = documentoDoCadastro(contato);
-  if (!documento || documento.tipo !== "CNPJ" || documento.digitos.length !== 14) return null;
-  return documento.digitos;
+  return cnpjDoCadastro(contato);
 }
 
 /** O CNPJ pronto para leitura humana, ou `null` quando não há um válido. */
 export function cnpjFormatadoDoContato(
   contato: ContatoOpcao | null | undefined,
 ): string | null {
-  const digitos = cnpjDoContato(contato);
-  return digitos ? formatarCnpj(digitos) : null;
+  return cnpjFormatadoDoCadastro(contato);
 }
 
 /**
@@ -157,6 +156,10 @@ export function CustomerSelector({
   // o resultado da busca anterior ficava na tela depois do clique.
   const [aberto, setAberto] = React.useState(false);
   const [resumo, setResumo] = React.useState<ResumoDoCliente | null>(null);
+  // O contato clicado na lista some de `remotos` logo após a escolha; guardar
+  // o escolhido mantém CNPJ/cidade visíveis no estado selecionado mesmo quando
+  // ele veio da busca do servidor e não da primeira página local.
+  const [escolhido, setEscolhido] = React.useState<ContatoOpcao | null>(null);
 
   // Espelha a prop (restauração de rascunho / escolha externa).
   React.useEffect(() => {
@@ -269,6 +272,21 @@ export function CustomerSelector({
     [busca, contatos, remotos],
   );
 
+  // O contato selecionado: a lista local tem a versão canônica; se a escolha
+  // veio da busca remota, o snapshot guardado no clique é quem manda.
+  const selecionado = contatoId
+    ? (contatos.find((c) => c.id === contatoId) ??
+      (escolhido?.id === contatoId ? escolhido : null))
+    : null;
+  const selecionadoCnpj = cnpjFormatadoDoContato(selecionado);
+  const selecionadoCnpjRotulo = selecionadoCnpj ? `CNPJ ${selecionadoCnpj}` : null;
+  const selecionadoMunicipio = selecionado ? municipioDoContato(selecionado) : "";
+  // Só CNPJ + Cidade/UF (pedido do dono); sem nenhum dos dois, não há linha
+  // vazia nem "null" abaixo do campo.
+  const selecionadoResumo = [selecionadoCnpjRotulo, selecionadoMunicipio]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div
       className="space-y-2"
@@ -292,7 +310,17 @@ export function CustomerSelector({
           }}
           placeholder={textos.buscarCliente}
           autoComplete="off"
+          aria-describedby={selecionadoResumo ? "cliente-selecionado-dados" : undefined}
         />
+        {selecionadoResumo && (
+          <p
+            id="cliente-selecionado-dados"
+            className="px-1 text-xs text-muted-foreground"
+            data-cliente-selecionado=""
+          >
+            {selecionadoResumo}
+          </p>
+        )}
         {aberto && filtrados.length > 0 && (
           <ul className="rounded-lg border bg-background shadow-sm">
             {filtrados.map((c) => {
@@ -301,7 +329,7 @@ export function CustomerSelector({
               // cada campo só aparece quando o cadastro tem — nunca "null" nem
               // separador solto.
               const nome = nomeDeExibicao(c, t);
-              const municipio = municipioEmLinha(c);
+              const municipio = municipioDoContato(c);
               const cnpj = cnpjFormatadoDoContato(c);
               const cnpjRotulo = cnpj ? `CNPJ ${cnpj}` : null;
               const secundaria = [cnpjRotulo, c.phone_number, municipio]
@@ -315,6 +343,7 @@ export function CustomerSelector({
                     onClick={() => {
                       setBusca(nome);
                       setRemotos([]);
+                      setEscolhido(c);
                       setAberto(false);
                       aoEscolher(c.id, nome);
                     }}
