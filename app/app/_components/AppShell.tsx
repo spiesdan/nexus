@@ -51,7 +51,11 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background">
           <main
             id="conteudo"
-            className={naCabine ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-auto"}
+            className={
+              naCabine
+                ? "relative min-h-0 flex-1 overflow-hidden"
+                : "relative min-h-0 flex-1 overflow-auto"
+            }
           >
             {children}
           </main>
@@ -134,10 +138,19 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
             atalho "Pular para o conteúdo" conseguir mover o FOCO, não só a
             rolagem; `focus:outline-hidden` evita o anel no contêiner inteiro
             depois do salto. */}
+          {/*
+            `relative` ancora os filhos `position: absolute` dentro do `main`.
+            Sem ancestral posicionado, um texto `sr-only` (position:absolute)
+            usa o bloco inicial como referência: fica no fundo do conteúdo
+            rolável, mas escapa do `overflow-auto` do `main` e estica o
+            documento (medido na tela do cliente em 15/12/2026: 900 → 1503px
+            em 1440x900 e 844 → 1884px em 390x844; a página rolava para além
+            da casca e o menu saía da tela). Aqui ele fica contido no `main`.
+          */}
           <main
             id="conteudo"
             tabIndex={-1}
-            className="flex min-h-0 flex-1 flex-col overflow-auto p-6 pb-24 focus:outline-hidden lg:pb-6"
+            className="relative flex min-h-0 flex-1 flex-col overflow-auto p-6 pb-24 focus:outline-hidden lg:pb-6"
           >
             <div className="min-h-0 flex-1">{children}</div>
           </main>
