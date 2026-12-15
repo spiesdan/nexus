@@ -151,6 +151,20 @@ const CONFIA_NO_CHAMADOR: Readonly<Record<string, string>> = {
   fn_sincronizar_pedido_mercos:
     "sem call site em TS: sincronização do Mercos por SQL; invariantes " +
     "revisao-mercos e mercos-pago-e-entregue exercitam",
+  fn_contact_uf_contatos_com_nota:
+    "lib/contacts/correcao-uf-execucao.ts — admin.rpc com o organization_id " +
+    "recebido de app/api/v1/contacts/uf/ensaio e /correcao, resolvido por requireRole",
+  fn_contact_uf_aplicar_lote:
+    "app/api/v1/contacts/uf/correcao/route.ts — admin.rpc com authz.org.orgId (requireRole manager)",
+  fn_contact_uf_reverter:
+    "app/api/v1/contacts/uf/correcao/[id]/reverter/route.ts — admin.rpc com " +
+    "authz.org.orgId (requireRole manager)",
+  fn_contact_uf_reverter_lote:
+    "app/api/v1/contacts/uf/correcao/lote/[lote]/reverter/route.ts — admin.rpc com " +
+    "authz.org.orgId (requireRole manager)",
+  fn_contact_uf_reverter_legado:
+    "app/api/v1/contacts/uf/legado/[id]/reverter/route.ts — admin.rpc com " +
+    "authz.org.orgId (requireRole manager)",
 };
 
 function recebeParametroDeOrg(f: Definer): boolean {

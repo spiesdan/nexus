@@ -43,12 +43,12 @@ o que o spec realmente abre.
 | J2  | onboarding do tenant, configuração de funil, equipe, WhatsApp, Nuvemshop e IA              | 2     | 14                  | 14  | 0   | 0        | 0      |
 | J3  | captura, qualificação e atribuição de lead                                                 | 9     | 15                  | 14  | 1   | 0        | 0      |
 | J4  | mover lead entre etapas, agendar próximo passo e registrar resultado                       | 17    | 57                  | 59  | 0   | 0        | 2      |
-| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 2     | 3                   | 3   | 0   | 0        | 0      |
+| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 3     | 4                   | —   | —   | —        | —      |
 | J6  | receber, atribuir, responder, encaminhar e encerrar conversa no inbox                      | 7     | 14                  | 8   | 2   | 0        | 0      |
 | J7  | transferir conversa entre IA e pessoa, com contexto, controle e auditoria                  | 2     | 3                   | 3   | 0   | 0        | 0      |
 | J8  | criar/publicar/pausar/rollback de agente, editar conhecimento, testar e avaliar resposta   | 12    | 43                  | 39  | 0   | 0        | 4      |
 | J9  | configurar follow-up e controlar enrollment, pausa, retomada, cancelamento, snooze e falha | 9     | 20                  | 20  | 0   | 0        | 0      |
-| J10 | criar e processar pedido, aplicar políticas, verificar estoque, cobrança e comissão        | 6     | 14                  | 4   | 0   | 0        | 0      |
+| J10 | criar e processar pedido, aplicar políticas, verificar estoque, cobrança e comissão        | 7     | 15                  | 4   | 0   | 0        | 0      |
 | J11 | compras, entrada de estoque, expedição, rota, motorista e fechamento                       | 4     | 4                   | 4   | 0   | 0        | 0      |
 | J12 | financeiro, títulos, recebimentos e indicadores                                            | 3     | 3                   | 3   | 0   | 0        | 0      |
 | J13 | operações fiscais e tratamento de falhas de sincronização                                  | 4     | 9                   | 4   | 1   | 0        | 0      |
@@ -319,7 +319,8 @@ app/app/comissoes/page.tsx     app/app/pipelines/[id]/page.tsx
 ```
 
 **Specs.** `jornada-venda` (1), `pedido-idempotencia` (1), `imprimir-pedidos-mesma-aba` (1),
-`estoque-entrada-saida-e-saldo` (1) — 4.
+`estoque-entrada-saida-e-saldo` (1), `criador-de-pedidos-matriz`, `criador-pedido-acessivel-320`
+e `pedido-cliente-cnpj` (sugestão de cliente com CNPJ/cidade e busca por CNPJ no Criar pedido).
 
 **O que é provado.** A jornada 1 inteira, pela tela: login → cliente escolhido pelo autocomplete
 → produto pela busca → desconto de 3% **dentro** do teto da política (o pedido nasce aprovado) →

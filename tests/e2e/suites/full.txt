@@ -31,6 +31,7 @@ contato-salva-email.spec.ts
 cliente-360-resumo.spec.ts
 cliente-360-historico.spec.ts
 criador-pedido-acessivel-320.spec.ts
+pedido-cliente-cnpj.spec.ts
 conversa-vira-lead.spec.ts
 credenciais-de-ia.spec.ts
 relatorio-diario-settings.spec.ts
@@ -134,3 +135,4 @@ capturas-vinculo-telefone.spec.ts
 campanhas-pesquisas.spec.ts
 vinculo-telefone-api.spec.ts
 vinculo-telefone.spec.ts
+correcao-uf-tela.spec.ts

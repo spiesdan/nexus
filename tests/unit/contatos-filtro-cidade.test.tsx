@@ -18,6 +18,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const useContactList = vi.fn();
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useAuth: () => ({
+    user: { is_platform_admin: false },
+    activeOrg: { role: "manager" },
+  }),
+}));
 vi.mock("@/hooks/contacts/useContactList", () => ({ useContactList: (...a: unknown[]) => useContactList(...a) }));
 vi.mock("@/hooks/contacts/useContactCities", () => ({
   useContactCities: () => ({

@@ -557,6 +557,22 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "nem do próprio hash. Fora de TABLES porque a escrita e a leitura são " +
       "exclusivas do service role.",
   },
+  {
+    tabela: "contact_uf_correction_batches",
+    razao:
+      "tests/invariants/correcao-uf-contatos.test.ts (0384) — `set role " +
+      "authenticated` + JWT: o gerente da org A lê os lotes da própria org e " +
+      "zero da org B, e insert/update/delete são negados. Fora de TABLES porque " +
+      "a escrita é exclusiva do service role (RPC).",
+  },
+  {
+    tabela: "contact_uf_decisions",
+    razao:
+      "tests/invariants/correcao-uf-contatos.test.ts (0384) — `set role " +
+      "authenticated` + JWT: o gerente da org A lê as decisões da própria org e " +
+      "zero da org B, e insert/update/delete são negados. Fora de TABLES porque " +
+      "a escrita é exclusiva do service role (RPC).",
+  },
 ];
 
 /**

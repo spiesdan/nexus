@@ -250,7 +250,7 @@ jobs:
         kanban-owner-filter.spec.ts queue-assign.spec.ts
         conversa-vira-lead.spec.ts contato-salva-email.spec.ts cliente-360-resumo.spec.ts cliente-360-historico.spec.ts
         confirmar-dado-do-contato.spec.ts
-        criador-pedido-acessivel-320.spec.ts
+        criador-pedido-acessivel-320.spec.ts pedido-cliente-cnpj.spec.ts
         credenciais-de-ia.spec.ts
         risk-radar.spec.ts invite-lifecycle.spec.ts system-update.spec.ts
         recompra-radar.spec.ts prospeccao-mapa.spec.ts prospeccao-radar.spec.ts
@@ -372,6 +372,7 @@ jobs:
         relatorio-diario-settings.spec.ts
         capturas-vinculo-telefone.spec.ts
         vinculo-telefone.spec.ts
+        correcao-uf-tela.spec.ts
         meu-dia-alertas.spec.ts
         pedido-idempotencia.spec.ts        agente-marca-consulta.spec.ts agenda-marcar-pela-tela.spec.ts agenda-remarcar-e-cancelar.spec.ts
         agenda-tipos-de-agendamento.spec.ts agenda-grade-interativa.spec.ts

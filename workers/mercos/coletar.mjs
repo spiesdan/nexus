@@ -34,6 +34,7 @@ import { carregarCache, chaveCache, lerEnderecoDaFicha, salvarCache } from "./en
 import { chromium } from "@playwright/test";
 
 import { lerCartao, lerCliente } from "./cliente.mjs";
+import { abrirPaginaDaLista, classificarPaginaDaLista } from "./leitura-da-lista.mjs";
 import { lerListaDoCenso } from "./lista-censo.mjs";
 
 const arg = (nome, padrao) => {
@@ -69,6 +70,14 @@ const ATE = arg("ate", "31/12/2026");
 /** Só o que ainda não foi importado: o banco tem até este número. */
 const A_PARTIR_DE = Number(arg("a-partir-de", "18459"));
 const CORTE_LISTA = NUMEROS.size > 0 ? Math.max(0, Math.min(...NUMEROS) - 1) : A_PARTIR_DE;
+/**
+ * Primeira coleta ever: o worker passa `--a-partir-de 0` quando
+ * `maior_numero_mercos` é nulo (nenhum pedido importado ainda). Só nesse caso
+ * uma página renderizada com 0 cartões pode ser "não há pedido ainda" e não
+ * falha de leitura/layout — depois da primeira importação o servidor do Mercos
+ * sempre devolve a página mais recente, então 0 cartões é erro.
+ */
+const PRIMEIRA_COLETA = A_PARTIR_DE <= 0;
 const LIMITE = Number(arg("limite", "0")) || Infinity;
 // 1,2s entre pedidos TOMOU 429 medido em 13/10/2026. O padrão aqui é
 // 4s: mais lento, e a recoleta é retomável, então demorar não custa nada.
@@ -329,8 +338,11 @@ try {
     });
     if (cursor) qs.set("ultimo_id", cursor);
     const url = `${BASE}/pedidos/?${qs}`;
-    await pagina.goto(url, { waitUntil: "domcontentloaded" });
-    await pagina.waitForSelector("#aba-pedidos-react-root", { timeout: 30_000 }).catch(() => {});
+    // Painel que não renderizou é FALHA NOMEADA (com uma retentativa de
+    // timeout maior), nunca DOM vazio virando "lista vazia" e success 0.
+    await abrirPaginaDaLista(pagina, url, {
+      log: (mensagem) => console.log(`  ${mensagem}`),
+    });
 
     const paginaDados = await pagina.evaluate(() => {
       const STATUS = ["Concluído", "Em orçamento", "Cancelado", "Expedido", "Aprovado", "Faturado"];
@@ -359,6 +371,17 @@ try {
       const cursor = prox ? new URL(prox, location.origin).searchParams.get("ultimo_id") : null;
       return { pedidos, cursor };
     });
+
+    // Painel renderizou: 0 cartões depois da primeira importação é mudança de
+    // layout do ERP (erro nomeado), não lista vazia.
+    const leitura = classificarPaginaDaLista({
+      cartoes: paginaDados.pedidos.length,
+      primeiraColeta: PRIMEIRA_COLETA,
+    });
+    if (leitura.vazia) {
+      parouPor = leitura.parouPor;
+      break;
+    }
 
     const novos = paginaDados.pedidos
       .map((p) => ({ id: p.id, ...lerCartao(p.linhas) }))
@@ -710,6 +733,12 @@ try {
     SAIDA.replace(/\.jsonl$/, "-resultado.json"),
     JSON.stringify({ lidos: feitas, alvo: alvo.length, divergencias: divergences, falhas, fim: true }),
   );
+} catch (err) {
+  // Sai com código != 0 e motivo nomeado no stderr: o worker marca a run como
+  // `error` e o health mostra a importação parada, em vez de success 0.
+  const motivo = err instanceof Error ? err.message : String(err);
+  console.error(`ERRO: ${motivo}`);
+  process.exitCode = 1;
 } finally {
   await navegador.close();
 }

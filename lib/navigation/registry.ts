@@ -27,6 +27,7 @@ import {
   ListChecks,
   Lock,
   MagnifyingGlass,
+  MapPin,
   Megaphone,
   Package,
   Palette,
@@ -333,6 +334,18 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     icon: UsersThree,
     group: "vendas",
     minRole: "agent",
+  },
+  {
+    // Correção de UF: tela de trabalho do gestor, sem sidebar (a dobra de
+    // Vendas é medida). A porta principal é o botão em Clientes e o ⌘K. As
+    // rotas manager fazem o ensaio, a aplicação em lote e a reversão.
+    href: "/app/clientes/corrigir-uf",
+    label: "Corrigir UF dos clientes",
+    description:
+      "Ensaio a seco, correção de UF em lote e reversão do que foi alterado.",
+    icon: MapPin,
+    group: "vendas",
+    minRole: "manager",
   },
   {
     // ⚠️ Esta tela nasceu porque a FERRAMENTA já existia sem ela. O agente de IA
