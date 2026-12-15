@@ -57,6 +57,8 @@ import {
 } from "./fechamento-expedicao-pdf";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { somarVolumes } from "./volumes";
+
 export interface ParadaDoFechamento extends ParadaFechamento {
   shipment_order_id: string;
   order_id: string;
@@ -160,8 +162,17 @@ export async function montarFechamento(
     }[])) {
       pedidos[p.id] = p;
     }
-    for (const it of ((itensPedidos ?? []) as unknown as { order_id: string; quantidade: number }[])) {
-      volumesPorPedido[it.order_id] = (volumesPorPedido[it.order_id] ?? 0) + (it.quantidade || 0);
+    const itensPorPedido = new Map<string, { quantidade?: number | null }[]>();
+    for (const it of ((itensPedidos ?? []) as unknown as {
+      order_id: string;
+      quantidade?: number | null;
+    }[])) {
+      const lista = itensPorPedido.get(it.order_id) ?? [];
+      lista.push(it);
+      itensPorPedido.set(it.order_id, lista);
+    }
+    for (const [orderId, itens] of itensPorPedido) {
+      volumesPorPedido[orderId] = somarVolumes(itens);
     }
     for (const r of ((recebiveis ?? []) as unknown as {
       order_id: string;

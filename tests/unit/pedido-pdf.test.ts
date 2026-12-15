@@ -39,6 +39,7 @@ function pedido(numero: number): PedidoPdfDados {
     endereco_entrega: null,
     created_at: "2026-09-04T12:00:00Z",
     vendedor_nome: "Ana",
+    volumes: 2,
     cliente: {
       nome: `Mercado Central ${numero}`,
       fantasia: null,
@@ -199,6 +200,7 @@ function pedidoComItens(numero: number, quantos: number): PedidoPdfDados {
   const p = pedido(numero);
   return {
     ...p,
+    volumes: quantos,
     itens: Array.from({ length: quantos }, (_, i) => ({
       produto_codigo: `P${i}`,
       produto_nome: "Produto de teste",
@@ -281,8 +283,58 @@ describe("renderPedidoPdf", () => {
     expect(t).toContain("CEP: -----");
     expect(t).toContain("Telefone: -----");
     expect(t).toContain("E-mail: -----");
-    // E o traço dos totais que o próprio Mercos imprime sem preenchimento.
+    // "Qtde. volumes" não é campo vazio: é a soma das quantidades dos itens
+    // (o factory tem um item de quantidade 2).
+    expect(t).toContain("Qtde. volumes: 2 Vol");
+  });
+
+  it("Qtde. volumes imprime a soma das quantidades: 11 itens de quantidade 1 dão 11 Vol", async () => {
+    const p = pedido(7);
+    p.itens = Array.from({ length: 11 }, (_, p0) => ({
+      produto_codigo: `P${p0}`,
+      produto_nome: "Produto de teste",
+      quantidade: 1,
+      unidade: "UN",
+      preco_unit_cents: 1000,
+      desconto_pct: 0,
+      subtotal_cents: 1000,
+    }));
+    p.volumes = 11;
+    const t = await texto(await renderPedidoPdf(EMITENTE, p));
+    expect(t).toContain("Qtde. volumes: 11 Vol");
+    expect(t).not.toContain("Qtde. volumes: 0 Vol");
+  });
+
+  it("Qtde. volumes soma quantidades diferentes: itens de 2 e 3 dão 5 Vol", async () => {
+    const p = pedido(7);
+    p.itens = [2, 3].map((quantidade, p0) => ({
+      produto_codigo: `P${p0}`,
+      produto_nome: "Produto de teste",
+      quantidade,
+      unidade: "UN",
+      preco_unit_cents: 1000,
+      desconto_pct: 0,
+      subtotal_cents: quantidade * 1000,
+    }));
+    p.volumes = 5;
+    const t = await texto(await renderPedidoPdf(EMITENTE, p));
+    expect(t).toContain("Qtde. volumes: 5 Vol");
+  });
+
+  it("pedido sem itens imprime 0 Vol", async () => {
+    const p = pedido(7);
+    p.itens = [];
+    p.volumes = 0;
+    const t = await texto(await renderPedidoPdf(EMITENTE, p));
     expect(t).toContain("Qtde. volumes: 0 Vol");
+  });
+
+  it("o número impresso vem de pedido.volumes, nunca de um literal 0 fixo", async () => {
+    const p = pedido(7);
+    p.volumes = 37;
+    const t = await texto(await renderPedidoPdf(EMITENTE, p));
+    expect(t).toContain("Qtde. volumes: 37 Vol");
+    expect(t).not.toContain("Qtde. volumes: 0 Vol");
   });
 
   it("documento, CEP e telefone saem no formato do papel, não crus", async () => {
