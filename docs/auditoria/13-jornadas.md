@@ -43,7 +43,7 @@ o que o spec realmente abre.
 | J2  | onboarding do tenant, configuração de funil, equipe, WhatsApp, Nuvemshop e IA              | 2     | 14                  | 14  | 0   | 0        | 0      |
 | J3  | captura, qualificação e atribuição de lead                                                 | 9     | 15                  | 14  | 1   | 0        | 0      |
 | J4  | mover lead entre etapas, agendar próximo passo e registrar resultado                       | 17    | 57                  | 59  | 0   | 0        | 2      |
-| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 2     | 3                   | 3   | 0   | 0        | 0      |
+| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 3     | 4                   | —   | —   | —        | —      |
 | J6  | receber, atribuir, responder, encaminhar e encerrar conversa no inbox                      | 7     | 14                  | 8   | 2   | 0        | 0      |
 | J7  | transferir conversa entre IA e pessoa, com contexto, controle e auditoria                  | 2     | 3                   | 3   | 0   | 0        | 0      |
 | J8  | criar/publicar/pausar/rollback de agente, editar conhecimento, testar e avaliar resposta   | 12    | 43                  | 39  | 0   | 0        | 4      |

@@ -1,5 +1,5 @@
 {
-  "geradoEm": "2026-12-03T20:50:13.980Z",
+  "geradoEm": "2026-12-15T00:39:07.633Z",
   "telas": [
     {
       "rota": "/",
@@ -302,31 +302,31 @@
           "tipo": "modal",
           "rotulo": "Adicionar Indicador",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 737
+          "linha": 1313
         },
         {
           "tipo": "modal",
           "rotulo": "Indicador por IA",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 799
+          "linha": 1375
         },
         {
           "tipo": "modal",
           "rotulo": "Comparar período",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 856
+          "linha": 1434
         },
         {
           "tipo": "modal",
           "rotulo": "Salvar esta vista como painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 902
+          "linha": 1480
         },
         {
           "tipo": "modal",
           "rotulo": "Editar painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 937
+          "linha": 1517
         }
       ],
       "gavetas": [],
@@ -335,25 +335,25 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "components/shell/MobileDock.tsx",
-          "linha": 99
+          "linha": 106
         },
         {
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "components/shell/Sidebar.tsx",
-          "linha": 124
+          "linha": 123
         },
         {
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "components/shell/Sidebar.tsx",
-          "linha": 161
+          "linha": 160
         },
         {
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "components/shell/Sidebar.tsx",
-          "linha": 187
+          "linha": 186
         }
       ],
       "semTitulo": 0
@@ -781,37 +781,37 @@
           "tipo": "aba",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 246
+          "linha": 249
         },
         {
           "tipo": "aba",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 247
+          "linha": 250
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 254
+          "linha": 257
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 263
+          "linha": 266
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 272
+          "linha": 275
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 282
+          "linha": 285
         }
       ],
       "modais": [
@@ -849,6 +849,21 @@
       "rota": "/app/carteira",
       "abas": [],
       "modais": [],
+      "gavetas": [],
+      "rotasIrmaes": [],
+      "semTitulo": 0
+    },
+    {
+      "rota": "/app/clientes/corrigir-uf",
+      "abas": [],
+      "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "app/app/clientes/corrigir-uf/_client.tsx",
+          "linha": 1187
+        }
+      ],
       "gavetas": [],
       "rotasIrmaes": [],
       "semTitulo": 0
@@ -1023,55 +1038,55 @@
           "tipo": "aba",
           "rotulo": "Visão geral",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 108
+          "linha": 114
         },
         {
           "tipo": "aba",
           "rotulo": "Pedidos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 109
+          "linha": 115
         },
         {
           "tipo": "aba",
           "rotulo": "Produtos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 112
+          "linha": 118
         },
         {
           "tipo": "aba",
           "rotulo": "Financeiro",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 115
+          "linha": 121
         },
         {
           "tipo": "aba",
           "rotulo": "WhatsApp",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 116
+          "linha": 124
         },
         {
           "tipo": "aba",
           "rotulo": "Histórico",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 117
+          "linha": 125
         },
         {
           "tipo": "aba",
           "rotulo": "Oportunidades",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 118
+          "linha": 126
         },
         {
           "tipo": "aba",
           "rotulo": "Inteligência",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 121
+          "linha": 129
         },
         {
           "tipo": "aba",
           "rotulo": "LGPD",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 122
+          "linha": 130
         },
         {
           "tipo": "aba",
@@ -1119,7 +1134,14 @@
         }
       ],
       "gavetas": [],
-      "rotasIrmaes": [],
+      "rotasIrmaes": [
+        {
+          "tipo": "nav-rota",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "app/app/contacts/[id]/_visao-comercial.tsx",
+          "linha": 464
+        }
+      ],
       "semTitulo": 0
     },
     {
@@ -1166,7 +1188,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 215
+          "linha": 413
         }
       ],
       "modais": [
@@ -1174,7 +1196,7 @@
           "tipo": "modal",
           "rotulo": "Veículo e motorista",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 1502
+          "linha": 1563
         },
         {
           "tipo": "modal",
@@ -1201,7 +1223,7 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 937
+          "linha": 994
         }
       ],
       "semTitulo": 0
@@ -1213,7 +1235,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 215
+          "linha": 413
         }
       ],
       "modais": [
@@ -1221,7 +1243,7 @@
           "tipo": "modal",
           "rotulo": "Veículo e motorista",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 1502
+          "linha": 1563
         },
         {
           "tipo": "modal",
@@ -1248,7 +1270,7 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 937
+          "linha": 994
         }
       ],
       "semTitulo": 0
@@ -1260,7 +1282,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 215
+          "linha": 413
         }
       ],
       "modais": [
@@ -1268,7 +1290,7 @@
           "tipo": "modal",
           "rotulo": "Veículo e motorista",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 1502
+          "linha": 1563
         },
         {
           "tipo": "modal",
@@ -1295,7 +1317,7 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 937
+          "linha": 994
         }
       ],
       "semTitulo": 0
@@ -1307,7 +1329,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 215
+          "linha": 413
         }
       ],
       "modais": [
@@ -1315,7 +1337,7 @@
           "tipo": "modal",
           "rotulo": "Veículo e motorista",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 1502
+          "linha": 1563
         },
         {
           "tipo": "modal",
@@ -1342,7 +1364,7 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 937
+          "linha": 994
         }
       ],
       "semTitulo": 0
@@ -1354,7 +1376,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 215
+          "linha": 413
         }
       ],
       "modais": [
@@ -1362,7 +1384,7 @@
           "tipo": "modal",
           "rotulo": "Veículo e motorista",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 1502
+          "linha": 1563
         },
         {
           "tipo": "modal",
@@ -1389,7 +1411,7 @@
           "tipo": "nav-rota",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/[id]/_client.tsx",
-          "linha": 937
+          "linha": 994
         }
       ],
       "semTitulo": 0
@@ -1401,10 +1423,17 @@
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/expedicao/nova/_client.tsx",
-          "linha": 291
+          "linha": 295
         }
       ],
-      "modais": [],
+      "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "components/nexus-ui/forms/NexusFormDialog.tsx",
+          "linha": 41
+        }
+      ],
       "gavetas": [],
       "rotasIrmaes": [],
       "semTitulo": 0
@@ -1658,31 +1687,31 @@
           "tipo": "modal",
           "rotulo": "Adicionar Indicador",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 737
+          "linha": 1313
         },
         {
           "tipo": "modal",
           "rotulo": "Indicador por IA",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 799
+          "linha": 1375
         },
         {
           "tipo": "modal",
           "rotulo": "Comparar período",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 856
+          "linha": 1434
         },
         {
           "tipo": "modal",
           "rotulo": "Salvar esta vista como painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 902
+          "linha": 1480
         },
         {
           "tipo": "modal",
           "rotulo": "Editar painel",
           "arquivo": "app/app/indicadores/_dashboard.tsx",
-          "linha": 937
+          "linha": 1517
         }
       ],
       "gavetas": [],
@@ -1782,7 +1811,7 @@
           "tipo": "aba",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/notas/page.tsx",
-          "linha": 602
+          "linha": 609
         }
       ],
       "modais": [
@@ -1796,13 +1825,13 @@
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/notas/_components/GradeNotas.tsx",
-          "linha": 898
+          "linha": 900
         },
         {
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/notas/_components/GradeNotas.tsx",
-          "linha": 944
+          "linha": 946
         },
         {
           "tipo": "modal",
@@ -1831,7 +1860,7 @@
           "tipo": "modal",
           "rotulo": "Enviar por WhatsApp",
           "arquivo": "app/app/pedidos/[id]/_detalhe.tsx",
-          "linha": 1246
+          "linha": 1273
         },
         {
           "tipo": "modal",
@@ -1873,13 +1902,13 @@
           "tipo": "modal",
           "rotulo": "Prévia do pedido",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1432
+          "linha": 1447
         },
         {
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1581
+          "linha": 1596
         },
         {
           "tipo": "modal",
@@ -2034,37 +2063,37 @@
           "tipo": "aba",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 246
+          "linha": 249
         },
         {
           "tipo": "aba",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 247
+          "linha": 250
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 254
+          "linha": 257
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 263
+          "linha": 266
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 272
+          "linha": 275
         },
         {
           "tipo": "aba-caseira",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/prospeccao/_client.tsx",
-          "linha": 282
+          "linha": 285
         },
         {
           "tipo": "aba-caseira",
@@ -2348,9 +2377,23 @@
       "semTitulo": 0
     },
     {
+      "rota": "/app/settings/relatorios",
+      "abas": [],
+      "modais": [],
+      "gavetas": [],
+      "rotasIrmaes": [],
+      "semTitulo": 0
+    },
+    {
       "rota": "/app/settings/security",
       "abas": [],
       "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "app/app/settings/security/_vinculo.tsx",
+          "linha": 95
+        },
         {
           "tipo": "modal",
           "rotulo": "Configure a verificação em duas etapas",
