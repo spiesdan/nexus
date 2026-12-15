@@ -217,7 +217,7 @@ async function prepararRotasUf(page: Page): Promise<{ requisicoes: RegistroRequi
     decisaoCorrecao: { ...DECISAO_CORRECAO },
     confirmacao: { ...DECISAO_CONFIRMACAO } as typeof DECISAO_CONFIRMACAO | null,
     legado: [{ ...LEGADO_REVERTIVEL }, { ...LEGADO_BLOQUEADO }],
-    decisoes: [] as (typeof DECISAO_CORRECAO)[],
+    decisoes: [] as (typeof DECISAO_CORRECAO | typeof DECISAO_CONFIRMACAO)[],
   };
 
   await page.route("**/api/v1/contacts/uf/**", async (route) => {
