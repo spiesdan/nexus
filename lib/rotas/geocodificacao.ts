@@ -11,10 +11,18 @@
  */
 
 
+import { municipioIbge } from "@/lib/fiscal/municipio-ibge";
+
 export type EstadoGeo = "ok" | "nao_encontrado" | "ambiguo" | "erro";
 
 /** O quanto o ponto vale: número certo, rua aproximada, bairro ou só cidade. */
-export type PrecisaoGeo = "numero" | "rua" | "bairro" | "cidade";
+export type PrecisaoGeo =
+  | "numero"
+  | "rua"
+  | "bairro"
+  | "cidade"
+  | "centroide_ibge"
+  | "cep";
 
 export interface ResultadoGeo {
   estado: EstadoGeo;
@@ -23,6 +31,11 @@ export interface ResultadoGeo {
   precisao: PrecisaoGeo | null;
   /** Quem respondeu o ponto. Ausente = Nominatim, o único provedor do request. */
   provedor?: "nominatim";
+  /**
+   * Fonte explícita para o fallback determinístico (`aproximado:...`).
+   * Quando presente vence a composição `provedor:precisao` no patch.
+   */
+  fonte?: string;
   /**
    * Componentes do endereço do CANDIDATO, como o provedor devolveu.
    *
@@ -615,6 +628,152 @@ export interface OpcoesGeocodificacao {
   exigirVia?: boolean;
 }
 
+/**
+ * Caixa geográfica conservadora do Brasil — coordenada fora daqui nunca vira
+ * pino de fallback. `IBGE`/`CEP` são fontes aproximadas; um número trocado de
+ * sinal ou um ponto no oceano não pode aparecer no mapa como se fosse entrega.
+ */
+export function coordenadaTerrestreBrasil(latitude: number, longitude: number): boolean {
+  return (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -33.9 &&
+    latitude <= 5.4 &&
+    longitude >= -74.1 &&
+    longitude <= -34.6
+  );
+}
+
+const cacheCentroidesIbge = new Map<string, { latitude: number; longitude: number }>();
+const cacheCoordenadasCep = new Map<string, { latitude: number; longitude: number }>();
+
+/**
+ * O centroide oficial do município (IBGE) — fallback determinístico quando o
+ * Nominatim não devolve rua/número nem bairro/cidade. É aproximado e o patch
+ * grava `geo_status = 'aproximado'` e `geo_fonte = 'aproximado:ibge-municipio'`;
+ * nunca se apresenta como porta.
+ */
+export async function centroideMunicipioIbge(
+  cidade: string | null | undefined,
+  uf: string | null | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ latitude: number; longitude: number } | null> {
+  const municipio = municipioIbge(cidade, uf);
+  if (!municipio) return null;
+  const emCache = cacheCentroidesIbge.get(municipio.codigo);
+  if (emCache) return emCache;
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 8000);
+  try {
+    const res = await fetchFn(
+      `https://servicodados.ibge.gov.br/api/v3/malhas/municipios/${municipio.codigo}/metadados`,
+      {
+        signal: controle.signal,
+        headers: { accept: "application/json", "user-agent": "nexus-selfhost/1.0 (+https://github.com/spiesdan/nexus)" },
+      },
+    );
+    if (!res.ok) return null;
+    const j = (await res.json()) as unknown;
+    const registro = Array.isArray(j) ? (j[0] as Record<string, unknown> | undefined) : undefined;
+    const centroide = registro?.centroide as Record<string, unknown> | undefined;
+    const latitude = Number(centroide?.latitude);
+    const longitude = Number(centroide?.longitude);
+    if (!coordenadaTerrestreBrasil(latitude, longitude)) return null;
+    const ponto = { latitude, longitude };
+    cacheCentroidesIbge.set(municipio.codigo, ponto);
+    return ponto;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+/**
+ * Coordenada de fallback pelo CEP (BrasilAPI CEP v2) — usada só quando o
+ * centroide IBGE não resolve (nome do município fora da tabela/falha da API).
+ * Confere UF e município quando ambos vêm na resposta; divergência não vira pino.
+ */
+export async function coordenadaPorCep(
+  cep: string | null | undefined,
+  cidade: string | null | undefined,
+  uf: string | null | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ latitude: number; longitude: number } | null> {
+  const digitos = (cep ?? "").replace(/\D/g, "");
+  if (digitos.length !== 8) return null;
+  const ufPedida = siglaUf(uf);
+  const cidadePedida = normalizarNome(cidade);
+  const chaveCache = `${digitos}|${cidadePedida}|${ufPedida ?? ""}`;
+  const emCache = cacheCoordenadasCep.get(chaveCache);
+  if (emCache) return emCache;
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 8000);
+  try {
+    const res = await fetchFn(`https://brasilapi.com.br/api/cep/v2/${digitos}`, {
+      signal: controle.signal,
+      headers: { accept: "application/json", "user-agent": "nexus-selfhost/1.0 (+https://github.com/spiesdan/nexus)" },
+    });
+    if (!res.ok) return null;
+    const j = (await res.json()) as {
+      state?: unknown;
+      city?: unknown;
+      location?: { coordinates?: { latitude?: unknown; longitude?: unknown } };
+    };
+    const ufResposta = siglaUf(typeof j.state === "string" ? j.state : null);
+    if (ufPedida && ufResposta && ufPedida !== ufResposta) return null;
+    const cidadeResposta = normalizarNome(typeof j.city === "string" ? j.city : null);
+    if (cidadePedida && cidadeResposta && cidadePedida !== cidadeResposta) return null;
+    const latitude = Number(j.location?.coordinates?.latitude);
+    const longitude = Number(j.location?.coordinates?.longitude);
+    if (!coordenadaTerrestreBrasil(latitude, longitude)) return null;
+    const ponto = { latitude, longitude };
+    cacheCoordenadasCep.set(chaveCache, ponto);
+    return ponto;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+/**
+ * Último recurso determinístico: centroide do município (IBGE) ou CEP. Nunca
+ * recebe nome de cliente/POI — só as partes do endereço. Devolve `estado: "ok"`
+ * com `precisao` nova e `fonte` explícita; o patch converte para
+ * `geo_status = "aproximado"`.
+ */
+export async function fallbackAproximadoDeterministico(
+  p: PartesEndereco,
+  fetchFn: typeof fetch = fetch,
+): Promise<ResultadoGeo | null> {
+  const cidade = (p.cidade ?? "").trim();
+  const uf = (p.uf ?? "").trim();
+  if (cidade) {
+    const centroide = await centroideMunicipioIbge(cidade, uf, fetchFn);
+    if (centroide) {
+      return {
+        estado: "ok",
+        latitude: centroide.latitude,
+        longitude: centroide.longitude,
+        precisao: "centroide_ibge",
+        fonte: "aproximado:ibge-municipio",
+      };
+    }
+  }
+  const porCep = await coordenadaPorCep(p.cep, cidade, uf, fetchFn);
+  if (porCep) {
+    return {
+      estado: "ok",
+      latitude: porCep.latitude,
+      longitude: porCep.longitude,
+      precisao: "cep",
+      fonte: "aproximado:cep",
+    };
+  }
+  return null;
+}
+
 export async function geocodificarComFallback(
   p: PartesEndereco,
   linhaPedido?: string | null,
@@ -640,11 +799,9 @@ export async function geocodificarComFallback(
   let viuErro = false;
   /**
    * O melhor pino de RUA visto na cadeia — devolvido se nenhum imóvel exato
-   * aparecer. Antes ele era descartado e a parada caía no centro do BAIRRO:
-   * medido em 2026-11-15, 1,87 km de erro em Canoinhas, 694 m em Major Vieira,
-   * 384 m em Irineópolis — o pino parecia errado porque era o centro do bairro,
-   * não a rua. Com número no cadastro, a rua só fecha a parada depois da cadeia
-   * exata (imóvel > rua); a marcação continua honesta ("rua aproximada").
+   * aparecer. Com número, a rua ainda é aproximada e honesta (não é a porta);
+   * o status/patch marca `aproximado`, e o operador pode corrigir/voltar ao
+   * ponto exato se o OSM tiver o número. Sem isto o endereço ficava sem pino.
    */
   let ruaAproximada: ResultadoGeo | null = null;
   const consultas: (string | ConsultaEstruturada)[] = [...(estruturada ? [estruturada] : []), ...cadeia, ...crua];
@@ -654,41 +811,37 @@ export async function geocodificarComFallback(
     // Candidato de outro município/UF não é a parada: segue a cadeia em vez
     // de gravar um pino a centenas de km (ver `pertenceAoMunicipio`).
     if (!pertenceAoMunicipio(r, alvo)) continue;
-
-    // COM NÚMERO: só imóvel exato da rua pedida vira pino. Rua, bairro e
-    // cidade NÃO fecham — sem o número a parada fica sem coordenada e vai
-    // para marcação manual. Antes, a rua aproximada era aceita e o motorista
-    // dirigia até o trecho, não até a porta (PED 19831).
+    if (r.estado !== "ok") continue;
+    const ruaConfere = r.precisao === "rua" && mesmoLogradouro(alvo.logradouro, r.componentes?.rua);
     if (temNumero) {
-      if (r.estado === "ok" && r.precisao === "numero" && mesmoLogradouro(alvo.logradouro, r.componentes?.rua)) {
-        return r;
-      }
+      // Imóvel exato da rua pedida vence tudo.
+      if (r.precisao === "numero" && mesmoLogradouro(alvo.logradouro, r.componentes?.rua)) return r;
+      // Sem imóvel: guarda a rua (aproximada) e segue para tentar bairro/CEP
+      // só se nenhuma via tiver aparecido.
+      if (ruaConfere && !ruaAproximada) ruaAproximada = r;
       continue;
     }
-
-    // SEM NÚMERO: rua/bairro/cidade aproximado continua valendo.
     if (aceitaResultado(r, false)) return r;
-    if (r.estado === "ok" && r.precisao === "rua" && !ruaAproximada && mesmoLogradouro(alvo.logradouro, r.componentes?.rua)) {
-      ruaAproximada = r;
-    }
+    if (ruaConfere && !ruaAproximada) ruaAproximada = r;
     // nao_encontrado/ambiguo/bairro/cidade: próxima fase (mais solta) pode resolver.
-  }
-  if (temNumero) {
-    // Sem imóvel exato: nunca devolve rua/bairro/cidade e nunca entra na
-    // emergência do município. O chamador recebe "não localizado" sem pino.
-    return { estado: viuErro ? "erro" : "nao_encontrado", latitude: null, longitude: null, precisao: null };
   }
   if (ruaAproximada) return ruaAproximada;
   if (opcoes.exigirVia) {
     // Reprocessamento de pino aproximado: sem via, não inventa cidade. O
     // destino fica "não localizado" e entra na lista de pino manual.
-    return { estado: "nao_encontrado", latitude: null, longitude: null, precisao: null };
+    return { estado: viuErro ? "erro" : "nao_encontrado", latitude: null, longitude: null, precisao: null };
   }
+  // Fallback aproximado do próprio endereço: bairro/CEP/município via
+  // Nominatim, sempre validado pelo município/UF (`pertenceAoMunicipio`).
   for (const consulta of emergencia) {
     const r = await buscar(consulta);
     if (r.estado === "erro") viuErro = true;
     if (r.estado === "ok" && pertenceAoMunicipio(r, alvo)) return r;
   }
+  // Determinístico e offline-ish: centroide oficial IBGE ou CEP. Nunca há
+  // nome de cliente/POI em `alvo` — só partes do endereço.
+  const deterministico = await fallbackAproximadoDeterministico(alvo);
+  if (deterministico) return deterministico;
   if (cadeia.length + crua.length + emergencia.length + (estruturada ? 1 : 0) === 0) {
     return { estado: "erro", latitude: null, longitude: null, precisao: null };
   }
