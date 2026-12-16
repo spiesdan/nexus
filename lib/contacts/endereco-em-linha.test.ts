@@ -189,6 +189,37 @@ describe("partesDoEnderecoEmLinha (o caminho inverso)", () => {
     });
   });
 
+  it("aceita o endereço de destino em vírgulas (sem travessão)", () => {
+    expect(
+      partesDoEnderecoEmLinha("RUA SAGY NAKED, 208, 208, VILA IGUAÇU, Prudentópolis/PR"),
+    ).toMatchObject({
+      logradouro: "RUA SAGY NAKED",
+      numero_end: "208",
+      bairro: "VILA IGUAÇU",
+      cidade: "Prudentópolis",
+      uf: "PR",
+    });
+    expect(
+      partesDoEnderecoEmLinha("AVENIDA 7 DE SETEMBRO, 893, POSTO, 893, CENTRO, IMBITUVA/PR"),
+    ).toMatchObject({
+      logradouro: "AVENIDA 7 DE SETEMBRO",
+      numero_end: "893",
+      complemento: "POSTO",
+      bairro: "CENTRO",
+      cidade: "IMBITUVA",
+      uf: "PR",
+    });
+    expect(
+      partesDoEnderecoEmLinha("ROD BR 373, S/N, KM 269,3, S/N, Vila Iguaçu, Prudentópolis/PR"),
+    ).toMatchObject({
+      logradouro: "ROD BR 373",
+      numero_end: "S/N",
+      bairro: "Vila Iguaçu",
+      cidade: "Prudentópolis",
+      uf: "PR",
+    });
+  });
+
   it("linha sem localidade não inventa cidade", () => {
     expect(partesDoEnderecoEmLinha("Rua X, 10")).toMatchObject({
       logradouro: "Rua X",

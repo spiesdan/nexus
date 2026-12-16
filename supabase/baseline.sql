@@ -19499,16 +19499,15 @@ alter table public.contacts
 alter table public.contacts
   add column if not exists geo_fonte text;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint where conname = 'contacts_geo_status_valido'
-  ) then
-    alter table public.contacts
-      add constraint contacts_geo_status_valido
-      check (geo_status in ('pendente', 'ok', 'nao_encontrado', 'ambiguo', 'erro'));
-  end if;
-end $$;
+-- Bloco único da constraint (regra "uma constraint, um bloco"): drop + add
+-- idempotentes fazem o valor `aproximado` (0387) chegar também a banco
+-- existente quando o update.sh reaplica o baseline, sem `add constraint` em
+-- duplicidade no arquivo.
+alter table public.contacts
+  drop constraint if exists contacts_geo_status_valido;
+alter table public.contacts
+  add constraint contacts_geo_status_valido
+  check (geo_status in ('pendente', 'ok', 'aproximado', 'nao_encontrado', 'ambiguo', 'erro'));
 
 create index if not exists contacts_org_geo_idx
   on public.contacts (organization_id, geo_status);
@@ -34776,18 +34775,16 @@ create table if not exists public.shipment_destinations (
   atualizado_em timestamptz not null default now()
 );
 
--- Estados do prompt §3. `ok` cobre confirmado e aproximado (a precisão está em
--- `geo_fonte`/`geo_precisao_m`); os demais são falha declarada, nunca chute.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint where conname = 'shipment_destinations_geo_status_valido'
-  ) then
-    alter table public.shipment_destinations
-      add constraint shipment_destinations_geo_status_valido
-      check (geo_status in ('pendente', 'ok', 'nao_encontrado', 'ambiguo', 'erro'));
-  end if;
-end $$;
+-- Estados do prompt §3: `ok` é a porta exata; `aproximado` é o fallback de
+-- rua/bairro/cidade/centroide IBGE/CEP (0387, com a fonte em `geo_fonte`); os
+-- demais são falha declarada, nunca chute.
+-- Bloco único da constraint: drop + add idempotentes para o update.sh aplicar
+-- a ampliação do vocabulário em banco existente (sem add em duplicidade).
+alter table public.shipment_destinations
+  drop constraint if exists shipment_destinations_geo_status_valido;
+alter table public.shipment_destinations
+  add constraint shipment_destinations_geo_status_valido
+  check (geo_status in ('pendente', 'ok', 'aproximado', 'nao_encontrado', 'ambiguo', 'erro'));
 
 create unique index if not exists shipment_destinations_chave_key
   on public.shipment_destinations (organization_id, chave);
@@ -37094,6 +37091,19 @@ create index if not exists contacts_org_proxima_acao_em_idx
   on public.contacts (organization_id, proxima_acao_em);
 
 notify pgrst, 'reload schema';
+
+
+-- ============================================================================
+-- 0387 — geo_status explícito `aproximado` (nota do apêndice)
+-- ============================================================================
+-- O valor `aproximado` está no bloco único de `contacts_geo_status_valido`
+-- (0231) e de `shipment_destinations_geo_status_valido` (0308), conforme a
+-- regra "uma constraint, um bloco". Esses blocos fazem `drop constraint if
+-- exists` + `add constraint` com o vocabulário final: o update.sh, que só
+-- reaplica o baseline, amplia a constraint em banco existente sem erro 23514.
+-- A migration 20261216120000_0387_geo_status_aproximado.sql continua sendo a
+-- fonte da mudança para quem aplica migrations individualmente; os dois
+-- caminhos têm o mesmo vocabulário.
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

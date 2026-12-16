@@ -24,6 +24,7 @@ import {
   precisaGeocodificar,
 } from "./geocodificacao-automatica";
 import { geocodificarComFallback, type ResultadoGeo } from "./geocodificacao";
+import { propagarPinDoDestinoParaContato } from "./geocodificacao-contato";
 import { patchDeGeocodificacao } from "./geocodificacao-patch";
 import {
   EVENTO_GEOCODIFICAR_CONTATO,
@@ -58,6 +59,7 @@ export interface ResultadoDoEvento {
 
 interface LinhaDeDestino {
   id: string;
+  contact_id?: string | null;
   endereco: string | null;
   numero: string | null;
   complemento: string | null;
@@ -168,6 +170,42 @@ export async function geocodificarLinha(
     return { status: "error", detail: `falha ao gravar: ${error.message}` };
   }
 
+  if (
+    entidade === "shipment_destination" &&
+    resultado.estado === "ok" &&
+    patch.latitude != null &&
+    patch.longitude != null
+  ) {
+    const dl = linha as LinhaDeDestino;
+    const propagacao = await propagarPinDoDestinoParaContato(
+      deps.admin,
+      {
+        id: dl.id,
+        organization_id: orgId,
+        contact_id: dl.contact_id ?? null,
+        endereco: dl.endereco,
+        numero: dl.numero,
+        cidade: dl.cidade,
+        uf: dl.uf,
+      },
+      {
+        latitude: patch.latitude,
+        longitude: patch.longitude,
+        geo_status: patch.geo_status,
+        geo_fonte: patch.geo_fonte,
+        geo_em: patch.geo_em,
+      },
+    );
+    if (propagacao.motivo === "erro") {
+      logger.warn("[geocode.worker] propagação para contato falhou", {
+        organization_id: orgId,
+        destination_id: dl.id,
+        contact_id: dl.contact_id ?? null,
+        erro: propagacao.erro ?? "erro",
+      });
+    }
+  }
+
   if (resultado.estado === "erro") {
     return {
       status: "error",
@@ -192,7 +230,7 @@ export async function processarEventoDeGeocodificacao(
     const { data, error } = await deps.admin
       .from("shipment_destinations")
       .select(
-        "id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, entrada_id",
+        "id, contact_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, entrada_id",
       )
       .eq("organization_id", orgId)
       .eq("id", id)
