@@ -124,7 +124,10 @@ export function precisaGeocodificar(pino: PinoParaGeocodificar): boolean {
   if (pinoTravado(pino)) return false;
   const status = (pino.geo_status ?? "pendente") as string;
   const semCoordenada = pino.latitude == null || pino.longitude == null;
-  return status !== "ok" || semCoordenada;
+  // `aproximado` tem pino utilizável (é a regra explícita para centroide/CEP/
+  // rua/bairro/cidade): fica resolvido e não entra em loop de reconsulta.
+  const resolvido = status === "ok" || status === "aproximado";
+  return !resolvido || semCoordenada;
 }
 
 /**
@@ -140,6 +143,7 @@ export function motivoDaGeocodificacao(
   if (incompleto) return incompleto;
   switch (pino.geo_status ?? "pendente") {
     case "ok":
+    case "aproximado":
       return null;
     case "pendente":
       return "Aguardando geocodificação no servidor.";

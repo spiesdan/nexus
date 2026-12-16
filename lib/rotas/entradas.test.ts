@@ -134,6 +134,18 @@ describe("pinoEhDaPorta", () => {
     expect(rotuloAproximadoDaFonte("nominatim:rua")).toBe("(rua aproximada)");
   });
 
+  it("fontes aproximado:* (centroide IBGE/CEP) são aproximadas, não porta, e têm rótulo", () => {
+    for (const fonte of ["aproximado:ibge-municipio", "aproximado:cep"]) {
+      expect(fonteAproximada(fonte)).toBe(true);
+      expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: fonte })).toBe(false);
+      expect(fonteEhPontoConfirmado(fonte)).toBe(false);
+    }
+    expect(rotuloAproximadoDaFonte("aproximado:ibge-municipio")).toBe(
+      "(aproximado — centroide do município)",
+    );
+    expect(rotuloAproximadoDaFonte("aproximado:cep")).toBe("(aproximado — CEP)");
+  });
+
   it("rua, bairro e cidade NÃO são a porta", () => {
     for (const fonte of ["nominatim:rua", "nominatim:bairro", "nominatim:cidade", null]) {
       expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: fonte })).toBe(false);

@@ -261,6 +261,7 @@ export interface PropostaRota {
 
 const ROTULO_GEO: Record<string, string> = {
   ok: "No mapa",
+  aproximado: "Aproximado",
   pendente: "A localizar",
   nao_encontrado: "Não localizado",
   ambiguo: "Ambíguo",
@@ -1814,7 +1815,8 @@ export function Roteirizador({
                 {paradaDaVez.geo_status
                   ? ` · ${ROTULO_GEO[paradaDaVez.geo_status] ?? paradaDaVez.geo_status}`
                   : ""}
-                {paradaDaVez.geo_status === "ok" && rotuloAproximadoDaFonte(paradaDaVez.geo_fonte)
+                {(paradaDaVez.geo_status === "ok" || paradaDaVez.geo_status === "aproximado") &&
+                rotuloAproximadoDaFonte(paradaDaVez.geo_fonte)
                   ? ` ${t(rotuloAproximadoDaFonte(paradaDaVez.geo_fonte) as string)}`
                   : ""}
                 {paradaDaVez.geo_status !== "ok" && paradaDaVez.geo_motivo

@@ -161,6 +161,7 @@ export function fonteEhPontoConfirmado(fonte: string | null | undefined): boolea
 /** Fontes de pino aproximado (rua/bairro/cidade ou Nominatim legado sem sufixo). */
 export function fonteAproximada(fonte: string | null | undefined): boolean {
   return (
+    Boolean(fonte?.startsWith("aproximado:")) ||
     fonte === "nominatim" ||
     fonte === "nominatim:rua" ||
     fonte === "nominatim:bairro" ||
@@ -174,6 +175,16 @@ export function fonteAproximada(fonte: string | null | undefined): boolean {
  */
 export function rotuloAproximadoDaFonte(fonte: string | null | undefined): string | null {
   if (fonteEhPontoConfirmado(fonte)) return null;
+  if (fonte?.startsWith("aproximado:")) {
+    switch (fonte) {
+      case "aproximado:ibge-municipio":
+        return "(aproximado — centroide do município)";
+      case "aproximado:cep":
+        return "(aproximado — CEP)";
+      default:
+        return "(aproximado)";
+    }
+  }
   switch (fonte) {
     case "nominatim":
       return "(aproximado — precisão não declarada)";
