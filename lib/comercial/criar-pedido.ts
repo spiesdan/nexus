@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { cabeNoCredito, situacaoDeCredito } from "@/lib/comercial/credito";
 import { contextoDoVendedor, vendedorDoPedido } from "@/lib/comercial/vendedor-do-pedido";
-import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import { ehPlaceholderDeNome, nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 import {
@@ -383,6 +383,11 @@ export async function criarPedidoComercial(
       .eq("organization_id", ctx.orgId)
       .maybeSingle();
     if (contato) nomeDoClienteDoPedido = nomeDeExibicao(contato);
+  }
+  // Máscara de cadastro incompleto ('****') não vira nome de pedido — nem no
+  // snapshot nem no PDF. A IA e a tela precisam de um nome de gente.
+  if (ehPlaceholderDeNome(nomeDoClienteDoPedido)) {
+    return { ok: false, code: "validation_failed", message: "Nome do cliente inválido." };
   }
 
   const parcelasDoPedido = calcularParcelas(total, entrada.condicao_pagamento);
