@@ -83,10 +83,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (p.geo_fonte === "manual" || p.geo_fonte === FONTE_ENTRADA || p.entrada) return false;
     const semCoord = p.latitude == null || p.longitude == null;
     const aproximado =
-      p.geo_status === "ok" &&
-      (p.geo_fonte === "nominatim:rua" ||
-        p.geo_fonte === "nominatim:bairro" ||
-        p.geo_fonte === "nominatim:cidade");
+      p.geo_status === "aproximado" ||
+      (p.geo_status === "ok" &&
+        (p.geo_fonte === "nominatim:rua" ||
+          p.geo_fonte === "nominatim:bairro" ||
+          p.geo_fonte === "nominatim:cidade" ||
+          p.geo_fonte === "nominatim" ||
+          (p.geo_fonte ?? "").startsWith("aproximado:")));
     return semCoord || (pedidos != null && aproximado);
   });
 

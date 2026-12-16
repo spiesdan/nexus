@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   aceitaResultado,
   classificarResultado,
+  coordenadaTerrestreBrasil,
+  coordenadaPorCep,
+  centroideMunicipioIbge,
+  fallbackAproximadoDeterministico,
   consultaEstruturada,
   consultasDeEmergencia,
   geocodificarComFallback,
@@ -490,15 +494,17 @@ describe("geocodificarComFallback — o pino do PED-19566 não vai para São Pau
       "Rodovia BR 476 Km 344, 344, SALA: 03;, 344 — centro, Paula Freitas/PR, 84630000",
     );
 
-    expect(r.estado).toBe("nao_encontrado");
-    expect(r.precisao).toBeNull();
-    // A emergência do bairro nem é consultada: com número, sem imóvel não há
-    // pino — e o candidato de Carapicuíba não tem como entrar.
-    const consultouCarapicuiba = fetchFalso.mock.calls.some((c) =>
-      decodeURIComponent(new URL(c[0] as string).searchParams.get("q") ?? "").startsWith("centro, Paula Freitas"),
+    // A emergência foi consultada, mas o candidato de Carapicuíba/SP foi
+    // vetado por pertenceAoMunicipio; o pino aceito é o do município pedido,
+    // aproximado (a ser marcado como `aproximado` no patch).
+    expect(r.estado).toBe("ok");
+    expect(r.precisao).toBe("cidade");
+    expect(r.latitude).toBeCloseTo(-26.2092739);
+    expect(r.longitude).toBeCloseTo(-50.936462);
+    const respostasConsultadas = fetchFalso.mock.calls.map((c) =>
+      decodeURIComponent(new URL(c[0] as string).searchParams.get("q") ?? ""),
     );
-    expect(consultouCarapicuiba).toBe(false);
-    expect(r.latitude).toBeNull();
+    expect(respostasConsultadas.some((q) => q.startsWith("centro, Paula Freitas"))).toBe(true);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -644,10 +650,9 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
       cep: "89460000",
     });
 
-    expect(r).toMatchObject({ estado: "nao_encontrado", latitude: null, longitude: null, precisao: null });
-    // Nem a emergência do bairro foi consultada: com número, sem imóvel não
-    // existe pino — o endereço vai para marcação manual.
-    expect(consultas.some((c) => c.startsWith("Centro, Canoinhas"))).toBe(false);
+    // Sem imóvel exato, o pino cai na RUA pedida — aproximado e honesto
+    // (nunca no número errado; o patch grava geo_status = aproximado).
+    expect(r).toMatchObject({ estado: "ok", latitude: -26.1867565, longitude: -50.3838562, precisao: "rua" });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -697,8 +702,12 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
       uf: "SC",
     });
 
-    expect(r.estado).toBe("nao_encontrado");
-    expect(r.precisao).toBeNull();
+    // Não aceita o imóvel de outra rua como número; cai no município pedido
+    // como aproximado (nunca no ponto da Rua Nereu Ramos).
+    expect(r.estado).toBe("ok");
+    expect(r.precisao).toBe("cidade");
+    expect(r.latitude).toBeCloseTo(-26.41);
+    expect(r.longitude).toBeCloseTo(-50.144);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -735,5 +744,84 @@ describe("geocodificarComFallback — ordem: imóvel, rua, bairro", () => {
     expect(r).toMatchObject({ estado: "ok", precisao: "rua", latitude: -26.1867565 });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+});
+
+
+describe("fallback determinístico aproximado (IBGE/CEP)", () => {
+  it("lê o centroide oficial do IBGE do município e marca a fonte aproximada", async () => {
+    const fetchFalso = vi.fn(async (url: string) => {
+      if (url.includes("/malhas/municipios/4110102/metadados")) {
+        return {
+          ok: true,
+          json: async () => [{ centroide: { latitude: -25.226, longitude: -50.6554 } }],
+        } as unknown as Response;
+      }
+      return { ok: true, json: async () => [] } as unknown as Response;
+    });
+    const r = await fallbackAproximadoDeterministico(
+      { cidade: "Imbituva", uf: "PR" },
+      fetchFalso as unknown as typeof fetch,
+    );
+    expect(r).toMatchObject({
+      estado: "ok",
+      latitude: -25.226,
+      longitude: -50.6554,
+      precisao: "centroide_ibge",
+      fonte: "aproximado:ibge-municipio",
+    });
+  });
+
+  it("sem cidade, usa o CEP validando UF; coordenada fora do Brasil é recusada", async () => {
+    const fetchFalso = vi.fn(async (url: string) => {
+      if (url.includes("/cep/v2/84430000")) {
+        return {
+          ok: true,
+          json: async () => ({
+            state: "PR",
+            city: "Imbituva",
+            location: { coordinates: { latitude: "-25.23", longitude: "-50.60444" } },
+          }),
+        } as unknown as Response;
+      }
+      if (url.includes("/cep/v2/89460000")) {
+        return {
+          ok: true,
+          json: async () => ({
+            state: "SC",
+            city: "Canoinhas",
+            location: { coordinates: { latitude: "-26.17", longitude: "-50.39" } },
+          }),
+        } as unknown as Response;
+      }
+      return { ok: true, json: async () => [] } as unknown as Response;
+    });
+    const ok = await fallbackAproximadoDeterministico(
+      { cidade: null, uf: "PR", cep: "84430000" },
+      fetchFalso as unknown as typeof fetch,
+    );
+    expect(ok).toMatchObject({
+      estado: "ok",
+      precisao: "cep",
+      fonte: "aproximado:cep",
+      latitude: -25.23,
+      longitude: -50.60444,
+    });
+    expect(
+      await coordenadaPorCep("84430000", null, "SC", fetchFalso as unknown as typeof fetch),
+    ).toBeNull();
+    expect(coordenadaTerrestreBrasil(-23.5, 0)).toBe(false);
+    expect(coordenadaTerrestreBrasil(0, 0)).toBe(false);
+  });
+
+  it("consulta o IBGE por cidade/UF, nunca pelo nome do cliente/POI", async () => {
+    const fetchFalso = vi.fn(async (_url: string) => ({
+      ok: true,
+      json: async () => [{ centroide: { latitude: -25.226, longitude: -50.6554 } }],
+    }) as unknown as Response);
+    await centroideMunicipioIbge("Irati", "PR", fetchFalso as unknown as typeof fetch);
+    const url = String(fetchFalso.mock.calls[0]?.[0] ?? "");
+    expect(url).toContain("/malhas/municipios/4110706/metadados");
+    expect(url).not.toMatch(/AUTO POSTO|SICILIANO/i);
   });
 });
