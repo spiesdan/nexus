@@ -10473,6 +10473,110 @@ export type Database = {
           },
         ];
       };
+      shipment_destination_google_checks: {
+        Row: {
+          atualizado_em: string;
+          checked_at: string | null;
+          checked_by: string | null;
+          consulta: string | null;
+          criado_em: string;
+          destination_id: string;
+          empresa_consultada: string | null;
+          endereco_consultado: string | null;
+          evidencia_path: string | null;
+          evidencia_sha256: string | null;
+          fonte: string | null;
+          id: string;
+          justificativa_excecao: string | null;
+          latitude_google: number | null;
+          longitude_google: number | null;
+          organization_id: string;
+          resultado_nome: string | null;
+          shipment_id: string;
+          shipment_order_id: string | null;
+          status: string;
+          url_ref: string | null;
+          versao: number;
+        };
+        Insert: {
+          atualizado_em?: string;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          consulta?: string | null;
+          criado_em?: string;
+          destination_id: string;
+          empresa_consultada?: string | null;
+          endereco_consultado?: string | null;
+          evidencia_path?: string | null;
+          evidencia_sha256?: string | null;
+          fonte?: string | null;
+          id?: string;
+          justificativa_excecao?: string | null;
+          latitude_google?: number | null;
+          longitude_google?: number | null;
+          organization_id: string;
+          resultado_nome?: string | null;
+          shipment_id: string;
+          shipment_order_id?: string | null;
+          status?: string;
+          url_ref?: string | null;
+          versao?: number;
+        };
+        Update: {
+          atualizado_em?: string;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          consulta?: string | null;
+          criado_em?: string;
+          destination_id?: string;
+          empresa_consultada?: string | null;
+          endereco_consultado?: string | null;
+          evidencia_path?: string | null;
+          evidencia_sha256?: string | null;
+          fonte?: string | null;
+          id?: string;
+          justificativa_excecao?: string | null;
+          latitude_google?: number | null;
+          longitude_google?: number | null;
+          organization_id?: string;
+          resultado_nome?: string | null;
+          shipment_id?: string;
+          shipment_order_id?: string | null;
+          status?: string;
+          url_ref?: string | null;
+          versao?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "shipment_destination_google_checks_destination_id_fkey";
+            columns: ["destination_id"];
+            isOneToOne: false;
+            referencedRelation: "shipment_destinations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shipment_destination_google_checks_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shipment_destination_google_checks_shipment_id_fkey";
+            columns: ["shipment_id"];
+            isOneToOne: false;
+            referencedRelation: "shipments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shipment_destination_google_checks_shipment_order_id_fkey";
+            columns: ["shipment_order_id"];
+            isOneToOne: false;
+            referencedRelation: "shipment_orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       shipment_destination_recoveries: {
         Row: {
           candidato: Json | null;

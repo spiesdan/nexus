@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { placaDoCarimbo } from "./helpers/expedicao";
+import { placaDoCarimbo, registrarChecagensGoogleDaCarga } from "./helpers/expedicao";
 import { lerCreds } from "./helpers/login-admin";
 import { semearContato, semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
@@ -79,6 +79,7 @@ async function criarCargaEmRota(page: Page): Promise<CargaEmRota> {
     });
     expect(sep.status(), `separação do pedido ${pedido.id} falhou`).toBe(200);
   }
+  await registrarChecagensGoogleDaCarga(page, id);
   const iniciar = await page.request.post(`/api/v1/shipments/${id}/rota/iniciar`, { data: {} });
   expect(iniciar.status(), "a rota não iniciou: " + (await iniciar.text())).toBe(200);
 

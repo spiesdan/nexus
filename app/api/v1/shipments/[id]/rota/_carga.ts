@@ -12,6 +12,12 @@ import {
   motivoDaGeocodificacao,
   partesEfetivas,
 } from "@/lib/rotas/geocodificacao-automatica";
+import {
+  type GateGoogle,
+  type GoogleCheck,
+  avaliarGateGoogle,
+  gateGoogleIndisponivel,
+} from "@/lib/expedicao/google-checks";
 import { agruparParadas, type ItemDaCargaParaParada, type ParadaDaRota } from "@/lib/rotas/paradas";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -47,6 +53,8 @@ export interface CargaComParadas {
   carga: CargaRota;
   itens: ItemDaCargaParaParada[];
   paradas: ParadaDaRota[];
+  /** Checagem Google Maps por destino (0388): gate + linhas da carga. */
+  google_checks: { gate: GateGoogle; checks: GoogleCheck[] };
 }
 
 const COLUNAS_CARGA_ROTA =
@@ -143,7 +151,12 @@ export async function carregarCargaComParadas(
     destination_id: string | null;
   }[]);
   if (lista.length === 0) {
-    return { carga: carga as unknown as CargaRota, itens: [], paradas: [] };
+    return {
+      carga: carga as unknown as CargaRota,
+      itens: [],
+      paradas: [],
+      google_checks: { gate: avaliarGateGoogle([], []), checks: [] },
+    };
   }
 
   const idsPedidos = lista.map((i) => i.order_id);
@@ -233,6 +246,32 @@ export async function carregarCargaComParadas(
   // não do cliente. É a fonte primária; o cadastro só entra quando a carga é
   // anterior a esta migration (`destination_id` nulo).
   const idsDestinos = [...new Set(lista.map((i) => i.destination_id).filter(Boolean))] as string[];
+
+  // CHECAGEM GOOGLE MAPS (0388) — uma consulta para a carga inteira; o gate
+  // é calculado aqui e devolvido no payload para a UI e para a transição.
+  let checksGoogle: GoogleCheck[] = [];
+  let erroGoogle: unknown = null;
+  if (idsDestinos.length > 0) {
+    const { data: checks, error } = await supabase
+      .from("shipment_destination_google_checks")
+      .select("*")
+      .eq("organization_id", orgId)
+      .eq("shipment_id", shipmentId)
+      .in("destination_id", idsDestinos);
+    erroGoogle = error;
+    checksGoogle = (checks ?? []) as unknown as GoogleCheck[];
+  }
+  const porDestinoGoogle = new Map(checksGoogle.map((c) => [c.destination_id, c]));
+  const gateGoogle = erroGoogle
+    ? gateGoogleIndisponivel("Não foi possível ler as checagens Google Maps.")
+    : avaliarGateGoogle(
+        idsDestinos,
+        checksGoogle.map((c) => ({
+          destination_id: c.destination_id,
+          status: c.status,
+          justificativa_excecao: c.justificativa_excecao,
+        })),
+      );
   const porDestino = new Map<string, DestinoDaCarga>();
   if (idsDestinos.length > 0) {
     const { data: destinos } = await supabase
@@ -352,6 +391,7 @@ export async function carregarCargaComParadas(
       ),
     );
     const geoStatus = destino ? (destino.geo_status ?? "pendente") : (c?.geo_status ?? "pendente");
+    const googleCheck = destino ? (porDestinoGoogle.get(destino.id) ?? null) : null;
     return {
       shipment_order_id: i.id,
       order_id: i.order_id,
@@ -407,6 +447,8 @@ export async function carregarCargaComParadas(
       endereco_recuperado: destino?.endereco_recuperado ?? null,
       recuperacao_confianca: destino?.confianca ?? null,
       recuperacao_metodo: destino?.metodo ?? null,
+      google_check_status: googleCheck?.status ?? "pendente",
+      google_check: googleCheck,
     };
   });
 
@@ -435,5 +477,6 @@ export async function carregarCargaComParadas(
     carga: c,
     itens: paraParada,
     paradas: agruparParadas(paraParada),
+    google_checks: { gate: gateGoogle, checks: checksGoogle },
   };
 }
