@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { ROLE_RANK } from "@/lib/auth/types";
+import { podeEditarCatalogo } from "@/lib/catalogo/permissao";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
 import {
@@ -32,7 +32,7 @@ export const dynamic = "force-dynamic";
  * ─── Quem pode o quê ─────────────────────────────────────────────────────
  *
  * `viewer` VÊ o catálogo: saber quanto custa é informação de operação, e quem
- * atende precisa dela. Cadastrar e alterar preço é `manager`, e a rota cobra de
+ * atende precisa dela. Cadastrar e alterar preço é `admin`, e a rota cobra de
  * novo — a tela esconder o botão é cortesia, não autorização.
  */
 export default async function ProdutosPage({
@@ -64,7 +64,7 @@ export default async function ProdutosPage({
     config: configBruto,
   } = await searchParams;
 
-  const podeEditar = user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  const podeEditar = podeEditarCatalogo(activeOrg.role, user.is_platform_admin);
 
   // Capturado aqui porque o `redirect` acima já provou que existe: dentro dos
   // closures o narrowing não alcança e o `orgId` viraria `possibly null`.

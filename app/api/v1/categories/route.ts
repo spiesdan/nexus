@@ -2,7 +2,7 @@
  * GET  /api/v1/categories — árvore de categorias da organização ativa.
  * POST /api/v1/categories — cria uma categoria (filha se `parent_id` vier).
  *
- * Escrita exige `manager`, como o catálogo: categoria organiza preço.
+ * Escrita exige `admin`, como o catálogo: categoria organiza preço.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -35,7 +35,11 @@ export async function GET(_req: NextRequest): Promise<Response> {
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "product_categories" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "product_categories",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = categoriaCreateSchema.safeParse(await req.json().catch(() => null));

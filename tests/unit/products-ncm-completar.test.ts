@@ -24,13 +24,14 @@ import { createClient } from "@/lib/supabase/server";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 
-function sessao(papel: Role = "manager") {
-  const user = { id: "admin-1" } as AuthUser;
-  vi.mocked(requireRole).mockImplementation(async (min: Role) =>
-    ROLE_RANK[papel] >= ROLE_RANK[min]
+function sessao(papel: Role = "admin", opcoes: { plataforma?: boolean } = {}) {
+  const user = { id: "admin-1", is_platform_admin: !!opcoes.plataforma } as AuthUser;
+  vi.mocked(requireRole).mockImplementation(async (min: Role, cfg) => {
+    const bypassPlataforma = cfg?.allowPlatformAdmin === true && user.is_platform_admin;
+    return bypassPlataforma || ROLE_RANK[papel] >= ROLE_RANK[min]
       ? { ok: true, user, org: { orgId: ORG, name: "Org", role: papel } }
-      : { ok: false, response: fail("forbidden_role", "x", 403, {}) },
-  );
+      : { ok: false, response: fail("forbidden_role", "x", 403, {}) };
+  });
 }
 
 function req() {
@@ -122,7 +123,7 @@ function banco(ibpt: Record<string, unknown>[], produtos: Record<string, unknown
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sessao("manager");
+  sessao("admin");
 });
 
 /**
@@ -328,10 +329,22 @@ describe("POST ncm-completar", () => {
     }
   });
 
-  it("não-manager é 403", async () => {
-    sessao("agent");
+  it("não-admin é 403", async () => {
+    for (const papel of ["viewer", "agent", "manager"] as const) {
+      sessao(papel);
+      const { POST } = await import("@/app/api/v1/products/ncm-completar/route");
+      const res = await POST(req());
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it("platform admin passa sem papel admin no tenant", async () => {
+    sessao("viewer", { plataforma: true });
+    const mem = banco(IBPT, [{ id: "p1", nome: "ÁGUA SANITÁRIA 5L" }]);
+    vi.mocked(createClient).mockResolvedValue(mem.cliente);
     const { POST } = await import("@/app/api/v1/products/ncm-completar/route");
     const res = await POST(req());
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect(mem.gravados).toHaveLength(1);
   });
 });
