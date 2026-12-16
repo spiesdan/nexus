@@ -210,7 +210,6 @@ export function itensDeContatosDoBackfill(
       partes: {
         logradouro: l.logradouro,
         numero_end: l.numero_end,
-        complemento: l.complemento,
         bairro: l.bairro,
         cidade: l.cidade,
         uf: l.uf,
