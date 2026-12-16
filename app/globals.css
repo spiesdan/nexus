@@ -1347,7 +1347,34 @@ body {
    Contraste dos pares medido no harness (AC-06): texto principal ≥ 7:1,
    secundário ≥ 4,5:1, verde de entrega #2b6336 com branco = 7,14:1.
    ─────────────────────────────────────────────────────────────────────────── */
-:root,
+:root {
+  --driver-bg: #f6f7f9;
+  --driver-surface: #ffffff;
+  --driver-surface-elevated: #fafafa;
+  --driver-text: #181925;
+  --driver-muted: #5c5c66;
+  --driver-subtle: #6f6f6f;
+  --driver-border: #e7e9ee;
+  --driver-border-strong: #d6dae2;
+  --driver-primary: #2b6336;
+  --driver-primary-press: #1f5a2e;
+  --driver-primary-fg: #ffffff;
+  --driver-accent: #4d4b90;
+  --driver-accent-ink: #4d4b90;
+  --driver-accent-soft: #e9eaff;
+  --driver-accent-fg: #ffffff;
+  --driver-warn: #7a4d00;
+  --driver-warn-bg: #fff3d6;
+  --driver-warn-fg: #7a4d00;
+  --driver-danger: #8a3a2e;
+  --driver-danger-fg: #ffffff;
+  --driver-danger-ink: #8a3a2e;
+  --driver-danger-bg: #fdecea;
+  --driver-ok-text: #2b6336;
+  --driver-ok-bg: #e3f1e6;
+  --driver-nav: #4d4b90;
+}
+
 [data-theme="light"] {
   --driver-bg: #f6f7f9;
   --driver-surface: #ffffff;

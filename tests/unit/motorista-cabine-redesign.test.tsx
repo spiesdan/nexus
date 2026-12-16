@@ -176,6 +176,31 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     expect((await screen.findAllByText(/2 entregas salvas no aparelho/)).length).toBeGreaterThan(0);
   });
 
+  it("AC-17: Tentar de novo mantém a tela de erro e mostra Tentando… até o GET responder", async () => {
+    let liberar!: (valor: unknown) => void;
+    const segunda = new Promise((ok) => {
+      liberar = ok;
+    });
+    getMock.mockReset();
+    getMock
+      .mockRejectedValueOnce(new ApiError(503, "servico_indisponivel", undefined, "req-1"))
+      .mockReturnValueOnce(segunda);
+    render(<ModoMotorista cargaId="carga-1" podeOperar imersivo aoMudar={() => undefined} />);
+
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    fireEvent.click(retry);
+
+    const tentando = await screen.findByRole("button", { name: /Tentando…/ });
+    expect(tentando).toBeDisabled();
+    expect(tentando).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("tela-erro")).toBeInTheDocument();
+    expect(screen.queryByText("Preparando sua rota…")).toBeNull();
+
+    liberar({ data: rota() });
+    expect(await screen.findByText("M. LACHOVICZ & CIA LTDA")).toBeInTheDocument();
+    expect(screen.queryByTestId("tela-erro")).toBeNull();
+  });
+
   it("T6 404: explica que a carga não está disponível e oferece saída", async () => {
     getMock.mockReset();
     getMock.mockRejectedValue(new ApiError(404, "not_found", undefined, "req-1"));

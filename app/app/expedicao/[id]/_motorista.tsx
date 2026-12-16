@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import {
@@ -70,15 +71,15 @@ function estaPendente(status: string): boolean {
   return STATUS_PENDENTES.has(status);
 }
 
-function horaDe(iso: string | null | undefined): string | null {
+function horaDe(iso: string | null | undefined, tagIdioma: string): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(tagIdioma, { hour: "2-digit", minute: "2-digit" });
 }
 
-function horaAgora(): string {
-  return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+function horaAgora(tagIdioma: string): string {
+  return new Date().toLocaleTimeString(tagIdioma, { hour: "2-digit", minute: "2-digit" });
 }
 
 function posicaoAtual(timeoutMs = 3000): Promise<GeolocationPosition> {
@@ -181,6 +182,7 @@ export function ModoMotorista({
   aoMudar: () => void;
 }) {
   const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
   const router = useRouter();
   const aoMudarRef = React.useRef(aoMudar);
   React.useEffect(() => {
@@ -297,7 +299,7 @@ export function ModoMotorista({
       rotaRef.current = corpo.data;
       salvarRotaLocal(cargaId, corpo.data);
       setVersaoVista((v) => v ?? corpo.data.carga.rota_versao);
-      setHoraUltimaVista(horaAgora());
+      setHoraUltimaVista(horaAgora(tagDoIdioma));
       setErroCarga(null);
       setAvisoAtualizacao(null);
     } catch (e) {
@@ -324,7 +326,7 @@ export function ModoMotorista({
       cargaResolvidaRef.current = true;
       setCarregando(false);
     }
-  }, [cargaId, horaUltimaVista, t]);
+  }, [cargaId, horaUltimaVista, t, tagDoIdioma]);
 
   // Carga inicial: cache local (se houver) aparece imediatamente; GET atualiza.
   React.useEffect(() => {
@@ -346,7 +348,7 @@ export function ModoMotorista({
       setRota(local.rota);
       rotaRef.current = local.rota;
       setVersaoVista(local.rota.carga.rota_versao);
-      setHoraUltimaVista(horaDe(local.em));
+      setHoraUltimaVista(horaDe(local.em, tagDoIdioma));
       setCarregando(false);
     } else {
       setCarregando(true);
@@ -386,9 +388,10 @@ export function ModoMotorista({
     };
   }, [carregarRota]);
 
-  /** Retenta o GET mostrando "Tentando…" no botão (AC-17). */
+  /** Retenta o GET sem trocar a tela de erro pelo skeleton (AC-17): mantém
+   *  `erroCarga` até o sucesso e mostra "Tentando…" no próprio botão. */
   function tentarDeNovo() {
-    setErroCarga(null);
+    if (carregando) return;
     setCarregando(true);
     void carregarRota();
   }
@@ -2612,7 +2615,7 @@ export function ModoMotorista({
                   <p className="text-[15px] font-semibold">{parada?.cliente ?? item.orderId}</p>
                   <p className="text-[13px]" style={{ color: "var(--driver-muted)" }}>
                     {pedido ? numeroDoPedido(pedido.numero) : item.orderId} ·{" "}
-                    {statusHumano(item.status, t, item.motivo)} · {horaDe(item.ocorrido_em) ?? ""}
+                    {statusHumano(item.status, t, item.motivo)} · {horaDe(item.ocorrido_em, tagDoIdioma) ?? ""}
                   </p>
                 </li>
               );
