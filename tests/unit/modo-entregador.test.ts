@@ -71,10 +71,10 @@ describe("modo entregador — a casca", () => {
     expect(cliente).toMatch(/if \(motorista\)[\s\S]{0,900}porStatus\.emRota/);
   });
 
-  it("a cabine é tela cheia: mapa 100% e folha por cima", () => {
+  it("a cabine é tela cheia: mapa 100% e cartão por cima", () => {
     const cabine = ler("app/app/expedicao/[id]/_motorista.tsx");
-    expect(cabine).toMatch(/mapa\("100%", true\)/);
-    expect(cabine).toContain("imersivo");
+    expect(cabine).toContain('altura="100%"');
+    expect(cabine).toMatch(/imersivo\s*\n?\s*paradas=/);
     expect(cabine).toContain("h-full");
     // A folha reserva a altura do celular, não a do documento.
     expect(cabine).toContain("dvh");

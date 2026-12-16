@@ -149,6 +149,10 @@ export function MapaRota({
   aoArrastar,
   foco,
   esticar = false,
+  paddingDoEnquadramento,
+  recentralizarNonce = 0,
+  maxZoomDoEnquadramento = 14,
+  semLegenda = false,
 }: {
   paradas: PontoParadaMapa[];
   /** GeoJSON [lng,lat] da rota planejada (caminho único/legado). */
@@ -203,6 +207,14 @@ export function MapaRota({
    * abre com a primeira parada selecionada; sem o nonce, clicar nela não move).
    */
   foco?: { chave: string; nonce: number } | null;
+  /** Padding do enquadramento da rota (cabine: reserva topo e o cartão). */
+  paddingDoEnquadramento?: { top: number; bottom: number; left: number; right: number };
+  /** Muda para pedir "Ver rota inteira": limpa o arrasto e reenquadra os alvos. */
+  recentralizarNonce?: number;
+  /** Teto de zoom no fitBounds (cabine: 14 para mostrar a rota inteira). */
+  maxZoomDoEnquadramento?: number;
+  /** Cabine: sem legenda interna < 12px (o roteiro/lista é a fonte textual). */
+  semLegenda?: boolean;
 }) {
   const t = useT();
   const refCaixa = React.useRef<HTMLDivElement>(null);
@@ -257,6 +269,8 @@ export function MapaRota({
     seguir,
     aoArrastar,
     ocultos,
+    paddingDoEnquadramento,
+    maxZoomDoEnquadramento,
   });
   // Quem já arrastou o mapa não quer ser reenquadrado a cada dado novo. Vive em
   // ref porque o MapLibre (fora do React) escreve aqui.
@@ -325,6 +339,8 @@ export function MapaRota({
       seguir,
       aoArrastar,
       ocultos,
+      paddingDoEnquadramento,
+      maxZoomDoEnquadramento,
     };
   });
 
@@ -429,6 +445,8 @@ export function MapaRota({
       selecionada: sel,
       seguir: seguindo,
       ocultos: escondidos,
+      paddingDoEnquadramento: padding,
+      maxZoomDoEnquadramento: maxZoomFit,
     } = refProps.current;
     // A chave do balão aberto precisa ser lida ANTES da limpeza: o remove()
     // dispara `close` em cada popup.
@@ -751,12 +769,14 @@ export function MapaRota({
         refProps.current.aoClicarMapa(lat, lng);
       });
     }
+    // Alvos do enquadramento: paradas com coordenada + origem. O motorista e
+    // a linha de navegação NÃO entram — um ping de GPS não pode reenquadrar o
+    // mapa (AC-05); seguir o motorista é só em navegação ativa/"Centralizar".
     const todos: [number, number][] = [
       ...comCoord.map((p) => [p.lng as number, p.lat as number] as [number, number]),
       ...(ori ? [[ori.lng, ori.lat] as [number, number]] : []),
-      ...(mot ? [[mot.lng, mot.lat] as [number, number]] : []),
-      ...(nav ?? []).map((c) => [c[0] as number, c[1] as number] as [number, number]),
     ];
+    const pad = padding ?? { top: 30, bottom: 30, left: 30, right: 30 };
     // ─── QUEM MANDA NO ENQUADRAMENTO ───────────────────────────────────────
     //
     // 1. "seguindo você" ligado → centraliza no motorista, zoom de rua. É o
@@ -766,7 +786,9 @@ export function MapaRota({
     // 3. arrastou → NÃO mexe. Antes cada atualização de GPS reenquadrava a
     //    rota e o mapa puxava o dedo de volta; quem quisesse conferir um
     //    trecho não conseguia.
-    const assinatura = todos.map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join("|");
+    const assinatura =
+      todos.map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join("|") +
+      `|p:${pad.top},${pad.bottom},${pad.left},${pad.right}|z:${maxZoomFit}`;
     const mudouOAlvo = assinatura !== refAssinaturaDoEnquadramento.current;
     refAssinaturaDoEnquadramento.current = assinatura;
     if (seguindo && mot) {
@@ -776,7 +798,7 @@ export function MapaRota({
       // legenda redesenha (para o pino vir à frente) e não pode puxar o mapa
       // de volta para a rota inteira.
       const caixa = limitesDe(todos);
-      if (caixa) m.fitBounds(caixa, { padding: 30, maxZoom: 15 });
+      if (caixa) m.fitBounds(caixa, { padding: pad, maxZoom: maxZoomFit });
     }
   }
 
@@ -820,9 +842,9 @@ export function MapaRota({
         minZoom: 3,
         maxZoom: 19,
         // `compact` recolhe a atribuição num "ⓘ" no celular, onde ela cobria
-        // a faixa de distância/tempo. A licença continua cumprida: o texto
-        // está lá, a um toque.
-        attributionControl: { compact: true },
+        // a faixa de distância/tempo. Na cabine (imersivo) o controle some:
+        // o crédito único fica no rodapé do cartão, acima da folha (AC-23).
+        attributionControl: imersivo ? false : { compact: true },
       });
       // Gesto de rotação não existe em mapa de entrega e só atrapalha: o dedo
       // apoiado no celular gira o mapa sem querer e a rota sai de prumo.
@@ -969,7 +991,23 @@ export function MapaRota({
     // — quem garante isso é a assinatura do alvo, acima.
     selecionada,
     ocultos,
+    seguir,
+    paddingDoEnquadramento?.top,
+    paddingDoEnquadramento?.bottom,
+    paddingDoEnquadramento?.left,
+    paddingDoEnquadramento?.right,
+    maxZoomDoEnquadramento,
   ]);
+
+  // "Ver rota inteira" / "Centralizar em mim": reenquadra os alvos com o
+  // padding reservado (topo + cartão). Não depende de mudança de dados.
+  React.useEffect(() => {
+    if (!recentralizarNonce) return;
+    refArrastou.current = false;
+    refAssinaturaDoEnquadramento.current = "";
+    const m = refMapa.current;
+    if (m) refRedesenhar.current(m);
+  }, [recentralizarNonce]);
 
   /**
    * CLICAR NA LISTA LEVA O MAPA AO PINO.
@@ -1162,7 +1200,7 @@ export function MapaRota({
             </div>
           </div>
         )}
-        {paradas.length > 0 && (
+        {!semLegenda && paradas.length > 0 && (
           // Legenda fixa no canto do mapa, ACIMA da atribuição. O invólucro não
           // intercepta o mapa; só os chips (botões) são clicáveis.
           <div className="pointer-events-none absolute bottom-9 left-2 z-20 max-w-[calc(100%-1rem)]">
@@ -1233,6 +1271,7 @@ export function MapaRota({
       {/* LEGENDA DE PRECISÃO — "sem coordenada" e "aproximado" NÃO são a mesma
           coisa: a ausência de ponto é tracejado com "?", a posição estimada é
           pino cheio com selo "~". Antes os dois usavam o mesmo tracejado. */}
+      {!semLegenda && (
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-subtle">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-full border-2 border-solid border-muted-foreground" />
@@ -1252,6 +1291,7 @@ export function MapaRota({
           {t("Sem coordenada")}
         </span>
       </p>
+      )}
       {modoMarcar && (
         // O mapa só fala do que é dele: o alfinete. O estado da rota (ruas,
         // aproximada, sem cálculo) e as paradas sem localização vivem na

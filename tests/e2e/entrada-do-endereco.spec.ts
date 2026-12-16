@@ -176,18 +176,21 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   //    porta, que é ali; isso dá procedência ao ponto e vale para as próximas
   //    cargas do mesmo endereço.
   await page.goto(`/app/expedicao/${cargaId}/motorista`);
-  await page.getByRole("button", { name: `Abrir detalhes de ${cliente}` }).click();
-  // A referência aparece DUAS vezes na cabine — na lista da parada e dentro do
-  // detalhe. A asserção é do detalhe: é lá que o motorista lê antes de descer,
-  // e um `getByText` solto acusaria violação de modo estrito (2 elementos).
-  const dialogo = page.getByRole("dialog");
-  await expect(dialogo.getByText("Entrada marcada pela expedição")).toBeVisible({ timeout: 20_000 });
-  await expect(dialogo.getByText(/portão azul, entrar pelos fundos/)).toBeVisible();
-  await dialogo.getByRole("button", { name: "É aqui — estamos na entrada" }).click();
-  await expect(dialogo.getByText("Confirmada nesta entrega.")).toBeVisible({ timeout: 20_000 });
+  // Redesenho (T1/T3): a referência aparece já no cartão de repouso (chip
+  // verde) e, ao tocar em Entregar, na caixa da entrada dentro do foco da
+  // parada — onde fica o botão "É aqui".
+  await expect(page.getByText(/portão azul, entrar pelos fundos/).first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("button", { name: "Entregar", exact: true }).click();
+  const foco = page.getByTestId("tela-parada");
+  await expect(foco).toBeVisible({ timeout: 20_000 });
+  await expect(foco.getByText("Entrada marcada: portão azul, entrar pelos fundos")).toBeVisible();
+  await foco.getByRole("button", { name: "É aqui", exact: true }).click();
+  await expect(foco.getByText("Confirmada nesta entrega.")).toBeVisible({ timeout: 20_000 });
   // O botão some depois da confirmação: pedir a mesma informação duas vezes é
   // ruído no meio de uma entrega.
-  await expect(dialogo.getByRole("button", { name: "É aqui — estamos na entrada" })).toHaveCount(0);
+  await expect(foco.getByRole("button", { name: "É aqui", exact: true })).toHaveCount(0);
 
   // 8. A parada passa a dizer que esta entrega conferiu o ponto, e a memória
   //    do endereço registra a confirmação.

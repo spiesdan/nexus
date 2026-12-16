@@ -1340,3 +1340,72 @@ body {
 [data-admin-shell] :is(input:not([type="hidden"]), select, textarea) {
   min-height: 44px !important;
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   CABINE DO ENTREGADOR — tokens próprios de rua (REDESIGN-MOTORISTA §7.1).
+   O tema segue o `data-theme` do produto; a cabine só consome `--driver-*`.
+   Contraste dos pares medido no harness (AC-06): texto principal ≥ 7:1,
+   secundário ≥ 4,5:1, verde de entrega #2b6336 com branco = 7,14:1.
+   ─────────────────────────────────────────────────────────────────────────── */
+:root,
+[data-theme="light"] {
+  --driver-bg: #f6f7f9;
+  --driver-surface: #ffffff;
+  --driver-surface-elevated: #fafafa;
+  --driver-text: #181925;
+  --driver-muted: #5c5c66;
+  --driver-subtle: #6f6f6f;
+  --driver-border: #e7e9ee;
+  --driver-border-strong: #d6dae2;
+  --driver-primary: #2b6336;
+  --driver-primary-press: #1f5a2e;
+  --driver-primary-fg: #ffffff;
+  --driver-accent: #4d4b90;
+  --driver-accent-ink: #4d4b90;
+  --driver-accent-soft: #e9eaff;
+  --driver-accent-fg: #ffffff;
+  --driver-warn: #7a4d00;
+  --driver-warn-bg: #fff3d6;
+  --driver-warn-fg: #7a4d00;
+  --driver-danger: #8a3a2e;
+  --driver-danger-fg: #ffffff;
+  --driver-danger-ink: #8a3a2e;
+  --driver-danger-bg: #fdecea;
+  --driver-ok-text: #2b6336;
+  --driver-ok-bg: #e3f1e6;
+  --driver-nav: #4d4b90;
+}
+
+[data-theme="dark"] {
+  --driver-bg: #121214;
+  --driver-surface: #1c1c1c;
+  --driver-surface-elevated: #262626;
+  --driver-text: #f4f4f4;
+  --driver-muted: #a3a3a3;
+  --driver-subtle: #8d8d8d;
+  --driver-border: #313131;
+  --driver-border-strong: #424242;
+  --driver-primary: #2b6336;
+  --driver-primary-press: #1f5a2e;
+  --driver-primary-fg: #ffffff;
+  --driver-accent: #a4a5ff;
+  --driver-accent-ink: #a4a5ff;
+  --driver-accent-soft: rgba(164, 165, 255, 0.16);
+  --driver-accent-fg: #181925;
+  --driver-warn: #f0b354;
+  --driver-warn-bg: rgba(240, 179, 84, 0.14);
+  --driver-warn-fg: #f0b354;
+  --driver-danger: #9a3f32;
+  --driver-danger-fg: #ffffff;
+  --driver-danger-ink: #f0a39a;
+  --driver-danger-bg: rgba(154, 63, 50, 0.22);
+  --driver-ok-text: #9bd3a4;
+  --driver-ok-bg: rgba(43, 99, 54, 0.22);
+  --driver-nav: #a4a5ff;
+}
+
+/* Mapa em tema escuro (AC-23 / D7): o filtro fica SÓ no canvas raster.
+   Pinos, popups, atribuição e controles são DOM fora do canvas e mantêm cor. */
+[data-theme="dark"] .maplibregl-canvas {
+  filter: invert(0.92) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.55);
+}
