@@ -124,7 +124,7 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     expect(screen.getByText(/0 de 2 paradas/)).toBeInTheDocument();
   });
 
-  it("AC-08/AC-25: S/N sem KM com entrada mostra 'Sem número' + 'Portão azul' no cartão fechado", async () => {
+  it("AC-08/AC-25: S/N sem KM com entrada mostra 'Sem número' + 'Portão azul' + 'Ligar' no cartão fechado", async () => {
     montar(
       rota({
         paradas: [
@@ -132,6 +132,7 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
             endereco: "Rua das Flores, S/N, CENTRO, Prudentópolis/PR",
             numero: "S/N",
             logradouro: null,
+            fone: "(42) 99999-0100",
             entrada: {
               referencia: "Portão azul, ao lado do mercadinho",
               confirmacoes: 2,
@@ -144,7 +145,14 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     expect(await screen.findByText("M. LACHOVICZ & CIA LTDA")).toBeInTheDocument();
     expect(screen.getByText(/Sem número · pino aproximado/)).toBeInTheDocument();
     expect(screen.getByText(/Portão azul, ao lado do mercadinho/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ligar/ })).toBeInTheDocument();
     expect(screen.queryByText(/Marco de km/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entregar" }));
+    const foco = await screen.findByTestId("tela-parada");
+    expect(within(foco).getByText(/Sem número — o pino pode não ser a porta/)).toBeInTheDocument();
+    expect(within(foco).getByText(/Portão azul, ao lado do mercadinho/)).toBeInTheDocument();
+    expect(within(foco).getByRole("link", { name: /Ligar/ })).toBeInTheDocument();
   });
 
   it("AC-08/AC-25: S/N com KM mostra 'Marco de km' + 'Portão azul' e não mostra 'Sem número'", async () => {
@@ -156,6 +164,7 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
               "Rua Marginal, S/N, S/N, KM 264 DA ROD BR 373, S/N, LINHA RIO DOS PATOS, Prudentópolis/PR",
             numero: "S/N",
             logradouro: null,
+            fone: "(42) 99999-0100",
             entrada: {
               referencia: "Portão azul, ao lado do mercadinho",
               confirmacoes: 2,
@@ -168,6 +177,7 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     expect(await screen.findByText("M. LACHOVICZ & CIA LTDA")).toBeInTheDocument();
     expect(screen.getByText(/Marco de km/)).toBeInTheDocument();
     expect(screen.getByText(/Portão azul, ao lado do mercadinho/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ligar/ })).toBeInTheDocument();
     expect(screen.queryByText(/Sem número · pino aproximado/)).toBeNull();
   });
 
