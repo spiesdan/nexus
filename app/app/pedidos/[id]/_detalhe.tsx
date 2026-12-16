@@ -40,6 +40,9 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { copyToClipboard } from "@/lib/clipboard";
 import { legendaDoEnvio } from "@/lib/comercial/legenda-orcamento";
+import { cnpjFormatadoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
+import { municipioDoContato } from "@/lib/contacts/endereco-em-linha";
+import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import {
   numeroMercosEhReferencia,
@@ -558,8 +561,22 @@ export function DetalheDoPedido({
   >(null);
   const [trocando, setTrocando] = React.useState(false);
   const [buscaCliente, setBuscaCliente] = React.useState("");
+  // O que a busca de "Trocar cliente" precisa para distinguir homônimos:
+  // nome/fantasia, CNPJ válido, telefone e Cidade/UF — a mesma linha de
+  // segunda ordem do seletor do "Criar pedido".
   const [candidatos, setCandidatos] = React.useState<
-    { id: string; display_name: string | null; name: string | null }[]
+    {
+      id: string;
+      fantasia?: string | null;
+      display_name: string | null;
+      name: string | null;
+      phone_number?: string | null;
+      cidade?: string | null;
+      uf?: string | null;
+      cnpj?: string | null;
+      tipo_pessoa?: string | null;
+      source_metadata?: unknown;
+    }[]
   >([]);
   // O link de aprovação do orçamento. Fica na tela depois de gerado porque é o
   // que o operador precisa: copiar e colar na conversa que já está aberta. Com o
@@ -858,9 +875,7 @@ export function DetalheDoPedido({
     }
     try {
       const qs = new URLSearchParams({ search: termo.trim(), limit: "6" });
-      const corpo = await apiClient.get<{
-        data: { id: string; display_name: string | null; name: string | null }[];
-      }>(`/api/v1/contacts?${qs}`);
+      const corpo = await apiClient.get<{ data: typeof candidatos }>(`/api/v1/contacts?${qs}`);
       setCandidatos(corpo.data ?? []);
     } catch (e) {
       showApiError(e);
@@ -1639,18 +1654,35 @@ export function DetalheDoPedido({
                 placeholder={t("Buscar cliente por nome, telefone ou documento…")}
               />
               {candidatos.length > 0 && (
-                <ul className="divide-y rounded-2xl border">
-                  {candidatos.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        className="block w-full px-3 py-2 text-left text-sm hover:bg-accent"
-                        onClick={() => void trocarCliente(c.id)}
-                      >
-                        {c.display_name ?? c.name ?? "—"}
-                      </button>
-                    </li>
-                  ))}
+                <ul className="divide-y rounded-2xl border bg-background">
+                  {candidatos.map((c) => {
+                    // Nome na 1ª linha; CNPJ válido de 14 dígitos (nunca CPF),
+                    // telefone e Cidade/UF na 2ª, só com o que existe.
+                    const nome = nomeDeExibicao(c, t);
+                    const cnpj = cnpjFormatadoDoCadastro(c);
+                    const cnpjRotulo = cnpj ? `CNPJ ${cnpj}` : null;
+                    const municipio = municipioDoContato(c);
+                    const secundaria = [cnpjRotulo, c.phone_number, municipio]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent"
+                          onClick={() => void trocarCliente(c.id)}
+                          aria-label={[nome, cnpjRotulo, c.phone_number, municipio]
+                            .filter(Boolean)
+                            .join(" — ")}
+                        >
+                          <span>{nome}</span>
+                          {secundaria && (
+                            <span className="text-xs text-muted-foreground">{secundaria}</span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               <Button size="sm" variant="outline" onClick={() => setTrocando(false)}>
