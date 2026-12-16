@@ -1,4 +1,9 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, type Page } from "@playwright/test";
+
+import { credenciaisSupabaseDeTeste } from "../../../scripts/lib/env-de-teste";
+
+import { lerCreds } from "./login-admin";
 
 /**
  * Seeds de pedido/produto/contato pela API autenticada (cookie da sessão do
@@ -32,6 +37,48 @@ export async function semearProduto(page: Page, nome: string, opcoes: OpcoesDePr
   expect(resposta.status(), `não deu para semear o produto "${nome}"`).toBe(201);
   const corpo = (await resposta.json()) as { data: { id: string } };
   return corpo.data.id;
+}
+
+let servicoDeProduto: SupabaseClient | null = null;
+
+function clienteDeServico(): SupabaseClient {
+  if (!servicoDeProduto) {
+    const env = credenciaisSupabaseDeTeste();
+    servicoDeProduto = createClient(env.url, env.serviceRole, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
+  return servicoDeProduto;
+}
+
+/**
+ * Semeia produto com service role — para specs que navegam como manager.
+ * `POST /api/v1/products` é admin+, e o manager não pode criar produto; a
+ * precondição vai direto ao banco da organização do seed, sem afrouxar a rota.
+ */
+export async function semearProdutoComoServico(
+  nome: string,
+  opcoes: OpcoesDeProduto = {},
+): Promise<string> {
+  const creds = lerCreds() as unknown as { org_id?: string };
+  const orgId = creds.org_id;
+  if (!orgId) throw new Error(".e2e-creds.json sem org_id — rode seed-e2e-credentials.ts");
+  const codigo = `E2E${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+  const { data, error } = await clienteDeServico()
+    .from("catalog_products")
+    .insert({
+      organization_id: orgId,
+      codigo,
+      nome,
+      preco_cents: opcoes.precoCents ?? 4990,
+      controla_estoque: opcoes.controlaEstoque ?? false,
+      ...(opcoes.ncm ? { ncm: opcoes.ncm } : {}),
+    })
+    .select("id")
+    .single();
+  expect(error, `não deu para semear o produto "${nome}"`).toBeNull();
+  expect(data?.id, `produto "${nome}" sem id`).toBeTruthy();
+  return (data as { id: string }).id;
 }
 
 export async function semearContato(page: Page, nome: string) {

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { placaDoCarimbo, registrarChecagensGoogleDaCarga } from "./helpers/expedicao";
 import { lerCreds } from "./helpers/login-admin";
-import { semearContato, semearPedido, semearProduto } from "./helpers/pedidos";
+import { semearContato, semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
@@ -33,7 +33,7 @@ interface CargaEmRota {
 async function criarCargaEmRota(page: Page): Promise<CargaEmRota> {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
-  const produtoId = await semearProduto(page, `Produto 1026 ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto 1026 ${sufixo}`);
   const nomes: [string, string] = [
     `Cliente EZE 004 A ${sufixo}`,
     `Cliente EZE 005 B ${sufixo}`,

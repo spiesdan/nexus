@@ -2,7 +2,7 @@
  * GET  /api/v1/products/[id]/images — fotos do produto (URLs públicas).
  * POST /api/v1/products/[id]/images — anexa foto (máx 5 por produto).
  *
- * Leitura `viewer`, escrita `manager` (foto é catálogo, como preço). O bucket
+ * Leitura `viewer`, escrita `admin` (foto é catálogo, como preço). O bucket
  * é público e a rota devolve URLs prontas — sem signed URL que vence.
  */
 import { randomUUID } from "node:crypto";
@@ -74,7 +74,11 @@ export async function GET(_req: NextRequest, { params }: Params): Promise<Respon
 
 export async function POST(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "product_images" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "product_images",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const { id } = await params;

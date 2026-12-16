@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-import { semearPedido, semearProduto } from "./pedidos";
+import { semearPedido, semearProdutoComoServico } from "./pedidos";
 
 /**
  * Carga com pinos REAIS para o teste do clique.
@@ -38,7 +38,7 @@ export async function criarCargaComPinos(
   quantidadeSemCoordenada: number,
 ): Promise<{ id: string; paradas: ParadaComPino[] }> {
   const carimbo = Date.now();
-  const produtoId = await semearProduto(page, `Produto CLQ ${carimbo}`);
+  const produtoId = await semearProdutoComoServico(`Produto CLQ ${carimbo}`);
   const total = quantidadeComCoordenada + quantidadeSemCoordenada;
   const nomes = Array.from(
     { length: total },

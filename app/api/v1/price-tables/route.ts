@@ -2,7 +2,7 @@
  * GET  /api/v1/price-tables — tabelas de preço da organização ativa.
  * POST /api/v1/price-tables — cria uma tabela.
  *
- * Escrita exige `manager`, como o catálogo: preço de venda.
+ * Escrita exige `admin`, como o catálogo: preço de venda.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -34,7 +34,11 @@ export async function GET(_req: NextRequest): Promise<Response> {
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "price_tables" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "price_tables",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = tabelaCreateSchema.safeParse(await req.json().catch(() => null));

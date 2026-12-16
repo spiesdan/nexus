@@ -61,7 +61,11 @@ export async function GET(_req: NextRequest, { params }: Params): Promise<Respon
 
 export async function PATCH(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "product_categories" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "product_categories",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = categoriaPatchSchema.safeParse(await req.json().catch(() => null));
@@ -114,7 +118,11 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
 
 export async function DELETE(_req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "product_categories" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "product_categories",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const { id } = await params;

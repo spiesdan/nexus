@@ -15,7 +15,7 @@ import type { Categoria } from "@/lib/schemas/precos";
 
 /**
  * A árvore de categorias do catálogo. Raiz primeiro, filhas recuadas.
- * Criar/editar/apagar é `manager` — a rota cobra, a tela esconde o form.
+ * Criar/editar/apagar é `admin` — a rota cobra, a tela esconde o form.
  */
 export function CategoriasClient({
   inicial,
