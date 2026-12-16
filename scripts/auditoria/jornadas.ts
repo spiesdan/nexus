@@ -210,7 +210,12 @@ export const JORNADAS: Jornada[] = [
   {
     id: "J5",
     titulo: "buscar ou criar contato, revisar Customer 360 e histórico",
-    specs: ["contato-salva-email", "confirmar-dado-do-contato", "correcao-uf-tela"],
+    specs: [
+      "contato-salva-email",
+      "confirmar-dado-do-contato",
+      "correcao-uf-tela",
+      "filtro-cidade-clientes",
+    ],
   },
   {
     id: "J6",
