@@ -35,6 +35,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -732,7 +733,7 @@ def montar_comando_ssh(org_id: str, cargas: Sequence[str], cfg: Dict[str, str]) 
     remoto = (
         "docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "
         f"{cfg['EXPEDICAO_DB_CONTAINER']} psql -U {cfg['EXPEDICAO_PSQL_USER']} "
-        f"-d {cfg['EXPEDICAO_PSQL_DB']} -X -q -At -c {json.dumps(sql)}"
+        f"-d {cfg['EXPEDICAO_PSQL_DB']} -X -q -At -c {shlex.quote(sql)}"
     )
     comando = [
         "ssh",

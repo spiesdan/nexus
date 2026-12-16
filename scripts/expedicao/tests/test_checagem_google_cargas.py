@@ -14,6 +14,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import urllib.parse
@@ -43,24 +44,24 @@ def fixture(nome: str) -> str:
     return (FIXTURES / nome).read_text(encoding="utf-8")
 
 
-def linha_komunik(**extra):
+def linha_exemplo(**extra):
     row = {
         "organization_id": ORG,
         "carga_id": CARGA,
         "shipment_order_id": ORDER_1,
         "destination_id": DEST_1,
         "seq": 2,
-        "empresa": "KOMUNIK COMUNICACAO VISUAL LTDA",
-        "endereco": "AV AVENIDA ALDEBARAN BRASIL, 671, MORRO DAS PEDRAS, Imbituva/PR",
+        "empresa": "OFICINA EXEMPLO PECAS LTDA",
+        "endereco": "AVENIDA BRASIL DAS FLORES, 123, BAIRRO EXEMPLO, Cidade Exemplo/PR",
         "numero": "671",
-        "bairro": "MORRO DAS PEDRAS",
-        "cidade": "Imbituva",
+        "bairro": "BAIRRO EXEMPLO",
+        "cidade": "Cidade Exemplo",
         "uf": "PR",
-        "cep": "84430000",
+        "cep": "89000000",
         "geo_status": "ok",
         "geo_fonte": "nominatim:rua",
-        "lat": -25.2225,
-        "lng": -50.6242,
+        "lat": -23.1234,
+        "lng": -46.1234,
     }
     row.update(extra)
     return row
@@ -74,14 +75,14 @@ def linha_sem_ficha(**extra):
         "destination_id": DEST_2,
         "seq": 3,
         "empresa": "ACME PECAS LTDA",
-        "endereco": "Rua Aldebaran Brasil, 671, Imbituva/PR",
+        "endereco": "Avenida Brasil das Flores, 123, Cidade Exemplo/PR",
         "numero": "671",
-        "bairro": "MORRO DAS PEDRAS",
-        "cidade": "Imbituva",
+        "bairro": "BAIRRO EXEMPLO",
+        "cidade": "Cidade Exemplo",
         "uf": "PR",
-        "cep": "84430000",
-        "lat": -25.2220,
-        "lng": -50.6240,
+        "cep": "89000000",
+        "lat": -23.1230,
+        "lng": -46.1230,
         "cliente_nome": "JOAO DA SILVA CLIENTE",
     }
     row.update(extra)
@@ -161,43 +162,44 @@ class TestNormalizacaoEndereco(unittest.TestCase):
         self.assertIn("CEP 84400000", endereco)
 
     def test_consultas_usam_empresa_e_endereco_nunca_cliente_ou_poi(self):
-        row = linha_komunik(cliente_nome="JOAO DA SILVA CLIENTE", poi="POI GENERICO")
+        row = linha_exemplo(cliente_nome="JOAO DA SILVA CLIENTE", poi="POI GENERICO")
         consultas = mod.montar_consultas(row)
         self.assertGreaterEqual(len(consultas), 3)
-        self.assertTrue(any("KOMUNIK" in q.upper() for q in consultas))
-        self.assertTrue(any("ALDEBARAN BRASIL" in q.upper() for q in consultas))
-        self.assertTrue(any("Brasil" in q for q in consultas))
+        self.assertTrue(any("OFICINA" in q.upper() for q in consultas))
+        self.assertTrue(any("BRASIL DAS FLORES" in q.upper() for q in consultas))
+        self.assertTrue(any("Brasil" in q or "BRASIL" in q for q in consultas))
         for q in consultas:
             self.assertNotIn("JOAO", q.upper())
             self.assertNotIn("POI", q.upper())
 
     def test_tokens_empresa_removem_legal_e_genericos_mas_mantem_distintivos(self):
-        self.assertEqual(mod.tokens_empresa("M. LACHOVICZ & CIA LTDA"), ["LACHOVICZ"])
-        self.assertEqual(mod.tokens_empresa("AUTO POSTO SICILIANO LTDA"), ["SICILIANO"])
+        self.assertEqual(mod.tokens_empresa("CONSTRUTORA ALFA LTDA"), ["CONSTRUTORA", "ALFA"])
+        self.assertEqual(mod.tokens_empresa("AUTO POSTO BETA LTDA"), ["BETA"])
         self.assertEqual(
-            mod.tokens_empresa("KOMUNIK COMUNICACAO VISUAL LTDA"),
-            ["KOMUNIK", "COMUNICACAO", "VISUAL"],
+            mod.tokens_empresa("OFICINA EXEMPLO PECAS LTDA"),
+            ["OFICINA", "EXEMPLO", "PECAS"],
         )
 
     def test_tokens_endereco_ignoram_tipo_de_logradouro_e_cidade(self):
-        tokens = mod.tokens_endereco(linha_komunik())
-        self.assertIn("ALDEBARAN", tokens)
+        tokens = mod.tokens_endereco(linha_exemplo())
+        self.assertIn("FLORES", tokens)
         self.assertNotIn("AVENIDA", tokens)
-        self.assertNotIn("IMBITUVA", tokens)
+        self.assertNotIn("CIDADE", tokens)
+        self.assertNotIn("EXEMPLO", tokens)
         self.assertNotIn("PR", tokens)
         self.assertNotIn("BRASIL", tokens, "BRASIL é sufixo genérico e não pode confirmar endereço sozinho")
 
 
 class TestParseGoogleMaps(unittest.TestCase):
     def test_parse_fixture_decodifica_unicode_e_deduplica_ftid(self):
-        itens = mod.parse_google_maps_html(fixture("google_maps_komunik.html"))
+        itens = mod.parse_google_maps_html(fixture("google_maps_oficina_exemplo.html"))
         self.assertEqual(len(itens), 2)
         primeiro = itens[0]
-        self.assertEqual(primeiro["ftid"], "0x8478af31397f9093:0x35bf148c8809b442")
-        self.assertIn("COMUNICAÇÃO VISUAL", primeiro["descricao"])
-        self.assertAlmostEqual(primeiro["lat"], -25.2224149, places=7)
-        self.assertAlmostEqual(primeiro["lng"], -50.6240884, places=7)
-        self.assertEqual(itens[1]["descricao"], "Outro Lugar Sem Relacao - Rua Teste, 10, Imbituva - PR")
+        self.assertEqual(primeiro["ftid"], "0xaaaa111122223333:0x4444555566667777")
+        self.assertIn("EXEMPLO PECAS", primeiro["descricao"])
+        self.assertAlmostEqual(primeiro["lat"], -23.1234567, places=7)
+        self.assertAlmostEqual(primeiro["lng"], -46.1234567, places=7)
+        self.assertEqual(itens[1]["descricao"], "Outro Lugar Sem Relacao - Rua Teste, 10, Cidade Exemplo - PR")
 
     def test_parse_html_vazio(self):
         self.assertEqual(mod.parse_google_maps_html(fixture("google_maps_vazio.html")), [])
@@ -205,8 +207,8 @@ class TestParseGoogleMaps(unittest.TestCase):
 
     def test_navegador_monta_url_embed_e_parseia(self):
         chamadas = []
-        nav = navegador_por_fixture({"KOMUNIK": fixture("google_maps_komunik.html")}, chamadas)
-        bruto = nav.consultar("KOMUNIK Imbituva PR")
+        nav = navegador_por_fixture({"OFICINA": fixture("google_maps_oficina_exemplo.html")}, chamadas)
+        bruto = nav.consultar("OFICINA Cidade Exemplo PR")
         self.assertEqual(len(chamadas), 1)
         self.assertIn("maps.google.com/maps?q=", bruto["url"])
         self.assertIn("output=embed", bruto["url"])
@@ -217,8 +219,8 @@ class TestParseGoogleMaps(unittest.TestCase):
 
 class TestClassificacao(unittest.TestCase):
     def test_empresa_confere_exige_tokens_distintivos(self):
-        self.assertGreater(mod.empresa_confere("KOMUNIK COMUNICACAO VISUAL LTDA", "KOMUNIK COMUNICAÇÃO VISUAL - IMBITUVA"), 0)
-        self.assertGreater(mod.empresa_confere("MIMA ROSSETIM TORNO E SOLDA", "MIMA ROSSETIM - PRUDENTOPOLIS"), 0)
+        self.assertGreater(mod.empresa_confere("OFICINA EXEMPLO PECAS LTDA", "OFICINA COMUNICAÇÃO VISUAL - CIDADE EXEMPLO"), 0)
+        self.assertGreater(mod.empresa_confere("MECANICA EXEMPLO TORNO E SOLDA LTDA", "MECANICA EXEMPLO - CIDADE EXEMPLO"), 0)
         self.assertEqual(mod.empresa_confere("ACME PECAS LTDA", "JOAO DA SILVA CLIENTE - RUA X"), 0.0)
         self.assertEqual(mod.empresa_confere("ACME PECAS LTDA", "POSTO GENERICO - RUA X"), 0.0)
 
@@ -226,26 +228,26 @@ class TestClassificacao(unittest.TestCase):
         chamadas = []
         nav = navegador_por_fixture(
             {
-                "KOMUNIK": fixture("google_maps_komunik.html"),
-                "ALDEBARAN": fixture("google_maps_komunik.html"),
+                "OFICINA": fixture("google_maps_oficina_exemplo.html"),
+                "FLORES": fixture("google_maps_oficina_exemplo.html"),
             },
             chamadas,
         )
         with tempfile.TemporaryDirectory() as tmp:
-            resumo = processar(linha_komunik(), nav, Path(tmp))
+            resumo = processar(linha_exemplo(), nav, Path(tmp))
             self.assertEqual(resumo["por_resultado"]["confirmado"], 1)
             relatorio = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))
             row = relatorio["destinos"][0]
             self.assertEqual(row["resultado"], "confirmado")
             self.assertIsNone(row.get("erro"))
             self.assertGreaterEqual(len(chamadas), 2)
-            self.assertIn("KOMUNIK COMUNICACAO VISUAL LTDA", row["consulta_executada"])
-            self.assertIn("Imbituva", row["consulta_executada"])
+            self.assertIn("OFICINA EXEMPLO PECAS LTDA", row["consulta_executada"])
+            self.assertIn("Cidade Exemplo", row["consulta_executada"])
             self.assertIsNotNone(row["nome_local_achado"])
-            self.assertIn("KOMUNIK", row["nome_local_achado"])
-            self.assertIn("ALDEBARAN", row["local_achado"])
-            self.assertAlmostEqual(row["lat_google"], -25.2224149, places=7)
-            self.assertAlmostEqual(row["lng_google"], -50.6240884, places=7)
+            self.assertIn("OFICINA", row["nome_local_achado"])
+            self.assertIn("FLORES", row["local_achado"].upper())
+            self.assertAlmostEqual(row["lat_google"], -23.1234567, places=7)
+            self.assertAlmostEqual(row["lng_google"], -46.1234567, places=7)
             self.assertIsNotNone(row["distancia_m"])
             self.assertLessEqual(row["distancia_m"], 100)
             self.assertTrue(row["evidencia_path"].startswith("evidencias/"))
@@ -274,13 +276,13 @@ class TestClassificacao(unittest.TestCase):
     def test_divergente_por_distancia_acima_da_tolerancia(self):
         nav = navegador_por_fixture(
             {
-                "KOMUNIK": fixture("google_maps_komunik.html"),
-                "ALDEBARAN": fixture("google_maps_komunik.html"),
+                "OFICINA": fixture("google_maps_oficina_exemplo.html"),
+                "FLORES": fixture("google_maps_oficina_exemplo.html"),
             }
         )
         with tempfile.TemporaryDirectory() as tmp:
             # ponto atual longe do local Google (mais de 100 m)
-            processar(linha_komunik(lat=-25.30, lng=-50.70), nav, Path(tmp))
+            processar(linha_exemplo(lat=-23.20, lng=-46.20), nav, Path(tmp))
             row = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))["destinos"][0]
             self.assertEqual(row["resultado"], "divergente")
             self.assertIn("distância", row["motivo"])
@@ -289,14 +291,14 @@ class TestClassificacao(unittest.TestCase):
     def test_divergente_por_endereco_ou_cidade_do_google(self):
         nav = navegador_por_fixture(
             {
-                "KOMUNIK": fixture("google_maps_komunik.html"),
-                "BRASIL": fixture("google_maps_komunik.html"),
+                "OFICINA": fixture("google_maps_oficina_exemplo.html"),
+                "BRASIL": fixture("google_maps_oficina_exemplo.html"),
             }
         )
         with tempfile.TemporaryDirectory() as tmp:
             # mesmo pino perto, mas destino em endereço que o Google não mostra
             processar(
-                linha_komunik(endereco="Rua Sem Correspondencia, 123, Imbituva/PR"),
+                linha_exemplo(endereco="Rua Sem Correspondencia, 123, Cidade Exemplo/PR"),
                 nav,
                 Path(tmp),
             )
@@ -305,8 +307,8 @@ class TestClassificacao(unittest.TestCase):
             self.assertIn("endereço", row["motivo"])
 
         with tempfile.TemporaryDirectory() as tmp:
-            nav = navegador_por_fixture({"KOMUNIK": fixture("google_maps_komunik.html")})
-            processar(linha_komunik(cidade="Irati"), nav, Path(tmp))
+            nav = navegador_por_fixture({"OFICINA": fixture("google_maps_oficina_exemplo.html")})
+            processar(linha_exemplo(cidade="Outra Cidade"), nav, Path(tmp))
             row = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))["destinos"][0]
             self.assertEqual(row["resultado"], "divergente")
             self.assertIn("cidade", row["motivo"])
@@ -314,7 +316,7 @@ class TestClassificacao(unittest.TestCase):
     def test_sem_ficha_google_quando_so_ha_poi_ou_nome_de_cliente(self):
         chamadas = []
         nav = navegador_por_fixture(
-            {"ALDEBARAN": fixture("google_maps_poi_cliente.html")}, chamadas
+            {"FLORES": fixture("google_maps_poi_cliente.html")}, chamadas
         )
         with tempfile.TemporaryDirectory() as tmp:
             processar(linha_sem_ficha(), nav, Path(tmp))
@@ -324,7 +326,7 @@ class TestClassificacao(unittest.TestCase):
             self.assertIsNone(row["local_achado"])
             self.assertIsNone(row["lat_google"])
             self.assertTrue(any("JOAO" in c.upper() for c in chamadas) is False)
-            self.assertTrue(any("ALDEBARAN" in c.upper() for c in chamadas))
+            self.assertTrue(any("FLORES" in c.upper() for c in chamadas))
 
     def test_erro_quando_browser_falha_e_registra_evidencia(self):
         chamadas = []
@@ -335,12 +337,12 @@ class TestClassificacao(unittest.TestCase):
 
         nav = mod.NavegadorGoogleMaps(abrir=abrir)
         with tempfile.TemporaryDirectory() as tmp:
-            resumo = processar(linha_komunik(), nav, Path(tmp), tentativas=2, pausa_s=0.0)
+            resumo = processar(linha_exemplo(), nav, Path(tmp), tentativas=2, pausa_s=0.0)
             self.assertEqual(resumo["por_resultado"]["erro"], 1)
             row = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))["destinos"][0]
             self.assertEqual(row["resultado"], "erro")
             self.assertIn("Google Maps", row["motivo"])
-            self.assertEqual(len(chamadas), len(mod.montar_consultas(linha_komunik())) * 2)
+            self.assertEqual(len(chamadas), len(mod.montar_consultas(linha_exemplo())) * 2)
             ev = Path(tmp) / CARGA / row["evidencia_path"]
             self.assertTrue(ev.exists())
             self.assertEqual(row["evidencia_sha256"], hashlib.sha256(ev.read_bytes()).hexdigest())
@@ -352,11 +354,11 @@ class TestClassificacao(unittest.TestCase):
             estado["n"] += 1
             if estado["n"] == 1:
                 raise RuntimeError("falha temporária")
-            return fixture("google_maps_komunik.html")
+            return fixture("google_maps_oficina_exemplo.html")
 
         nav = mod.NavegadorGoogleMaps(abrir=abrir)
         with tempfile.TemporaryDirectory() as tmp:
-            processar(linha_komunik(), nav, Path(tmp), tentativas=2, pausa_s=0.0)
+            processar(linha_exemplo(), nav, Path(tmp), tentativas=2, pausa_s=0.0)
             row = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))["destinos"][0]
             self.assertEqual(row["resultado"], "confirmado")
             self.assertGreaterEqual(estado["n"], 2)
@@ -365,7 +367,7 @@ class TestClassificacao(unittest.TestCase):
         chamadas = []
         nav = navegador_por_fixture({}, chamadas)
         with tempfile.TemporaryDirectory() as tmp:
-            processar(linha_komunik(empresa=""), nav, Path(tmp))
+            processar(linha_exemplo(empresa=""), nav, Path(tmp))
             row = json.loads((Path(tmp) / CARGA / "relatorio.json").read_text(encoding="utf-8"))["destinos"][0]
             self.assertEqual(row["resultado"], "erro")
             self.assertIn("empresa", row["motivo"])
@@ -378,10 +380,10 @@ class TestIdempotenciaRetomada(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             nav1 = navegador_por_fixture(
-                {"KOMUNIK": fixture("google_maps_komunik.html")}, chamadas_1
+                {"OFICINA": fixture("google_maps_oficina_exemplo.html")}, chamadas_1
             )
             resumo1 = mod.processar_carga(
-                ORG, CARGA, [linha_komunik()], tmp_path, nav1, 100.0, 2, 0.0
+                ORG, CARGA, [linha_exemplo()], tmp_path, nav1, 100.0, 2, 0.0
             )
             self.assertEqual(resumo1["total"], 1)
             self.assertGreater(len(chamadas_1), 0)
@@ -390,10 +392,10 @@ class TestIdempotenciaRetomada(unittest.TestCase):
 
             chamadas_2 = []
             nav2 = navegador_por_fixture(
-                {"KOMUNIK": fixture("google_maps_komunik.html")}, chamadas_2
+                {"OFICINA": fixture("google_maps_oficina_exemplo.html")}, chamadas_2
             )
             resumo2 = mod.processar_carga(
-                ORG, CARGA, [linha_komunik()], tmp_path, nav2, 100.0, 2, 0.0
+                ORG, CARGA, [linha_exemplo()], tmp_path, nav2, 100.0, 2, 0.0
             )
             self.assertEqual(resumo2["total"], 1)
             self.assertEqual(chamadas_2, [])
@@ -404,8 +406,8 @@ class TestIdempotenciaRetomada(unittest.TestCase):
     def test_retoma_so_o_que_falhou_e_mantem_concluido(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            row1 = linha_komunik()
-            row2 = linha_komunik(
+            row1 = linha_exemplo()
+            row2 = linha_exemplo(
                 shipment_order_id=ORDER_2,
                 destination_id=DEST_2,
                 seq=3,
@@ -416,7 +418,7 @@ class TestIdempotenciaRetomada(unittest.TestCase):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("q", [""])[0]
                 if "FALHA" in q.upper():
                     raise RuntimeError("fora do ar")
-                return fixture("google_maps_komunik.html")
+                return fixture("google_maps_oficina_exemplo.html")
 
             nav1 = mod.NavegadorGoogleMaps(abrir=abrir1)
             resumo1 = mod.processar_carga(
@@ -443,7 +445,7 @@ class TestIdempotenciaRetomada(unittest.TestCase):
             self.assertTrue(chamadas_2)
             self.assertTrue(any("FALHA" in q.upper() for q in chamadas_2))
             self.assertTrue(
-                all("KOMUNIK" not in q.upper() for q in chamadas_2),
+                all("OFICINA" not in q.upper() for q in chamadas_2),
                 "destino já concluído não pode voltar ao browser",
             )
             row2_depois = [r for r in depois if r["shipment_order_id"] == ORDER_2][0]
@@ -454,12 +456,12 @@ class TestIdempotenciaRetomada(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             nav = navegador_por_fixture(
-                {"KOMUNIK": fixture("google_maps_komunik.html")}, chamadas
+                {"OFICINA": fixture("google_maps_oficina_exemplo.html")}, chamadas
             )
-            mod.processar_carga(ORG, CARGA, [linha_komunik()], tmp_path, nav, 100.0, 1, 0.0)
+            mod.processar_carga(ORG, CARGA, [linha_exemplo()], tmp_path, nav, 100.0, 1, 0.0)
             n1 = len(chamadas)
             mod.processar_carga(
-                ORG, CARGA, [linha_komunik()], tmp_path, nav, 100.0, 1, 0.0, refazer=True
+                ORG, CARGA, [linha_exemplo()], tmp_path, nav, 100.0, 1, 0.0, refazer=True
             )
             self.assertGreater(len(chamadas), n1)
 
@@ -478,11 +480,11 @@ class TestEntradaConfigSql(unittest.TestCase):
 
     def test_carregar_destinos_arquivo_filtra_org_e_cargas(self):
         linhas = [
-            linha_komunik(),
-            linha_komunik(
+            linha_exemplo(),
+            linha_exemplo(
                 organization_id=OUTRA_ORG, shipment_order_id="99999999-9999-4999-8999-999999999999"
             ),
-            linha_komunik(
+            linha_exemplo(
                 carga_id=CARGA_2,
                 shipment_order_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
                 destination_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -565,7 +567,7 @@ class TestEntradaConfigSql(unittest.TestCase):
             "EXPEDICAO_PSQL_USER": "postgres",
             "EXPEDICAO_PSQL_DB": "postgres",
         }
-        proc_ok = mock.Mock(returncode=0, stdout=json.dumps([linha_komunik()]), stderr="")
+        proc_ok = mock.Mock(returncode=0, stdout=json.dumps([linha_exemplo()]), stderr="")
         with mock.patch.object(mod.subprocess, "run", return_value=proc_ok):
             rows = mod.consultar_destinos_db(ORG, [CARGA], cfg)
             self.assertEqual(len(rows), 1)
@@ -577,16 +579,77 @@ class TestEntradaConfigSql(unittest.TestCase):
                 mod.consultar_destinos_db(ORG, [CARGA], cfg)
             self.assertNotIn("EXPEDICAO_SSH", str(ctx.exception))
 
+    @unittest.skipIf(not Path("/bin/sh").exists(), "shell POSIX indisponível")
+    def test_consultar_destinos_db_passa_sql_intacto_pelo_shell_real(self):
+        """Sem mock de subprocess: ssh/docker falsos no PATH executam o shell real.
+
+        Se o SQL for citado com json.dumps (aspas duplas), o \\n chega literal
+        ao psql e o Postgres falha com syntax error; aqui o docker falso captura
+        o argumento de -c e o teste compara com o SQL multi-linha esperado.
+        """
+        cfg = {
+            "EXPEDICAO_SSH_HOST": "vps",
+            "EXPEDICAO_SSH_PORT": "22",
+            "EXPEDICAO_SSH_KEY": "",
+            "EXPEDICAO_DB_CONTAINER": "supabase_db_selfhost",
+            "EXPEDICAO_PSQL_USER": "postgres",
+            "EXPEDICAO_PSQL_DB": "postgres",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            captura = tmp_path / "sql.txt"
+            row = linha_exemplo()
+            saida_json = json.dumps([row])
+            ssh_falso = bin_dir / "ssh"
+            ssh_falso.write_text(
+                "#!/bin/sh\n"
+                "for ultimo in \"$@\"; do :; done\n"
+                "exec /bin/sh -c \"$ultimo\"\n",
+                encoding="utf-8",
+            )
+            docker_falso = bin_dir / "docker"
+            docker_falso.write_text(
+                "#!/bin/sh\n"
+                "anterior=\"\"\n"
+                "for arg in \"$@\"; do\n"
+                "  if [ \"$anterior\" = \"-c\" ]; then\n"
+                "    printf '%s' \"$arg\" > \"$CAPTURA_SQL\"\n"
+                "    printf '%s' \"$SAIDA_JSON\"\n"
+                "    exit 0\n"
+                "  fi\n"
+                "  anterior=\"$arg\"\n"
+                "done\n"
+                "echo psql sem -c >&2\n"
+                "exit 2\n",
+                encoding="utf-8",
+            )
+            ssh_falso.chmod(0o755)
+            docker_falso.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+            env["CAPTURA_SQL"] = str(captura)
+            env["SAIDA_JSON"] = saida_json
+            with mock.patch.dict(os.environ, env, clear=True):
+                rows = mod.consultar_destinos_db(ORG, [CARGA], cfg)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["destination_id"], DEST_1)
+            recebido = captura.read_text(encoding="utf-8")
+            self.assertEqual(recebido, mod.montar_sql(ORG, [CARGA]))
+            self.assertIn("\n", recebido)
+            self.assertNotIn("\\n", recebido)
+
     def test_main_arquivo_offline_grava_relatorio(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             entrada = tmp_path / "destinos.json"
-            entrada.write_text(json.dumps([linha_komunik()]), encoding="utf-8")
+            entrada.write_text(json.dumps([linha_exemplo()]), encoding="utf-8")
             saida = tmp_path / "saida"
             # Sem browser real: substitui NavegadorGoogleMaps no processo.
             chamadas = []
             nav = navegador_por_fixture(
-                {"KOMUNIK": fixture("google_maps_komunik.html")}, chamadas
+                {"OFICINA": fixture("google_maps_oficina_exemplo.html")}, chamadas
             )
             with mock.patch.object(mod, "NavegadorGoogleMaps", return_value=nav):
                 out = io.StringIO()
