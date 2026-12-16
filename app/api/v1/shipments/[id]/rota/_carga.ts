@@ -323,13 +323,14 @@ export async function carregarCargaComParadas(
     longitude: number | null;
     geo_status: string | null;
     geo_fonte: string | null;
-    geo_precisao_m: number | null;
+    /** `contacts` não tem coluna de precisão em metros; só o destino tem. */
+    geo_precisao_m: null;
   }>();
   if (idsContatos.length > 0) {
     const { data: contatos } = await supabase
       .from("contacts")
       .select(
-        "id, display_name, name, phone_number, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_precisao_m",
+        "id, display_name, name, phone_number, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte",
       )
       .eq("organization_id", orgId)
       .in("id", idsContatos);
@@ -350,8 +351,7 @@ export async function carregarCargaComParadas(
         longitude: number | null;
         geo_status: string | null;
         geo_fonte: string | null;
-        geo_precisao_m: number | null;
-      }[]).map((c) => [c.id, c]),
+      }[]).map((c) => [c.id, { ...c, geo_precisao_m: null }]),
     );
   }
 

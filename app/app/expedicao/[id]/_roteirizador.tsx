@@ -255,6 +255,7 @@ export interface PropostaRota {
 
 const ROTULO_GEO: Record<string, string> = {
   ok: "No mapa",
+  aproximado: "Aproximado",
   pendente: "A localizar",
   nao_encontrado: "Não localizado",
   ambiguo: "Ambíguo",
@@ -276,6 +277,8 @@ const APROXIMADO_POR_FONTE: Record<string, string> = {
   "nominatim:rua": "(rua aproximada)",
   "nominatim:bairro": "(aproximado — bairro)",
   "nominatim:cidade": "(aproximado — cidade)",
+  "aproximado:ibge-municipio": "(aproximado — centroide do município)",
+  "aproximado:cep": "(aproximado — CEP)",
 };
 
 /**
@@ -291,7 +294,8 @@ function pinoAproximado(fonte: string | null | undefined): boolean {
     fonte === "nominatim" ||
     fonte === "nominatim:rua" ||
     fonte === "nominatim:bairro" ||
-    fonte === "nominatim:cidade"
+    fonte === "nominatim:cidade" ||
+    fonte.startsWith("aproximado:")
   );
 }
 
@@ -1836,7 +1840,7 @@ export function Roteirizador({
                 {paradaDaVez.geo_status
                   ? ` · ${ROTULO_GEO[paradaDaVez.geo_status] ?? paradaDaVez.geo_status}`
                   : ""}
-                {paradaDaVez.geo_status === "ok" &&
+                {(paradaDaVez.geo_status === "ok" || paradaDaVez.geo_status === "aproximado") &&
                 APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""]
                   ? ` ${t(APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""] as string)}`
                   : ""}

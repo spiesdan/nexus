@@ -167,3 +167,117 @@ export function estimativaMinutos(quantidade: number, intervaloMs: number): numb
   if (quantidade <= 0) return 0;
   return Math.ceil((quantidade * intervaloMs) / 60_000);
 }
+
+/** Linha de contato lida para o backfill (cache/prefill). */
+export interface LinhaContatoParaBackfill {
+  id: string;
+  organization_id: string;
+  logradouro: string | null;
+  numero_end: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  geo_status: string | null;
+  geo_fonte: string | null;
+}
+
+/**
+ * Contatos de uma carga excluída (`--excluir-carga`) ficam fora do alvo
+ * `contatos` também: a carga intocada vale para os dois alvos, não só para
+ * `shipment_destinations`. Um contato entra no conjunto quando é o cliente de
+ * algum pedido embarcado em uma das cargas excluídas.
+ */
+export function itensDeContatosDoBackfill(
+  linhas: readonly LinhaContatoParaBackfill[],
+  contatosExcluidos: ReadonlySet<string>,
+): { itens: ItemDoBackfill[]; ignorados: number } {
+  const itens: ItemDoBackfill[] = [];
+  let ignorados = 0;
+  for (const l of linhas) {
+    if (contatosExcluidos.has(l.id)) {
+      ignorados += 1;
+      continue;
+    }
+    itens.push({
+      tipo: "contato",
+      id: l.id,
+      organization_id: l.organization_id,
+      endereco: null,
+      partes: {
+        logradouro: l.logradouro,
+        numero_end: l.numero_end,
+        bairro: l.bairro,
+        cidade: l.cidade,
+        uf: l.uf,
+        cep: l.cep,
+      },
+      latitude: l.latitude,
+      longitude: l.longitude,
+      geo_status: l.geo_status,
+      geo_fonte: l.geo_fonte,
+    });
+  }
+  return { itens, ignorados };
+}
+
+interface ConsultaDoBackfill extends PromiseLike<{ data: unknown; error: { message: string } | null }> {
+  eq: (coluna: string, valor: unknown) => ConsultaDoBackfill;
+}
+
+interface ClienteDoBackfill {
+  from: (tabela: string) => {
+    select: (colunas: string) => {
+      in: (coluna: string, valores: string[]) => ConsultaDoBackfill;
+    };
+  };
+}
+
+function grupos<T>(lista: T[], tamanho: number): T[][] {
+  const saida: T[][] = [];
+  for (let i = 0; i < lista.length; i += tamanho) saida.push(lista.slice(i, i + tamanho));
+  return saida;
+}
+
+/**
+ * Lê os `contact_id` dos pedidos das cargas em `--excluir-carga`. É a lista
+ * que impede `--alvo contatos --excluir-carga <id>` de atualizar o cadastro
+ * usado pela carga que o operador mandou não tocar.
+ */
+export async function carregarContatosDasCargasExcluidas(
+  admin: unknown,
+  orgId: string | null,
+  excluirCargas: readonly string[],
+): Promise<Set<string>> {
+  const contatos = new Set<string>();
+  const cargas = [...new Set(excluirCargas.filter(Boolean))];
+  if (cargas.length === 0) return contatos;
+  const sb = admin as ClienteDoBackfill;
+
+  const idsPedidos: string[] = [];
+  for (const grupo of grupos(cargas, 200)) {
+    let q = sb.from("shipment_orders").select("order_id").in("shipment_id", grupo);
+    if (orgId) q = q.eq("organization_id", orgId);
+    const { data, error } = await q;
+    if (error) throw new Error(`shipment_orders das cargas excluídas: ${error.message}`);
+    for (const linha of (data ?? []) as unknown as { order_id: string | null }[]) {
+      if (linha.order_id) idsPedidos.push(linha.order_id);
+    }
+  }
+  const unicos = [...new Set(idsPedidos)];
+  if (unicos.length === 0) return contatos;
+
+  for (const grupo of grupos(unicos, 200)) {
+    let q = sb.from("commercial_orders").select("id, contact_id").in("id", grupo);
+    if (orgId) q = q.eq("organization_id", orgId);
+    const { data, error } = await q;
+    if (error) throw new Error(`pedidos das cargas excluídas: ${error.message}`);
+    for (const linha of (data ?? []) as unknown as { contact_id: string | null }[]) {
+      if (linha.contact_id) contatos.add(linha.contact_id);
+    }
+  }
+  return contatos;
+}
