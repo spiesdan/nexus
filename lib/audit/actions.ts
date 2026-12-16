@@ -687,6 +687,11 @@ export const AUDIT_ACTIONS = [
   "phone_link.approved",
   "phone_link.rejected",
   "phone_link.revoked",
+  /**
+   * Carteira de Clientes (0386): status rápido mudou (patch, lote ou
+   * tentativa). O `metadata` leva old/new para a trilha dizer de onde veio.
+   */
+  "contact.carteira_status_changed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

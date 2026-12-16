@@ -369,6 +369,13 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
     razao: "Configuração, prévia e download do catálogo em PDF, com logo própria e preço zero.",
   },
   {
+    prefixo: "app/api/v1/contacts/carteira/bulk",
+    area: "Carteira de Clientes — status em lote",
+    razao:
+      "Até 50 contatos por lote com status rápido da Carteira; reaproveita o " +
+      "PATCH (tenant, LGPD e audit) e devolve o resultado por item.",
+  },
+  {
     prefixo: "app/api/v1/contacts/carteira/resumo",
     area: "Carteira de Clientes — resumo",
     razao:
