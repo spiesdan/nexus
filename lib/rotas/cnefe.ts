@@ -20,7 +20,14 @@
  * Nominatim).
  */
 import { partesDoEnderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
-import { FONTE_CNEFE } from "./entradas";
+import {
+  FONTE_CNEFE,
+  FONTE_ENTRADA,
+  FONTE_MANUAL,
+  FONTE_NUMERO,
+  FONTE_POI_GOOGLE,
+  fonteEhPontoConfirmado,
+} from "./entradas";
 import {
   formatarCep,
   limparComplemento,
@@ -493,10 +500,37 @@ export function avaliarCnefe(
 
 const FONTES_QUE_NAO_MELHORAM = new Set<string>([
   FONTE_CNEFE,
-  "nominatim:numero",
-  "entrada",
-  "manual",
+  FONTE_NUMERO,
+  FONTE_ENTRADA,
+  FONTE_MANUAL,
+  FONTE_POI_GOOGLE,
 ]);
+
+/**
+ * Fontes que o backfill CNEFE não pode reescrever, além de `entrada_id` e
+ * `geo_fonte IS NULL`. `google:poi` é ponto confirmado de mapa: o UPDATE em
+ * `scripts/cnefe-destinos.ts` repete esta lista no filtro PostgREST como
+ * defesa em profundidade (o `cnefePodeMelhorar` já filtra antes de ler o índice).
+ */
+export const FONTES_TRAVADAS_CNEFE = [FONTE_MANUAL, FONTE_ENTRADA, FONTE_POI_GOOGLE] as const;
+
+/** Filtro PostgREST do UPDATE do backfill: só grava onde o pino ainda não é decisão humana/Google. */
+export function filtroGeoFonteCnefe(): string {
+  const valores = FONTES_TRAVADAS_CNEFE.map((f) => `"${f}"`).join(",");
+  return `geo_fonte.is.null,geo_fonte.not.in.(${valores})`;
+}
+
+/** O pino que varredura nenhuma pode reescrever: entrada marcada, manual ou ponto confirmado do Google. */
+export function cnefeTravado(p: { entrada_id?: string | null; geo_fonte?: string | null }): boolean {
+  if (p.entrada_id != null) return true;
+  const fonte = (p.geo_fonte ?? "").trim();
+  return (FONTES_TRAVADAS_CNEFE as readonly string[]).includes(fonte);
+}
+
+/** Já é porta (manual/entrada/Nominatim-número/CNEFE/Google POI): não há o que melhorar. */
+export function cnefeJaEhPorta(p: { geo_fonte?: string | null }): boolean {
+  return fonteEhPontoConfirmado((p.geo_fonte ?? "").trim());
+}
 
 /**
  * O CNEFE pode melhorar este pino? Só quando ele ainda não é a porta.

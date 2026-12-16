@@ -45,9 +45,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   avaliarCnefe,
   canonizarMunicipio,
+  cnefeJaEhPorta,
   cnefePodeMelhorar,
+  cnefeTravado,
   consultaDeDestino,
-  FONTE_CNEFE,
+  filtroGeoFonteCnefe,
   patchCnefe,
   numeroDePorta,
   type ConsultaCnefe,
@@ -76,25 +78,6 @@ const COLUNAS =
   "id, organization_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, entrada_id";
 const PAGINA = 500;
 const CHUNK = 200;
-
-/** O pino que não pode ser reescrito por varredura nenhuma. */
-function travado(d: LinhaDestino): boolean {
-  return (
-    d.entrada_id != null ||
-    d.geo_fonte === "entrada" ||
-    d.geo_fonte === "manual"
-  );
-}
-
-/** Já é porta (manual/entrada/Nominatim-número/CNEFE): não há o que melhorar. */
-function jaEhPorta(d: LinhaDestino): boolean {
-  return (
-    d.geo_fonte === FONTE_CNEFE ||
-    d.geo_fonte === "nominatim:numero" ||
-    d.geo_fonte === "entrada" ||
-    d.geo_fonte === "manual"
-  );
-}
 
 function argumento(nome: string): string | undefined {
   const i = process.argv.indexOf(nome);
@@ -298,8 +281,10 @@ async function main(): Promise<void> {
 
   console.log("\n── CNEFE — destinos de cargas abertas ───────────────────");
   console.log(`destinos lidos: ${linhas.length}`);
-  console.log(`  travados (manual/entrada): ${linhas.filter(travado).length}`);
-  console.log(`  já são porta: ${linhas.filter((d) => !travado(d) && jaEhPorta(d)).length}`);
+  console.log(`  travados (manual/entrada/google:poi): ${linhas.filter(cnefeTravado).length}`);
+  console.log(
+    `  já são porta: ${linhas.filter((d) => !cnefeTravado(d) && cnefeJaEhPorta(d)).length}`,
+  );
   console.log(`  elegíveis nesta rodada: ${limitados.length}`);
   imprimirMapa("decisão", porDecisao);
   imprimirMapa("motivo", porMotivo);
@@ -370,7 +355,7 @@ async function main(): Promise<void> {
       .eq("id", destino.id)
       .eq("organization_id", destino.organization_id)
       .is("entrada_id", null)
-      .or("geo_fonte.is.null,geo_fonte.not.in.(manual,entrada)");
+      .or(filtroGeoFonteCnefe());
     if (error) {
       falhas++;
       console.error(`falha ao gravar ${destino.id}: ${error.message}`);

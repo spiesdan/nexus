@@ -14,3 +14,6 @@ Agora o pino confirmado no Google é reconhecido junto com entrada, CNEFE,
 número do OSM e pino manual; o KM no logradouro vira “marco de km” em vez de
 “sem número”. Endereços realmente sem número e sem pino confirmado continuam
 mostrando o aviso de sempre.
+
+A proteção também vale no servidor: a geocodificação automática e o backfill
+CNEFE não sobrescrevem um ponto confirmado do Google (`google:poi`).
