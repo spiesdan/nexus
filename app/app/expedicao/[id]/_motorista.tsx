@@ -616,7 +616,6 @@ export function ModoMotorista({
         : null,
       situacaoNumero,
       semNumero:
-        !p.entrada &&
         !pinoEhDaPorta(p) &&
         situacaoNumero === "sem_numero",
       geo_fonte: p.geo_fonte,
@@ -1432,8 +1431,7 @@ export function ModoMotorista({
 
           {proxima.endereco ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {!proxima.entrada &&
-              !pinoEhDaPorta(proxima) &&
+              {!pinoEhDaPorta(proxima) &&
               situacaoDoNumero(proxima.numero, proxima.logradouro ?? proxima.endereco) ===
                 "sem_numero" ? (
                 <span
@@ -1939,8 +1937,7 @@ export function ModoMotorista({
                 <MapPin size={15} aria-hidden /> {t("Marco de km")}
               </span>
             ) : null}
-            {!paradaFocoAtual.entrada &&
-            !pinoEhDaPorta(paradaFocoAtual) &&
+            {!pinoEhDaPorta(paradaFocoAtual) &&
             situacaoDoNumero(
               paradaFocoAtual.numero,
               paradaFocoAtual.logradouro ?? paradaFocoAtual.endereco,

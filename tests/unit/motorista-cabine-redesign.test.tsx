@@ -124,6 +124,53 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     expect(screen.getByText(/0 de 2 paradas/)).toBeInTheDocument();
   });
 
+  it("AC-08/AC-25: S/N sem KM com entrada mostra 'Sem número' + 'Portão azul' no cartão fechado", async () => {
+    montar(
+      rota({
+        paradas: [
+          parada("p1", "M. LACHOVICZ & CIA LTDA", [{ order_id: "o1", numero: 1, status: "em_rota" }], {
+            endereco: "Rua das Flores, S/N, CENTRO, Prudentópolis/PR",
+            numero: "S/N",
+            logradouro: null,
+            entrada: {
+              referencia: "Portão azul, ao lado do mercadinho",
+              confirmacoes: 2,
+              confirmada_em: null,
+            },
+          }),
+        ],
+      }),
+    );
+    expect(await screen.findByText("M. LACHOVICZ & CIA LTDA")).toBeInTheDocument();
+    expect(screen.getByText(/Sem número · pino aproximado/)).toBeInTheDocument();
+    expect(screen.getByText(/Portão azul, ao lado do mercadinho/)).toBeInTheDocument();
+    expect(screen.queryByText(/Marco de km/)).toBeNull();
+  });
+
+  it("AC-08/AC-25: S/N com KM mostra 'Marco de km' + 'Portão azul' e não mostra 'Sem número'", async () => {
+    montar(
+      rota({
+        paradas: [
+          parada("p1", "M. LACHOVICZ & CIA LTDA", [{ order_id: "o1", numero: 1, status: "em_rota" }], {
+            endereco:
+              "Rua Marginal, S/N, S/N, KM 264 DA ROD BR 373, S/N, LINHA RIO DOS PATOS, Prudentópolis/PR",
+            numero: "S/N",
+            logradouro: null,
+            entrada: {
+              referencia: "Portão azul, ao lado do mercadinho",
+              confirmacoes: 2,
+              confirmada_em: null,
+            },
+          }),
+        ],
+      }),
+    );
+    expect(await screen.findByText("M. LACHOVICZ & CIA LTDA")).toBeInTheDocument();
+    expect(screen.getByText(/Marco de km/)).toBeInTheDocument();
+    expect(screen.getByText(/Portão azul, ao lado do mercadinho/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sem número · pino aproximado/)).toBeNull();
+  });
+
   it("T2 montando: só Iniciar rota, sem Entregar/Navegar/Cheguei; confirma antes de chamar a API", async () => {
     montar(
       rota({
