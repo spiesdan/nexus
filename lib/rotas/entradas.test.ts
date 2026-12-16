@@ -51,8 +51,11 @@ describe("situacaoDoNumero", () => {
       ),
     ).toBe("km");
     expect(situacaoDoNumero("S/N", "ROD BR 373, S/N, KM 269,3, Vila Iguaçu")).toBe("km");
+    expect(situacaoDoNumero("", "Estrada do Cerne, km 12")).toBe("km");
+    expect(situacaoDoNumero(null, "RODOVIA BR 373 KM 264")).toBe("km");
     // Sem KM no logradouro continua sem número.
     expect(situacaoDoNumero("S/N", "Rua das Flores, S/N, Centro")).toBe("sem_numero");
+    expect(situacaoDoNumero("S/N", "KM sem número de marco")).toBe("sem_numero");
     // Número de casa normal não é afetado por KM no texto de outro campo.
     expect(situacaoDoNumero("120", "KM 12")).toBe("casa");
   });
@@ -139,6 +142,7 @@ describe("pinoEhDaPorta", () => {
 
   it("sem pino válido não é a porta, mesmo com fonte boa", () => {
     expect(pinoEhDaPorta({ geo_status: "pendente", geo_fonte: "nominatim:numero" })).toBe(false);
+    expect(pinoEhDaPorta({ geo_status: "pendente", geo_fonte: FONTE_POI_GOOGLE })).toBe(false);
   });
 });
 

@@ -15,8 +15,9 @@
  * `consultasDeEmergencia`. Número, bairro e UF NÃO entram nessa conta: são
  * precisão, não validade. Sem eles o pino pode ser aproximado, mas existe.
  *
- * O que NUNCA entra na fila: pino marcado à mão (`manual`) ou confirmado por
- * entrada (`entrada`). Trabalho de campo não é desfeito por um cron.
+ * O que NUNCA entra na fila: pino marcado à mão (`manual`), confirmado por
+ * entrada (`entrada`) ou ponto confirmado de mapa/POI (`google:poi`).
+ * Trabalho de campo não é desfeito por um cron.
  */
 import {
   limparComplemento,
@@ -24,7 +25,7 @@ import {
   parseLinhaEndereco,
   type PartesEndereco,
 } from "./geocodificacao";
-import { FONTE_ENTRADA, FONTE_MANUAL } from "./entradas";
+import { FONTE_ENTRADA, FONTE_MANUAL, FONTE_POI_GOOGLE } from "./entradas";
 
 export type GeoStatusDoPino = "pendente" | "ok" | "nao_encontrado" | "ambiguo" | "erro";
 
@@ -106,6 +107,7 @@ export function pinoTravado(pino: Pick<PinoParaGeocodificar, "geo_fonte" | "entr
   return (
     pino.geo_fonte === FONTE_MANUAL ||
     pino.geo_fonte === FONTE_ENTRADA ||
+    pino.geo_fonte === FONTE_POI_GOOGLE ||
     Boolean(pino.entrada)
   );
 }
