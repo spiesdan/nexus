@@ -41,6 +41,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
 
+import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   avaliarCnefe,
@@ -54,10 +55,12 @@ import {
   type LinhaCnefe,
   type ResultadoCnefe,
 } from "@/lib/rotas/cnefe";
+import { propagarPinDoDestinoParaContato } from "@/lib/rotas/geocodificacao-contato";
 
 interface LinhaDestino {
   id: string;
   organization_id: string;
+  contact_id: string | null;
   endereco: string | null;
   numero: string | null;
   complemento: string | null;
@@ -69,11 +72,12 @@ interface LinhaDestino {
   longitude: number | null;
   geo_status: string | null;
   geo_fonte: string | null;
+  geo_em: string | null;
   entrada_id: string | null;
 }
 
 const COLUNAS =
-  "id, organization_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, entrada_id";
+  "id, organization_id, contact_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_em, entrada_id";
 const PAGINA = 500;
 const CHUNK = 200;
 
@@ -110,25 +114,45 @@ function chunks<T>(lista: T[], tamanho: number): T[][] {
 async function carregarDestinosAbertos(
   admin: ReturnType<typeof createAdminClient>,
   org: string | null,
+  carga: string | null = null,
+  excluirCargas: string[] = [],
 ): Promise<LinhaDestino[]> {
-  let qCargas = admin.from("shipments").select("id").is("finished_at", null);
-  if (org) qCargas = qCargas.eq("organization_id", org);
-  const { data: cargas, error: erroCargas } = await qCargas;
-  if (erroCargas) throw new Error(`cargas abertas: ${erroCargas.message}`);
-
   const ids = new Set<string>();
-  for (const grupo of chunks((cargas ?? []) as unknown as { id: string }[], CHUNK)) {
-    const { data: ordens, error } = await admin
+  if (carga) {
+    if (excluirCargas.includes(carga)) return [];
+    let qOrdens = admin
       .from("shipment_orders")
       .select("destination_id")
-      .in(
-        "shipment_id",
-        grupo.map((c) => c.id),
-      )
+      .eq("shipment_id", carga)
       .not("destination_id", "is", null);
-    if (error) throw new Error(`shipment_orders: ${error.message}`);
+    if (org) qOrdens = qOrdens.eq("organization_id", org);
+    const { data: ordens, error } = await qOrdens;
+    if (error) throw new Error(`shipment_orders da carga: ${error.message}`);
     for (const o of (ordens ?? []) as unknown as { destination_id: string | null }[]) {
       if (o.destination_id) ids.add(o.destination_id);
+    }
+  } else {
+    let qCargas = admin.from("shipments").select("id").is("finished_at", null);
+    if (org) qCargas = qCargas.eq("organization_id", org);
+    const { data: cargas, error: erroCargas } = await qCargas;
+    if (erroCargas) throw new Error(`cargas abertas: ${erroCargas.message}`);
+
+    const cargasPermitidas = ((cargas ?? []) as unknown as { id: string }[]).filter(
+      (c) => !excluirCargas.includes(c.id),
+    );
+    for (const grupo of chunks(cargasPermitidas, CHUNK)) {
+      const { data: ordens, error } = await admin
+        .from("shipment_orders")
+        .select("destination_id")
+        .in(
+          "shipment_id",
+          grupo.map((c) => c.id),
+        )
+        .not("destination_id", "is", null);
+      if (error) throw new Error(`shipment_orders: ${error.message}`);
+      for (const o of (ordens ?? []) as unknown as { destination_id: string | null }[]) {
+        if (o.destination_id) ids.add(o.destination_id);
+      }
     }
   }
 
@@ -217,8 +241,20 @@ async function lerIndice(
   return { candidatos, municipiosComIndice };
 }
 
+function argumentoOpcional(nome: string): string | null {
+  const i = process.argv.indexOf(nome);
+  if (i < 0) return null;
+  const proximo = process.argv[i + 1];
+  return proximo && !proximo.startsWith("--") ? proximo : "todos";
+}
+
 async function main(): Promise<void> {
   const org = argumento("--org")?.trim() || null;
+  const carga = argumento("--carga")?.trim() || null;
+  const excluirCargas = (argumento("--excluir-carga") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
   const todas = process.argv.includes("--todas");
   const executar = process.argv.includes("--executar");
   const dryRun = !executar || process.argv.includes("--dry-run");
@@ -229,21 +265,31 @@ async function main(): Promise<void> {
     .filter(Boolean);
   const limite = Number(argumento("--limite") ?? "0") || 0;
   const desde = argumento("--desde")?.trim() || null;
-  const provar = argumento("--provar")?.trim() || null;
+  const provar = argumentoOpcional("--provar");
 
   if (!indice) {
     console.error("--indice <diretório> é obrigatório (saída do cnefe-indexar.py).");
     process.exitCode = 2;
     return;
   }
-  if (executar && !org && !todas) {
-    console.error("Execução exige --org <uuid> (ou --todas, consciente). Dry-run não exige.");
+  if (executar && !org && !todas && !carga) {
+    console.error("Execução exige --org <uuid>, --carga <uuid> ou --todas (consciente). Dry-run não exige.");
     process.exitCode = 2;
     return;
   }
 
   const admin = createAdminClient();
-  const linhas = await carregarDestinosAbertos(admin, org);
+  let orgEfetivo = org;
+  if (!orgEfetivo && carga) {
+    const { data: navio, error } = await admin
+      .from("shipments")
+      .select("organization_id")
+      .eq("id", carga)
+      .maybeSingle();
+    if (error || !navio) throw new Error(`carga não encontrada: ${carga}`);
+    orgEfetivo = (navio as unknown as { organization_id: string }).organization_id;
+  }
+  const linhas = await carregarDestinosAbertos(admin, orgEfetivo, carga, excluirCargas);
   const elegiveis = linhas.filter((d) => {
     if (desde && d.id <= desde) return false;
     return cnefePodeMelhorar(d);
@@ -311,19 +357,25 @@ async function main(): Promise<void> {
   console.log(dryRun ? "\nDRY-RUN: nada foi gravado." : "\nEXECUÇÃO: gravando só decisão = porta.");
 
   if (provar) {
-    const achado = resultados.find(
-      (r) => r.destino.id === provar || r.destino.id.startsWith(provar),
-    );
-    if (!achado) {
+    const alvos =
+      provar === "todos"
+        ? resultados
+        : resultados.filter(
+            (r) => r.destino.id === provar || r.destino.id.startsWith(provar),
+          );
+    if (alvos.length === 0) {
       console.log(`prova: destino ${provar} não está entre os elegíveis desta rodada.`);
     } else {
-      console.log(
-        `prova: ${achado.destino.id} | decisão ${achado.resultado.decisao} | ` +
-          `score ${achado.resultado.score.toFixed(3)} | motivo ${achado.resultado.motivo}` +
-          (achado.resultado.candidato
-            ? ` | candidato ${achado.resultado.candidato.logradouro} ${achado.resultado.candidato.numero}`
-            : ""),
-      );
+      for (const achado of alvos) {
+        console.log(
+          `prova: ${achado.destino.id} | atual ${achado.destino.geo_status}/${achado.destino.geo_fonte ?? "-"} | ` +
+            `decisão ${achado.resultado.decisao} | score ${achado.resultado.score.toFixed(3)} | ` +
+            `motivo ${achado.resultado.motivo}` +
+            (achado.resultado.candidato
+              ? ` | candidato ${achado.resultado.candidato.logradouro} ${achado.resultado.candidato.numero}`
+              : ""),
+        );
+      }
     }
   }
 
@@ -362,31 +414,112 @@ async function main(): Promise<void> {
   const agora = new Date().toISOString();
   let gravados = 0;
   let falhas = 0;
+  let contatosPropagados = 0;
   for (const { destino, resultado } of resultados) {
     if (resultado.decisao !== "porta" || !resultado.candidato) continue;
-    const { error } = await admin
+    const patch = patchCnefe(resultado.candidato, agora);
+    let q = admin
       .from("shipment_destinations")
-      .update(patchCnefe(resultado.candidato, agora))
+      .update(patch)
       .eq("id", destino.id)
       .eq("organization_id", destino.organization_id)
-      .is("entrada_id", null)
-      .or("geo_fonte.is.null,geo_fonte.not.in.(manual,entrada)");
-    if (error) {
+      .eq("geo_status", destino.geo_status ?? "pendente")
+      .is("entrada_id", null);
+    q = destino.geo_fonte == null ? q.is("geo_fonte", null) : q.eq("geo_fonte", destino.geo_fonte);
+    q = destino.geo_em == null ? q.is("geo_em", null) : q.eq("geo_em", destino.geo_em);
+    const { data: atualizados, error } = await q.select("id");
+    if (error || !Array.isArray(atualizados) || atualizados.length === 0) {
       falhas++;
-      console.error(`falha ao gravar ${destino.id}: ${error.message}`);
-    } else {
-      gravados++;
+      console.error(
+        `falha/CAS ao gravar ${destino.id}: ${error?.message ?? "estado mudou desde a leitura"}`,
+      );
+      continue;
+    }
+    gravados++;
+    await audit({
+      action: "shipment.rota.geocodificada",
+      organizationId: destino.organization_id,
+      resourceType: "shipment_destinations",
+      resourceId: destino.id,
+      bypassedRls: true,
+      metadata: {
+        origem: "cnefe_backfill",
+        carga_id: carga,
+        destination_id: destino.id,
+        contact_id: destino.contact_id,
+        score: Number(resultado.score.toFixed(4)),
+        antes: {
+          geo_status: destino.geo_status,
+          geo_fonte: destino.geo_fonte,
+          latitude: destino.latitude,
+          longitude: destino.longitude,
+          geo_em: destino.geo_em,
+        },
+        depois: {
+          geo_status: patch.geo_status,
+          geo_fonte: patch.geo_fonte,
+          latitude: patch.latitude,
+          longitude: patch.longitude,
+          geo_precisao_m: patch.geo_precisao_m,
+          geo_em: patch.geo_em,
+        },
+        cas: true,
+      },
+    });
+    const propagacao = await propagarPinDoDestinoParaContato(
+      admin,
+      {
+        id: destino.id,
+        organization_id: destino.organization_id,
+        contact_id: destino.contact_id,
+        endereco: destino.endereco,
+        numero: destino.numero,
+        cidade: destino.cidade,
+        uf: destino.uf,
+      },
+      patch,
+    );
+    if (propagacao.atualizado) {
+      contatosPropagados++;
+      await audit({
+        action: "contact.updated",
+        organizationId: destino.organization_id,
+        resourceType: "contact",
+        resourceId: propagacao.contato_id ?? undefined,
+        bypassedRls: true,
+        metadata: {
+          origem: "cnefe_backfill",
+          carga_id: carga,
+          destination_id: destino.id,
+          fields: ["latitude", "longitude", "geo_status", "geo_fonte", "geo_em"],
+          antes: propagacao.antes ?? null,
+          depois: {
+            latitude: patch.latitude,
+            longitude: patch.longitude,
+            geo_status: patch.geo_status,
+            geo_fonte: patch.geo_fonte,
+            geo_em: patch.geo_em,
+          },
+          cas: true,
+        },
+      });
     }
   }
-  console.log(`gravados: ${gravados} | falhas: ${falhas}`);
+  console.log(`gravados: ${gravados} | falhas: ${falhas} | contatos propagados: ${contatosPropagados}`);
 
   if (provar) {
-    const { data } = await admin
-      .from("shipment_destinations")
-      .select("id, latitude, longitude, geo_status, geo_fonte, geo_em")
-      .or(`id.eq.${provar},id.like.${provar}%`)
-      .limit(1);
-    console.log(`prova pós-execução: ${JSON.stringify(data?.[0] ?? null)}`);
+    const ids = resultados
+      .filter((r) => provar === "todos" || r.destino.id === provar || r.destino.id.startsWith(provar))
+      .map((r) => r.destino.id);
+    for (const grupo of chunks(ids, CHUNK)) {
+      const { data } = await admin
+        .from("shipment_destinations")
+        .select("id, latitude, longitude, geo_status, geo_fonte, geo_em")
+        .in("id", grupo);
+      for (const linha of (data ?? []) as unknown as Record<string, unknown>[]) {
+        console.log(`prova pós-execução: ${JSON.stringify(linha)}`);
+      }
+    }
   }
 }
 
