@@ -98,25 +98,16 @@ export function situacaoDaProximaAcao(
 // Tipos do contrato enriquecido (F1b)
 // ---------------------------------------------------------------------------
 
-export interface UltimaTentativa {
-  id?: string | null;
-  tipo?: string | null;
-  resultado?: string | null;
-  observacao?: string | null;
-  ocorrida_em?: string | null;
-  created_at?: string | null;
-  user_id?: string | null;
-}
-
-/** O contato como a Carteira consome de `GET /api/v1/contacts`. */
-export interface ContatoDaCarteira extends Contact {
-  carteira_status?: CarteiraStatus | null;
-  proxima_acao_em?: string | null;
-  proxima_acao_nota?: string | null;
-  /** Derivado do backend; aceito como objeto ou lido das colunas acima. */
-  proxima_acao?: { em?: string | null; nota?: string | null } | null;
-  ultima_tentativa?: UltimaTentativa | null;
-}
+/**
+ * O contato como a Carteira consome de `GET /api/v1/contacts`.
+ *
+ * Os campos da Carteira (`carteira_status`, `proxima_acao_em/nota`,
+ * `proxima_acao` e `ultima_tentativa`) moram em `Contact` (lib/types/contacts.ts):
+ * redeclará-los aqui com tipos locais mais frouxos quebrava a extensão
+ * (TS2430). Consumidores leem o tipo de `Contact`; `proximaAcaoDoContato`
+ * aceita tanto o objeto derivado quanto as colunas.
+ */
+export type ContatoDaCarteira = Contact;
 
 export interface ResumoDaCarteira {
   cidade: string;
