@@ -1,0 +1,143 @@
+{
+  "causa": "No painel não-imersivo do ModoMotorista, o mapa estava em `sticky top-0 z-10` também abaixo de lg; o mapa ficava fixo sobre os cartões que rolavam. Corrigido para `lg:sticky lg:top-0 lg:z-10`: no celular entra no fluxo normal.",
+  "medicao": "viewport 390x844 e 1440x900, scroll no main; elementFromPoint no centro de elementos de texto fora do mapa, descontando recorte de ancestrais com overflow; cobertos = textos visíveis cujo ponto devolve mapa/canvas. Dados fictícios de fixture (8 paradas), mesma rota antes/depois.",
+  "antes": {
+    "390x844": {
+      "0": {
+        "mapa": [
+          57,
+          395
+        ],
+        "cobertos": 0
+      },
+      "0.25": {
+        "mapa": [
+          24,
+          362
+        ],
+        "cobertos": 2,
+        "amostra": [
+          "Rota de hoje",
+          "8 paradas pela frente."
+        ]
+      },
+      "0.5": {
+        "mapa": [
+          24,
+          362
+        ],
+        "cobertos": 5,
+        "amostra": [
+          "Rota de hoje",
+          "0/ 8 entregas",
+          "8 paradas pela frente."
+        ]
+      },
+      "1": {
+        "mapa": [
+          24,
+          362
+        ],
+        "cobertos": 3,
+        "amostra": [
+          "Rua Exemplo 1, 100 - Centro, Irati/PR",
+          "Se o mapa não carregar, abra no seu app de navegação.",
+          "8 paradas"
+        ]
+      }
+    },
+    "1440x900": {
+      "0": {
+        "mapa": [
+          57,
+          417
+        ],
+        "cobertos": 0
+      },
+      "0.25": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 1
+      },
+      "0.5": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 5
+      },
+      "1": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 6
+      }
+    }
+  },
+  "depois": {
+    "390x844": {
+      "0": {
+        "mapa": [
+          57,
+          395
+        ],
+        "cobertos": 0
+      },
+      "0.25": {
+        "mapa": [
+          -118,
+          220
+        ],
+        "cobertos": 0
+      },
+      "0.5": {
+        "mapa": [
+          -293,
+          45
+        ],
+        "cobertos": 0
+      },
+      "1": {
+        "mapa": [
+          -642,
+          -304
+        ],
+        "cobertos": 0
+      }
+    },
+    "1440x900": {
+      "0": {
+        "mapa": [
+          57,
+          417
+        ],
+        "cobertos": 0
+      },
+      "0.25": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 1
+      },
+      "0.5": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 5
+      },
+      "1": {
+        "mapa": [
+          24,
+          384
+        ],
+        "cobertos": 6
+      }
+    }
+  },
+  "nota_desktop": "Em lg+ o sticky foi mantido de propósito (comportamento existente do painel; números idênticos antes/depois). No celular o mapa rola com a página e nenhum texto fica coberto (0 em todos os pontos)."
+}
