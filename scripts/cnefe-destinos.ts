@@ -46,9 +46,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   avaliarCnefe,
   canonizarMunicipio,
+  cnefeJaEhPorta,
   cnefePodeMelhorar,
+  cnefeTravado,
   consultaDeDestino,
-  FONTE_CNEFE,
+  filtroGeoFonteCnefe,
   patchCnefe,
   numeroDePorta,
   type ConsultaCnefe,
@@ -80,25 +82,6 @@ const COLUNAS =
   "id, organization_id, contact_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_em, entrada_id";
 const PAGINA = 500;
 const CHUNK = 200;
-
-/** O pino que não pode ser reescrito por varredura nenhuma. */
-function travado(d: LinhaDestino): boolean {
-  return (
-    d.entrada_id != null ||
-    d.geo_fonte === "entrada" ||
-    d.geo_fonte === "manual"
-  );
-}
-
-/** Já é porta (manual/entrada/Nominatim-número/CNEFE): não há o que melhorar. */
-function jaEhPorta(d: LinhaDestino): boolean {
-  return (
-    d.geo_fonte === FONTE_CNEFE ||
-    d.geo_fonte === "nominatim:numero" ||
-    d.geo_fonte === "entrada" ||
-    d.geo_fonte === "manual"
-  );
-}
 
 function argumento(nome: string): string | undefined {
   const i = process.argv.indexOf(nome);
@@ -344,8 +327,10 @@ async function main(): Promise<void> {
 
   console.log("\n── CNEFE — destinos de cargas abertas ───────────────────");
   console.log(`destinos lidos: ${linhas.length}`);
-  console.log(`  travados (manual/entrada): ${linhas.filter(travado).length}`);
-  console.log(`  já são porta: ${linhas.filter((d) => !travado(d) && jaEhPorta(d)).length}`);
+  console.log(`  travados (manual/entrada/google:poi): ${linhas.filter(cnefeTravado).length}`);
+  console.log(
+    `  já são porta: ${linhas.filter((d) => !cnefeTravado(d) && cnefeJaEhPorta(d)).length}`,
+  );
   console.log(`  elegíveis nesta rodada: ${limitados.length}`);
   imprimirMapa("decisão", porDecisao);
   imprimirMapa("motivo", porMotivo);
@@ -424,7 +409,8 @@ async function main(): Promise<void> {
       .eq("id", destino.id)
       .eq("organization_id", destino.organization_id)
       .eq("geo_status", destino.geo_status ?? "pendente")
-      .is("entrada_id", null);
+      .is("entrada_id", null)
+      .or(filtroGeoFonteCnefe());
     q = destino.geo_fonte == null ? q.is("geo_fonte", null) : q.eq("geo_fonte", destino.geo_fonte);
     q = destino.geo_em == null ? q.is("geo_em", null) : q.eq("geo_em", destino.geo_em);
     const { data: atualizados, error } = await q.select("id");

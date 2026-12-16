@@ -49,6 +49,7 @@ describe("quem pode ser geocodificado", () => {
   it("pino manual e pino de entrada são decisão humana — nunca refeitos", () => {
     expect(pinoTravado({ geo_fonte: "manual" })).toBe(true);
     expect(pinoTravado({ geo_fonte: "entrada" })).toBe(true);
+    expect(pinoTravado({ geo_fonte: "google:poi" })).toBe(true);
     expect(pinoTravado({ geo_fonte: null, entrada: { id: "e1" } })).toBe(true);
     expect(pinoTravado({ geo_fonte: "nominatim:rua" })).toBe(false);
   });
