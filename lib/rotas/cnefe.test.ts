@@ -235,6 +235,48 @@ describe("CNEFE em destinos com endereço em vírgulas", () => {
     expect(r.decisao).toBe("porta");
     expect(r.candidato?.latitude).toBe(-25.2282143);
   });
+  it("as 5 portas da Carga 087 casam com o candidato CNEFE citado", () => {
+    const casos = [
+      {
+        endereco: "RUA 7 DE SETEMBRO, 1067, 1067, CENTRO, Imbituva/PR",
+        numero: "1067",
+        cidade: "Imbituva",
+        cnefe: { logradouro: "AVENIDA SETE DE SETEMBRO", numero: 1067, latitude: -25.2275848, longitude: -50.6157684 },
+      },
+      {
+        endereco: "RUA SAGY NAKED, 208, 208, VILA IGUAÇU, Prudentópolis/PR",
+        numero: "208",
+        cidade: "Prudentópolis",
+        cnefe: { logradouro: "RUA SAGY NAKED", numero: 208, latitude: -25.2029133, longitude: -50.9906769 },
+      },
+      {
+        endereco: "RUA JACOB BRENNER, 243, 243, CENTRO, IMBITUVA/PR",
+        numero: "243",
+        cidade: "Imbituva",
+        cnefe: { logradouro: "RUA JACOB BRENNER", numero: 243, latitude: -25.2299671, longitude: -50.6027222 },
+      },
+      {
+        endereco: "RUA J J DE ALMEIDA, 200, CENTRO, IMBITUVA/SC",
+        numero: "200",
+        cidade: "Imbituva",
+        cnefe: { logradouro: "RUA J J DE ALMEIDA", numero: 200, latitude: -25.2324562, longitude: -50.6017876 },
+      },
+      {
+        endereco: "AVENIDA 7 DE SETEMBRO, 893, POSTO, 893, CENTRO, IMBITUVA/PR",
+        numero: "893",
+        cidade: "Imbituva",
+        cnefe: { logradouro: "AVENIDA SETE DE SETEMBRO", numero: 893, latitude: -25.2282143, longitude: -50.6144257 },
+      },
+    ];
+    for (const caso of casos) {
+      const consulta = consultaDeDestino({ ...caso, uf: "PR", cep: "84430000" });
+      const r = avaliarCnefe(consulta, [
+        linha({ municipio: caso.cidade, ...caso.cnefe, cep: "84430000" }),
+      ]);
+      expect(r.decisao, caso.endereco).toBe("porta");
+      expect(r.candidato?.latitude, caso.endereco).toBeCloseTo(caso.cnefe.latitude);
+    }
+  });
 });
 
 describe("patchCnefe — a precisão medida vai para a coluna", () => {

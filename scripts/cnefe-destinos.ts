@@ -115,9 +115,11 @@ async function carregarDestinosAbertos(
   admin: ReturnType<typeof createAdminClient>,
   org: string | null,
   carga: string | null = null,
+  excluirCargas: string[] = [],
 ): Promise<LinhaDestino[]> {
   const ids = new Set<string>();
   if (carga) {
+    if (excluirCargas.includes(carga)) return [];
     let qOrdens = admin
       .from("shipment_orders")
       .select("destination_id")
@@ -135,7 +137,10 @@ async function carregarDestinosAbertos(
     const { data: cargas, error: erroCargas } = await qCargas;
     if (erroCargas) throw new Error(`cargas abertas: ${erroCargas.message}`);
 
-    for (const grupo of chunks((cargas ?? []) as unknown as { id: string }[], CHUNK)) {
+    const cargasPermitidas = ((cargas ?? []) as unknown as { id: string }[]).filter(
+      (c) => !excluirCargas.includes(c.id),
+    );
+    for (const grupo of chunks(cargasPermitidas, CHUNK)) {
       const { data: ordens, error } = await admin
         .from("shipment_orders")
         .select("destination_id")
@@ -246,6 +251,10 @@ function argumentoOpcional(nome: string): string | null {
 async function main(): Promise<void> {
   const org = argumento("--org")?.trim() || null;
   const carga = argumento("--carga")?.trim() || null;
+  const excluirCargas = (argumento("--excluir-carga") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
   const todas = process.argv.includes("--todas");
   const executar = process.argv.includes("--executar");
   const dryRun = !executar || process.argv.includes("--dry-run");
@@ -280,7 +289,7 @@ async function main(): Promise<void> {
     if (error || !navio) throw new Error(`carga não encontrada: ${carga}`);
     orgEfetivo = (navio as unknown as { organization_id: string }).organization_id;
   }
-  const linhas = await carregarDestinosAbertos(admin, orgEfetivo, carga);
+  const linhas = await carregarDestinosAbertos(admin, orgEfetivo, carga, excluirCargas);
   const elegiveis = linhas.filter((d) => {
     if (desde && d.id <= desde) return false;
     return cnefePodeMelhorar(d);
