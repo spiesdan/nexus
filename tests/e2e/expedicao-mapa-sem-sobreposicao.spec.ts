@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { lerCreds } from "./helpers/login-admin";
-import { semearPedido, semearProduto } from "./helpers/pedidos";
+import { semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
@@ -47,7 +47,7 @@ async function caixa(locator: Locator): Promise<Box | null> {
 
 async function criarCarga(page: Page, quantidade: number): Promise<string> {
   const carimbo = Date.now();
-  const produtoId = await semearProduto(page, `Produto SOB ${carimbo}`);
+  const produtoId = await semearProdutoComoServico(`Produto SOB ${carimbo}`);
   const pedidos: { id: string }[] = [];
   const lote = 6;
   for (let inicio = 0; inicio < quantidade; inicio += lote) {

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { placaDoCarimbo } from "./helpers/expedicao";
 import { lerCreds } from "./helpers/login-admin";
-import { semearContato, semearPedido, semearProduto } from "./helpers/pedidos";
+import { semearContato, semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
 test.setTimeout(600_000);
 
@@ -32,7 +32,7 @@ interface CargaDuasParadas {
 async function criarCargaComDuasParadas(page: Page, prefixo: string): Promise<CargaDuasParadas> {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
-  const produtoId = await semearProduto(page, `Produto ${prefixo} ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto ${prefixo} ${sufixo}`);
   const nomes: [string, string] = [
     `Cliente ${prefixo} A ${sufixo}`,
     `Cliente ${prefixo} B ${sufixo}`,
@@ -350,7 +350,7 @@ test("publicar sem placa; falta motorista bloqueia", async ({ page }) => {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   const nome = `Cliente Equipe ${sufixo}`;
-  const produtoId = await semearProduto(page, `Produto Equipe ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto Equipe ${sufixo}`);
   const contato = await semearContato(page, nome);
   const endereco = await page.request.patch(`/api/v1/contacts/${contato}`, {
     data: {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { lerCreds } from "./helpers/login-admin";
-import { rotuloDoPedido, semearPedido, semearProduto } from "./helpers/pedidos";
+import { rotuloDoPedido, semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
@@ -27,7 +27,7 @@ test("cliente 360: resumo comercial bate com o banco e mostra a última compra",
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   await entrar(page);
-  const produtoId = await semearProduto(page, `Produto 360 ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto 360 ${sufixo}`);
 
   const contatoResp = await page.request.post("/api/v1/contacts", {
     data: {
@@ -103,7 +103,7 @@ test("cliente 360: sem compra e só rascunho mostram o atalho para Pedidos", asy
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   await entrar(page);
-  const produtoId = await semearProduto(page, `Produto Vazio ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto Vazio ${sufixo}`);
 
   // 1) Contato sem nenhum pedido.
   const semPedidoResp = await page.request.post("/api/v1/contacts", {
@@ -152,7 +152,7 @@ test("cliente 360: atalhos do bloco sem título trocam de aba de verdade", async
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   await entrar(page);
-  const produtoId = await semearProduto(page, `Produto Atalho ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto Atalho ${sufixo}`);
   const contatoResp = await page.request.post("/api/v1/contacts", {
     data: { display_name: `Cliente Atalho ${sufixo}`, source: "manual", cidade: "Mafra", uf: "SC" },
   });
