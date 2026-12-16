@@ -129,6 +129,44 @@ export const contactPatchSchema = contactCreateSchema.partial().extend({
    */
   limite_credito_cents: z.number().int().min(0).nullable().optional(),
   condicao_pagamento: z.string().trim().max(200).nullable().optional(),
+  /**
+   * Carteira de Clientes (0386). `carteira_status` é vocabulário fechado;
+   * `proxima_acao_em` aceita instante ISO 8601 com fuso ou dia `AAAA-MM-DD`
+   * (interpretado ao meio-dia de São Paulo para não cair no dia anterior em
+   * UTC); `proxima_acao_nota` aceita nulo para limpar a anotação.
+   */
+  carteira_status: z.enum(["nao_contatado", "contatado", "pedir_retorno"]).optional(),
+  proxima_acao_em: z
+    .string()
+    .trim()
+    .refine(
+      (v) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+          const [ano, mes, dia] = v.split("-").map(Number);
+          const data = new Date(Date.UTC(ano ?? 0, (mes ?? 0) - 1, dia ?? 0));
+          return (
+            data.getUTCFullYear() === ano &&
+            data.getUTCMonth() === (mes ?? 0) - 1 &&
+            data.getUTCDate() === dia
+          );
+        }
+        return (
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/.test(v) &&
+          !Number.isNaN(Date.parse(v))
+        );
+      },
+      "Data da próxima ação inválida — use AAAA-MM-DD ou ISO 8601 com fuso",
+    )
+    .transform((v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00-03:00` : v))
+    .nullable()
+    .optional(),
+  proxima_acao_nota: z
+    .string()
+    .trim()
+    .max(1000, "A nota da próxima ação aceita no máximo 1000 caracteres")
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional(),
 });
 export type ContactPatch = z.infer<typeof contactPatchSchema>;
 
@@ -209,3 +247,13 @@ export const lgpdAnonymizeSchema = z.object({
   justification: z.string().min(10).max(1000),
 });
 export type LgpdAnonymizeInput = z.infer<typeof lgpdAnonymizeSchema>;
+
+/** Teto de contatos por lote nas ações em massa (mesma régua de bulk-tag). */
+export const CARTEIRA_BULK_MAX = 50;
+
+/** POST /api/v1/contacts/carteira/bulk — status rápido em até 50 contatos. */
+export const contactCarteiraBulkSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(CARTEIRA_BULK_MAX),
+  carteira_status: z.enum(["nao_contatado", "contatado", "pedir_retorno"]),
+});
+export type ContactCarteiraBulk = z.infer<typeof contactCarteiraBulkSchema>;
