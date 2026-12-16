@@ -29,8 +29,12 @@ export default async function ContactsPage({
     .filter((cidade) => cidade.length > 0);
   const uf = params.uf?.trim().toUpperCase() || undefined;
   const ufDivergenteDe = params.uf_divergente_de?.trim().toUpperCase() || undefined;
+  // A chave remonta o cliente quando uma navegação do menu troca a query (por
+  // exemplo, sair da lista filtrada e entrar de novo pelo item Clientes).
+  const chave = JSON.stringify([cidades, uf ?? "", ufDivergenteDe ?? ""]);
   return (
     <ContactsListClient
+      key={chave}
       inicial={cidades.length > 0 ? { cidades, uf, ufDivergenteDe } : undefined}
     />
   );

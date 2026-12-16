@@ -43,7 +43,7 @@ o que o spec realmente abre.
 | J2  | onboarding do tenant, configuração de funil, equipe, WhatsApp, Nuvemshop e IA              | 2     | 14                  | 14  | 0   | 0        | 0      |
 | J3  | captura, qualificação e atribuição de lead                                                 | 9     | 15                  | 14  | 1   | 0        | 0      |
 | J4  | mover lead entre etapas, agendar próximo passo e registrar resultado                       | 17    | 57                  | 59  | 0   | 0        | 2      |
-| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 3     | 4                   | —   | —   | —        | —      |
+| J5  | buscar ou criar contato, revisar Customer 360 e histórico                                  | 4     | 5                   | —   | —   | —        | —      |
 | J6  | receber, atribuir, responder, encaminhar e encerrar conversa no inbox                      | 7     | 14                  | 8   | 2   | 0        | 0      |
 | J7  | transferir conversa entre IA e pessoa, com contexto, controle e auditoria                  | 2     | 3                   | 3   | 0   | 0        | 0      |
 | J8  | criar/publicar/pausar/rollback de agente, editar conhecimento, testar e avaliar resposta   | 12    | 43                  | 39  | 0   | 0        | 4      |
@@ -199,8 +199,8 @@ app/app/contacts/page.tsx        app/app/contacts/[id]/page.tsx
 components/inbox/ContactPanel.tsx
 ```
 
-**Specs.** `contato-salva-email` (1, que também está no smoke) e `confirmar-dado-do-contato`
-(2) — 3 testes.
+**Specs.** `contato-salva-email` (1, que também está no smoke), `confirmar-dado-do-contato`,
+`correcao-uf-tela` (2) e `filtro-cidade-clientes` (1) — 5 testes declarados.
 
 **O que é provado.** Salvar o e-mail de um contato pela tela (o defeito relatado, com o
 antes/depois), e o dado que o cliente disse ser **confirmado por uma pessoa** — a distinção

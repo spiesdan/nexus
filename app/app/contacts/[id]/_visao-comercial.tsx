@@ -24,6 +24,7 @@ import type {
   UltimaCompraComItens,
 } from "@/lib/comercial/cliente-360";
 import { linkDoNovoPedido } from "@/lib/pedidos/link-do-novo-pedido";
+import { hrefDoDetalheDoContato } from "@/lib/contacts/url-da-lista";
 import { cn } from "@/lib/utils";
 import { CheckCircle, Warning } from "@/lib/ui/icons";
 
@@ -301,12 +302,14 @@ function HistoricoDeCompras({
   compras,
   fuso,
   cliente,
+  voltarHref,
   onVerPedidos,
 }: {
   contactId: string;
   compras: ComprasValidas;
   fuso: string;
   cliente: string;
+  voltarHref?: string;
   onVerPedidos?: () => void;
 }) {
   const t = useT();
@@ -449,7 +452,10 @@ function HistoricoDeCompras({
             <ul className="flex flex-wrap items-center justify-center gap-1">
               <li>
                 <Link
-                  href={`/app/contacts/${contactId}?compras=${Math.max(1, compras.pagina - 1)}`}
+                  href={hrefDoDetalheDoContato(contactId, {
+                    compras: Math.max(1, compras.pagina - 1),
+                    voltar: voltarHref,
+                  })}
                   aria-disabled={compras.pagina <= 1}
                   className={cn(
                     "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
@@ -467,7 +473,10 @@ function HistoricoDeCompras({
                 ) : (
                   <li key={pagina}>
                     <Link
-                      href={`/app/contacts/${contactId}?compras=${pagina}`}
+                      href={hrefDoDetalheDoContato(contactId, {
+                        compras: pagina,
+                        voltar: voltarHref,
+                      })}
                       aria-label={`${t("Página")} ${pagina}`}
                       aria-current={pagina === compras.pagina ? "page" : undefined}
                       className={cn(
@@ -483,7 +492,10 @@ function HistoricoDeCompras({
               )}
               <li>
                 <Link
-                  href={`/app/contacts/${contactId}?compras=${Math.min(totalPaginas, compras.pagina + 1)}`}
+                  href={hrefDoDetalheDoContato(contactId, {
+                    compras: Math.min(totalPaginas, compras.pagina + 1),
+                    voltar: voltarHref,
+                  })}
                   aria-disabled={compras.pagina >= totalPaginas}
                   className={cn(
                     "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm",
@@ -504,12 +516,15 @@ function HistoricoDeCompras({
 export function VisaoComercial({
   contactId,
   dados,
+  voltarHref,
   onVerPedidos,
   onVerFinanceiro,
   onVerProdutos,
 }: {
   contactId: string;
   dados: VisaoComercialDados;
+  /** Lista de Clientes com os filtros ativos, preservada ao paginar o histórico. */
+  voltarHref?: string;
   onVerPedidos?: () => void;
   onVerFinanceiro?: () => void;
   onVerProdutos?: () => void;
@@ -697,6 +712,7 @@ export function VisaoComercial({
             compras={dados.compras}
             fuso={dados.fuso}
             cliente={dados.nomeCliente}
+            voltarHref={voltarHref}
             onVerPedidos={onVerPedidos}
           />
         </>
