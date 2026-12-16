@@ -18,6 +18,7 @@ import {
   camposDeEquipeFaltando,
   mensagemEquipeFaltando,
 } from "@/lib/expedicao/equipe";
+import { mensagemBloqueioGoogle } from "@/lib/expedicao/google-checks";
 
 export async function transicaoDeRota(
   _req: NextRequest,
@@ -52,6 +53,23 @@ export async function transicaoDeRota(
     if (naoSeparados > 0) {
       return fail("validation_failed", `${naoSeparados} pedido(s) ainda sem separação/conferência.`, 422, {
         requestId,
+      });
+    }
+    // Gate Google Maps (0388): só na saída de `montando`; carga que já está
+    // em rota nunca é consultada aqui. Erro de leitura falha fechado (500).
+    const gateGoogle = d.google_checks?.gate;
+    if (!gateGoogle) {
+      return fail("internal_error", "Não foi possível verificar a checagem Google Maps.", 500, {
+        requestId,
+      });
+    }
+    if (gateGoogle.erro_consulta) {
+      return fail("internal_error", gateGoogle.erro_consulta, 500, { requestId });
+    }
+    if (!gateGoogle.liberado) {
+      return fail("validation_failed", mensagemBloqueioGoogle(gateGoogle), 422, {
+        requestId,
+        details: { google_checks: gateGoogle },
       });
     }
     const { error } = await supabase

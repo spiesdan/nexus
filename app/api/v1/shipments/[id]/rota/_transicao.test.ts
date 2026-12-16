@@ -57,6 +57,19 @@ function carga(over: Record<string, unknown> = {}) {
     },
     itens: [{ status: "na_carga", separado_em: "2026-11-28T10:00:00Z" }],
     paradas: [{ chave: "p1", pedidos: [{ order_id: "o1" }] }],
+    google_checks: {
+      gate: {
+        liberado: true,
+        total: 0,
+        confirmados: 0,
+        sem_ficha_google: 0,
+        divergentes: 0,
+        erros: 0,
+        pendentes: 0,
+        bloqueios: [],
+      },
+      checks: [],
+    },
   };
 }
 
@@ -109,6 +122,87 @@ describe("transição iniciar — equipe", () => {
     const res = await transicaoDeRota(req(), CARGA, "iniciar");
     expect(res.status).toBe(200);
     expect(avisarClientesDaCarga).toHaveBeenCalled();
+  });
+
+  it("destino sem checagem Google aprovada bloqueia o iniciar com 422 e não atualiza", async () => {
+    const { cliente, updates } = supabaseFalso();
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+    vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...carga(),
+      google_checks: {
+        gate: {
+          liberado: false,
+          total: 1,
+          confirmados: 0,
+          sem_ficha_google: 0,
+          divergentes: 0,
+          erros: 0,
+          pendentes: 1,
+          bloqueios: [{ destination_id: "d1", status: "pendente", motivo: "sem_checagem" }],
+        },
+        checks: [],
+      },
+    } as never);
+
+    const res = await transicaoDeRota(req(), CARGA, "iniciar");
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as {
+      error: { message: string; details: { google_checks: { bloqueios: unknown[] } } };
+    };
+    expect(corpo.error.message).toContain("Google Maps");
+    expect(corpo.error.details.google_checks.bloqueios).toHaveLength(1);
+    expect(updates).toHaveLength(0);
+    expect(avisarClientesDaCarga).not.toHaveBeenCalled();
+  });
+
+  it("erro ao ler as checagens Google falha fechado com 500", async () => {
+    const { cliente, updates } = supabaseFalso();
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+    vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...carga(),
+      google_checks: {
+        gate: {
+          liberado: false,
+          total: 0,
+          confirmados: 0,
+          sem_ficha_google: 0,
+          divergentes: 0,
+          erros: 0,
+          pendentes: 0,
+          bloqueios: [],
+          erro_consulta: "Não foi possível ler as checagens Google Maps.",
+        },
+        checks: [],
+      },
+    } as never);
+
+    const res = await transicaoDeRota(req(), CARGA, "iniciar");
+    expect(res.status).toBe(500);
+    expect(updates).toHaveLength(0);
+  });
+
+  it("finalizar não é bloqueado por checagem Google pendente (não retroage)", async () => {
+    vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      carga: { id: CARGA, status: "em_rota", motorista_nome: null, placa: null },
+      itens: [{ status: "entregue", separado_em: "2026-11-28T10:00:00Z" }],
+      paradas: [],
+      google_checks: {
+        gate: {
+          liberado: false,
+          total: 1,
+          confirmados: 0,
+          sem_ficha_google: 0,
+          divergentes: 0,
+          erros: 0,
+          pendentes: 1,
+          bloqueios: [{ destination_id: "d1", status: "pendente", motivo: "sem_checagem" }],
+        },
+        checks: [],
+      },
+    } as never);
+
+    const res = await transicaoDeRota(req(), CARGA, "finalizar");
+    expect(res.status).toBe(200);
   });
 
   it("finalizar não é bloqueado por motorista ausente (não retroage)", async () => {

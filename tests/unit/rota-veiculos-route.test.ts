@@ -74,6 +74,7 @@ function parada(chave: string, latitude: number | null, longitude: number | null
 
 function mockCarga() {
   vi.mocked(carregarCargaComParadas).mockResolvedValue({
+    ...GOOGLE_CHECKS_OK,
     carga: carga as never,
     itens: [
       {
@@ -213,6 +214,22 @@ beforeEach(() => {
   mockCarga();
 });
 
+const GOOGLE_CHECKS_OK = {
+  google_checks: {
+    gate: {
+      liberado: true,
+      total: 0,
+      confirmados: 0,
+      sem_ficha_google: 0,
+      divergentes: 0,
+      erros: 0,
+      pendentes: 0,
+      bloqueios: [],
+    },
+    checks: [],
+  },
+};
+
 describe("POST /api/v1/shipments/[id]/rota/otimizar/veiculos", () => {
   it("manda a origem da carga e TODAS as paradas (a primeira não vira depósito)", async () => {
     vi.mocked(otimizarVRPTW).mockResolvedValue(respostaOtimizada);
@@ -255,6 +272,7 @@ describe("POST /api/v1/shipments/[id]/rota/otimizar/veiculos", () => {
 
   it("sem origem na carga e sem body: 422 e o solver nem é chamado", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: { ...carga, origem_lat: null, origem_lng: null, origem_endereco: null } as never,
       itens: [],
       paradas: [parada("p1", -26.41, -51.31)],
@@ -333,6 +351,7 @@ describe("POST /api/v1/shipments/[id]/rota/otimizar/veiculos", () => {
 
   it("saída prevista converte a janela do cliente em minutos desde a partida", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: { ...carga, saida_prevista: "08:00:00" } as never,
       itens: [],
       paradas: [
@@ -353,6 +372,7 @@ describe("POST /api/v1/shipments/[id]/rota/otimizar/veiculos", () => {
 
   it("janela sem hora de saída não é aplicada — e a resposta declara", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: { ...carga, saida_prevista: null } as never,
       itens: [],
       paradas: [
@@ -375,6 +395,7 @@ describe("POST /api/v1/shipments/[id]/rota/otimizar/veiculos", () => {
 
   it("janela que termina antes da saída é 422, não restrição silenciosa", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: { ...carga, saida_prevista: "18:00:00" } as never,
       itens: [],
       paradas: [

@@ -285,6 +285,14 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
       "para comparar orcado com gasto (rotas GET/POST/PATCH/DELETE).",
   },
   {
+    prefixo: "app/api/v1/shipments/[id]/google-checks",
+    area: "Expedição — checagem Google Maps",
+    razao:
+      "0388: lê e registra por destino da carga a checagem Google Maps (status, " +
+      "evidência e justificativa) com CAS em versão e audit; o gate bloqueia " +
+      "montando→em_rota sem confirmado/sem_ficha_google justificado.",
+  },
+  {
     prefixo: "app/api/v1/shipments/[id]/rota/confirmar",
     area: "Expedição — aceite do motorista",
     razao:

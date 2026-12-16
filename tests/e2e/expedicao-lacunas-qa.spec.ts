@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { placaDoCarimbo } from "./helpers/expedicao";
+import { placaDoCarimbo, registrarChecagensGoogleDaCarga } from "./helpers/expedicao";
 import { lerCreds } from "./helpers/login-admin";
 import { semearContato, semearPedido, semearProduto } from "./helpers/pedidos";
 
@@ -395,6 +395,7 @@ test("publicar sem placa; falta motorista bloqueia", async ({ page }) => {
   await page.request.patch(`/api/v1/shipments/${cargaId}`, {
     data: { motorista_nome: "João" },
   });
+  await registrarChecagensGoogleDaCarga(page, cargaId);
   await page.reload();
   await expect(page.locator("#bancada-lista")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("publicar-falta-equipe")).toHaveCount(0);
