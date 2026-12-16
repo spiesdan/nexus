@@ -28,12 +28,16 @@ export function patchDeGeocodificacao(
 ): PatchGeocodificacao {
   const provedor = resultado.provedor ?? "nominatim";
   if (resultado.estado === "ok") {
+    const exato = resultado.precisao === "numero";
     return {
       latitude: resultado.latitude,
       longitude: resultado.longitude,
-      geo_status: "ok",
+      // `ok` fica reservado ao que é a porta (imóvel exato). Rua, bairro,
+      // cidade, centroide IBGE e CEP são pinos aproximados e não podem fingir
+      // exatidão: o estado explícito é `aproximado` e a fonte diz de onde veio.
+      geo_status: exato ? "ok" : "aproximado",
       geo_em: agoraIso,
-      geo_fonte: `${provedor}:${resultado.precisao ?? "rua"}`,
+      geo_fonte: resultado.fonte ?? `${provedor}:${resultado.precisao ?? "rua"}`,
     };
   }
   // Falha do provedor NÃO é coordenada nova — é só aviso. Sem `latitude`/
