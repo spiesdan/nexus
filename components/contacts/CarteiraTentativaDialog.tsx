@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import {
   CARTEIRA_STATUS,
@@ -98,6 +99,7 @@ export function CarteiraTentativaDialog({
   const [proximaEm, setProximaEm] = useState("");
   const [proximaNota, setProximaNota] = useState("");
   const [limparProxima, setLimparProxima] = useState(false);
+  const tagDoIdioma = useTagDeIdioma();
 
   const lote = ids.length > 1;
   const dataOk = dataValida(data);
@@ -238,7 +240,7 @@ export function CarteiraTentativaDialog({
               {!lote && proximaAtual && (proximaAtual.em || proximaAtual.nota) ? (
                 <p className="text-xs text-muted-foreground">
                   {t("Próxima ação atual:")}{" "}
-                  {proximaAtual.em ? new Date(proximaAtual.em).toLocaleDateString("pt-BR") : "—"}
+                  {proximaAtual.em ? new Date(proximaAtual.em).toLocaleDateString(tagDoIdioma) : "—"}
                   {proximaAtual.nota ? ` · ${proximaAtual.nota}` : ""}
                 </p>
               ) : null}

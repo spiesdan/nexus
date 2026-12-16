@@ -13,7 +13,7 @@ import type { Locale } from "date-fns";
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", async () => {
   const { ptBR } = await import("date-fns/locale");
-  return { useLocaleDeData: () => ptBR as Locale };
+  return { useLocaleDeData: () => ptBR as Locale, useTagDeIdioma: () => "pt-BR" };
 });
 
 import { CarteiraClientes, type CarteiraClientesProps } from "@/components/contacts/CarteiraClientes";
