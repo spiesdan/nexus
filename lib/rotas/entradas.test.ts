@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   FONTE_MANUAL,
+  FONTE_POI_GOOGLE,
   chaveDoEndereco,
+  fonteAproximada,
+  fonteEhPontoConfirmado,
+  podeTentarDeNovo,
   precisaDeEntrada,
   pinoEhDaPorta,
+  rotuloAproximadoDaFonte,
   situacaoDoNumero,
 } from "./entradas";
 
@@ -33,6 +38,26 @@ describe("situacaoDoNumero", () => {
   it("'km' no meio de um número de casa não vira marco", () => {
     // "12 KM" é digitação de quem mora em rodovia, mas "120" é casa.
     expect(situacaoDoNumero("120")).toBe("casa");
+  });
+
+  it("KM no logradouro/endereço também é marco (S/N + KM 264 da rodovia)", () => {
+    // Caso M. LACHOVICZ & CIA LTDA (carga 087): numero_end='S/N', mas o
+    // logradouro diz KM 264 DA ROD BR 373.
+    expect(situacaoDoNumero("S/N", "KM 264 DA ROD BR 373")).toBe("km");
+    expect(
+      situacaoDoNumero(
+        "S/N",
+        "Rua Marginal, S/N, S/N, KM 264 DA ROD BR 373, S/N, LINHA RIO DOS PATOS, Prudentópolis/PR",
+      ),
+    ).toBe("km");
+    expect(situacaoDoNumero("S/N", "ROD BR 373, S/N, KM 269,3, Vila Iguaçu")).toBe("km");
+    expect(situacaoDoNumero("", "Estrada do Cerne, km 12")).toBe("km");
+    expect(situacaoDoNumero(null, "RODOVIA BR 373 KM 264")).toBe("km");
+    // Sem KM no logradouro continua sem número.
+    expect(situacaoDoNumero("S/N", "Rua das Flores, S/N, Centro")).toBe("sem_numero");
+    expect(situacaoDoNumero("S/N", "KM sem número de marco")).toBe("sem_numero");
+    // Número de casa normal não é afetado por KM no texto de outro campo.
+    expect(situacaoDoNumero("120", "KM 12")).toBe("casa");
   });
 });
 
@@ -101,6 +126,26 @@ describe("pinoEhDaPorta", () => {
     expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: FONTE_MANUAL })).toBe(true);
   });
 
+  it("ponto confirmado no Google (google:poi) é a porta", () => {
+    expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: FONTE_POI_GOOGLE })).toBe(true);
+    expect(fonteEhPontoConfirmado(FONTE_POI_GOOGLE)).toBe(true);
+    expect(fonteAproximada(FONTE_POI_GOOGLE)).toBe(false);
+    expect(rotuloAproximadoDaFonte(FONTE_POI_GOOGLE)).toBeNull();
+    expect(rotuloAproximadoDaFonte("nominatim:rua")).toBe("(rua aproximada)");
+  });
+
+  it("fontes aproximado:* (centroide IBGE/CEP) são aproximadas, não porta, e têm rótulo", () => {
+    for (const fonte of ["aproximado:ibge-municipio", "aproximado:cep"]) {
+      expect(fonteAproximada(fonte)).toBe(true);
+      expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: fonte })).toBe(false);
+      expect(fonteEhPontoConfirmado(fonte)).toBe(false);
+    }
+    expect(rotuloAproximadoDaFonte("aproximado:ibge-municipio")).toBe(
+      "(aproximado — centroide do município)",
+    );
+    expect(rotuloAproximadoDaFonte("aproximado:cep")).toBe("(aproximado — CEP)");
+  });
+
   it("rua, bairro e cidade NÃO são a porta", () => {
     for (const fonte of ["nominatim:rua", "nominatim:bairro", "nominatim:cidade", null]) {
       expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: fonte })).toBe(false);
@@ -109,6 +154,7 @@ describe("pinoEhDaPorta", () => {
 
   it("sem pino válido não é a porta, mesmo com fonte boa", () => {
     expect(pinoEhDaPorta({ geo_status: "pendente", geo_fonte: "nominatim:numero" })).toBe(false);
+    expect(pinoEhDaPorta({ geo_status: "pendente", geo_fonte: FONTE_POI_GOOGLE })).toBe(false);
   });
 });
 
@@ -139,7 +185,51 @@ describe("precisaDeEntrada", () => {
     expect(precisaDeEntrada({ numero: "S/N", geo_status: "ok", geo_fonte: FONTE_MANUAL })).toBe(false);
   });
 
+  it("ponto confirmado no Google (google:poi) não precisa de entrada", () => {
+    expect(
+      precisaDeEntrada({ numero: "S/N", geo_status: "ok", geo_fonte: FONTE_POI_GOOGLE }),
+    ).toBe(false);
+  });
+
   it("pino pendente precisa — sem coordenada não há entrega", () => {
     expect(precisaDeEntrada({ numero: "10", geo_status: "pendente", geo_fonte: null })).toBe(true);
+  });
+});
+
+describe("podeTentarDeNovo", () => {
+  it("Lachovicz (S/N + KM + google:poi) não oferece Tentar de novo", () => {
+    expect(
+      podeTentarDeNovo({
+        numero: "S/N",
+        logradouro: "KM 264 DA ROD BR 373",
+        geo_status: "ok",
+        geo_fonte: FONTE_POI_GOOGLE,
+        contact_id: "c1",
+      }),
+    ).toBe(false);
+  });
+
+  it("S/N sem KM com fonte aproximada também não promete geocoder", () => {
+    expect(
+      podeTentarDeNovo({
+        numero: "S/N",
+        endereco: "Rua das Flores, S/N",
+        geo_status: "ok",
+        geo_fonte: "nominatim:rua",
+        contact_id: "c1",
+      }),
+    ).toBe(false);
+  });
+
+  it("número de casa com fonte aproximada pode Tentar de novo", () => {
+    expect(
+      podeTentarDeNovo({
+        numero: "120",
+        endereco: "Rua das Flores, 120",
+        geo_status: "ok",
+        geo_fonte: "nominatim:rua",
+        contact_id: "c1",
+      }),
+    ).toBe(true);
   });
 });

@@ -20,7 +20,7 @@ import {
   partesEfetivas,
 } from "@/lib/rotas/geocodificacao-automatica";
 import { patchDeGeocodificacao } from "@/lib/rotas/geocodificacao-patch";
-import { FONTE_ENTRADA } from "@/lib/rotas/entradas";
+import { FONTE_ENTRADA, FONTE_POI_GOOGLE } from "@/lib/rotas/entradas";
 import { createClient } from "@/lib/supabase/server";
 
 import { carregarCargaComParadas } from "../_carga";
@@ -80,7 +80,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // geocodificação de novo apagaria a porta que alguém marcou e devolveria o
     // pino de rua — o trabalho de campo sumiria em silêncio, que é exatamente
     // o defeito que a entrada veio consertar.
-    if (p.geo_fonte === "manual" || p.geo_fonte === FONTE_ENTRADA || p.entrada) return false;
+    if (
+      p.geo_fonte === "manual" ||
+      p.geo_fonte === FONTE_ENTRADA ||
+      p.geo_fonte === FONTE_POI_GOOGLE ||
+      p.entrada
+    ) {
+      return false;
+    }
     const semCoord = p.latitude == null || p.longitude == null;
     const aproximado =
       p.geo_status === "aproximado" ||

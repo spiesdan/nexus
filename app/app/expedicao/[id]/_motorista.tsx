@@ -21,7 +21,7 @@ import {
 import { podeRegistrarDesfecho } from "@/lib/entregas/desfecho-com-endereco";
 import { linksDeNavegacao } from "@/lib/entregas/navegacao-externa";
 import { numeroDoPedido } from "@/lib/format/moeda";
-import { situacaoDoNumero } from "@/lib/rotas/entradas";
+import { pinoEhDaPorta, situacaoDoNumero } from "@/lib/rotas/entradas";
 import { formatarDistancia, formatarDuracao, haversineM, ordemCompleta } from "@/lib/rotas/roteamento";
 import {
   MOTIVOS_DEVOLUCAO,
@@ -600,6 +600,7 @@ export function ModoMotorista({
         : p.chave === proxima?.chave
           ? "proxima"
           : "pendente";
+    const situacaoNumero = situacaoDoNumero(p.numero, p.logradouro ?? p.endereco);
     return {
       chave: p.chave,
       cliente: p.cliente,
@@ -613,7 +614,11 @@ export function ModoMotorista({
       entrada: p.entrada
         ? { referencia: p.entrada.referencia, confirmacoes: p.entrada.confirmacoes }
         : null,
-      semNumero: situacaoDoNumero(p.numero) === "sem_numero",
+      situacaoNumero,
+      semNumero:
+        !p.entrada &&
+        !pinoEhDaPorta(p) &&
+        situacaoNumero === "sem_numero",
       geo_fonte: p.geo_fonte,
       geo_precisao_m: p.geo_precisao_m ?? null,
       pedidos: p.pedidos.map((x) => ({
@@ -1427,7 +1432,10 @@ export function ModoMotorista({
 
           {proxima.endereco ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {situacaoDoNumero(proxima.numero) === "sem_numero" ? (
+              {!proxima.entrada &&
+              !pinoEhDaPorta(proxima) &&
+              situacaoDoNumero(proxima.numero, proxima.logradouro ?? proxima.endereco) ===
+                "sem_numero" ? (
                 <span
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold"
                   style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}
@@ -1435,7 +1443,7 @@ export function ModoMotorista({
                   <Warning size={15} aria-hidden /> {t("Sem número · pino aproximado")}
                 </span>
               ) : null}
-              {situacaoDoNumero(proxima.numero) === "km" ? (
+              {situacaoDoNumero(proxima.numero, proxima.logradouro ?? proxima.endereco) === "km" ? (
                 <span
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold"
                   style={{ background: "var(--driver-surface-elevated)", color: "var(--driver-text)" }}
@@ -1920,7 +1928,10 @@ export function ModoMotorista({
           )}
 
           <div className="flex flex-wrap gap-1.5">
-            {situacaoDoNumero(paradaFocoAtual.numero) === "km" ? (
+            {situacaoDoNumero(
+              paradaFocoAtual.numero,
+              paradaFocoAtual.logradouro ?? paradaFocoAtual.endereco,
+            ) === "km" ? (
               <span
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold"
                 style={{ background: "var(--driver-surface-elevated)", color: "var(--driver-text)" }}
@@ -1929,7 +1940,11 @@ export function ModoMotorista({
               </span>
             ) : null}
             {!paradaFocoAtual.entrada &&
-            situacaoDoNumero(paradaFocoAtual.numero) === "sem_numero" ? (
+            !pinoEhDaPorta(paradaFocoAtual) &&
+            situacaoDoNumero(
+              paradaFocoAtual.numero,
+              paradaFocoAtual.logradouro ?? paradaFocoAtual.endereco,
+            ) === "sem_numero" ? (
               <span
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold"
                 style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}

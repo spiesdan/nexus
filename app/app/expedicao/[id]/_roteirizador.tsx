@@ -21,7 +21,11 @@ import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import {
   FONTE_ENTRADA,
   FONTE_MANUAL,
+  fonteAproximada,
+  pinoEhDaPorta,
+  podeTentarDeNovo,
   precisaDeEntrada,
+  rotuloAproximadoDaFonte,
   situacaoDoNumero,
 } from "@/lib/rotas/entradas";
 import { horaDoMinuto, minutosDoDia } from "@/lib/rotas/janelas";
@@ -56,6 +60,8 @@ export interface ParadaRotaApi {
   cliente: string;
   fone: string | null;
   endereco: string | null;
+  /** Rua/logradouro quando o servidor separa; o KM do marco pode morar aqui. */
+  logradouro?: string | null;
   /** Número do endereço como está no destino (0311) — `S/N`, vazio ou `KM 12`. */
   numero?: string | null;
   latitude: number | null;
@@ -261,43 +267,6 @@ const ROTULO_GEO: Record<string, string> = {
   ambiguo: "Ambíguo",
   erro: "Erro",
 };
-
-/**
- * O QUE O PINO VALE — a tela não pode chamar de exato o que é aproximado.
- *
- * `nominatim:rua` o OSM achou a rua mas não o número; `nominatim:cidade` a
- * rua não existe no OSM e o pino caiu no município (CEP/bairro). O segundo
- * acontece em endereço rural, onde o motorista precisa saber que ainda tem
- * que localizar a porteira — por isso o rótulo é explícito.
- */
-const APROXIMADO_POR_FONTE: Record<string, string> = {
-  // `nominatim` sem sufixo é o estado legado (12 destinos do backfill): a
-  // precisão não foi declarada, então a tela NUNCA pode tratá-lo como exato.
-  nominatim: "(aproximado — precisão não declarada)",
-  "nominatim:rua": "(rua aproximada)",
-  "nominatim:bairro": "(aproximado — bairro)",
-  "nominatim:cidade": "(aproximado — cidade)",
-  "aproximado:ibge-municipio": "(aproximado — centroide do município)",
-  "aproximado:cep": "(aproximado — CEP)",
-};
-
-/**
- * Pino que NÃO é a porta: rua, bairro, cidade e o legado sem sufixo. Todos
- * merecem "Tentar de novo" e correção à mão — antes o "Marcar no mapa" só
- * aparecia para `nominatim:cidade`, então o pino de bairro (o mais comum no
- * interior, e o que fica a quilômetros da rua) não tinha como ser corrigido
- * pelo operador.
- */
-function pinoAproximado(fonte: string | null | undefined): boolean {
-  if (!fonte) return false;
-  return (
-    fonte === "nominatim" ||
-    fonte === "nominatim:rua" ||
-    fonte === "nominatim:bairro" ||
-    fonte === "nominatim:cidade" ||
-    fonte.startsWith("aproximado:")
-  );
-}
 
 /**
  * O pino desta parada veio de alguém que marcou a ENTRADA — com memória (0311)
@@ -708,6 +677,7 @@ export function Roteirizador({
           : p.chave === primeiraPendente
             ? "proxima"
             : "pendente";
+    const situacaoNumero = situacaoDoNumero(p.numero, p.logradouro ?? p.endereco);
     return {
       chave: p.chave,
       cliente: p.cliente,
@@ -727,13 +697,18 @@ export function Roteirizador({
       geo_motivo: p.geo_motivo ?? null,
       geo_fonte: p.geo_fonte,
       geo_precisao_m: p.geo_precisao_m ?? null,
-      precisao: p.geo_status === "ok" && !pinoAproximado(p.geo_fonte) ? "confirmada" : "aproximada",
+      precisao: p.geo_status === "ok" && !fonteAproximada(p.geo_fonte) ? "confirmada" : "aproximada",
       entrada: entradaMarcada(p)
         ? { referencia: p.entrada?.referencia ?? null, confirmacoes: p.entrada?.confirmacoes ?? 0 }
         : null,
-      // O selo é do CADASTRO e some quando a entrada já foi marcada: o
-      // número continua não existindo, mas a pergunta já foi respondida.
-      semNumero: !entradaMarcada(p) && situacaoDoNumero(p.numero) === "sem_numero",
+      situacaoNumero,
+      // O selo é do CADASTRO e some quando a entrada já foi marcada ou o pino
+      // já é a porta (inclusive `google:poi`): o número continua não existindo,
+      // mas a pergunta já foi respondida. KM vira "marco de km", não "sem número".
+      semNumero:
+        !entradaMarcada(p) &&
+        !pinoEhDaPorta(p) &&
+        situacaoNumero === "sem_numero",
     };
   });
 
@@ -1841,8 +1816,8 @@ export function Roteirizador({
                   ? ` · ${ROTULO_GEO[paradaDaVez.geo_status] ?? paradaDaVez.geo_status}`
                   : ""}
                 {(paradaDaVez.geo_status === "ok" || paradaDaVez.geo_status === "aproximado") &&
-                APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""]
-                  ? ` ${t(APROXIMADO_POR_FONTE[paradaDaVez.geo_fonte ?? ""] as string)}`
+                rotuloAproximadoDaFonte(paradaDaVez.geo_fonte)
+                  ? ` ${t(rotuloAproximadoDaFonte(paradaDaVez.geo_fonte) as string)}`
                   : ""}
                 {paradaDaVez.geo_status !== "ok" && paradaDaVez.geo_motivo
                   ? ` · ${t(paradaDaVez.geo_motivo)}`
@@ -1905,9 +1880,7 @@ export function Roteirizador({
                         : t("Marcar no mapa")}
                   </Button>
                 ) : null}
-                {paradaDaVez.contact_id &&
-                (paradaDaVez.geo_status !== "ok" || pinoAproximado(paradaDaVez.geo_fonte)) &&
-                situacaoDoNumero(paradaDaVez.numero) !== "sem_numero" ? (
+                {podeTentarDeNovo(paradaDaVez) ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -1921,7 +1894,7 @@ export function Roteirizador({
                   </Button>
                 ) : null}
                 {paradaDaVez.contact_id &&
-                (paradaDaVez.geo_status !== "ok" || pinoAproximado(paradaDaVez.geo_fonte)) ? (
+                (paradaDaVez.geo_status !== "ok" || fonteAproximada(paradaDaVez.geo_fonte)) ? (
                   <Link
                     href={`/app/contacts/${paradaDaVez.contact_id}`}
                     className="text-xs text-muted-foreground underline underline-offset-2 hover:text-text"
