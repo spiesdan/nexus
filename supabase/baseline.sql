@@ -37097,6 +37097,7 @@ notify pgrst, 'reload schema';
 
 
 -- ============================================================================
+-- ============================================================================
 -- 0388 — checagem Google Maps por destino da carga (apêndice idempotente)
 -- ============================================================================
 -- conteúdo abaixo igual à migration 20261216170000_0388_shipment_google_checks.sql
@@ -37145,6 +37146,8 @@ create table if not exists public.shipment_destination_google_checks (
   checked_at timestamptz,
   checked_by text,
   justificativa_excecao text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
   versao integer not null default 1,
 
   -- `sem_ficha_google` só existe com justificativa/fallback escrito: sem isso
@@ -37171,7 +37174,9 @@ create table if not exists public.shipment_destination_google_checks (
 -- A coluna `versao` precisa existir também em instalações que já tinham a
 -- tabela de uma execução anterior da migration (idempotência do update).
 alter table public.shipment_destination_google_checks
-  add column if not exists versao integer not null default 1;
+  add column if not exists versao integer not null default 1,
+  add column if not exists criado_em timestamptz not null default now(),
+  add column if not exists atualizado_em timestamptz not null default now();
 
 create index if not exists shipment_destination_google_checks_org_status_idx
   on public.shipment_destination_google_checks (organization_id, status);
