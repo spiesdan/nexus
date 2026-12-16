@@ -91,7 +91,12 @@ export const MODALIDADES_FRETE = ["retirada", "propria", "terceirizada"] as cons
 
 export const pedidoCreateSchema = z.object({
   contact_id: z.string().uuid().nullable().optional(),
-  cliente_nome: z.string().trim().min(2, "nome do cliente precisa de ao menos 2 letras").max(200),
+  cliente_nome: z
+    .string()
+    .trim()
+    .min(2, "nome do cliente precisa de ao menos 2 letras")
+    .max(200)
+    .refine((v) => !/^\*+$/.test(v), "nome do cliente inválido"),
   cliente_documento: z.string().trim().max(30).optional(),
   vendedor_user_id: z.string().uuid().nullable().optional(),
   status: z.enum(STATUS_DO_PEDIDO).default("rascunho"),

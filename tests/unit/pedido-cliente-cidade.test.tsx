@@ -133,8 +133,8 @@ describe("seletor de cliente do pedido — cidade na lista", () => {
 });
 
 describe("seletor de cliente do pedido — CNPJ na sugestão e na busca", () => {
-  const CNPJ = "12345678000190";
-  const CNPJ_FORMATADO = "12.345.678/0001-90";
+  const CNPJ = "11222333000181";
+  const CNPJ_FORMATADO = "11.222.333/0001-81";
 
   it("mostra nome na 1ª linha e CNPJ formatado · telefone · Cidade/UF na 2ª", () => {
     renderizar([
@@ -229,7 +229,7 @@ describe("seletor de cliente do pedido — CNPJ na sugestão e na busca", () => 
       cidade: "Mafra",
       uf: "SC",
     });
-    for (const termo of [CNPJ_FORMATADO, CNPJ, "12.345.678", "12345678"]) {
+    for (const termo of [CNPJ_FORMATADO, CNPJ, "11.222.333", "11222333"]) {
       expect(filtrarContatos([contatoCnpj], [], termo).map((c) => c.id), termo).toEqual([
         "c-local",
       ]);

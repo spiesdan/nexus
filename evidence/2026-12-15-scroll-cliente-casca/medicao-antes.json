@@ -1,0 +1,70 @@
+{
+  "antes-1440x900": {
+    "topo": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "scrollHeight": 1270,
+      "scrollY": 0,
+      "maxScrollJanela": 370,
+      "header": {
+        "top": 0,
+        "bottom": 56
+      },
+      "aside": {
+        "top": 0,
+        "bottom": 900,
+        "height": 900
+      },
+      "dock": {
+        "top": 0,
+        "bottom": 0
+      },
+      "main": {
+        "scrollHeight": 1675,
+        "clientHeight": 844,
+        "scrollTop": 0
+      }
+    },
+    "janelaAteOFim": {
+      "scrollY": 370,
+      "scrollTopDocumento": 370,
+      "headerTop": -370,
+      "asideTop": -370,
+      "asideBottom": 530
+    }
+  },
+  "antes-390x844": {
+    "topo": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollHeight": 1689,
+      "scrollY": 0,
+      "maxScrollJanela": 845,
+      "header": {
+        "top": 0,
+        "bottom": 56
+      },
+      "aside": {
+        "top": 0,
+        "bottom": 0,
+        "height": 0
+      },
+      "dock": {
+        "top": 787,
+        "bottom": 844
+      },
+      "main": {
+        "scrollHeight": 2599,
+        "clientHeight": 788,
+        "scrollTop": 0
+      }
+    },
+    "janelaAteOFim": {
+      "scrollY": 845,
+      "scrollTopDocumento": 845,
+      "headerTop": -845,
+      "asideTop": 0,
+      "asideBottom": 0
+    }
+  }
+}
