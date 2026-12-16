@@ -669,9 +669,12 @@ export function ModoMotorista({
     }
   }
 
-  // O MAPA É O HERÓI — como no app de navegação. Ele fica no topo, colado na
-  // tela (`sticky`), e os cartões rolam por cima: o motorista vê a rota e a
-  // próxima parada sem perder o desenho.
+  // O MAPA É O HERÓI — como no app de navegação. No painel largo (lg+) ele
+  // fica no topo, colado na tela (`sticky`), e os cartões rolam abaixo: o
+  // motorista vê a rota e a próxima parada sem perder o desenho. No celular o
+  // `sticky` cobria os textos dos cartões ao rolar (medido em 390x844: mapa
+  // 24..362 sobre "Rota de hoje" e sobre o endereço da parada); lá ele segue
+  // no fluxo normal e rola junto com a página.
   const pontosDoMapa: PontoParadaMapa[] = rota.paradas.map((p, i) => {
     const sts = p.pedidos.map((x) => x.status);
     const estado: PontoParadaMapa["estado"] = sts.every((x) => x === "entregue")
@@ -1465,7 +1468,7 @@ export function ModoMotorista({
   if (!imersivo) {
     return (
       <div className="mx-auto max-w-xl space-y-3.5 pb-8">
-        <div className="sticky top-0 z-10">{mapa("40dvh", false)}</div>
+        <div className="lg:sticky lg:top-0 lg:z-10">{mapa("40dvh", false)}</div>
         {cartoes}
         {dialogoDaParada}
         {dialogoCorrecaoEndereco}
