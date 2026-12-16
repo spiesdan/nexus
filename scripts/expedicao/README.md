@@ -1,0 +1,138 @@
+# Checagem Google Maps das cargas — `checagem-google-cargas.py`
+
+Script operacional da regra do dono (16/12/2026): **toda carga** passa pela
+checagem do local de entrega no Google Maps web por **nome da empresa +
+endereço**, sem API, antes da entrega. Generaliza a checagem feita na carga 087
+(`Shared/nexus-carga-087/checagem-google-carga087.py`) para qualquer
+organização e qualquer carga.
+
+Ele é **modo relatório**: não grava em produção. A aplicação de correção de
+pino continua sendo operação explícita do DevOps, com backup fresco,
+transação única, auditoria e prova antes/depois.
+
+## Uso
+
+```bash
+python3 scripts/expedicao/checagem-google-cargas.py \
+  --org <ORG_UUID> \
+  --carga <CARGA_UUID> \
+  --saida /Users/bill/OpenBot/Shared/nexus-expedicao/check-google \
+  --env-file ~/.config/nexus/expedicao.env
+```
+
+- `--carga` é repetível e aceita lista separada por vírgula; `--cargas-arquivo`
+  lê UUIDs um por linha (ou separados por vírgula; `#` comenta).
+- `--saida` é a raiz; cada carga ganha `<saida>/<carga_id>/`.
+- `--tolerancia-m` (default `100`): distância máxima entre o pino atual e o
+  ponto achado no Google para considerar `confirmado`.
+- `--tentativas` (default `2`), `--intervalo-s` (default `0.45`) e
+  `--timeout-s` (default `25`): retry/pausa da consulta pública.
+- `--refazer` reprocessa todos os destinos; sem ele o script é retomável
+  (pula `confirmado`, `divergente` e `sem_ficha_google`, refaz `erro`/faltantes).
+
+### De onde vêm os destinos
+
+1. **Banco (padrão, somente leitura):** consulta `public.shipments` +
+   `shipment_orders` + `shipment_destinations` + `contacts` filtrando
+   `organization_id` da `--org` e as cargas pedidas, via `ssh` + `docker exec
+   ... psql` com `PGOPTIONS='-c default_transaction_read_only=on'`. Nenhuma
+   escrita é executada. A configuração de conexão vem de variáveis de ambiente
+   ou de `--env-file` (formato `CHAVE=VALOR`); **nada disso é impresso** e só
+   chaves conhecidas são lidas:
+
+   | Chave | Default | Uso |
+   |---|---|---|
+   | `EXPEDICAO_SSH_HOST` | `vps` | host/alias SSH |
+   | `EXPEDICAO_SSH_PORT` | `22` | porta SSH |
+   | `EXPEDICAO_SSH_KEY` | vazio | caminho de chave, se precisar |
+   | `EXPEDICAO_DB_CONTAINER` | `supabase_db_selfhost` | container do Postgres |
+   | `EXPEDICAO_PSQL_USER` | `postgres` | usuário do psql |
+   | `EXPEDICAO_PSQL_DB` | `postgres` | banco do psql |
+
+   Variáveis de ambiente têm precedência sobre o arquivo. Chaves desconhecidas
+   no arquivo (inclusive segredos de outros sistemas) são ignoradas e nunca
+   logadas. Host/porta/container/usuário/banco são validados por regex antes do
+   comando; UUIDs de `--org`/`--carga` são validados antes de entrar no SQL.
+
+2. **Offline/retorno — `--entrada-arquivo`:** JSON (lista, objeto com `destinos`
+   ou `rows`, ou uma linha JSON) ou JSONL com os destinos já exportados, cada
+   linha com `organization_id` e `carga_id`/`shipment_id`; o script ainda filtra
+   pela `--org` e pelas `--carga`. Útil para retomar com backup, testar sem SSH
+   e rodar fixtures.
+
+## Como o Google é consultado
+
+- URL pública do embed do Google Maps web:
+  `https://maps.google.com/maps?q=<consulta>&output=embed&hl=pt-BR&z=15`
+  (sem chave/API, mesmo caminho da checagem da 087). O HTML bruto fica na
+  evidência de cada consulta; o parser extrai `ftid`, descrição, latitude,
+  longitude e `cid`.
+- Por destino o script faz consultas de **nome da empresa + cidade/UF**,
+  **endereço + Brasil**, rua curta + cidade e nome curto (quando o nome tem mais
+  de 3 palavras).
+- **Nunca usa nome de cliente/POI como endereço:** as consultas de endereço são
+  montadas só de `endereco`, `numero`, `complemento`, `bairro`, `cidade`, `uf` e
+  `cep` do destino. Um lugar do Google só é candidato se casar com o **nome da
+  empresa** por tokens distintivos (remove acentos, maiúsculas, formas legais e
+  genéricos como `LTDA`, `ME`, `AUTO`, `POSTO`, `COMERCIO`; exige ao menos 50%
+  dos tokens, ou 2+ em nomes curtos). Um resultado que só repete o nome do
+  cliente ou um POI genérico não confirma nada.
+
+## Resultado e critério de exceção
+
+Por destino (linha do JSON e do TSV): `carga_id`, `shipment_order_id`,
+`destination_id`, `seq`, `empresa`, `endereco`, `consulta_executada`,
+`resultado`, `nome_local_achado`, `local_achado`, `lat_google`, `lng_google`,
+`distancia_m`, `data_hora`, `evidencia_path`, `evidencia_sha256`, `motivo`.
+
+| `resultado` | Critério |
+|---|---|
+| `confirmado` | Lugar do Google com nome da empresa, mesma cidade, endereço compatível (tokens de logradouro/bairro) e distância até o pino atual ≤ `--tolerancia-m`. |
+| `divergente` | Empresa localizada no Google, mas cidade diferente, endereço do Google sem os tokens do endereço do destino, distância acima da tolerância ou pino atual ausente/inválido. Exige decisão humana; não mover pino sem endereço confirmado. |
+| `sem_ficha_google` | Consultas ao Google responderam, mas nenhum lugar casou com o nome da empresa. Exceção permitida só com fallback explícito (CNEFE exato, OSM rua, cidade, KM) documentado por QA; POI/cliente não vale como ficha. |
+| `erro` | Destino sem identificador/empresa/endereço, contato anonimizado (LGPD), falha de browser após as tentativas ou consulta parcial falha. Bloqueia o gate e é refeito na próxima execução. |
+
+A `consulta_executada` lista todas as consultas feitas separadas por ` | `;
+detalhes de cada consulta (itens, erro, URL e caminho/hash do HTML) ficam na
+evidência JSON do destino.
+
+## Saída e evidências
+
+```
+<saida>/<carga_id>/
+  relatorio.json        # {organization_id, carga_id, gerado_em, tolerancia_m, fonte, destinos:[...]}
+  relatorio.tsv         # uma linha por destino, colunas acima (UTF-8, tab)
+  evidencias/
+    seq<NN>-<shipment_order_id>.json   # evidência consolidada do destino
+    seq<NN>-<shipment_order_id>-q<K>.html  # HTML bruto de cada consulta
+```
+
+Cada linha do relatório traz `evidencia_path` (relativo à pasta da carga) e
+`evidencia_sha256` (SHA-256 do JSON de evidência). O JSON de evidência lista os
+hashes dos HTMLs. O relatório JSON é reescrito atomicamente como checkpoint
+após cada destino; interrupção retoma do próximo sem duplicar linhas nem
+reconsultar destinos já concluídos. Arquivos de evidência concluídos são
+preservados na retomada; `erro`/faltantes são refeitos.
+
+## Testes (offline, sem rede)
+
+```bash
+python3 -m unittest discover -s scripts/expedicao/tests -p 'test_*.py' -v
+pnpm exec vitest run tests/unit/checagem-google-cargas.test.ts
+```
+
+As fixtures em `scripts/expedicao/fixtures/` cobrem HTML do Google (com escape
+Unicode), resultado vazio, POI/nome de cliente, além de parsing/normalização de
+endereço, critério de exceção, retry, erro, filtro de tenant/carga, SQL
+read-only, configuração segura sem vazamento, idempotência e retomada. O teste
+Vitest roda a suíte Python dentro do `pnpm test:unit` para o verify cobrir o
+script.
+
+## Limites conhecidos
+
+- Usa o endpoint público do embed (HTML), não uma API; mudanças de marcação do
+  Google ou bloqueio/rate-limit podem gerar `erro` — o retry e a evidência
+  existem para diagnosticar, não para contornar bloqueio.
+- A evidência é HTML + JSON (não gera screenshot).
+- O script não aplica correções nem grava em `api_audit_log`; a aplicação é do
+  DevOps, com backup fresco, transação única, auditoria e prova antes/depois.
