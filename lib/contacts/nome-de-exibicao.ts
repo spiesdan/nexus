@@ -25,12 +25,18 @@ export interface ContatoComFantasia {
   name?: string | null;
 }
 
+/** Máscara de nome (só asteriscos) não é nome: é placeholder de cadastro incompleto. */
+export function ehPlaceholderDeNome(valor: string): boolean {
+  return /^\*+$/.test(valor.trim());
+}
+
 /**
  * A precedência do dono, na ordem: fantasia → display_name → name → "Sem nome".
  *
  * `fantasia` só de espaços não conta (o campo é texto livre no cadastro do
  * ERP). Identificador técnico também não: um `@lid` no `display_name` não pode
- * virar razão social no pedido.
+ * virar razão social no pedido. Máscara de asteriscos (`****`) também não é
+ * nome: pula para o próximo candidato e, sem nenhum, cai em "Sem nome".
  */
 export function nomeDeExibicao(
   contato: ContatoComFantasia | null | undefined,
@@ -39,7 +45,7 @@ export function nomeDeExibicao(
   const candidatos = [contato?.fantasia, contato?.display_name, contato?.name];
   for (const bruto of candidatos) {
     const valor = (bruto ?? "").trim();
-    if (valor !== "" && !ehIdentificadorTecnico(valor)) return valor;
+    if (valor !== "" && !ehIdentificadorTecnico(valor) && !ehPlaceholderDeNome(valor)) return valor;
   }
   return t(SEM_NOME);
 }
