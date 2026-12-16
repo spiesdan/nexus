@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { CarteiraClientes } from "@/components/contacts/CarteiraClientes";
 import { useCarteira, useCarteiraResumo, useCidadesDaCarteira } from "@/hooks/contacts/useCarteira";
+import { useCarteiraAcoes } from "@/hooks/contacts/useCarteiraAcoes";
 import {
   FILTROS_CARTEIRA_PADRAO,
   SEM_CIDADE_UF_VALOR,
@@ -35,6 +36,7 @@ export function CarteiraClient({ inicial }: { inicial: EstadoFiltrosCarteira }) 
 
   const listaQ = useCarteira(filtrosApi, { enabled: !aguardandoCidades });
   const resumoQ = useCarteiraResumo(filtrosApi, { enabled: !aguardandoCidades });
+  const acoes = useCarteiraAcoes();
 
   const contatos = useMemo(
     () => listaQ.data?.pages.flatMap((pagina) => pagina.data ?? []) ?? [],
@@ -74,6 +76,7 @@ export function CarteiraClient({ inicial }: { inicial: EstadoFiltrosCarteira }) 
       onCarregarMais={() => void listaQ.fetchNextPage()}
       onMudarFiltros={aoMudarFiltros}
       onLimparFiltros={aoLimparFiltros}
+      acoes={acoes}
     />
   );
 }

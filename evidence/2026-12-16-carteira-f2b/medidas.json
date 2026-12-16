@@ -1,0 +1,289 @@
+{
+  "1440_inicial": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "body": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "main": {
+      "sw": 1200,
+      "cw": 1200,
+      "sh": 1505,
+      "ch": 1505
+    },
+    "documento": {
+      "sh": 1505,
+      "y": 0
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "1440_status_dialog": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "body": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "main": {
+      "sw": 1200,
+      "cw": 1200,
+      "sh": 1505,
+      "ch": 1505
+    },
+    "documento": {
+      "sh": 1505,
+      "y": 490
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "1440_status_lote": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "body": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "main": {
+      "sw": 1200,
+      "cw": 1200,
+      "sh": 1505,
+      "ch": 1505
+    },
+    "documento": {
+      "sh": 1505,
+      "y": 0
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "1440_whatsapp": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "body": {
+      "sw": 1440,
+      "cw": 1440
+    },
+    "main": {
+      "sw": 1200,
+      "cw": 1200,
+      "sh": 1505,
+      "ch": 1505
+    },
+    "documento": {
+      "sh": 1505,
+      "y": 0
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes",
+    "popups": []
+  },
+  "390_inicial": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "sw": 390,
+      "cw": 390
+    },
+    "body": {
+      "sw": 390,
+      "cw": 390
+    },
+    "main": {
+      "sw": 390,
+      "cw": 390,
+      "sh": 3874,
+      "ch": 3874
+    },
+    "documento": {
+      "sh": 3874,
+      "y": 0
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "390_status_dialog": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "sw": 390,
+      "cw": 390
+    },
+    "body": {
+      "sw": 390,
+      "cw": 390
+    },
+    "main": {
+      "sw": 390,
+      "cw": 390,
+      "sh": 3874,
+      "ch": 3874
+    },
+    "documento": {
+      "sh": 3874,
+      "y": 1883
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "390_lote": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "sw": 390,
+      "cw": 390
+    },
+    "body": {
+      "sw": 390,
+      "cw": 390
+    },
+    "main": {
+      "sw": 390,
+      "cw": 390,
+      "sh": 3954,
+      "ch": 3954
+    },
+    "documento": {
+      "sh": 3954,
+      "y": 1269
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "390_lote_status": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "sw": 390,
+      "cw": 390
+    },
+    "body": {
+      "sw": 390,
+      "cw": 390
+    },
+    "main": {
+      "sw": 390,
+      "cw": 390,
+      "sh": 3954,
+      "ch": 3954
+    },
+    "documento": {
+      "sh": 3954,
+      "y": 197
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes"
+  },
+  "390_whatsapp": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "sw": 390,
+      "cw": 390
+    },
+    "body": {
+      "sw": 390,
+      "cw": 390
+    },
+    "main": {
+      "sw": 390,
+      "cw": 390,
+      "sh": 3874,
+      "ch": 3874
+    },
+    "documento": {
+      "sh": 3874,
+      "y": 1397
+    },
+    "waLinksVisiveis": 4,
+    "waHrefPrimeiro": "https://wa.me/5541999990004",
+    "waTargetPrimeiro": "_blank",
+    "waRelPrimeiro": "noopener noreferrer",
+    "waHrefTemText": false,
+    "waDesabilitadosVisiveis": 3,
+    "h1": "Carteira de Clientes",
+    "popups": []
+  },
+  "whatsapp_popup": [
+    "aberta:https://api.whatsapp.com/send/?phone=5542999990002&text&type=phone_number&app_absent=0",
+    "popup:https://api.whatsapp.com/send/?phone=5542999990002&text&type=phone_number&app_absent=0",
+    "destino:https://api.whatsapp.com/send/?phone=5542999990002&text&type=phone_number&app_absent=0"
+  ],
+  "whatsapp_link_href": "https://wa.me/5542999990002"
+}

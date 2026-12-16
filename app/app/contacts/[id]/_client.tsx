@@ -18,6 +18,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { TimelineView } from "@/components/contacts/TimelineView";
 import { ComprasDoContato } from "./_compras";
 import { FinanceiroDoContato, ContasDoCliente } from "./_financeiro";
+import { CarteiraDoContato } from "@/components/contacts/CarteiraDoContato";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
 import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
@@ -97,6 +98,12 @@ export function ContactDetailClient({ contactId, visaoComercial, voltarHref }: P
         historico={visaoComercial.historico}
         voltarHref={voltarHref}
         onEdit={() => setEditOpen(true)}
+      />
+
+      <CarteiraDoContato
+        contactId={contactId}
+        contato={contact}
+        aoMudar={() => void q.refetch()}
       />
 
       <ConversaNoDossie conversa={contact.conversa} />
