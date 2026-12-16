@@ -5,6 +5,7 @@ CLI utilities pra operação local e de produção.
 ## Lista
 
 - `seed-tenant.ts` — Cria um tenant manualmente (modo BPO). Placeholder; implementação na Spec 01.
+- `expedicao/checagem-google-cargas.py` — Checagem Google Maps (nome da empresa + endereço) por destino de carga, sem API, em modo relatório; uso/critérios em `scripts/expedicao/README.md`.
 
 ## Convenções
 
