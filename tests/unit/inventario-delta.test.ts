@@ -39,14 +39,14 @@ describe("recontagem de rotas da API", () => {
     // 419 → 449: aceite do motorista, checkout, orcamentos-parados, relatorio
     // de gastos, a tela de colisoes do Mercos (0344) e o cron da reconciliação.
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF).
-    expect(agora.length - baseline.length).toBe(60);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 1 (carteira/bulk).
+    expect(agora.length - baseline.length).toBe(61);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf (57 + 8 = 65).
-    expect(novas).toHaveLength(65);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/bulk (57 + 8 + 1 = 66).
+    expect(novas).toHaveLength(66);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
