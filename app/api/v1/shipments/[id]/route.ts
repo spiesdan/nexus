@@ -22,6 +22,7 @@ import {
 import { cargaPatchSchema, COLUNAS_DA_CARGA } from "@/lib/schemas/expedicao";
 import { qtdNaoSeparados } from "@/lib/entregas/separacao";
 import { camposDeEquipeFaltando, mensagemEquipeFaltando } from "@/lib/expedicao/equipe";
+import { carregarGateGoogleDaCarga, mensagemBloqueioGoogle } from "@/lib/expedicao/google-checks";
 import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 import { createClient } from "@/lib/supabase/server";
 
@@ -264,6 +265,18 @@ export async function PATCH(req: NextRequest, { params }: Params): Promise<Respo
           422,
           { requestId },
         );
+      }
+      // Gate Google Maps (0388): mesma régua de `/rota/iniciar`. Só ao sair de
+      // `montando`; carga já em rota não é reavaliada.
+      const { gate: gateGoogle } = await carregarGateGoogleDaCarga(supabase, authz.org.orgId, id);
+      if (gateGoogle.erro_consulta) {
+        return fail("internal_error", gateGoogle.erro_consulta, 500, { requestId });
+      }
+      if (!gateGoogle.liberado) {
+        return fail("validation_failed", mensagemBloqueioGoogle(gateGoogle), 422, {
+          requestId,
+          details: { google_checks: gateGoogle },
+        });
       }
     }
     if (parsed.data.status === "concluida") {

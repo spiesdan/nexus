@@ -99,6 +99,44 @@ export function placaDoCarimbo(carimbo: number): string {
   return `ABC${carimbo % 10}${letras[Math.floor(carimbo / 10) % 26]}${String(carimbo % 100).padStart(2, "0")}`;
 }
 
+/**
+ * REGISTRA A CHECAGEM GOOGLE MAPS DO E2E (0388).
+ *
+ * A carga só vai para `em_rota` com cada destino `confirmado` ou
+ * `sem_ficha_google` + justificativa. As specs de rota/entrega tiram o Google
+ * Maps do alvo, então registram a checagem explicitamente pelo mesmo endpoint
+ * que o importador usa: `sem_ficha_google` com fallback escrito.
+ */
+export async function registrarChecagensGoogleDaCarga(page: Page, shipmentId: string): Promise<void> {
+  const leitura = await page.request.get(`/api/v1/shipments/${shipmentId}/google-checks`);
+  expect(leitura.status(), "não deu para ler as checagens Google da carga: " + (await leitura.text())).toBe(200);
+  const corpo = (await leitura.json()) as {
+    data: {
+      destinos: {
+        destination_id: string;
+        bloqueado: boolean;
+        check: { versao: number } | null;
+      }[];
+    };
+  };
+  const checks = corpo.data.destinos
+    .filter((d) => d.bloqueado)
+    .map((d) => ({
+      destination_id: d.destination_id,
+      status: "sem_ficha_google",
+      justificativa_excecao: "E2E: destino sem ficha no Google Maps; fallback endereço/CNPJ.",
+      ...(d.check ? { versao: d.check.versao } : {}),
+    }));
+  if (checks.length === 0) return;
+  const gravacao = await page.request.post(`/api/v1/shipments/${shipmentId}/google-checks`, {
+    data: { checks },
+  });
+  expect(
+    gravacao.status(),
+    "não deu para registrar a checagem Google da carga: " + (await gravacao.text()),
+  ).toBe(200);
+}
+
 export async function criarCargaEmRota(page: Page, prefixo: string): Promise<CargaEmRota> {
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
@@ -122,6 +160,7 @@ export async function criarCargaEmRota(page: Page, prefixo: string): Promise<Car
   const separado = page.getByLabel(`Separado: ${numeroPedido}`);
   await separado.click();
   await expectSeparado(page, separado);
+  await registrarChecagensGoogleDaCarga(page, id);
   // Publicar tem UM caminho: a ficha leva para /rota, e é `publicarRota` que
   // grava a ordem pendente antes de a rota sair.
   await page.getByRole("link", { name: "Revisar e publicar" }).click();
