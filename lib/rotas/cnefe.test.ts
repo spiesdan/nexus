@@ -5,12 +5,16 @@ import {
   consultaDeDestino,
   canonizarLogradouro,
   canonizarMunicipio,
+  cnefeJaEhPorta,
   cnefePodeMelhorar,
+  cnefeTravado,
+  filtroGeoFonteCnefe,
   patchCnefe,
   numeroDePorta,
   similaridadeDeTokens,
   type LinhaCnefe,
 } from "./cnefe";
+import { FONTE_POI_GOOGLE } from "./entradas";
 
 function linha(parcial: Partial<LinhaCnefe> & Pick<LinhaCnefe, "logradouro" | "numero">): LinhaCnefe {
   return {
@@ -309,6 +313,11 @@ describe("cnefePodeMelhorar — o que a varredura não toca", () => {
     expect(cnefePodeMelhorar({ geo_fonte: null, entrada_id: "0311" })).toBe(false);
   });
 
+  it("ponto confirmado do Google (google:poi) não é sobrescrito pelo CNEFE", () => {
+    expect(cnefePodeMelhorar({ geo_fonte: FONTE_POI_GOOGLE })).toBe(false);
+    expect(cnefePodeMelhorar({ geo_fonte: "google:poi", entrada_id: null })).toBe(false);
+  });
+
   it("nominatim:numero e cnefe já são porta", () => {
     expect(cnefePodeMelhorar({ geo_fonte: "nominatim:numero" })).toBe(false);
     expect(cnefePodeMelhorar({ geo_fonte: "cnefe" })).toBe(false);
@@ -322,5 +331,37 @@ describe("cnefePodeMelhorar — o que a varredura não toca", () => {
     expect(cnefePodeMelhorar({ geo_fonte: "nominatim:rua" })).toBe(true);
     expect(cnefePodeMelhorar({ geo_fonte: "nominatim:cidade" })).toBe(true);
     expect(cnefePodeMelhorar({ geo_fonte: null })).toBe(true);
+  });
+});
+
+describe("backfill CNEFE — trava de google:poi, entrada e manual", () => {
+  it("travado reconhece manual, entrada, entrada_id e google:poi; aproximado não é travado", () => {
+    expect(cnefeTravado({ geo_fonte: "manual" })).toBe(true);
+    expect(cnefeTravado({ geo_fonte: "entrada" })).toBe(true);
+    expect(cnefeTravado({ geo_fonte: FONTE_POI_GOOGLE })).toBe(true);
+    expect(cnefeTravado({ geo_fonte: "google:poi" })).toBe(true);
+    expect(cnefeTravado({ geo_fonte: null, entrada_id: "e1" })).toBe(true);
+    expect(cnefeTravado({ geo_fonte: "nominatim:rua" })).toBe(false);
+    expect(cnefeTravado({ geo_fonte: "cnefe" })).toBe(false);
+    expect(cnefeTravado({ geo_fonte: null })).toBe(false);
+  });
+
+  it("jaEhPorta reconhece google:poi e as demais fontes confirmadas; rua/bairro/cidade não", () => {
+    expect(cnefeJaEhPorta({ geo_fonte: FONTE_POI_GOOGLE })).toBe(true);
+    expect(cnefeJaEhPorta({ geo_fonte: "manual" })).toBe(true);
+    expect(cnefeJaEhPorta({ geo_fonte: "entrada" })).toBe(true);
+    expect(cnefeJaEhPorta({ geo_fonte: "nominatim:numero" })).toBe(true);
+    expect(cnefeJaEhPorta({ geo_fonte: "cnefe" })).toBe(true);
+    expect(cnefeJaEhPorta({ geo_fonte: "nominatim:rua" })).toBe(false);
+    expect(cnefeJaEhPorta({ geo_fonte: null })).toBe(false);
+  });
+
+  it("filtro do UPDATE grava só em null/aproximado e exclui manual, entrada e google:poi", () => {
+    const filtro = filtroGeoFonteCnefe();
+    expect(filtro).toBe(
+      'geo_fonte.is.null,geo_fonte.not.in.("manual","entrada","google:poi")',
+    );
+    expect(filtro).toContain("google:poi");
+    expect(filtro).not.toContain("nominatim:rua");
   });
 });

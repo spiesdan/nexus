@@ -10,6 +10,7 @@ import { comoMoeda } from "@/lib/format/moeda";
 import { limitesDe, linhaDeRota, poligonoDePrecisao } from "@/lib/mapas/geometria";
 import { CENTRO_PADRAO, estiloOsm } from "@/lib/mapas/estilo";
 import { estadoDoMapaVazio } from "@/lib/expedicao/estado-do-mapa";
+import type { SituacaoDoNumero } from "@/lib/rotas/entradas";
 import {
   agruparParadas,
   CORES,
@@ -46,6 +47,8 @@ export interface PontoParadaMapa {
    * uma porta que o mapa não tem como achar.
    */
   semNumero?: boolean;
+  /** Situação do número (casa, km ou sem número), já resolvida pelo chamador. */
+  situacaoNumero?: SituacaoDoNumero;
   /** Veículo responsável (distribuição por veículo) — aparece no balão. */
   veiculoRotulo?: string | null;
   /** Precisão do PINO: confirmada (borda sólida) × aproximada (borda tracejada). */
@@ -651,9 +654,11 @@ export function MapaRota({
             ? `<br><span style="color:${PINOS.entregue.cor}">${esc(t("Entrada marcada"))}${
                 p.entrada.referencia ? ` · ${esc(p.entrada.referencia)}` : ""
               }</span>`
-            : p.semNumero
-              ? `<br><span style="color:${PINOS.atendimento.cor}">${esc(t("Sem número no cadastro"))}</span>`
-              : "") +
+            : p.situacaoNumero === "km"
+              ? `<br><span style="color:${PINOS.atendimento.cor}">${esc(t("Marco de km"))}</span>`
+              : p.semNumero
+                ? `<br><span style="color:${PINOS.atendimento.cor}">${esc(t("Sem número no cadastro"))}</span>`
+                : "") +
           (p.veiculoRotulo ? `<br><b>${esc(p.veiculoRotulo)}</b>` : "") +
           (p.fone ? `<br>${esc(p.fone)}` : "") +
           `<br>${pedidosHtml}` +
