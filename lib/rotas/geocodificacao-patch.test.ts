@@ -19,6 +19,23 @@ describe("regeocodificação não destrutiva", () => {
     });
   });
 
+  it("rua/bairro/cidade/centroide/CEP viram geo_status aproximado, nunca ok", () => {
+    for (const [precisao, fonte] of [
+      ["rua", undefined],
+      ["bairro", undefined],
+      ["cidade", undefined],
+      ["centroide_ibge", "aproximado:ibge-municipio"],
+      ["cep", "aproximado:cep"],
+    ] as const) {
+      const patch = patchDeGeocodificacao(
+        { estado: "ok", latitude: -25.2, longitude: -50.6, precisao, ...(fonte ? { fonte } : {}) } as never,
+        AGORA,
+      );
+      expect(patch.geo_status).toBe("aproximado");
+      expect(patch.geo_fonte).toBe(fonte ?? `nominatim:${precisao}`);
+    }
+  });
+
   it("erro do provedor NÃO apaga coordenada válida", () => {
     const patch = patchDeGeocodificacao(
       { estado: "erro", latitude: null, longitude: null } as never,
