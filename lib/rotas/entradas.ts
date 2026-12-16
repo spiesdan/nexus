@@ -41,6 +41,13 @@ export const FONTE_NUMERO = "nominatim:numero";
  */
 export const FONTE_CNEFE = "cnefe";
 
+/**
+ * Ponto confirmado no Google Maps (ficha da empresa ou endereço cravado).
+ * É a porta, como entrada/CNEFE/número do OSM: não se pede "Tentar de novo"
+ * nem se mostra "sem número" só porque o cadastro diz `S/N`.
+ */
+export const FONTE_POI_GOOGLE = "google:poi";
+
 export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
 
 /**
@@ -50,13 +57,21 @@ export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
  * ausência joga fora a única informação útil que o endereço traz. A distinção
  * existe para a tela poder dizer "marco de km" em vez de "sem número" — e para
  * ninguém prometer ao operador que um geocode por texto livre vai achar o km.
+ * O KM pode estar no próprio `numero` ou no `logradouro`/endereço (ex.: cadastro
+ * com `numero = S/N` e rua `KM 264 DA ROD BR 373`).
  *
  * `S/N`, vazio e qualquer coisa sem dígito são `sem_numero`.
  */
-export function situacaoDoNumero(numero: string | null | undefined): SituacaoDoNumero {
+export function situacaoDoNumero(
+  numero: string | null | undefined,
+  logradouro?: string | null,
+): SituacaoDoNumero {
   const v = (numero ?? "").trim().toUpperCase();
   if (/^KM\b/.test(v)) return "km";
-  return /\d/.test(v) ? "casa" : "sem_numero";
+  if (/\d/.test(v)) return "casa";
+  const endereco = (logradouro ?? "").trim();
+  if (/\bKM\s*\d+(?:[.,]\d+)?/i.test(endereco)) return "km";
+  return "sem_numero";
 }
 
 /**
@@ -132,18 +147,55 @@ export interface ParadaParaAviso {
   entrada?: EntradaDoEndereco | null;
 }
 
+/** A fonte é um ponto confirmado (porta): entrada, manual, nó do OSM, CNEFE ou POI do Google. */
+export function fonteEhPontoConfirmado(fonte: string | null | undefined): boolean {
+  return (
+    fonte === FONTE_ENTRADA ||
+    fonte === FONTE_MANUAL ||
+    fonte === FONTE_NUMERO ||
+    fonte === FONTE_CNEFE ||
+    fonte === FONTE_POI_GOOGLE
+  );
+}
+
+/** Fontes de pino aproximado (rua/bairro/cidade ou Nominatim legado sem sufixo). */
+export function fonteAproximada(fonte: string | null | undefined): boolean {
+  return (
+    fonte === "nominatim" ||
+    fonte === "nominatim:rua" ||
+    fonte === "nominatim:bairro" ||
+    fonte === "nominatim:cidade"
+  );
+}
+
+/**
+ * O rótulo honesto de uma fonte aproximada; fonte confirmada (porta/Google POI)
+ * retorna null e NUNCA ganha "(rua aproximada)".
+ */
+export function rotuloAproximadoDaFonte(fonte: string | null | undefined): string | null {
+  if (fonteEhPontoConfirmado(fonte)) return null;
+  switch (fonte) {
+    case "nominatim":
+      return "(aproximado — precisão não declarada)";
+    case "nominatim:rua":
+      return "(rua aproximada)";
+    case "nominatim:bairro":
+      return "(aproximado — bairro)";
+    case "nominatim:cidade":
+      return "(aproximado — cidade)";
+    default:
+      return null;
+  }
+}
+
 /**
  * O pino já é a porta: veio de uma entrada marcada, de um pino manual anterior
- * à 0311, de um nó de casa do OpenStreetMap ou do par do CNEFE.
+ * à 0311, de um nó de casa do OpenStreetMap, do par do CNEFE ou de um ponto
+ * confirmado no Google (`google:poi`).
  */
 export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte">): boolean {
   if (p.geo_status !== "ok") return false;
-  return (
-    p.geo_fonte === FONTE_ENTRADA ||
-    p.geo_fonte === FONTE_MANUAL ||
-    p.geo_fonte === FONTE_NUMERO ||
-    p.geo_fonte === FONTE_CNEFE
-  );
+  return fonteEhPontoConfirmado(p.geo_fonte);
 }
 
 /**
@@ -156,4 +208,23 @@ export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte
 export function precisaDeEntrada(p: ParadaParaAviso): boolean {
   if (p.entrada) return false;
   return !pinoEhDaPorta(p);
+}
+
+/**
+ * O botão "Tentar de novo" do roteirizador: só faz sentido quando há contato
+ * para reconsultar, a fonte NÃO é um ponto confirmado (Google POI/entrada/
+ * manual/CNEFE/número) e o endereço tem número ou marco de km (S/N puro não
+ * vira promessa de geocoder). Fonte aproximada ou pino pendente podem tentar.
+ */
+export function podeTentarDeNovo(
+  p: Pick<ParadaParaAviso, "numero" | "geo_status" | "geo_fonte"> & {
+    contact_id?: string | null;
+    endereco?: string | null;
+    logradouro?: string | null;
+  },
+): boolean {
+  if (!p.contact_id) return false;
+  if (fonteEhPontoConfirmado(p.geo_fonte)) return false;
+  if (p.geo_status === "ok" && !fonteAproximada(p.geo_fonte)) return false;
+  return situacaoDoNumero(p.numero, p.logradouro ?? p.endereco) !== "sem_numero";
 }

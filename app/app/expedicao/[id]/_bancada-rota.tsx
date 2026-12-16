@@ -17,6 +17,7 @@ import {
   Warning,
 } from "@/lib/ui/icons";
 import { comoMoeda } from "@/lib/format/moeda";
+import { fonteEhPontoConfirmado } from "@/lib/rotas/entradas";
 import { cn } from "@/lib/utils";
 
 import type { PontoParadaMapa } from "./_mapa-rota";
@@ -90,14 +91,7 @@ export function rotuloDaFonte(fonte: string | null | undefined): string | null {
   if (fonte === "nominatim:rua") return "Pino de rua";
   if (fonte === "nominatim:bairro") return "Pino de bairro";
   if (fonte === "nominatim:cidade") return "Pino de cidade";
-  if (
-    fonte === "entrada" ||
-    fonte === "manual" ||
-    fonte === "cnefe" ||
-    fonte === "nominatim:numero"
-  ) {
-    return "Porta";
-  }
+  if (fonteEhPontoConfirmado(fonte)) return "Porta";
   return null;
 }
 
@@ -303,7 +297,11 @@ export function BancadaRota({
                 <p className="truncate font-medium">{parada.cliente}</p>
                 <p className="min-w-0 truncate text-[11px] opacity-80">
                   {parada.endereco?.trim() || t("Endereço não informado")}
-                  {parada.semNumero ? ` · ${t("sem número no cadastro")}` : ""}
+                  {parada.situacaoNumero === "km"
+                    ? ` · ${t("marco de km")}`
+                    : parada.semNumero
+                      ? ` · ${t("sem número no cadastro")}`
+                      : ""}
                 </p>
                 {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
                   <p className="text-[11px] font-medium">
@@ -516,7 +514,14 @@ export function BancadaRota({
                             <MapPin size={13} aria-hidden className="mt-0.5 shrink-0" />
                             <span className="min-w-0 break-words">
                               {parada.endereco?.trim() || t("Endereço não informado")}
-                              {parada.semNumero ? (
+                              {parada.situacaoNumero === "km" ? (
+                                <>
+                                  {" · "}
+                                  <span className="font-medium text-text-subtle">
+                                    {t("marco de km")}
+                                  </span>
+                                </>
+                              ) : parada.semNumero ? (
                                 <>
                                   {" · "}
                                   {/* O selo é a frase do CADASTRO (spec
