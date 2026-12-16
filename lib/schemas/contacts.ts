@@ -14,6 +14,23 @@ import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 const CPF_DIGITS = /^\d{11}$/;
 
+/** Carteira de Clientes (0386): o ciclo rápido de atendimento ao cliente. */
+export const CARTEIRA_STATUS = ["nao_contatado", "contatado", "pedir_retorno"] as const;
+export type CarteiraStatus = (typeof CARTEIRA_STATUS)[number];
+
+/** Situação da próxima ação agendada no contato. */
+export const PROXIMA_ACAO_FILTROS = ["vencida", "hoje", "sem"] as const;
+export type ProximaAcaoFiltro = (typeof PROXIMA_ACAO_FILTROS)[number];
+
+/**
+ * O frontend da Carteira chama a situação vencida de `atrasada`; o contrato do
+ * backend usa `vencida`. Aceitar os dois evita que o filtro da tela vire 422.
+ */
+const proximaAcaoFiltroSchema = z.preprocess(
+  (valor) => (valor === "atrasada" ? "vencida" : valor),
+  z.enum(PROXIMA_ACAO_FILTROS),
+);
+
 /**
  * CPF check-digit validator (algoritmo oficial Receita Federal).
  * Rejeita repetidos (00000000000, 11111111111, ...) e dígitos verificadores inválidos.
@@ -159,6 +176,8 @@ export const CONTACT_ORDER_BY = [
   "display_name",
   "email",
   "phone_number",
+  "carteira_status",
+  "proxima_acao_em",
 ] as const;
 
 export const contactListQuerySchema = z.object({
@@ -198,10 +217,25 @@ export const contactListQuerySchema = z.object({
     .length(2)
     .transform((v) => v.toUpperCase())
     .optional(),
+  /**
+   * Grupo "Sem cidade/UF" da Carteira: contatos sem cidade ou sem UF
+   * preenchida. `?sem_cidade=1` (ou `true`) liga o filtro.
+   */
+  sem_cidade: z
+    .union([z.string(), z.boolean()])
+    .optional()
+    .transform((v) => v === true || v === "1" || v === "true"),
+  /** Status rápido da Carteira de Clientes (0386). */
+  carteira_status: z.enum(CARTEIRA_STATUS).optional(),
+  /** Situação da próxima ação: vencida (antes de hoje), hoje ou sem agendamento. */
+  proxima_acao: proximaAcaoFiltroSchema.optional(),
   /** Drill-down "Sem cidade": contatos sem município preenchido. */
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  order_by: z.enum(CONTACT_ORDER_BY).default("last_activity_at"),
+  order_by: z.preprocess(
+    (v) => (v === "proxima_acao" ? "proxima_acao_em" : v),
+    z.enum(CONTACT_ORDER_BY).default("last_activity_at"),
+  ),
   order_dir: z.enum(["asc", "desc"]).default("desc"),
 });
 export type ContactListQuery = z.output<typeof contactListQuerySchema>;

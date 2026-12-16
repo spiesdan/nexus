@@ -376,6 +376,13 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
       "PATCH (tenant, LGPD e audit) e devolve o resultado por item.",
   },
   {
+    prefixo: "app/api/v1/contacts/carteira/resumo",
+    area: "Carteira de Clientes — resumo",
+    razao:
+      "Leitura da Carteira por cidade/UF canônica do IBGE, com total e " +
+      "contagem por status rápido e o mesmo recorte de filtros da lista.",
+  },
+  {
     prefixo: "app/api/v1/contacts/",
     area: "Contatos",
     razao: "Crédito do cliente e busca de cidades — apoio à venda.",

@@ -12,16 +12,20 @@ import { ApiError } from "@/lib/api/types";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { roleAtLeast } from "@/lib/auth/types";
-import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { hashCpf, encryptCpfSql } from "@/lib/contacts/cpf";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import {
+  aplicarEscopoDeContatos,
+  aplicarFiltrosDaCarteira,
+} from "@/lib/contacts/carteira-leitura";
 import { ressincronizarNomeDoContatoNasOrdens } from "@/lib/comercial/ressincronizar-nome-do-contato";
 import { pinoTravado } from "@/lib/rotas/geocodificacao-automatica";
 import {
   enfileirarGeocodificacaoDeContato,
   type ClienteDaFila,
 } from "@/lib/rotas/geocodificacao-fila";
-import type { Contact } from "@/lib/types/contacts";
+import type { Contact, UltimaTentativa } from "@/lib/types/contacts";
 import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
 import type {
   ContactCreate,
@@ -34,7 +38,7 @@ import { contactListQuerySchema } from "@/lib/schemas";
 type SB = SupabaseClient;
 
 const SELECT_COLS =
-  "id, organization_id, name, display_name, email, email_normalized, phone_number, cpf_hash, cnpj, birthdate, tipo_pessoa, fantasia, ie, regime, logradouro, numero_end, complemento, bairro, cidade, uf, cep, is_blocked, blocked_reason, is_anonymized, anonymized_at, is_merged_into, merged_at, consent, tags, source, source_metadata, limite_credito_cents, condicao_pagamento, created_at, updated_at, last_activity_at";
+  "id, organization_id, name, display_name, email, email_normalized, phone_number, cpf_hash, cnpj, birthdate, tipo_pessoa, fantasia, ie, regime, logradouro, numero_end, complemento, bairro, cidade, uf, cep, is_blocked, blocked_reason, is_anonymized, anonymized_at, is_merged_into, merged_at, consent, tags, source, source_metadata, limite_credito_cents, condicao_pagamento, carteira_status, proxima_acao_em, proxima_acao_nota, created_at, updated_at, last_activity_at";
 
 interface CursorPayload {
   sort: string | null;
@@ -98,99 +102,16 @@ export async function listContactsHandler(
   const sortCol = q.order_by;
   const asc = q.order_dir === "asc";
 
-  let query = supabase
-    .from("contacts")
-    .select(SELECT_COLS)
-    .eq("organization_id", ctx.organization_id)
-    // Mesclado é a MESMA pessoa: a linha sobrevive como ponteiro para a
-    // canônica. Anonimizado é dado que a LGPD mandou apagar. Nenhum dos dois é
-    // um contato que se atende — e os dois apareciam na lista, duplicando a
-    // pessoa e oferecendo uma ficha que não existe mais.
-    .is("is_merged_into", null)
-    .eq("is_anonymized", false)
+  // Escopo obrigatório (organization_id explícito + LGPD/dup) e filtros da
+  // Carteira compartilhados com o resumo por cidade/UF — uma fonte só.
+  const base = aplicarEscopoDeContatos(
+    supabase.from("contacts").select(SELECT_COLS),
+    ctx.organization_id,
+  )
     .order(sortCol, { ascending: asc, nullsFirst: false })
     .order("id", { ascending: asc })
     .limit(q.limit + 1);
-
-  if (q.search) {
-    // ⚠️ `%` e `_` são curingas do LIKE, e `,`/`(`/`)` são delimitadores do DSL
-    // do `.or()` — um nome com vírgula ("Silva, Maria") injetaria uma condição
-    // extra na string do filtro. Mesmo escape de conversations/_handler.ts.
-    const s = q.search
-      .trim()
-      .replace(/[%_]/g, (m) => `\\${m}`)
-      .replace(/[,()]/g, " ");
-    const digits = q.search.replace(/\D/g, "");
-    const orParts = [
-      `name.ilike.%${s}%`,
-      // ⚠️ `display_name` ESTAVA DE FORA, e é a coluna que a tela MOSTRA.
-      //
-      // Contato que entra pelo WhatsApp nasce só com `display_name` (o pushName);
-      // `name` fica nulo até alguém editar à mão. `resolveContactName` e o resto
-      // da UI preferem `display_name` — então a busca ignorava exatamente o nome
-      // que o usuário vê e digita. Medido nesta instalação: 15 de 33 contatos
-      // têm `display_name` e nenhum `name`.
-      //
-      // Achado por um turno de agente REAL (IA 360 · wave 2): pedido para marcar
-      // um retorno para "Cliente Retorno E2E", o modelo chamou esta busca, levou
-      // zero resultados para um contato que EXISTE, e desistiu — a demanda
-      // morreria por uma coluna faltando no OR.
-      `display_name.ilike.%${s}%`,
-      // `fantasia` é o nome que a OPERAÇÃO usa. Para PJ, a razão social é
-      // "SERVICO NACIONAL DE APRENDIZAGEM INDUSTRIAL" e todo mundo chama de
-      // "SENAI/SC - CANOINHAS" — medido em 25/11/2026: buscar "SENAI" na nota
-      // avulsa devolvia as cinco fichas de importação repetida (que têm
-      // "SENAI" no `name`) e NÃO devolvia a ficha com CNPJ, endereço e e-mail,
-      // porque o nome fantasia dela não estava no OR. O operador concluiu
-      // "não tem cadastro" e parou a emissão.
-      `fantasia.ilike.%${s}%`,
-      `email.ilike.%${s}%`,
-      `phone_number.ilike.%${s}%`,
-    ];
-    if (digits.length >= 8) {
-      // 10/11 dígitos sem DDI: no Brasil é DDD+local. Sem o 55, `3284793302`
-      // não gera a variante com o 9 e o cadastro `+5532984793302` some da busca.
-      const base =
-        !digits.startsWith("55") && (digits.length === 10 || digits.length === 11)
-          ? `55${digits}`
-          : digits;
-      for (const v of phoneLookupVariants(base)) {
-        const d = v.replace(/\D/g, "");
-        if (d && d !== digits) orParts.push(`phone_number.ilike.%${d}%`);
-      }
-    }
-    if (digits.length >= 8 && digits.length <= 14 && digits.length !== 11) {
-      // CNPJ: a coluna guarda 14 dígitos puros (medido em produção: 3.244
-      // contatos, 0 com máscara). 11 dígitos puros ficam só com CPF/telefone.
-      orParts.push(`cnpj.ilike.%${digits}%`);
-      if (digits.length === 14) {
-        // Importados do Mercos guardam o CNPJ só em source_metadata.mercos.
-        orParts.push(`source_metadata->mercos->>documento.ilike.%${digits}%`);
-      }
-    }
-    if (digits.length === 11) {
-      orParts.push(`cpf_hash.eq.${hashCpf(digits)}`);
-    }
-    query = query.or(orParts.join(","));
-  }
-  if (q.tag) query = query.contains("tags", [q.tag]);
-  if (q.source) query = query.eq("source", q.source);
-  if (q.cidade !== undefined) {
-    // As variantes vêm do seletor canônico (município do IBGE): todas as
-    // grafias cruas daquela cidade, já lidas do banco pela rota de cidades.
-    // `IN` exato é o que casa `UNIAO DA VITORIA` com `União da Vitória` sem
-    // `unaccent` e sem migration. String única = lista de um (contrato antigo).
-    const variantes = (Array.isArray(q.cidade) ? q.cidade : [q.cidade])
-      .map((valor) => valor.trim())
-      .filter((valor) => valor.length > 0);
-    if (variantes.length > 0) query = query.in("cidade", variantes);
-  }
-  if (q.uf) query = query.eq("uf", q.uf);
-  if (q.uf_divergente_de) {
-    // Revisão de UF: tudo que NÃO é a UF resolvida, incluindo os sem UF. É o
-    // link "corrigir clientes" da linha divergente do widget por cidade.
-    query = query.or(`uf.is.null,uf.neq.${q.uf_divergente_de}`);
-  }
+  let query = aplicarFiltrosDaCarteira(base, q);
 
   if (q.cursor) {
     const c = decodeCursor(q.cursor);
@@ -224,9 +145,22 @@ export async function listContactsHandler(
         })
       : null;
 
-  const { contacts, error: convErr } = await withConversas(supabase, ctx.organization_id, page);
+  const { contacts: comConversa, error: convErr } = await withConversas(
+    supabase,
+    ctx.organization_id,
+    page,
+  );
   if (convErr) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, convErr);
+  }
+
+  const { contacts, error: tentativaErr } = await withUltimasTentativas(
+    supabase,
+    ctx.organization_id,
+    comConversa,
+  );
+  if (tentativaErr) {
+    throw new ApiError(500, "internal_error", undefined, ctx.requestId, tentativaErr);
   }
 
   return { contacts, cursor: nextCursor, has_more: hasMore };
@@ -273,6 +207,67 @@ async function withConversas(
     contacts: contacts.map((contact) => {
       const conversa = porContato.get(contact.id);
       return conversa ? { ...contact, conversa } : contact;
+    }),
+    error: null,
+  };
+}
+
+const TAMANHO_PAGINA_ATIVIDADES = 1_000;
+const MAX_PAGINAS_ATIVIDADES = 20;
+
+/**
+ * Enriquece a página da Carteira com a ÚLTIMA TENTATIVA de cada contato e a
+ * próxima ação no formato derivado. Uma consulta em lote (paginada por causa
+ * do teto de 1.000 linhas do PostgREST) para todos os contatos da página —
+ * nunca N+1. A mais recente é a primeira em `ocorrida_em desc, id desc`.
+ */
+async function withUltimasTentativas(
+  supabase: SB,
+  organizationId: string,
+  contacts: Contact[],
+): Promise<{ contacts: Contact[]; error: string | null }> {
+  const ids = contacts.map((c) => c.id);
+  if (ids.length === 0) return { contacts, error: null };
+
+  const porContato = new Map<string, UltimaTentativa>();
+  for (let pagina = 0; pagina < MAX_PAGINAS_ATIVIDADES; pagina++) {
+    const de = pagina * TAMANHO_PAGINA_ATIVIDADES;
+    const { data, error } = await supabase
+      .from("commercial_activities")
+      .select("id, contact_id, tipo, resultado, observacao, ocorrida_em, created_at, user_id")
+      .eq("organization_id", organizationId)
+      .in("contact_id", ids)
+      .order("ocorrida_em", { ascending: false })
+      .order("id", { ascending: false })
+      .range(de, de + TAMANHO_PAGINA_ATIVIDADES - 1);
+    if (error) return { contacts, error: error.message };
+
+    const linhas = (data ?? []) as Array<UltimaTentativa & { contact_id: string | null }>;
+    for (const row of linhas) {
+      if (row.contact_id && !porContato.has(row.contact_id)) {
+        porContato.set(row.contact_id, {
+          id: row.id,
+          tipo: row.tipo,
+          resultado: row.resultado,
+          observacao: row.observacao,
+          ocorrida_em: row.ocorrida_em,
+          created_at: row.created_at,
+          user_id: row.user_id,
+        });
+      }
+    }
+    if (linhas.length < TAMANHO_PAGINA_ATIVIDADES || porContato.size >= ids.length) break;
+  }
+
+  return {
+    contacts: contacts.map((contact) => {
+      const em = contact.proxima_acao_em ?? null;
+      const nota = contact.proxima_acao_nota ?? null;
+      return {
+        ...contact,
+        ultima_tentativa: porContato.get(contact.id) ?? null,
+        proxima_acao: em || nota ? { em, nota } : null,
+      };
     }),
     error: null,
   };
