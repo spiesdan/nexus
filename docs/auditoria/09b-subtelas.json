@@ -1,5 +1,5 @@
 {
-  "geradoEm": "2026-12-15T00:39:07.633Z",
+  "geradoEm": "2026-12-16T17:58:38.346Z",
   "telas": [
     {
       "rota": "/",
@@ -861,7 +861,7 @@
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/clientes/corrigir-uf/_client.tsx",
-          "linha": 1187
+          "linha": 1132
         }
       ],
       "gavetas": [],
@@ -1004,13 +1004,13 @@
           "tipo": "aba",
           "rotulo": "Pessoa jurídica",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 131
+          "linha": 134
         },
         {
           "tipo": "aba",
           "rotulo": "Pessoa física",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 132
+          "linha": 135
         }
       ],
       "modais": [
@@ -1024,11 +1024,18 @@
           "tipo": "modal",
           "rotulo": "Novo cliente",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 124
+          "linha": 127
         }
       ],
       "gavetas": [],
-      "rotasIrmaes": [],
+      "rotasIrmaes": [
+        {
+          "tipo": "nav-rota",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "components/contacts/AbasDeClientes.tsx",
+          "linha": 27
+        }
+      ],
       "semTitulo": 0
     },
     {
@@ -1038,55 +1045,55 @@
           "tipo": "aba",
           "rotulo": "Visão geral",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 114
+          "linha": 121
         },
         {
           "tipo": "aba",
           "rotulo": "Pedidos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 115
+          "linha": 122
         },
         {
           "tipo": "aba",
           "rotulo": "Produtos",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 118
+          "linha": 125
         },
         {
           "tipo": "aba",
           "rotulo": "Financeiro",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 121
+          "linha": 128
         },
         {
           "tipo": "aba",
           "rotulo": "WhatsApp",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 124
+          "linha": 131
         },
         {
           "tipo": "aba",
           "rotulo": "Histórico",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 125
+          "linha": 132
         },
         {
           "tipo": "aba",
           "rotulo": "Oportunidades",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 126
+          "linha": 133
         },
         {
           "tipo": "aba",
           "rotulo": "Inteligência",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 129
+          "linha": 136
         },
         {
           "tipo": "aba",
           "rotulo": "LGPD",
           "arquivo": "app/app/contacts/[id]/_client.tsx",
-          "linha": 130
+          "linha": 137
         },
         {
           "tipo": "aba",
@@ -1145,6 +1152,21 @@
       "semTitulo": 0
     },
     {
+      "rota": "/app/contacts/carteira",
+      "abas": [],
+      "modais": [
+        {
+          "tipo": "modal",
+          "rotulo": "Abrimos o WhatsApp em nova aba",
+          "arquivo": "components/contacts/CarteiraClientes.tsx",
+          "linha": 1368
+        }
+      ],
+      "gavetas": [],
+      "rotasIrmaes": [],
+      "semTitulo": 0
+    },
+    {
       "rota": "/app/estoque",
       "abas": [
         {
@@ -1188,7 +1210,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 413
+          "linha": 414
         }
       ],
       "modais": [
@@ -1235,7 +1257,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 413
+          "linha": 414
         }
       ],
       "modais": [
@@ -1282,7 +1304,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 413
+          "linha": 414
         }
       ],
       "modais": [
@@ -1329,7 +1351,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 413
+          "linha": 414
         }
       ],
       "modais": [
@@ -1376,7 +1398,7 @@
           "tipo": "aba-caseira",
           "rotulo": "Sem coordenada / Pino aproximado",
           "arquivo": "app/app/expedicao/[id]/_bancada-rota.tsx",
-          "linha": 413
+          "linha": 414
         }
       ],
       "modais": [
@@ -1860,7 +1882,7 @@
           "tipo": "modal",
           "rotulo": "Enviar por WhatsApp",
           "arquivo": "app/app/pedidos/[id]/_detalhe.tsx",
-          "linha": 1273
+          "linha": 1297
         },
         {
           "tipo": "modal",
@@ -1888,13 +1910,13 @@
           "tipo": "aba",
           "rotulo": "Pessoa jurídica",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 131
+          "linha": 134
         },
         {
           "tipo": "aba",
           "rotulo": "Pessoa física",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 132
+          "linha": 135
         }
       ],
       "modais": [
@@ -1902,13 +1924,13 @@
           "tipo": "modal",
           "rotulo": "Prévia do pedido",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1447
+          "linha": 1448
         },
         {
           "tipo": "modal",
           "rotulo": "(rótulo dinâmico)",
           "arquivo": "app/app/pedidos/novo/_editor.tsx",
-          "linha": 1596
+          "linha": 1597
         },
         {
           "tipo": "modal",
@@ -1926,7 +1948,7 @@
           "tipo": "modal",
           "rotulo": "Novo cliente",
           "arquivo": "components/contacts/NewContactDialog.tsx",
-          "linha": 124
+          "linha": 127
         }
       ],
       "gavetas": [],
