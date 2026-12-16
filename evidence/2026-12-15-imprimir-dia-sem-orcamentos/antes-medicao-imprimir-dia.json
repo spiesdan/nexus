@@ -1,0 +1,15 @@
+{
+  "diaSimulado": [
+    "rascunho",
+    "em_analise"
+  ],
+  "orcamentosIds": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+  ],
+  "pdfIds": [
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+  ],
+  "orcamentosNoPdf": 2
+}
