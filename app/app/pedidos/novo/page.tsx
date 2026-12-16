@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
+import { cidadeEUfDoContato } from "@/lib/contacts/endereco-em-linha";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
 import { custoSomenteParaQuemVeMargem } from "@/lib/pedidos/custo-so-para-quem-ve-margem";
@@ -150,6 +151,7 @@ export default async function NovoPedidoPage({
     const documento = documentoDoCadastro(c);
     const cnpj =
       documento?.tipo === "CNPJ" && documento.digitos.length === 14 ? documento.digitos : null;
+    const { cidade, uf } = cidadeEUfDoContato(c);
     return {
       id: c.id,
       fantasia: c.fantasia,
@@ -157,8 +159,8 @@ export default async function NovoPedidoPage({
       name: c.name,
       phone_number: c.phone_number,
       email: c.email,
-      cidade: c.cidade ?? null,
-      uf: c.uf ?? null,
+      cidade: cidade || null,
+      uf: uf || null,
       cnpj,
     };
   }

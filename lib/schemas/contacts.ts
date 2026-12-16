@@ -14,6 +14,23 @@ import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 const CPF_DIGITS = /^\d{11}$/;
 
+/** Carteira de Clientes (0386): o ciclo rápido de atendimento ao cliente. */
+export const CARTEIRA_STATUS = ["nao_contatado", "contatado", "pedir_retorno"] as const;
+export type CarteiraStatus = (typeof CARTEIRA_STATUS)[number];
+
+/** Situação da próxima ação agendada no contato. */
+export const PROXIMA_ACAO_FILTROS = ["vencida", "hoje", "sem"] as const;
+export type ProximaAcaoFiltro = (typeof PROXIMA_ACAO_FILTROS)[number];
+
+/**
+ * O frontend da Carteira chama a situação vencida de `atrasada`; o contrato do
+ * backend usa `vencida`. Aceitar os dois evita que o filtro da tela vire 422.
+ */
+const proximaAcaoFiltroSchema = z.preprocess(
+  (valor) => (valor === "atrasada" ? "vencida" : valor),
+  z.enum(PROXIMA_ACAO_FILTROS),
+);
+
 /**
  * CPF check-digit validator (algoritmo oficial Receita Federal).
  * Rejeita repetidos (00000000000, 11111111111, ...) e dígitos verificadores inválidos.
@@ -112,6 +129,44 @@ export const contactPatchSchema = contactCreateSchema.partial().extend({
    */
   limite_credito_cents: z.number().int().min(0).nullable().optional(),
   condicao_pagamento: z.string().trim().max(200).nullable().optional(),
+  /**
+   * Carteira de Clientes (0386). `carteira_status` é vocabulário fechado;
+   * `proxima_acao_em` aceita instante ISO 8601 com fuso ou dia `AAAA-MM-DD`
+   * (interpretado ao meio-dia de São Paulo para não cair no dia anterior em
+   * UTC); `proxima_acao_nota` aceita nulo para limpar a anotação.
+   */
+  carteira_status: z.enum(["nao_contatado", "contatado", "pedir_retorno"]).optional(),
+  proxima_acao_em: z
+    .string()
+    .trim()
+    .refine(
+      (v) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+          const [ano, mes, dia] = v.split("-").map(Number);
+          const data = new Date(Date.UTC(ano ?? 0, (mes ?? 0) - 1, dia ?? 0));
+          return (
+            data.getUTCFullYear() === ano &&
+            data.getUTCMonth() === (mes ?? 0) - 1 &&
+            data.getUTCDate() === dia
+          );
+        }
+        return (
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/.test(v) &&
+          !Number.isNaN(Date.parse(v))
+        );
+      },
+      "Data da próxima ação inválida — use AAAA-MM-DD ou ISO 8601 com fuso",
+    )
+    .transform((v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00-03:00` : v))
+    .nullable()
+    .optional(),
+  proxima_acao_nota: z
+    .string()
+    .trim()
+    .max(1000, "A nota da próxima ação aceita no máximo 1000 caracteres")
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional(),
 });
 export type ContactPatch = z.infer<typeof contactPatchSchema>;
 
@@ -121,6 +176,8 @@ export const CONTACT_ORDER_BY = [
   "display_name",
   "email",
   "phone_number",
+  "carteira_status",
+  "proxima_acao_em",
 ] as const;
 
 export const contactListQuerySchema = z.object({
@@ -160,10 +217,25 @@ export const contactListQuerySchema = z.object({
     .length(2)
     .transform((v) => v.toUpperCase())
     .optional(),
+  /**
+   * Grupo "Sem cidade/UF" da Carteira: contatos sem cidade ou sem UF
+   * preenchida. `?sem_cidade=1` (ou `true`) liga o filtro.
+   */
+  sem_cidade: z
+    .union([z.string(), z.boolean()])
+    .optional()
+    .transform((v) => v === true || v === "1" || v === "true"),
+  /** Status rápido da Carteira de Clientes (0386). */
+  carteira_status: z.enum(CARTEIRA_STATUS).optional(),
+  /** Situação da próxima ação: vencida (antes de hoje), hoje ou sem agendamento. */
+  proxima_acao: proximaAcaoFiltroSchema.optional(),
   /** Drill-down "Sem cidade": contatos sem município preenchido. */
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  order_by: z.enum(CONTACT_ORDER_BY).default("last_activity_at"),
+  order_by: z.preprocess(
+    (v) => (v === "proxima_acao" ? "proxima_acao_em" : v),
+    z.enum(CONTACT_ORDER_BY).default("last_activity_at"),
+  ),
   order_dir: z.enum(["asc", "desc"]).default("desc"),
 });
 export type ContactListQuery = z.output<typeof contactListQuerySchema>;
@@ -175,3 +247,13 @@ export const lgpdAnonymizeSchema = z.object({
   justification: z.string().min(10).max(1000),
 });
 export type LgpdAnonymizeInput = z.infer<typeof lgpdAnonymizeSchema>;
+
+/** Teto de contatos por lote nas ações em massa (mesma régua de bulk-tag). */
+export const CARTEIRA_BULK_MAX = 50;
+
+/** POST /api/v1/contacts/carteira/bulk — status rápido em até 50 contatos. */
+export const contactCarteiraBulkSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(CARTEIRA_BULK_MAX),
+  carteira_status: z.enum(["nao_contatado", "contatado", "pedir_retorno"]),
+});
+export type ContactCarteiraBulk = z.infer<typeof contactCarteiraBulkSchema>;

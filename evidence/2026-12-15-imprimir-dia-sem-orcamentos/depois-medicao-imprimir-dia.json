@@ -1,0 +1,17 @@
+{
+  "diaSimulado": [
+    "rascunho",
+    "em_analise",
+    "aprovado"
+  ],
+  "pedidoId": "17b101aa-d1c9-456c-a712-a21346434a94",
+  "pdfRequisicoes": [
+    "http://localhost:3003/api/v1/commercial-orders/pdf?ids=17b101aa-d1c9-456c-a712-a21346434a94&_rsc=7nUjPna9hyuvPjk3",
+    "http://localhost:3003/api/v1/commercial-orders/pdf?ids=17b101aa-d1c9-456c-a712-a21346434a94&_rsc=7nUjPna9hyuvPjk3",
+    "http://localhost:3003/api/v1/commercial-orders/pdf?ids=17b101aa-d1c9-456c-a712-a21346434a94"
+  ],
+  "pdfIds": [
+    "17b101aa-d1c9-456c-a712-a21346434a94"
+  ],
+  "orcamentosNoPdf": 0
+}

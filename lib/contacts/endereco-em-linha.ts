@@ -61,6 +61,42 @@ export function municipioEmLinha(e: EnderecoEstruturado | null | undefined): str
     .join("/");
 }
 
+/** O mínimo para ler cidade/UF de um contato, com metadado do Mercos de reserva. */
+export interface ContatoComMunicipio {
+  cidade?: string | null;
+  uf?: string | null;
+  source_metadata?: unknown;
+}
+
+/**
+ * Cidade/UF do CONTATO — a coluna vence; na falta dela, o importador do Mercos
+ * pode ter deixado cidade/UF em `source_metadata.mercos`. A mesma origem dupla
+ * que a ficha do pedido já resolve. Devolve texto limpo, sem "NULL" literal.
+ */
+export function cidadeEUfDoContato(
+  contato: ContatoComMunicipio | null | undefined,
+): { cidade: string; uf: string } {
+  const mercos =
+    contato?.source_metadata &&
+    typeof contato.source_metadata === "object" &&
+    (contato.source_metadata as Record<string, unknown>).mercos &&
+    typeof (contato.source_metadata as Record<string, unknown>).mercos === "object"
+      ? ((contato.source_metadata as Record<string, unknown>).mercos as Record<string, unknown>)
+      : null;
+  const doMeta = (chave: "cidade" | "uf") =>
+    typeof mercos?.[chave] === "string" ? (mercos[chave] as string) : null;
+  return {
+    cidade: limparTextoDoEndereco(contato?.cidade) || limparTextoDoEndereco(doMeta("cidade")),
+    uf: limparTextoDoEndereco(contato?.uf) || limparTextoDoEndereco(doMeta("uf")),
+  };
+}
+
+/** "Cidade/UF" de um contato, com a mesma regra da coluna + metadado do Mercos. */
+export function municipioDoContato(contato: ContatoComMunicipio | null | undefined): string {
+  const { cidade, uf } = cidadeEUfDoContato(contato);
+  return [cidade, uf.toUpperCase()].filter(Boolean).join("/");
+}
+
 /**
  * "Rua Antônio Liller, 585 — Centro, Canoinhas/SC, 89460-000".
  * CEP sai como está no banco (só dígitos ou com hífen, sem inventar formato).

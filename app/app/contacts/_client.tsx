@@ -23,6 +23,7 @@ import {
 import { useContactList } from "@/hooks/contacts/useContactList";
 import { useContactCities } from "@/hooks/contacts/useContactCities";
 import { ContactsTable } from "@/components/contacts/ContactsTable";
+import { AbasDeClientes } from "@/components/contacts/AbasDeClientes";
 import { BulkTagBar } from "./_bulkbar";
 import { NewContactDialog } from "@/components/contacts/NewContactDialog";
 import { ImportContactsDialog } from "@/components/contacts/ImportContactsDialog";
@@ -236,6 +237,8 @@ export function ContactsListClient({
           </div>
         }
       />
+
+      <AbasDeClientes ativa="todos" />
 
       <FilterBar>
         <FilterPrimary>

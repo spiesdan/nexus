@@ -44,6 +44,9 @@ services:
       # (`127.0.0.1:8000`) serve para rodar o serviço à mão no dev; dentro do
       # contêiner o endereço é o nome do serviço.
       ROTA_SOLVER_URL: ${ROTA_SOLVER_URL:-http://rota:8791}
+      # Pausa oficial do Mercos: default PAUSADO para `compose up`/`update.sh`
+      # não religar crons e coletor sem `MERCOS_PAUSADO=false` explícito.
+      MERCOS_PAUSADO: ${MERCOS_PAUSADO:-true}
     depends_on:
       srh:
         condition: service_started
@@ -312,6 +315,9 @@ services:
       # worker espera até 1h por ele (arquivo no volume), em vez de falhar
       # na hora; depois disso a sessão persiste e o cron não pede mais.
       MERCOS_CODIGO_ESPERA_MS: ${MERCOS_CODIGO_ESPERA_MS:-3600000}
+      # Pausa oficial: default PAUSADO; `update.sh`/`compose up` não religa o
+      # coletor sem `MERCOS_PAUSADO=false`. Volume/dados continuam intactos.
+      MERCOS_PAUSADO: ${MERCOS_PAUSADO:-true}
       MERCOS_STORAGE_STATE: /data/mercos/state.json
       MERCOS_CODIGO_FILE: /data/mercos/codigo.txt
     volumes:

@@ -1,0 +1,90 @@
+{
+  "depois-1440x900": {
+    "topo": {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "scrollHeight": 900,
+      "scrollY": 0,
+      "maxScrollJanela": 0,
+      "header": {
+        "top": 0,
+        "bottom": 56
+      },
+      "aside": {
+        "top": 0,
+        "bottom": 900,
+        "height": 900
+      },
+      "dock": {
+        "top": 0,
+        "bottom": 0
+      },
+      "main": {
+        "scrollHeight": 1675,
+        "clientHeight": 844,
+        "scrollTop": 0
+      }
+    },
+    "janelaAteOFim": {
+      "scrollY": 0,
+      "scrollTopDocumento": 0,
+      "headerTop": 0,
+      "asideTop": 0,
+      "asideBottom": 900
+    },
+    "fundo": {
+      "mainScrollTop": 831,
+      "mainNoFim": true,
+      "scrollY": 0,
+      "scrollTopDocumento": 0,
+      "headerTop": 0,
+      "asideTop": 0,
+      "asideBottom": 900,
+      "dockBottom": 0
+    }
+  },
+  "depois-390x844": {
+    "topo": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollHeight": 844,
+      "scrollY": 0,
+      "maxScrollJanela": 0,
+      "header": {
+        "top": 0,
+        "bottom": 56
+      },
+      "aside": {
+        "top": 0,
+        "bottom": 0,
+        "height": 0
+      },
+      "dock": {
+        "top": 787,
+        "bottom": 844
+      },
+      "main": {
+        "scrollHeight": 2599,
+        "clientHeight": 788,
+        "scrollTop": 0
+      }
+    },
+    "janelaAteOFim": {
+      "scrollY": 0,
+      "scrollTopDocumento": 0,
+      "headerTop": 0,
+      "asideTop": 0,
+      "asideBottom": 0
+    },
+    "fundo": {
+      "mainScrollTop": 1811,
+      "mainNoFim": true,
+      "scrollY": 0,
+      "scrollTopDocumento": 0,
+      "headerTop": 0,
+      "asideTop": 0,
+      "asideBottom": 0,
+      "dockBottom": 844
+    }
+  }
+}

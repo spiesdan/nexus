@@ -35,6 +35,7 @@ import {
 import { env } from "@/lib/env";
 import { alvoDe, classificarFalhaDeAlcance, type FalhaDeAlcance } from "@/lib/net/alcance";
 import { avaliarImportacaoParada, RUNS_LIDAS_NO_HEALTH } from "@/lib/mercos/importacao-parada";
+import { estadoDaPausaDoMercos, mercosPausado } from "@/lib/mercos/pausa";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,10 @@ type Check = {
   origem?: "env" | "derived" | "invalid";
   /** 8 hex de HMAC(pepper, "fingerprint") — para comparar app e worker. */
   fingerprint?: string;
+  /** Pausa oficial do Mercos (decisão do dono): estado nomeado, sem degradar. */
+  pausado?: boolean;
+  estado?: string;
+  motivo?: string;
 };
 
 const TIMEOUT_MS = 3_000;
@@ -298,6 +303,9 @@ function semAlvo(check: Check): Check {
  */
 async function checkImportacaoMercos(): Promise<Check> {
   const t0 = Date.now();
+  if (mercosPausado()) {
+    return { status: "ok", latency_ms: Date.now() - t0, ...estadoDaPausaDoMercos() };
+  }
   try {
     const admin = createAdminClient();
     const { data: ultima } = await admin
