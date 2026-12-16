@@ -14,6 +14,8 @@ import { audit } from "@/lib/audit";
 import { roleAtLeast } from "@/lib/auth/types";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { hashCpf, encryptCpfSql } from "@/lib/contacts/cpf";
+import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import { ressincronizarNomeDoContatoNasOrdens } from "@/lib/comercial/ressincronizar-nome-do-contato";
 import { pinoTravado } from "@/lib/rotas/geocodificacao-automatica";
 import {
   enfileirarGeocodificacaoDeContato,
@@ -694,6 +696,22 @@ export async function patchContactHandler(
   const contact = updated as Contact;
   const a = actorAuditPayload(ctx.actor);
   const fields = Object.keys(patch).filter((k) => k !== "updated_at");
+
+  // Nome do cadastro corrigido → pedidos ainda ABERTOS (sem nota viva) recebem
+  // o nome novo. Sem isto, o pedido ficava com o nome antigo/mascarado mesmo
+  // depois de o contato ser corrigido, e o snapshot ia para PDF e tela.
+  if (patch.name !== undefined || patch.display_name !== undefined || patch.fantasia !== undefined) {
+    try {
+      await ressincronizarNomeDoContatoNasOrdens(
+        supabase,
+        contact.organization_id,
+        contact.id,
+        nomeDeExibicao(contact),
+      );
+    } catch (erro) {
+      console.error("[contacts.patch] ressincronizar nome nos pedidos falhou", erro);
+    }
+  }
 
   /**
    * O par ANTES/DEPOIS dos campos que a L-06 nomeia.
