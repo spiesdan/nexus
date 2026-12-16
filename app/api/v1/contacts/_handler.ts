@@ -522,7 +522,7 @@ export async function patchContactHandler(
     // patch dele passou a ser MERGE (ver abaixo), e merge precisa do estado
     // anterior.
     .select(
-      "id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte",
+      "id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent, logradouro, numero_end, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, carteira_status, proxima_acao_em, proxima_acao_nota",
     )
     // ⚠️ A ORGANIZAÇÃO ENTRA NO FILTRO, não só no SELECT. Esta função é genérica
     // e roda também com service role (que bypassa RLS): sem o `eq`, o contato de
@@ -596,6 +596,11 @@ export async function patchContactHandler(
   if (input.limite_credito_cents !== undefined)
     patch.limite_credito_cents = input.limite_credito_cents;
   if (input.condicao_pagamento !== undefined) patch.condicao_pagamento = input.condicao_pagamento;
+  // Carteira de Clientes (0386): status rápido e próxima ação. Nulo limpa a
+  // próxima ação; o status é NOT NULL e o Zod só deixa passar o vocabulário.
+  if (input.carteira_status !== undefined) patch.carteira_status = input.carteira_status;
+  if (input.proxima_acao_em !== undefined) patch.proxima_acao_em = input.proxima_acao_em;
+  if (input.proxima_acao_nota !== undefined) patch.proxima_acao_nota = input.proxima_acao_nota;
   if (input.cnpj !== undefined) patch.cnpj = input.cnpj === "" ? null : input.cnpj;
   for (const campo of [
     "tipo_pessoa",
@@ -729,6 +734,15 @@ export async function patchContactHandler(
       sensiveis[`new_${campo}`] = patch[campo] ?? null;
     }
   }
+  // Carteira (0386): o antes/depois dos campos da Carteira entra no audit do
+  // contato; a mudança de status ganha também o código próprio abaixo, que a
+  // fila e o painel filtram sem varrer `contact.updated`.
+  for (const campo of ["carteira_status", "proxima_acao_em", "proxima_acao_nota"] as const) {
+    if (patch[campo] !== undefined && patch[campo] !== antes[campo]) {
+      sensiveis[`old_${campo}`] = antes[campo] ?? null;
+      sensiveis[`new_${campo}`] = patch[campo] ?? null;
+    }
+  }
   if (input.consent !== undefined) {
     sensiveis.consent_scopes = Object.keys(input.consent);
   }
@@ -774,6 +788,27 @@ export async function patchContactHandler(
     requestId: ctx.requestId,
     metadata: { ...a.metadataActor, fields, ...sensiveis },
   });
+
+  // Status rápido que realmente mudou tem código próprio: o lote e o PATCH
+  // passam pelo mesmo handler, então a trilha não depende da porta.
+  if (
+    input.carteira_status !== undefined &&
+    input.carteira_status !== (antes.carteira_status ?? null)
+  ) {
+    await audit({
+      action: "contact.carteira_status_changed",
+      actorUserId: a.actorUserId,
+      organizationId: contact.organization_id,
+      resourceType: "contact",
+      resourceId: contact.id,
+      requestId: ctx.requestId,
+      metadata: {
+        ...a.metadataActor,
+        old_carteira_status: (antes.carteira_status as string | null) ?? null,
+        new_carteira_status: input.carteira_status,
+      },
+    });
+  }
 
   // O cache geográfico do contato é refeito fora do request. A fila só grava
   // em `contacts`; o pino da entrega continua sendo o do destino.
