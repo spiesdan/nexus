@@ -13,10 +13,10 @@ import { requireRole } from "@/lib/auth/require-role";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import {
   contactCreateSchema,
-  contactListQuerySchema,
   validateRequest,
   type ContactCreate,
 } from "@/lib/schemas";
+import { lerQueryDeContatos } from "@/lib/contacts/carteira-leitura";
 import { createClient } from "@/lib/supabase/server";
 
 import { listContactsHandler, createContactHandler } from "./_handler";
@@ -36,24 +36,7 @@ async function get(req: NextRequest): Promise<Response> {
   }
 
   const url = new URL(req.url);
-  const qsParsed = contactListQuerySchema.safeParse({
-    search: url.searchParams.get("search") ?? undefined,
-    tag: url.searchParams.get("tag") ?? undefined,
-    source: url.searchParams.get("source") ?? undefined,
-    // Repetido (`?cidade=CANOINHAS&cidade=Canoinhas`): o seletor manda as
-    // variantes da cidade canônica para o `IN` do handler.
-    cidade: url.searchParams.getAll("cidade").length
-      ? url.searchParams.getAll("cidade")
-      : undefined,
-    uf: url.searchParams.get("uf") ?? undefined,
-    // Link da linha divergente do widget: contatos da cidade com UF diferente
-    // da resolvida (inclui os sem UF), nunca o `?uf=` genérico.
-    uf_divergente_de: url.searchParams.get("uf_divergente_de") ?? undefined,
-    cursor: url.searchParams.get("cursor") ?? undefined,
-    limit: url.searchParams.get("limit") ?? undefined,
-    order_by: url.searchParams.get("order_by") ?? undefined,
-    order_dir: url.searchParams.get("order_dir") ?? undefined,
-  });
+  const qsParsed = lerQueryDeContatos(url);
   if (!qsParsed.success) {
     return fail("validation_failed", "Query inválida.", 422, {
       details: qsParsed.error.flatten().fieldErrors as Record<string, unknown>,

@@ -36,17 +36,18 @@ describe("recontagem de rotas da API", () => {
 
   it("a contagem viva bate com o fim do delta no doc gerado", () => {
     expect(secao).toContain(`(${baseline.length} → ${agora.length})`);
-    // 419 → 449: aceite do motorista, checkout, orcamentos-parados, relatorio
-    // de gastos, a tela de colisoes do Mercos (0344) e o cron da reconciliação.
+    // 419 → 481: aceite do motorista, checkout, orcamentos-parados, relatorio
+    // de gastos, a tela de colisoes do Mercos (0344), o cron da reconciliação,
+    // o resumo da Carteira de Clientes (F1b-read) e a tentativa em lote (F1b-write-2).
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 1 (/atividades/bulk).
-    expect(agora.length - baseline.length).toBe(61);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 2 (carteira/resumo + atividades/bulk).
+    expect(agora.length - baseline.length).toBe(62);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + /atividades/bulk (57 + 8 + 1 = 66).
-    expect(novas).toHaveLength(66);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + atividades/bulk (57 + 8 + 2 = 67).
+    expect(novas).toHaveLength(67);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.

@@ -4005,6 +4005,7 @@ export type Database = {
           birthdate: string | null;
           blocked_at: string | null;
           blocked_reason: string | null;
+          carteira_status: string;
           cep: string | null;
           cidade: string | null;
           cnpj: string | null;
@@ -4040,6 +4041,8 @@ export type Database = {
           organization_id: string;
           phone_lookup_at: string | null;
           phone_number: string | null;
+          proxima_acao_em: string | null;
+          proxima_acao_nota: string | null;
           regime: string | null;
           source: string;
           source_metadata: NonNullable<Json>;
@@ -4058,6 +4061,7 @@ export type Database = {
           birthdate?: string | null;
           blocked_at?: string | null;
           blocked_reason?: string | null;
+          carteira_status?: string;
           cep?: string | null;
           cidade?: string | null;
           cnpj?: string | null;
@@ -4093,6 +4097,8 @@ export type Database = {
           organization_id: string;
           phone_lookup_at?: string | null;
           phone_number?: string | null;
+          proxima_acao_em?: string | null;
+          proxima_acao_nota?: string | null;
           regime?: string | null;
           source?: string;
           source_metadata?: NonNullable<Json>;
@@ -4111,6 +4117,7 @@ export type Database = {
           birthdate?: string | null;
           blocked_at?: string | null;
           blocked_reason?: string | null;
+          carteira_status?: string;
           cep?: string | null;
           cidade?: string | null;
           cnpj?: string | null;
@@ -4146,6 +4153,8 @@ export type Database = {
           organization_id?: string;
           phone_lookup_at?: string | null;
           phone_number?: string | null;
+          proxima_acao_em?: string | null;
+          proxima_acao_nota?: string | null;
           regime?: string | null;
           source?: string;
           source_metadata?: NonNullable<Json>;

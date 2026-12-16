@@ -100,9 +100,13 @@ function contatosDeTeste(): ContatoDaCarteira[] {
       phone_number: "+5542999990000",
       carteira_status: "contatado",
       ultima_tentativa: {
+        id: "tentativa-pr-1",
         tipo: "whatsapp",
         resultado: "Pediu retorno",
+        observacao: null,
         ocorrida_em: "2026-12-12T15:00:00.000Z",
+        created_at: "2026-12-12T15:00:00.000Z",
+        user_id: "user-1",
       },
       proxima_acao_em: isoLocal(-2),
       proxima_acao_nota: "Ligar de novo",

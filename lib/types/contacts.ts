@@ -39,6 +39,10 @@ export interface Contact {
   /** Crédito (0211). NULL = sem limite definido (não bloqueia). */
   limite_credito_cents: number | null;
   condicao_pagamento: string | null;
+  /** Carteira de Clientes (0386): status rápido e próxima ação agendada. */
+  carteira_status?: "nao_contatado" | "contatado" | "pedir_retorno" | null;
+  proxima_acao_em?: string | null;
+  proxima_acao_nota?: string | null;
   created_at: string;
   updated_at: string;
   last_activity_at: string | null;
@@ -52,6 +56,22 @@ export interface Contact {
     last_message_at: string | null;
     unread: number;
   };
+  /**
+   * Derivado (não é coluna): última tentativa registrada em commercial_activities
+   * e a próxima ação no formato que a Carteira consome. A lista enriquece em lote.
+   */
+  ultima_tentativa?: UltimaTentativa | null;
+  proxima_acao?: { em: string | null; nota: string | null } | null;
+}
+
+export interface UltimaTentativa {
+  id: string;
+  tipo: string;
+  resultado: string | null;
+  observacao: string | null;
+  ocorrida_em: string;
+  created_at: string | null;
+  user_id: string | null;
 }
 
 /**

@@ -36,6 +36,10 @@ type Registro = {
   in: Array<[string, unknown]>;
   /** Expressões de `or(...)`, como o filtro de revisão de UF. */
   or: string[];
+  contains: Array<[string, unknown]>;
+  lt: Array<[string, unknown]>;
+  gte: Array<[string, unknown]>;
+  range: Array<[number, number]>;
   insert: Record<string, unknown> | null;
 };
 
@@ -43,13 +47,27 @@ function stub(
   opts: {
     erro?: { code: string; message: string };
     linhas?: unknown[];
+    /** Linhas de `commercial_activities` (última tentativa na lista). */
+    atividades?: unknown[];
     /** Erro devolvido pelo UPDATE (depois do SELECT do existente). */
     erroPatch?: { code: string; message: string };
   } = {},
 ) {
   const consultas: Registro[] = [];
   const criar = (tabela: string) => {
-    const r: Registro = { tabela, eq: [], is: [], ilike: [], in: [], or: [], insert: null };
+    const r: Registro = {
+      tabela,
+      eq: [],
+      is: [],
+      ilike: [],
+      in: [],
+      or: [],
+      contains: [],
+      lt: [],
+      gte: [],
+      range: [],
+      insert: null,
+    };
     consultas.push(r);
     let atualizou = false;
     const b: Record<string, unknown> = {
@@ -74,6 +92,22 @@ function stub(
         r.or.push(expr);
         return b;
       },
+      contains: (c: string, v: unknown) => {
+        r.contains.push([c, v]);
+        return b;
+      },
+      lt: (c: string, v: unknown) => {
+        r.lt.push([c, v]);
+        return b;
+      },
+      gte: (c: string, v: unknown) => {
+        r.gte.push([c, v]);
+        return b;
+      },
+      range: (de: number, ate: number) => {
+        r.range.push([de, ate]);
+        return b;
+      },
       order: () => b,
       limit: () => b,
       insert: (linha: Record<string, unknown>) => {
@@ -92,7 +126,10 @@ function stub(
         error: atualizou ? (opts.erroPatch ?? null) : null,
       }),
       then: (resolve: (v: { data: unknown[]; error: null }) => unknown) =>
-        resolve({ data: opts.linhas ?? [], error: null }),
+        resolve({
+          data: tabela === "commercial_activities" ? (opts.atividades ?? []) : (opts.linhas ?? []),
+          error: null,
+        }),
     };
     return b;
   };
@@ -312,5 +349,178 @@ describe("patchContactHandler — conflito de dado único", () => {
     await expect(
       patchContactHandler(client as never, ctx, EXISTENTE.id, { bairro: "Centro" } as never),
     ).rejects.toMatchObject({ status: 500, code: "internal_error" });
+  });
+});
+
+describe("listContactsHandler — filtros da Carteira", () => {
+  it("carteira_status filtra pelo status e mantém organização/LGPD no mesmo WHERE", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, { carteira_status: "contatado" } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.eq).toContainEqual(["organization_id", ORG]);
+    expect(q?.is).toContainEqual(["is_merged_into", null]);
+    expect(q?.eq).toContainEqual(["is_anonymized", false]);
+    expect(q?.eq).toContainEqual(["carteira_status", "contatado"]);
+  });
+
+  it.each([
+    ["vencida", "vencida"],
+    ["atrasada", "vencida"],
+  ])("proxima_acao=%s vira janela vencida (antes do início de hoje)", async (entrada) => {
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, { proxima_acao: entrada } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.eq).toContainEqual(["organization_id", ORG]);
+    expect(q?.lt).toHaveLength(1);
+    expect(q?.lt[0]?.[0]).toBe("proxima_acao_em");
+    expect(Number.isNaN(Date.parse(String(q?.lt[0]?.[1])))).toBe(false);
+    expect(q?.is).not.toContainEqual(["proxima_acao_em", null]);
+    expect(q?.gte).toEqual([]);
+  });
+
+  it("proxima_acao=hoje usa a janela [início de hoje, início de amanhã) e nunca só um dos lados", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, { proxima_acao: "hoje" } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.gte).toHaveLength(1);
+    expect(q?.gte[0]?.[0]).toBe("proxima_acao_em");
+    expect(q?.lt).toHaveLength(1);
+    expect(q?.lt[0]?.[0]).toBe("proxima_acao_em");
+    const de = String(q?.gte[0]?.[1]);
+    const ate = String(q?.lt[0]?.[1]);
+    expect(Date.parse(de)).toBeLessThan(Date.parse(ate));
+    expect(Date.parse(ate) - Date.parse(de)).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it("proxima_acao=sem filtra agendamento nulo", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, { proxima_acao: "sem" } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.is).toContainEqual(["proxima_acao_em", null]);
+    expect(q?.lt).toEqual([]);
+    expect(q?.gte).toEqual([]);
+  });
+
+  it("sem_cidade=1 filtra contatos sem cidade OU sem UF e não some com a guarda de tenant", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+
+    await listContactsHandler(client as never, ctx, { sem_cidade: "1" } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.eq).toContainEqual(["organization_id", ORG]);
+    expect(q?.or).toContain("cidade.is.null,cidade.eq.,uf.is.null,uf.eq.");
+  });
+
+  it("Irati/PR e Irati/SC não se misturam: variantes IBGE + UF chegam juntas na consulta", async () => {
+    const { client, consultas } = stub({ linhas: [] });
+    const variantes = ["Irati", "IRATI"];
+
+    await listContactsHandler(client as never, ctx, {
+      cidade: variantes,
+      uf: "PR",
+      carteira_status: "pedir_retorno",
+    } as never);
+
+    const q = consultas.find((c) => c.tabela === "contacts");
+    expect(q?.in).toEqual([["cidade", variantes]]);
+    expect(q?.eq).toContainEqual(["uf", "PR"]);
+    expect(q?.eq).toContainEqual(["carteira_status", "pedir_retorno"]);
+  });
+});
+
+describe("listContactsHandler — enriquecimento da Carteira", () => {
+  const C1 = "c1111111-1111-4111-8111-111111111111";
+  const C2 = "c2222222-2222-4222-8222-222222222222";
+  const CONTATOS = [
+    {
+      id: C1,
+      name: "Cliente Um",
+      cidade: "Irati",
+      uf: "PR",
+      carteira_status: "contatado",
+      proxima_acao_em: "2026-12-16T12:00:00.000Z",
+      proxima_acao_nota: "Ligar de volta",
+    },
+    {
+      id: C2,
+      name: "Cliente Dois",
+      cidade: null,
+      uf: null,
+      carteira_status: "nao_contatado",
+      proxima_acao_em: null,
+      proxima_acao_nota: null,
+    },
+  ];
+  const ATIVIDADES = [
+    {
+      id: "a1",
+      contact_id: C1,
+      tipo: "ligacao",
+      resultado: "sem resposta",
+      observacao: "tentativa 2",
+      ocorrida_em: "2026-12-14T15:00:00.000Z",
+      created_at: "2026-12-14T15:01:00.000Z",
+      user_id: "u1",
+    },
+    {
+      id: "a2",
+      contact_id: C1,
+      tipo: "whatsapp",
+      resultado: "enviado",
+      observacao: null,
+      ocorrida_em: "2026-12-13T10:00:00.000Z",
+      created_at: "2026-12-13T10:01:00.000Z",
+      user_id: "u1",
+    },
+    {
+      id: "a3",
+      contact_id: C2,
+      tipo: "visita",
+      resultado: "pediu retorno",
+      observacao: null,
+      ocorrida_em: "2026-12-12T09:00:00.000Z",
+      created_at: "2026-12-12T09:01:00.000Z",
+      user_id: "u2",
+    },
+  ];
+
+  it("anexa a última tentativa e a próxima ação em UMA consulta em lote (sem N+1)", async () => {
+    const { client, consultas } = stub({ linhas: CONTATOS, atividades: ATIVIDADES });
+
+    const { contacts } = await listContactsHandler(client as never, ctx, {} as never);
+
+    expect(contacts[0]?.ultima_tentativa).toMatchObject({
+      id: "a1",
+      tipo: "ligacao",
+      resultado: "sem resposta",
+    });
+    expect(contacts[0]?.proxima_acao).toEqual({
+      em: "2026-12-16T12:00:00.000Z",
+      nota: "Ligar de volta",
+    });
+    expect(contacts[1]?.ultima_tentativa).toMatchObject({ id: "a3", tipo: "visita" });
+    expect(contacts[1]?.proxima_acao).toBeNull();
+
+    const consultasDeAtividades = consultas.filter((c) => c.tabela === "commercial_activities");
+    expect(consultasDeAtividades).toHaveLength(1);
+    expect(consultasDeAtividades[0]?.eq).toContainEqual(["organization_id", ORG]);
+    expect(consultasDeAtividades[0]?.in).toEqual([["contact_id", [C1, C2]]]);
+  });
+
+  it("página vazia não consulta atividades", async () => {
+    const { client, consultas } = stub({ linhas: [], atividades: ATIVIDADES });
+
+    const { contacts } = await listContactsHandler(client as never, ctx, {} as never);
+
+    expect(contacts).toEqual([]);
+    expect(consultas.some((c) => c.tabela === "commercial_activities")).toBe(false);
   });
 });
