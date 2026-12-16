@@ -32,7 +32,12 @@ test.fixme(
     const carga = await criarCargaEmRota(page, "FILA-OFF");
     await page.context().setOffline(true);
     await page.goto(`/app/expedicao/${carga.id}/motorista`);
-    await page.getByRole("button", { name: /Marcar como entregue/ }).first().click();
+    // Redesenho: a cabine abre a parada (T3) e o registro sai pelo primário.
+    await page.getByRole("button", { name: "Entregar", exact: true }).click();
+    await page
+      .getByTestId("tela-parada")
+      .getByRole("button", { name: /^Entregar/ })
+      .click();
     const pendentes = await page.evaluate(
       () => JSON.parse(localStorage.getItem("entregas-outbox-v1") ?? "[]") as unknown[],
     );
@@ -46,9 +51,10 @@ test.fixme(
     await loginComoAdmin(page, lerCreds());
     const carga = await criarCargaEmRota(page, "FILA-SYNC");
     await page.goto(`/app/expedicao/${carga.id}/motorista`);
-    await page.getByRole("button", { name: "Sincronizar" }).click();
+    await page.getByRole("button", { name: /Sem sinal · .* para enviar/ }).click();
+    await page.getByTestId("sheet-sync").getByRole("button", { name: "Enviar agora" }).click();
     await expect(
-      page.getByText(/aguardando envio \(sem internet\)/),
+      page.getByText(/Sem sinal · .* para enviar/),
     ).toHaveCount(0, { timeout: 30_000 });
   },
 );

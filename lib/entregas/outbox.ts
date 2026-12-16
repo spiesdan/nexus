@@ -157,16 +157,25 @@ export function salvarRotaLocal<T>(cargaId: string, rota: T, store?: ArmazenLoca
   }
 }
 
-export function lerRotaLocal<T>(cargaId: string, store?: ArmazenLocal | null): T | null {
+export function lerRotaLocalComHorario<T>(
+  cargaId: string,
+  store?: ArmazenLocal | null,
+): { rota: T; em: string | null } | null {
   const s = store ?? memoria();
   if (!s) return null;
   try {
     const cru = s.getItem(`${CHAVE_ROTA}:${cargaId}`);
     if (!cru) return null;
-    return (JSON.parse(cru) as { rota: T }).rota ?? null;
+    const lido = JSON.parse(cru) as { rota?: T; em?: string };
+    if (lido.rota == null) return null;
+    return { rota: lido.rota, em: typeof lido.em === "string" ? lido.em : null };
   } catch {
     return null;
   }
+}
+
+export function lerRotaLocal<T>(cargaId: string, store?: ArmazenLocal | null): T | null {
+  return lerRotaLocalComHorario<T>(cargaId, store)?.rota ?? null;
 }
 
 

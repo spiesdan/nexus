@@ -39,9 +39,9 @@ test("cabine 390: abas do workbench e modo motorista continuam utilizáveis", as
   await expect(page.getByTestId("gps-estado")).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/app/expedicao/${carga.id}/motorista`);
-  await expect(page.getByRole("button", { name: /Marcar como entregue|Entregue/ }).first()).toBeVisible(
-    { timeout: 30_000 },
-  );
+  await expect(
+    page.getByRole("button", { name: /^Entregar$|^Iniciar rota$/ }).first(),
+  ).toBeVisible({ timeout: 30_000 });
 
   const largura = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth,

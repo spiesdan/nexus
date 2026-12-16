@@ -64,15 +64,16 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
             no canto, sobre o mapa. Sessão sem saída é armadilha — e é a única
             coisa da casca antiga que o entregador realmente usava.
           */}
-          {(
+          {!naCabine && (
             <form action="/api/auth/signout" method="post" className="absolute top-3 right-3 z-30">
               <button
                 type="submit"
                 aria-label={t("Sair")}
                 title={t("Sair")}
-                className="grid h-10 w-10 place-items-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-lg backdrop-blur transition hover:text-text active:scale-95"
+                className="inline-flex h-12 min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-background/95 px-3 text-[14px] font-semibold text-text shadow-md backdrop-blur transition hover:text-text active:scale-95"
               >
-                <SignOut size={17} aria-hidden />
+                <SignOut size={18} aria-hidden />
+                <span>{t("Sair")}</span>
               </button>
             </form>
           )}

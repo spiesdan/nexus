@@ -35,10 +35,13 @@ describe("P1-5/6/7 — cabine do entregador", () => {
   });
 
   it("todo aviso de sincronização tem ação, com texto legível", () => {
+    // Redesenho: a faixa de pendência vive no cartão e abre o sheet de sync
+    // ("Enviar agora"), sem o antigo botão "Atualizar" nem texto < 12px.
     expect(motorista).toContain('data-testid="estado-sync"');
-    expect(motorista).toContain("atualizarRota()");
-    expect(motorista).toContain('t("Atualizar")');
+    expect(motorista).toContain('t("Enviar agora")');
+    expect(motorista).toContain('t("Tudo enviado")');
     expect(motorista).not.toContain("text-[11px]");
+    expect(motorista).not.toContain("text-[10px]");
   });
 });
 

@@ -12,16 +12,14 @@ const MOTORISTA = fs.readFileSync(
 /**
  * O MAPA DO PAINEL NÃO PODE COBRIR OS TEXTOS NO CELULAR.
  *
- * Medido em 390x844 com o componente real (`ModoMotorista`, `imersivo=false`):
- * o wrapper do mapa era `sticky top-0 z-10` em todos os tamanhos; ao rolar, o
- * mapa (24..362) cobria "Rota de hoje", "0/ 8 entregas" e o endereço da parada.
- * Em `lg+` o sticky continua igual (desktop preservado); abaixo de `lg` o mapa
- * entra no fluxo normal e rola junto com a página (`lg:sticky lg:top-0 lg:z-10`).
+ * O redesenho trocou o painel antigo (mapa sticky + cartões rolando) por uma
+ * cabine em cartão limitado; o `lg:sticky` fica só no wrapper da cabine não
+ * imersiva, nunca no mobile. A varredura extrai a classe do wrapper do mapa no
+ * ramo `imersivo ? ... : ...` e exige que qualquer sticky seja prefixado por
+ * `lg:`. Em `imersivo` o mapa continua `absolute inset-0` em tela cheia.
  */
 function wrapperDoMapaNoPainel(fonte: string): string {
-  const m = fonte.match(
-    /<div\s+className="([^"]+)"\s*>\s*\{mapa\("40dvh",\s*false\)\}\s*<\/div>/,
-  );
+  const m = fonte.match(/\?\s*"h-full w-full"\s*:\s*"([^"]+)"/);
   return m?.[1] ?? "";
 }
 
@@ -45,16 +43,13 @@ function stickySoEmLg(classe: string): boolean {
 describe("modo motorista — mapa do painel não cobre os textos no mobile", () => {
   it("o wrapper do mapa é sticky só a partir de lg", () => {
     const classe = wrapperDoMapaNoPainel(MOTORISTA);
-    expect(classe, "wrapper do mapa no bloco if (!imersivo) não encontrado").not.toBe("");
+    expect(classe, "wrapper do painel não imersivo não encontrado").not.toBe("");
     expect(stickySoEmLg(classe), `classes do wrapper: ${classe}`).toBe(true);
   });
 
   it("MUTAÇÃO: o wrapper antigo (`sticky top-0 z-10`) reprova", () => {
     const antigo = wrapperDoMapaNoPainel(
-      `      <div className="mx-auto max-w-xl space-y-3.5 pb-8">
-        <div className="sticky top-0 z-10">{mapa("40dvh", false)}</div>
-        {cartoes}
-      </div>`,
+      'const classes = imersivo ? "h-full w-full" : "sticky top-0 z-10";',
     );
     expect(antigo).toBe("sticky top-0 z-10");
     expect(stickySoEmLg(antigo)).toBe(false);

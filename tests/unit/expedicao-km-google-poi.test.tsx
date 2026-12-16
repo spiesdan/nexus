@@ -175,7 +175,7 @@ describe("carga 087 — KM no logradouro e ponto confirmado do Google (Lachovicz
     ).toBe(false);
 
     await renderizarMotorista(LACHOVICZ);
-    expect(screen.queryByText(/Endereço sem número/)).toBeNull();
+    expect(screen.queryByText(/Sem número · pino aproximado/)).toBeNull();
     expect(screen.queryByText(/rua aproximada/i)).toBeNull();
     const paradas = mapaProps.atual?.paradas as Array<Record<string, unknown>>;
     expect(paradas[0]?.situacaoNumero).toBe("km");
@@ -185,7 +185,7 @@ describe("carga 087 — KM no logradouro e ponto confirmado do Google (Lachovicz
   it("sem KM no logradouro e com fonte aproximada: o aviso legítimo continua aparecendo", async () => {
     const semNumero = { ...LACHOVICZ, logradouro: "Rua das Flores", endereco: "Rua das Flores, S/N", geo_fonte: "nominatim:rua" };
     await renderizarMotorista(semNumero);
-    expect(screen.getByText("Endereço sem número — o pino pode não ser a porta.")).toBeInTheDocument();
+    expect(screen.getByText(/Sem número · pino aproximado/)).toBeInTheDocument();
     expect(
       podeTentarDeNovo({
         numero: "S/N",
@@ -202,7 +202,7 @@ describe("carga 087 — KM no logradouro e ponto confirmado do Google (Lachovicz
     const casa = { ...LACHOVICZ, numero: "120", logradouro: "Rua das Flores", endereco: "Rua das Flores, 120", geo_fonte: "nominatim:numero" };
     expect(situacaoDoNumero("120", "Rua das Flores")).toBe("casa");
     await renderizarMotorista(casa);
-    expect(screen.queryByText(/Endereço sem número/)).toBeNull();
+    expect(screen.queryByText(/Sem número · pino aproximado/)).toBeNull();
     const paradas = mapaProps.atual?.paradas as Array<Record<string, unknown>>;
     expect(paradas[0]?.situacaoNumero).toBe("casa");
     expect(paradas[0]?.semNumero).toBe(false);

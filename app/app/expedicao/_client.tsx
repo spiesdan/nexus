@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { carregarOutbox } from "@/lib/entregas/outbox";
 import { chaveDeBusca } from "@/lib/expedicao/buscar-embarcavel";
 import {
   diasDeMontagemParada,
@@ -32,6 +33,7 @@ import {
 import { chaveDoDia } from "@/lib/tempo/dia";
 import {
   ArrowRight,
+  ArrowsClockwise,
   CaretDown,
   CheckCircle,
   FileText,
@@ -197,8 +199,23 @@ export function ExpedicaoClient({
   const [filtroVeiculo, setFiltroVeiculo] = React.useState("");
   const [filtroMotorista, setFiltroMotorista] = React.useState("");
   const [historicoAberto, setHistoricoAberto] = React.useState(false);
+  const [onlineLista, setOnlineLista] = React.useState(true);
+  const [pendentesLista, setPendentesLista] = React.useState(0);
   const [gruposAbertos, setGruposAbertos] = React.useState<Record<string, boolean>>({});
   const [concluindoId, setConcluindoId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const atualizar = () => {
+      setOnlineLista(typeof navigator !== "undefined" ? navigator.onLine : true);
+      setPendentesLista(carregarOutbox().length);
+    };
+    atualizar();
+    window.addEventListener("online", atualizar);
+    window.addEventListener("offline", atualizar);
+    return () => {
+      window.removeEventListener("online", atualizar);
+      window.removeEventListener("offline", atualizar);
+    };
+  }, []);
 
   // ── Situação ──────────────────────────────────────────────────────────────
   const porStatus = React.useMemo(
@@ -334,48 +351,91 @@ export function ExpedicaoClient({
      filtros, sem doca — cada número que não é a carga dele é ruído no celular
      em movimento. O cartão abre a cabine (mapa), não a ficha da carga. */
   if (motorista) {
-    // ── O ENTREGADOR ESCOLHE A CARGA ──────────────────────────────────────
-    //
-    // Carga liberada pelo escritório nasce `montando` ("pronta para sair") e
-    // só vira `em_rota` quando o motorista aperta "Iniciar rota" na cabine.
-    // Listar apenas `em_rota` escondia justamente a carga que ele deveria
-    // começar — e ele não tinha como escolher entre duas.
-    const disponiveis = [...porStatus.emRota, ...porStatus.montando].sort(
-      (a, b) => b.numero - a.numero,
-    );
+    // ── O ENTREGADOR ESCOLHE A CARGA (T0 do redesenho) ────────────────────
+    const disponiveis = [
+      ...[...porStatus.emRota].sort((a, b) => b.numero - a.numero),
+      ...[...porStatus.montando].sort((a, b) => b.numero - a.numero),
+    ];
+    const emRota = disponiveis.filter((c) => c.status === "em_rota").length;
+    const montando = disponiveis.filter((c) => c.status === "montando").length;
 
     return (
-      <div className="min-h-full bg-gradient-to-b from-accent-soft/50 via-background to-background pb-8">
-        <header className="px-5 pt-7 pb-4">
-          <p className="text-[10px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-            {t("Entrega")}
+      <div
+        className="min-h-full pb-8"
+        style={{ background: "var(--driver-bg)", color: "var(--driver-text)" }}
+        data-testid="minhas-entregas"
+      >
+        <header
+          className="px-4 pt-7 pb-4 pr-20"
+          style={{ paddingTop: "max(1.5rem, env(safe-area-inset-top))" }}
+        >
+          <p
+            className="text-[12px] font-semibold tracking-[0.16em] uppercase"
+            style={{ color: "var(--driver-muted)" }}
+          >
+            {t("Expedição")}
           </p>
-          <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight text-text">
-            {textos.titulo}
+          <h1 className="mt-1 text-[30px] leading-none font-bold tracking-tight">
+            {t("Minhas entregas")}
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-[15px] leading-snug" style={{ color: "var(--driver-muted)" }}>
             {disponiveis.length === 0
               ? t("Nenhuma carga liberada agora.")
               : disponiveis.length === 1
-                ? t("1 carga liberada para você")
-                : `${disponiveis.length} ${t("cargas liberadas para você")}`}
+                ? `${t("Cargas liberadas")} · 1`
+                : `${t("Cargas liberadas")} · ${disponiveis.length}`}
+            {disponiveis.length > 0
+              ? ` · ${emRota} ${emRota === 1 ? t("na rua") : t("na rua")} · ${montando} ${
+                  montando === 1 ? t("pronta para sair") : t("prontas para sair")
+                }`
+              : ""}
           </p>
+          {!onlineLista || pendentesLista > 0 ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
+              style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}
+            >
+              <Warning size={16} aria-hidden />
+              {pendentesLista > 0
+                ? `${t("Sem sinal")} · ${pendentesLista} ${
+                    pendentesLista === 1 ? t("entrega para enviar") : t("entregas para enviar")
+                  }`
+                : t("Sem sinal")}
+            </p>
+          ) : null}
         </header>
 
         {disponiveis.length === 0 ? (
-          <div className="mx-4 rounded-3xl border border-dashed border-border bg-surface/60 px-5 py-10 text-center">
-            <Truck className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden />
-            <p className="mt-3 text-sm font-medium text-text">{t("Nada na rua agora.")}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
+          <div
+            className="mx-4 rounded-[24px] border border-dashed px-5 py-10 text-center"
+            style={{ borderColor: "var(--driver-border-strong)", background: "var(--driver-surface)" }}
+          >
+            <Truck
+              className="mx-auto h-10 w-10"
+              style={{ color: "var(--driver-muted)" }}
+              aria-hidden
+            />
+            <p className="mt-3 text-[18px] font-bold">{t("Nada na rua agora.")}</p>
+            <p className="mt-1 text-[15px]" style={{ color: "var(--driver-muted)" }}>
               {t("Quando o escritório liberar uma carga, ela aparece aqui.")}
             </p>
+            <button
+              type="button"
+              className="mt-4 inline-flex h-12 min-h-12 items-center justify-center gap-2 rounded-[14px] border px-4 text-[15px] font-semibold"
+              style={{
+                borderColor: "var(--driver-border-strong)",
+                color: "var(--driver-text)",
+                background: "var(--driver-surface)",
+              }}
+              onClick={() => router.refresh()}
+            >
+              <ArrowsClockwise size={18} aria-hidden /> {t("Atualizar")}
+            </button>
           </div>
         ) : (
           <div className="space-y-3 px-4">
-            {/* P1-8: o seletor da carga do entregador fazia o
-                mesmo que os cartões abaixo (mesmo href) e exigia DOIS toques
-                numa mão, no meio da rua. Um lugar só: o cartão grande. */}
-
             {disponiveis.map((c) => {
               const pr = progresso[c.id] ?? {
                 total: 0,
@@ -389,65 +449,111 @@ export function ExpedicaoClient({
               const feitas = pr.entregues + pr.devolvidos;
               const pct = pr.total > 0 ? Math.round((feitas / pr.total) * 100) : 0;
               const naRua = c.status === "em_rota";
+              const faltam = Math.max(0, pr.total - feitas);
               return (
-                <Link
+                <article
                   key={c.id}
-                  href={`/app/expedicao/${c.id}/motorista`}
-                  className="group block rounded-3xl border border-border bg-surface p-4 shadow-xs transition active:scale-[0.99]"
-                  data-testid={`carga-linha-${c.numero}`}
+                  className="rounded-[20px] border p-4"
+                  style={{
+                    background: "var(--driver-surface)",
+                    borderColor: naRua ? "var(--driver-ok-text)" : "var(--driver-border)",
+                  }}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                      <p
+                        className="text-[12px] font-semibold tracking-[0.14em] uppercase"
+                        style={{ color: "var(--driver-muted)" }}
+                      >
                         {t("Carga")}
                       </p>
-                      <p className="text-[32px] leading-none font-semibold tracking-tight text-text tabular-nums">
+                      <p className="text-[34px] leading-none font-bold tracking-tight tabular-nums">
                         {String(c.numero).padStart(3, "0")}
                       </p>
                     </div>
-                    <Badge variant={naRua ? "success" : "info"} className="mt-0.5 shrink-0">
+                    <span
+                      className="mt-0.5 inline-flex min-h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold"
+                      style={
+                        naRua
+                          ? { background: "var(--driver-ok-bg)", color: "var(--driver-ok-text)" }
+                          : { background: "var(--driver-accent-soft)", color: "var(--driver-accent-ink)" }
+                      }
+                    >
                       {naRua ? t("Na rua") : t("Pronta para sair")}
-                    </Badge>
+                    </span>
                   </div>
 
-                  <p className="mt-2 truncate text-sm font-medium text-text">
+                  <p className="mt-2 text-[15px] font-medium break-words">
                     {[c.placa, c.veiculo_tipo, c.motorista_nome].filter(Boolean).join(" · ") ||
                       t("Sem veículo ou motorista definido")}
                   </p>
-                  {pr.cidades.length > 0 && (
-                    <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                      <MapPin size={12} aria-hidden className="shrink-0" />
-                      <span className="truncate">{pr.cidades.join(" · ")}</span>
+                  {pr.cidades.length > 0 ? (
+                    <p
+                      className="mt-0.5 flex items-start gap-1 text-[14px] leading-snug"
+                      style={{ color: "var(--driver-muted)" }}
+                    >
+                      <MapPin size={15} aria-hidden className="mt-0.5 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        {pr.cidades.join(" · ")} · {pr.total}{" "}
+                        {pr.total === 1 ? t("parada") : t("paradas")}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-[14px]" style={{ color: "var(--driver-muted)" }}>
+                      {pr.total} {pr.total === 1 ? t("parada") : t("paradas")}
                     </p>
                   )}
 
                   <div className="mt-3 flex items-center gap-2.5">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-1.5 flex-1 overflow-hidden rounded-full"
+                      style={{ background: "var(--driver-border)" }}
+                    >
                       <div
-                        className={cn(
-                          "h-full rounded-full transition-[width]",
-                          naRua ? "bg-success" : "bg-accent",
-                        )}
-                        style={{ width: `${pct}%` }}
+                        className="h-full rounded-full transition-[width]"
+                        style={{
+                          width: `${pct}%`,
+                          background: naRua ? "var(--driver-primary)" : "var(--driver-accent)",
+                        }}
                       />
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    <span
+                      className="shrink-0 text-[13px] font-semibold tabular-nums"
+                      style={{ color: "var(--driver-muted)" }}
+                    >
                       {feitas}/{pr.total}
                     </span>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {pr.total - feitas === 1
+                  <p className="mt-2 text-[14px]" style={{ color: "var(--driver-muted)" }}>
+                    {faltam === 0
+                      ? t("Todas as paradas com desfecho")
+                      : faltam === 1
                         ? t("1 parada pela frente")
-                        : `${Math.max(0, pr.total - feitas)} ${t("paradas pela frente")}`}
-                    </span>
-                    <span className="flex items-center gap-1 text-sm font-medium text-accent-ink">
-                      {t("Abrir rota")}
-                      <ArrowRight size={15} aria-hidden />
-                    </span>
-                  </div>
-                </Link>
+                        : `${faltam} ${t("paradas pela frente")}`}
+                  </p>
+
+                  <Link
+                    href={`/app/expedicao/${c.id}/motorista`}
+                    data-testid={`carga-linha-${c.numero}`}
+                    className={cn(
+                      "mt-3 flex w-full items-center justify-center gap-2 rounded-[16px] text-[16px] font-semibold",
+                      naRua ? "h-[52px]" : "h-12",
+                    )}
+                    style={
+                      naRua
+                        ? { background: "var(--driver-accent)", color: "var(--driver-accent-fg)" }
+                        : {
+                            border: "1.5px solid var(--driver-accent-ink)",
+                            color: "var(--driver-accent-ink)",
+                            background: "var(--driver-surface)",
+                          }
+                    }
+                  >
+                    {naRua ? t("Continuar rota") : t("Ver carga e iniciar rota")}
+                    <ArrowRight size={18} aria-hidden />
+                  </Link>
+                </article>
               );
             })}
           </div>
