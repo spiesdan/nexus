@@ -11,6 +11,7 @@ import {
   ultimaCompraComItens,
 } from "@/lib/comercial/cliente-360";
 import { relogioNoFuso } from "@/lib/venda-automatica/janela";
+import { destinoVoltarSeguro, hrefDoDetalheDoContato } from "@/lib/contacts/url-da-lista";
 import { ContactDetailClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function ContactDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ compras?: string }>;
+  searchParams: Promise<{ compras?: string; voltar?: string }>;
 }) {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
@@ -57,7 +58,9 @@ export default async function ContactDetailPage({
   const financeiro = await totalPagoDoContato(supabase, activeOrg.orgId, id);
   const ultimaCompra = await ultimaCompraComItens(supabase, activeOrg.orgId, id);
   const recorrentes = await produtosRecorrentes(supabase, activeOrg.orgId, id, { limite: 3 });
-  const paginaPedida = Math.max(1, Number((await searchParams).compras ?? 1) || 1);
+  const busca = await searchParams;
+  const voltar = destinoVoltarSeguro(busca.voltar);
+  const paginaPedida = Math.max(1, Number(busca.compras ?? 1) || 1);
   // O total vem de uma contagem SEM range: a consulta da página 99 não conta e
   // normalizar com o total dela daria sempre 1.
   const totalCompras = await contarComprasValidasDoContato(supabase, activeOrg.orgId, id);
@@ -67,7 +70,7 @@ export default async function ContactDetailPage({
     limite: 5,
   });
   if (paginaCompras !== paginaPedida) {
-    redirect(`/app/contacts/${id}?compras=${paginaCompras}`);
+    redirect(hrefDoDetalheDoContato(id, { compras: paginaCompras, voltar }));
   }
   const compras = await comprasValidasDoContato(supabase, activeOrg.orgId, id, {
     pagina: paginaCompras,
@@ -79,6 +82,7 @@ export default async function ContactDetailPage({
   return (
     <ContactDetailClient
       contactId={id}
+      voltarHref={voltar}
       visaoComercial={{
         historico,
         financeiro,
