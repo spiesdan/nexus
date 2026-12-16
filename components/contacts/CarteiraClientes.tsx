@@ -104,7 +104,7 @@ function contagemDeStatus(n: number, singular: string, plural: string): string {
 function BadgeStatus({ status, t }: { status: CarteiraStatus; t: Traduzir }) {
   const Icone = STATUS_ICONE[status];
   return (
-    <Badge variant={CARTEIRA_STATUS_BADGE[status]} className="w-fit shrink-0">
+    <Badge variant={CARTEIRA_STATUS_BADGE[status]} className="w-fit shrink-0 whitespace-nowrap">
       <Icone size={12} weight="bold" aria-hidden />
       <span>{t(CARTEIRA_STATUS_LABEL[status])}</span>
     </Badge>
@@ -292,10 +292,10 @@ function TabelaDeContatos({
             </>
           ) : (
             <>
-              <col className="w-[27%]" />
-              <col className="w-[11%]" />
+              <col className="w-[26%]" />
+              <col className="w-[10%]" />
               <col className="w-[12%]" />
-              <col className="w-[12%]" />
+              <col className="w-[14%]" />
               <col className="w-[18%]" />
               <col className="w-[13%]" />
               <col className="w-[7%]" />
@@ -827,8 +827,8 @@ export function CarteiraClientes({
         <>
           {atualizando ? (
             <div className="relative space-y-1" role="status" aria-live="polite">
-              <div className="h-0.5 w-full overflow-hidden rounded bg-muted" aria-hidden>
-                <div className="h-full w-1/3 animate-pulse rounded bg-primary motion-reduce:animate-none" />
+              <div className="h-0.5 w-full overflow-hidden rounded-md bg-muted" aria-hidden>
+                <div className="h-full w-1/3 animate-pulse rounded-md bg-primary motion-reduce:animate-none" />
               </div>
               <span className="sr-only">{t("Atualizando lista…")}</span>
             </div>
