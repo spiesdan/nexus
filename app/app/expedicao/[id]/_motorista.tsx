@@ -33,7 +33,7 @@ import {
 import { podeRegistrarDesfecho } from "@/lib/entregas/desfecho-com-endereco";
 import { linksDeNavegacao } from "@/lib/entregas/navegacao-externa";
 import { numeroDoPedido } from "@/lib/format/moeda";
-import { situacaoDoNumero } from "@/lib/rotas/entradas";
+import { pinoEhDaPorta, situacaoDoNumero } from "@/lib/rotas/entradas";
 import { formatarDistancia, formatarDuracao, haversineM, ordemCompleta } from "@/lib/rotas/roteamento";
 import {
   MOTIVOS_DEVOLUCAO,
@@ -684,6 +684,7 @@ export function ModoMotorista({
         : p.chave === proxima?.chave
           ? "proxima"
           : "pendente";
+    const situacaoNumero = situacaoDoNumero(p.numero, p.logradouro ?? p.endereco);
     return {
       chave: p.chave,
       cliente: p.cliente,
@@ -695,7 +696,11 @@ export function ModoMotorista({
       ordem: i + 1,
       estado,
       entrada: p.entrada ? { referencia: p.entrada.referencia, confirmacoes: p.entrada.confirmacoes } : null,
-      semNumero: situacaoDoNumero(p.numero) === "sem_numero",
+      situacaoNumero,
+      semNumero:
+        !p.entrada &&
+        !pinoEhDaPorta(p) &&
+        situacaoNumero === "sem_numero",
       pedidos: p.pedidos.map((x) => ({
         order_id: x.order_id,
         numero: x.numero,
@@ -805,7 +810,9 @@ export function ModoMotorista({
                       </p>
                     </div>
                   ) : (
-                    situacaoDoNumero(parada.numero) === "sem_numero" && (
+                    !pinoEhDaPorta(parada) &&
+                    situacaoDoNumero(parada.numero, parada.logradouro ?? parada.endereco) ===
+                      "sem_numero" && (
                       <p className="rounded-xl bg-warning-bg px-3 py-2 text-xs text-warning-fg">
                         {t("Endereço sem número — o pino pode não ser a porta.")}
                       </p>
@@ -1118,11 +1125,14 @@ export function ModoMotorista({
                   <span>{proxima.entrada.referencia}</span>
                 </p>
               )}
-              {!proxima.entrada && situacaoDoNumero(proxima.numero) === "sem_numero" && (
-                <p className="mt-1 text-xs text-warning-fg">
-                  {t("Endereço sem número — o pino pode não ser a porta.")}
-                </p>
-              )}
+              {!proxima.entrada &&
+                !pinoEhDaPorta(proxima) &&
+                situacaoDoNumero(proxima.numero, proxima.logradouro ?? proxima.endereco) ===
+                  "sem_numero" && (
+                  <p className="mt-1 text-xs text-warning-fg">
+                    {t("Endereço sem número — o pino pode não ser a porta.")}
+                  </p>
+                )}
               {proxima.fone && (
                 <a
                   href={`tel:${proxima.fone.replace(/[^\d+]/g, "")}`}
