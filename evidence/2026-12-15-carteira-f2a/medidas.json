@@ -1,0 +1,210 @@
+{
+  "390": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "body": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "main": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "scrollHeight": 2204,
+      "clientHeight": 788
+    },
+    "documento": {
+      "scrollHeight": 844,
+      "windowScrollY": 0
+    },
+    "tabelaDesktopVisivel": false,
+    "tabelaCompactaVisivel": false,
+    "cardsVisiveis": true,
+    "h1": "Carteira de Clientes",
+    "grupos": [
+      "Irati/PR · 3 clientes",
+      "Irati/SC · 1 cliente",
+      "Sem cidade/UF · 1 cliente"
+    ],
+    "contagem": "5 clientes"
+  },
+  "1440": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "body": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "main": {
+      "scrollWidth": 1200,
+      "clientWidth": 1200,
+      "scrollHeight": 1000,
+      "clientHeight": 844
+    },
+    "documento": {
+      "scrollHeight": 900,
+      "windowScrollY": 0
+    },
+    "tabelaDesktopVisivel": true,
+    "tabelaCompactaVisivel": false,
+    "cardsVisiveis": false,
+    "h1": "Carteira de Clientes",
+    "grupos": [
+      "Irati/PR · 3 clientes",
+      "Irati/SC · 1 cliente",
+      "Sem cidade/UF · 1 cliente"
+    ],
+    "contagem": "5 clientes"
+  },
+  "filtro1440": {
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "html": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "body": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "main": {
+      "scrollWidth": 1200,
+      "clientWidth": 1200,
+      "scrollHeight": 844,
+      "clientHeight": 844
+    },
+    "documento": {
+      "scrollHeight": 900,
+      "windowScrollY": 0
+    },
+    "tabelaDesktopVisivel": true,
+    "tabelaCompactaVisivel": false,
+    "cardsVisiveis": false,
+    "h1": "Carteira de Clientes",
+    "grupos": [
+      "Irati/PR · 1 cliente"
+    ],
+    "contagem": "1 cliente",
+    "url": "http://localhost:3017/app/contacts/carteira?cidade=Irati%2FPR&uf=PR&status=contatado"
+  },
+  "filtro390": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "body": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "main": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "scrollHeight": 956,
+      "clientHeight": 788
+    },
+    "documento": {
+      "scrollHeight": 844,
+      "windowScrollY": 0
+    },
+    "tabelaDesktopVisivel": false,
+    "tabelaCompactaVisivel": false,
+    "cardsVisiveis": true,
+    "h1": "Carteira de Clientes",
+    "grupos": [
+      "Irati/PR · 1 cliente"
+    ],
+    "contagem": "1 cliente",
+    "url": "http://localhost:3017/app/contacts/carteira?cidade=Irati%2FPR&uf=PR&status=contatado"
+  },
+  "hasMore390": {
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "html": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "body": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "main": {
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "documento": {
+      "scrollHeight": 844,
+      "windowScrollY": 0
+    },
+    "folgaDock": {
+      "height": 96,
+      "top": 748,
+      "bottom": 844
+    },
+    "contagem": "Mostrando 25 de 26 clientes",
+    "scroll": {
+      "scrollTop": 7142,
+      "scrollHeight": 7930,
+      "clientHeight": 788,
+      "noMaximo": true
+    },
+    "hitBotao": {
+      "alvo": "Carregar mais",
+      "rect": {
+        "top": 688,
+        "bottom": 732,
+        "left": 24,
+        "right": 366
+      },
+      "centro": {
+        "x": 195,
+        "y": 710
+      },
+      "topoNoCentro": "button \"Carregar mais\"",
+      "atingeAlvo": true,
+      "dock": {
+        "top": 787,
+        "bottom": 844
+      },
+      "sobrepoeDock": false
+    },
+    "hitUltimo": {
+      "alvo": "Abrir ficha de Cliente 25",
+      "rect": {
+        "top": 615,
+        "bottom": 659,
+        "left": 37,
+        "right": 353
+      },
+      "centro": {
+        "x": 195,
+        "y": 637
+      },
+      "topoNoCentro": "span \"Abrir ficha\"",
+      "atingeAlvo": true,
+      "dock": {
+        "top": 787,
+        "bottom": 844
+      },
+      "sobrepoeDock": false
+    }
+  }
+}
