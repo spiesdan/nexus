@@ -692,7 +692,7 @@ export function ModoMotorista({
       ordem: i + 1,
       estado,
       entrada: p.entrada ? { referencia: p.entrada.referencia, confirmacoes: p.entrada.confirmacoes } : null,
-      semNumero: situacaoDoNumero(p.numero) === "sem_numero",
+      semNumero: situacaoDoNumero(p.numero, p.endereco) === "sem_numero",
       pedidos: p.pedidos.map((x) => ({
         order_id: x.order_id,
         numero: x.numero,
@@ -802,7 +802,7 @@ export function ModoMotorista({
                       </p>
                     </div>
                   ) : (
-                    situacaoDoNumero(parada.numero) === "sem_numero" && (
+                    situacaoDoNumero(parada.numero, parada.endereco) === "sem_numero" && (
                       <p className="rounded-xl bg-warning-bg px-3 py-2 text-xs text-warning-fg">
                         {t("Endereço sem número — o pino pode não ser a porta.")}
                       </p>
@@ -1115,7 +1115,7 @@ export function ModoMotorista({
                   <span>{proxima.entrada.referencia}</span>
                 </p>
               )}
-              {!proxima.entrada && situacaoDoNumero(proxima.numero) === "sem_numero" && (
+              {!proxima.entrada && situacaoDoNumero(proxima.numero, proxima.endereco) === "sem_numero" && (
                 <p className="mt-1 text-xs text-warning-fg">
                   {t("Endereço sem número — o pino pode não ser a porta.")}
                 </p>

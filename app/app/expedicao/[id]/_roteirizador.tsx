@@ -729,7 +729,7 @@ export function Roteirizador({
         : null,
       // O selo é do CADASTRO e some quando a entrada já foi marcada: o
       // número continua não existindo, mas a pergunta já foi respondida.
-      semNumero: !entradaMarcada(p) && situacaoDoNumero(p.numero) === "sem_numero",
+      semNumero: !entradaMarcada(p) && situacaoDoNumero(p.numero, p.endereco) === "sem_numero",
     };
   });
 
@@ -1903,7 +1903,7 @@ export function Roteirizador({
                 ) : null}
                 {paradaDaVez.contact_id &&
                 (paradaDaVez.geo_status !== "ok" || pinoAproximado(paradaDaVez.geo_fonte)) &&
-                situacaoDoNumero(paradaDaVez.numero) !== "sem_numero" ? (
+                situacaoDoNumero(paradaDaVez.numero, paradaDaVez.endereco) !== "sem_numero" ? (
                   <Button
                     size="sm"
                     variant="ghost"

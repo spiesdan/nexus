@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   FONTE_MANUAL,
+  FONTE_POI_GOOGLE,
   chaveDoEndereco,
   precisaDeEntrada,
   pinoEhDaPorta,
@@ -30,9 +31,23 @@ describe("situacaoDoNumero", () => {
     expect(situacaoDoNumero("km 12, sentido norte")).toBe("km");
   });
 
+  it("S/N ou vazio com KM no logradouro/endereço é marco de km, não sem número", () => {
+    expect(situacaoDoNumero("S/N", "KM 264 DA ROD BR 373")).toBe("km");
+    expect(situacaoDoNumero("S/N", "Rua Marginal, S/N, S/N, KM 264 DA ROD BR 373")).toBe("km");
+    expect(situacaoDoNumero("", "Estrada do Cerne, km 12")).toBe("km");
+    expect(situacaoDoNumero(null, "RODOVIA BR 373 KM 264")).toBe("km");
+  });
+
+  it("S/N sem KM no logradouro continua sem número (regressão)", () => {
+    expect(situacaoDoNumero("S/N")).toBe("sem_numero");
+    expect(situacaoDoNumero("S/N", "Rua das Flores")).toBe("sem_numero");
+    expect(situacaoDoNumero("S/N", "KM sem número de marco")).toBe("sem_numero");
+  });
+
   it("'km' no meio de um número de casa não vira marco", () => {
     // "12 KM" é digitação de quem mora em rodovia, mas "120" é casa.
     expect(situacaoDoNumero("120")).toBe("casa");
+    expect(situacaoDoNumero("484", "Rua KM 12")).toBe("casa");
   });
 });
 
@@ -101,6 +116,12 @@ describe("pinoEhDaPorta", () => {
     expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: FONTE_MANUAL })).toBe(true);
   });
 
+  it("ponto confirmado de mapa/POI do Google é a porta", () => {
+    expect(FONTE_POI_GOOGLE).toBe("google:poi");
+    expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: FONTE_POI_GOOGLE })).toBe(true);
+    expect(pinoEhDaPorta({ geo_status: "pendente", geo_fonte: FONTE_POI_GOOGLE })).toBe(false);
+  });
+
   it("rua, bairro e cidade NÃO são a porta", () => {
     for (const fonte of ["nominatim:rua", "nominatim:bairro", "nominatim:cidade", null]) {
       expect(pinoEhDaPorta({ geo_status: "ok", geo_fonte: fonte })).toBe(false);
@@ -137,6 +158,12 @@ describe("precisaDeEntrada", () => {
 
   it("pino manual anterior à 0311 não precisa — alguém já disse onde é", () => {
     expect(precisaDeEntrada({ numero: "S/N", geo_status: "ok", geo_fonte: FONTE_MANUAL })).toBe(false);
+  });
+
+  it("ponto confirmado do Google (google:poi) não precisa — é a porta", () => {
+    expect(
+      precisaDeEntrada({ numero: "S/N", geo_status: "ok", geo_fonte: FONTE_POI_GOOGLE }),
+    ).toBe(false);
   });
 
   it("pino pendente precisa — sem coordenada não há entrega", () => {

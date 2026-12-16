@@ -41,6 +41,14 @@ export const FONTE_NUMERO = "nominatim:numero";
  */
 export const FONTE_CNEFE = "cnefe";
 
+/**
+ * Ponto confirmado por ficha/POI do Google Maps (texto livre, sem constraint).
+ * É um ponto de mapa confirmado por quem conhece o local — a mesma classe de
+ * `manual`/`entrada` para a régua de "pino é a porta", e não é sobrescrito por
+ * geocodificação automática.
+ */
+export const FONTE_POI_GOOGLE = "google:poi";
+
 export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
 
 /**
@@ -51,12 +59,24 @@ export type SituacaoDoNumero = "casa" | "km" | "sem_numero";
  * existe para a tela poder dizer "marco de km" em vez de "sem número" — e para
  * ninguém prometer ao operador que um geocode por texto livre vai achar o km.
  *
- * `S/N`, vazio e qualquer coisa sem dígito são `sem_numero`.
+ * Quando o campo `numero` é `S/N`/vazio, o `logradouro` (ou a linha completa
+ * do endereço) ainda pode trazer o marco: "Rua Marginal, S/N, S/N, KM 264 DA
+ * ROD BR 373" é um endereço de rodovia localizável pelo KM, não "sem número".
+ * Só o número sem dígito consulta o logradouro — número de casa ("484") nunca
+ * vira marco de km por causa de um "KM" no nome da rua.
+ *
+ * `S/N`, vazio e qualquer coisa sem dígito (sem KM no logradouro) são
+ * `sem_numero`.
  */
-export function situacaoDoNumero(numero: string | null | undefined): SituacaoDoNumero {
+export function situacaoDoNumero(
+  numero: string | null | undefined,
+  logradouro?: string | null,
+): SituacaoDoNumero {
   const v = (numero ?? "").trim().toUpperCase();
   if (/^KM\b/.test(v)) return "km";
-  return /\d/.test(v) ? "casa" : "sem_numero";
+  if (/\d/.test(v)) return "casa";
+  if (/\bKM\s*\d/i.test(logradouro ?? "")) return "km";
+  return "sem_numero";
 }
 
 /**
@@ -134,7 +154,8 @@ export interface ParadaParaAviso {
 
 /**
  * O pino já é a porta: veio de uma entrada marcada, de um pino manual anterior
- * à 0311, de um nó de casa do OpenStreetMap ou do par do CNEFE.
+ * à 0311, de um nó de casa do OpenStreetMap, do par do CNEFE ou de um ponto
+ * confirmado de mapa/POI no Google (`google:poi`).
  */
 export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte">): boolean {
   if (p.geo_status !== "ok") return false;
@@ -142,7 +163,8 @@ export function pinoEhDaPorta(p: Pick<ParadaParaAviso, "geo_status" | "geo_fonte
     p.geo_fonte === FONTE_ENTRADA ||
     p.geo_fonte === FONTE_MANUAL ||
     p.geo_fonte === FONTE_NUMERO ||
-    p.geo_fonte === FONTE_CNEFE
+    p.geo_fonte === FONTE_CNEFE ||
+    p.geo_fonte === FONTE_POI_GOOGLE
   );
 }
 
