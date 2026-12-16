@@ -56,6 +56,21 @@ export const atividadeCreateSchema = z.object({
 
 export type AtividadeCreate = z.infer<typeof atividadeCreateSchema>;
 
+/** Teto do lote de tentativas (mesmo limite das outras ações em massa). */
+export const ATIVIDADE_BULK_MAX = 50;
+
+/**
+ * Lote de tentativas da Carteira: mesmos campos da atividade single, com
+ * `ids` de contatos no lugar de `contact_id` (até 50 por chamada).
+ */
+export const atividadeBulkSchema = atividadeCreateSchema
+  .omit({ contact_id: true })
+  .extend({
+    ids: z.array(z.string().uuid()).min(1).max(ATIVIDADE_BULK_MAX),
+  });
+
+export type AtividadeBulk = z.infer<typeof atividadeBulkSchema>;
+
 export interface Tarefa {
   id: string;
   titulo: string;
