@@ -20,6 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
+import { semearPedido, semearProduto } from "./helpers/pedidos";
 
 const creds = lerCreds();
 const ORG = (creds as unknown as { org_id: string }).org_id;
@@ -39,14 +40,21 @@ const CNPJ_REMOTO_FORMATADO = "77.889.900/0001-66";
 const NOME_LOCAL = `0 CNPJ E2E ${CARIMBO} Mercado Local`;
 const NOME_META = `0 CNPJ E2E ${CARIMBO} Empresa Mercos`;
 const NOME_REMOTO = `0 CNPJ E2E ${CARIMBO} Empresa Remota`;
+let idLocal = "";
 
 test.beforeAll(async () => {
+  // Pedidos da execução anterior seguram o contato por FK; limpa antes.
+  await svc
+    .from("commercial_orders")
+    .delete()
+    .eq("organization_id", ORG)
+    .like("cliente_nome", "0 CNPJ E2E%");
   await svc
     .from("contacts")
     .delete()
     .eq("organization_id", ORG)
     .like("display_name", "0 CNPJ E2E%");
-  const { error } = await svc.from("contacts").insert([
+  const { data: inseridos, error } = await svc.from("contacts").insert([
     {
       organization_id: ORG,
       display_name: NOME_LOCAL,
@@ -73,11 +81,20 @@ test.beforeAll(async () => {
       uf: "SC",
       source: "mercos",
     },
-  ]);
+  ])
+    .select("id, display_name");
   expect(error, "semear contatos com CNPJ").toBeNull();
+  idLocal =
+    (inseridos ?? []).find((c) => c.display_name === NOME_LOCAL)?.id ?? "";
+  expect(idLocal, "id do contato local semeado").not.toBe("");
 });
 
 test.afterAll(async () => {
+  await svc
+    .from("commercial_orders")
+    .delete()
+    .eq("organization_id", ORG)
+    .like("cliente_nome", "0 CNPJ E2E%");
   await svc
     .from("contacts")
     .delete()
@@ -174,19 +191,77 @@ test("cliente no Criar pedido: sugestão com CNPJ/cidade e busca por CNPJ", asyn
     CNPJ_REMOTO_FORMATADO,
   );
 
-  // 3. Prova visual real nas duas larguras, com o contato local achado pelo CNPJ.
-  await campo.fill(CNPJ_LOCAL_FORMATADO);
-  await expect(page.getByRole("button", { name: new RegExp(NOME_LOCAL) }).first()).toBeVisible();
+  // 3. Prova visual real nas duas larguras, com o contato local achado pelo CNPJ:
+  // sugestão com CNPJ/cidade e, após escolher, o estado selecionado mantendo
+  // CNPJ formatado e Cidade/UF abaixo do campo (sem overflow horizontal).
   for (const [largura, altura] of [
     [1440, 900],
     [390, 844],
   ] as const) {
     await page.setViewportSize({ width: largura, height: altura });
     await campo.fill(CNPJ_LOCAL_FORMATADO);
-    await expect(page.getByRole("button", { name: new RegExp(NOME_LOCAL) }).first()).toBeVisible();
+    const opcao = page.getByRole("button", { name: new RegExp(NOME_LOCAL) }).first();
+    await expect(opcao).toBeVisible({ timeout: 15_000 });
     const captura = test.info().outputPath(`cliente-cnpj-${largura}.png`);
     await page.screenshot({ path: captura, fullPage: true });
     await test.info().attach(`cliente-cnpj-${largura}`, {
+      path: captura,
+      contentType: "image/png",
+    });
+
+    await opcao.click();
+    await expect(campo).toHaveValue(NOME_LOCAL);
+    const selecionado = page.locator("[data-cliente-selecionado]");
+    await expect(selecionado).toHaveText(`CNPJ ${CNPJ_LOCAL_FORMATADO} · Mafra/SC`);
+    await expect(campo).toHaveAttribute("aria-describedby", "cliente-selecionado-dados");
+    const semOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    );
+    expect(semOverflow, `sem overflow horizontal em ${largura}`).toBe(true);
+    const capturaSelecionado = test.info().outputPath(`cliente-selecionado-${largura}.png`);
+    await page.screenshot({ path: capturaSelecionado, fullPage: true });
+    await test.info().attach(`cliente-selecionado-${largura}`, {
+      path: capturaSelecionado,
+      contentType: "image/png",
+    });
+  }
+});
+
+test("Trocar cliente na ficha do pedido: sugestão com CNPJ/cidade e busca por CNPJ", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginComoAdmin(page, creds);
+  const produtoId = await semearProduto(page, `0 CNPJ E2E ${CARIMBO} Produto`);
+  const pedido = await semearPedido(page, `0 CNPJ E2E ${CARIMBO} Pedido`, {
+    produtoId,
+    contactId: idLocal,
+  });
+  await page.goto(`/app/pedidos/${pedido.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole("button", { name: "Trocar cliente" }).click();
+  const busca = page.getByPlaceholder(/Buscar cliente/);
+  for (const [largura, altura] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width: largura, height: altura });
+    await busca.fill(CNPJ_LOCAL_FORMATADO);
+    const opcao = page.getByRole("button", { name: new RegExp(NOME_LOCAL) }).first();
+    await expect(opcao).toBeVisible({ timeout: 15_000 });
+    await expect(opcao).toContainText(`CNPJ ${CNPJ_LOCAL_FORMATADO}`);
+    await expect(opcao).toContainText("+5547999999999");
+    await expect(opcao).toContainText("Mafra/SC");
+    const semOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+        document.body.scrollWidth <= window.innerWidth + 1,
+    );
+    expect(semOverflow, `sem overflow horizontal em ${largura}`).toBe(true);
+    const captura = test.info().outputPath(`trocar-cliente-cnpj-${largura}.png`);
+    await page.screenshot({ path: captura, fullPage: true });
+    await test.info().attach(`trocar-cliente-cnpj-${largura}`, {
       path: captura,
       contentType: "image/png",
     });
