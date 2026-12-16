@@ -321,6 +321,17 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     sidebar: true,
   },
   {
+    // Aba dentro de Clientes (`/app/contacts/carteira`), não item novo de
+    // sidebar: "Carteira de Clientes" é a lista operacional por cidade/UF.
+    // Sem `sidebar` para não duplicar a porta de Clientes; aparece no ⌘K.
+    href: "/app/contacts/carteira",
+    label: "Carteira de Clientes",
+    description:
+      "Clientes agrupados por cidade/UF, com status de contato, última tentativa e próxima ação.",
+    icon: MapPin,
+    group: "vendas",
+  },
+  {
     // A fila de decisão humana que nasceu da 0355: o sistema mostra os grupos
     // que NÃO funde sozinho (mesmo nome + cidade, sem CNPJ, com histórico) e o
     // gestor escolhe o vencedor. Sem sidebar — a dobra do grupo Vendas é
