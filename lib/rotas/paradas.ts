@@ -11,6 +11,7 @@
 
 import { minutosDoDia } from "./janelas";
 import type { EntradaDoEndereco } from "./entradas";
+import type { GoogleCheck, GoogleCheckStatus } from "@/lib/expedicao/google-checks";
 
 export interface ItemDaParada {
   codigo: string;
@@ -90,6 +91,9 @@ export interface ParadaDaRota {
   endereco_recuperado?: string | null;
   recuperacao_confianca?: number | null;
   recuperacao_metodo?: string | null;
+  /** Checagem Google Maps do destino (0388) — status e linha completa. */
+  google_check_status?: GoogleCheckStatus;
+  google_check?: GoogleCheck | null;
 }
 
 export interface ItemDaCargaParaParada {
@@ -136,6 +140,8 @@ export interface ItemDaCargaParaParada {
   endereco_recuperado?: string | null;
   recuperacao_confianca?: number | null;
   recuperacao_metodo?: string | null;
+  google_check_status?: GoogleCheckStatus;
+  google_check?: GoogleCheck | null;
 }
 
 /**
@@ -193,6 +199,8 @@ export function agruparParadas(itens: ItemDaCargaParaParada[]): ParadaDaRota[] {
         endereco_recuperado: i.endereco_recuperado ?? null,
         recuperacao_confianca: i.recuperacao_confianca ?? null,
         recuperacao_metodo: i.recuperacao_metodo ?? null,
+        google_check_status: i.google_check_status ?? "pendente",
+        google_check: i.google_check ?? null,
         menorSeq: i.sequencia,
       };
       mapa.set(chave, p);
@@ -239,6 +247,10 @@ export function agruparParadas(itens: ItemDaCargaParaParada[]): ParadaDaRota[] {
       }
     }
     // Atribuição: os pedidos de um mesmo destino saem no mesmo veículo.
+    if (!p.google_check && i.google_check) p.google_check = i.google_check;
+    if (i.google_check_status && i.google_check_status !== "pendente") {
+      p.google_check_status = i.google_check_status;
+    }
     if (p.veiculo_id == null && i.veiculo_id) p.veiculo_id = i.veiculo_id;
     if (p.motorista_id == null && i.motorista_id) p.motorista_id = i.motorista_id;
     if (p.sequencia_veiculo == null && i.sequencia_veiculo != null) {

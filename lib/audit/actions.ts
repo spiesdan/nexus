@@ -503,6 +503,11 @@ export const AUDIT_ACTIONS = [
   // entrega precisam de rastro — é o que separa estimativa de prova.
   "shipment.rota.entrada_marcada",
   "shipment.rota.entrada_confirmada",
+  // Checagem Google Maps por destino da carga (migration 0388). A evidência
+  // que libera a carga para `em_rota` precisa de rastro de quem registrou e
+  // de quem alterou o status/justificativa.
+  "shipment.google_check.registrado",
+  "shipment.google_check.atualizado",
   // Frota (migration 0306/0307). Capacidade e jornada decidem o que o
   // otimizador pode alocar; mudar isso sem rastro deixa a distribuição
   // inexplicável depois.
