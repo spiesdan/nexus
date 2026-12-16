@@ -196,11 +196,72 @@ export function partesDoEnderecoEmLinha(linha: string | null | undefined): Ender
   const complementoDoMeio = segmentos.length > 2 ? segmentos.slice(1, -1).join(" — ") : null;
   const localidade = segmentos.length > 1 ? segmentos[segmentos.length - 1]! : "";
 
+  const numeroDeCadastro = /^(\d{1,6}[A-Za-z]?|S\/?N|KM\s*\d+[A-Za-z0-9,.-]*)$/i;
+
+  /**
+   * Formato em VÍRGULAS — o snapshot do destino de carga usa
+   * `"RUA X, 123, 123, BAIRRO, Cidade/UF"` (sem travessão). Sem este ramo,
+   * cidade/UF ficavam vazias, o CNEFE respondia `endereco_incompleto` e o
+   * fallback perdia a única chave que localiza o município.
+   */
+  if (segmentos.length === 1) {
+    const pedacos = texto.split(",").map((p) => limparTextoDoEndereco(p)).filter(Boolean);
+    let cidadeIdx = -1;
+    let cidade: string | null = null;
+    let uf: string | null = null;
+    for (let i = pedacos.length - 1; i >= 0; i--) {
+      const m = pedacos[i]!.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+      if (m) {
+        cidadeIdx = i;
+        cidade = m[1]?.trim() ?? null;
+        uf = m[2]?.trim().toUpperCase() ?? null;
+        break;
+      }
+    }
+    if (cidadeIdx >= 0) {
+      const antes = pedacos.slice(0, cidadeIdx);
+      const depois = pedacos.slice(cidadeIdx + 1);
+      const cep = depois.find((p) => /^\d{5}-?\d{3}$/.test(p)) ?? null;
+      let bairro: string | null = null;
+      let corpo = antes;
+      if (antes.length >= 3) {
+        bairro = antes[antes.length - 1] ?? null;
+        corpo = antes.slice(0, -1);
+      } else if (antes.length === 2 && !numeroDeCadastro.test(antes[1]!)) {
+        bairro = antes[1] ?? null;
+        corpo = antes.slice(0, 1);
+      }
+      let logradouro = corpo[0] ?? null;
+      let numeroEnd: string | null = null;
+      const resto: string[] = [];
+      for (const p of corpo.slice(1)) {
+        if (!numeroEnd && numeroDeCadastro.test(p)) numeroEnd = p;
+        else if (numeroEnd && p === numeroEnd) continue;
+        else resto.push(p);
+      }
+      if (!numeroEnd && logradouro) {
+        const colado = logradouro.match(/^(.*?)[\s,]+(\d{1,6})\s*$/);
+        if (colado && /\p{L}/u.test(colado[1] ?? "")) {
+          logradouro = colado[1]!.trim();
+          numeroEnd = colado[2]!;
+        }
+      }
+      return {
+        logradouro,
+        numero_end: numeroEnd,
+        complemento: resto.join(" — ") || null,
+        bairro,
+        cidade,
+        uf,
+        cep,
+      };
+    }
+  }
+
   const pedacos = principal.split(",").map((p) => limparTextoDoEndereco(p)).filter(Boolean);
   let logradouro = pedacos[0] ?? null;
   let numeroEnd: string | null = null;
   const resto: string[] = [];
-  const numeroDeCadastro = /^(\d{1,6}[A-Za-z]?|S\/?N|KM\s*\d+)$/i;
   if (pedacos[1] && numeroDeCadastro.test(pedacos[1])) {
     numeroEnd = pedacos[1];
     resto.push(...pedacos.slice(2));

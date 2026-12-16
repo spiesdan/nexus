@@ -197,6 +197,46 @@ describe("avaliarCnefe — a régua do pino", () => {
   });
 });
 
+describe("CNEFE em destinos com endereço em vírgulas", () => {
+  it("consultaDeDestino lê cidade/UF/número do snapshot em vírgulas", () => {
+    expect(
+      consultaDeDestino({
+        endereco: "RUA SAGY NAKED, 208, 208, VILA IGUAÇU, Prudentópolis/PR",
+        numero: "208",
+        cidade: "Prudentópolis",
+        uf: "PR",
+        cep: "84400000",
+      }),
+    ).toMatchObject({
+      logradouro: "RUA SAGY NAKED",
+      numero: "208",
+      cidade: "Prudentópolis",
+      uf: "PR",
+    });
+  });
+
+  it("AVENIDA 7 DE SETEMBRO 893 casa AVENIDA SETE DE SETEMBRO 893", () => {
+    const consulta = consultaDeDestino({
+      endereco: "AVENIDA 7 DE SETEMBRO, 893, POSTO, 893, CENTRO, IMBITUVA/PR",
+      numero: "893",
+      cidade: "IMBITUVA",
+      uf: "PR",
+      cep: "84430000",
+    });
+    const r = avaliarCnefe(consulta, [
+      linha({
+        municipio: "Imbituva",
+        logradouro: "AVENIDA SETE DE SETEMBRO",
+        numero: 893,
+        latitude: -25.2282143,
+        longitude: -50.6144257,
+      }),
+    ]);
+    expect(r.decisao).toBe("porta");
+    expect(r.candidato?.latitude).toBe(-25.2282143);
+  });
+});
+
 describe("patchCnefe — a precisão medida vai para a coluna", () => {
   it("porta grava geo_precisao_m do desvio do índice", () => {
     const patch = patchCnefe(

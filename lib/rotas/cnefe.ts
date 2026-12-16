@@ -73,12 +73,15 @@ export function consultaDeDestino(destino: {
 }): ConsultaCnefe {
   const partes = partesDoEnderecoEmLinha(destino.endereco);
   if (partes.logradouro) {
+    // A linha é a fonte dos dados do PEDIDO. As colunas soltas só completam o
+    // que a linha não trouxe (snapshot legado / formato antigo) — nunca
+    // sobrescrevem cidade/UF/número que a própria linha declara.
     return {
       logradouro: partes.logradouro,
-      numero: partes.numero_end ?? null,
-      cidade: partes.cidade ?? null,
-      uf: partes.uf ?? null,
-      cep: partes.cep ?? null,
+      numero: partes.numero_end ?? destino.numero ?? null,
+      cidade: partes.cidade ?? destino.cidade ?? null,
+      uf: partes.uf ?? destino.uf ?? null,
+      cep: partes.cep ?? destino.cep ?? null,
     };
   }
   return {

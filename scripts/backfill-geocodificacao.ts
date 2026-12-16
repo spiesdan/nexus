@@ -45,9 +45,14 @@
  * continua a partir do último id impresso. O destino prova o aceite; o contato
  * é só cache e nunca escreve em `shipment_destinations`.
  */
+import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 import { geocodificarComFallback, type PartesEndereco } from "@/lib/rotas/geocodificacao";
+import {
+  propagarPinDoDestinoParaContato,
+  type PatchDePino,
+} from "@/lib/rotas/geocodificacao-contato";
 import { patchDeGeocodificacao } from "@/lib/rotas/geocodificacao-patch";
 import {
   classificarItem,
@@ -65,6 +70,7 @@ type Alvo = "destinos" | "contatos" | "todos";
 interface LinhaDestino {
   id: string;
   organization_id: string;
+  contact_id: string | null;
   endereco: string | null;
   numero: string | null;
   complemento: string | null;
@@ -81,11 +87,18 @@ interface LinhaDestino {
 }
 
 const COLUNAS_DESTINO =
-  "id, organization_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_em, entrada_id";
+  "id, organization_id, contact_id, endereco, numero, complemento, bairro, cidade, uf, cep, latitude, longitude, geo_status, geo_fonte, geo_em, entrada_id";
 
 function argumento(nome: string): string | undefined {
   const i = process.argv.indexOf(nome);
   return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+function argumentoOpcional(nome: string): string | null {
+  const i = process.argv.indexOf(nome);
+  if (i < 0) return null;
+  const proximo = process.argv[i + 1];
+  return proximo && !proximo.startsWith("--") ? proximo : "todos";
 }
 
 function dormir(ms: number): Promise<void> {
@@ -140,25 +153,40 @@ function itemDeDestino(d: LinhaDestino): ItemDoBackfill {
 async function carregarDestinosAbertos(
   admin: ReturnType<typeof createAdminClient>,
   org: string | null,
+  carga: string | null = null,
 ): Promise<LinhaDestino[]> {
-  let qCargas = admin.from("shipments").select("id").is("finished_at", null);
-  if (org) qCargas = qCargas.eq("organization_id", org);
-  const { data: cargas, error: erroCargas } = await qCargas;
-  if (erroCargas) throw new Error(`cargas abertas: ${erroCargas.message}`);
-
   const idsDestinos = new Set<string>();
-  for (const grupo of chunks((cargas ?? []) as unknown as { id: string }[], CHUNK)) {
-    const { data: ordens, error } = await admin
+  if (carga) {
+    let qOrdens = admin
       .from("shipment_orders")
       .select("destination_id")
-      .in(
-        "shipment_id",
-        grupo.map((c) => c.id),
-      )
+      .eq("shipment_id", carga)
       .not("destination_id", "is", null);
-    if (error) throw new Error(`shipment_orders: ${error.message}`);
+    if (org) qOrdens = qOrdens.eq("organization_id", org);
+    const { data: ordens, error } = await qOrdens;
+    if (error) throw new Error(`shipment_orders da carga: ${error.message}`);
     for (const o of (ordens ?? []) as unknown as { destination_id: string | null }[]) {
       if (o.destination_id) idsDestinos.add(o.destination_id);
+    }
+  } else {
+    let qCargas = admin.from("shipments").select("id").is("finished_at", null);
+    if (org) qCargas = qCargas.eq("organization_id", org);
+    const { data: cargas, error: erroCargas } = await qCargas;
+    if (erroCargas) throw new Error(`cargas abertas: ${erroCargas.message}`);
+
+    for (const grupo of chunks((cargas ?? []) as unknown as { id: string }[], CHUNK)) {
+      const { data: ordens, error } = await admin
+        .from("shipment_orders")
+        .select("destination_id")
+        .in(
+          "shipment_id",
+          grupo.map((c) => c.id),
+        )
+        .not("destination_id", "is", null);
+      if (error) throw new Error(`shipment_orders: ${error.message}`);
+      for (const o of (ordens ?? []) as unknown as { destination_id: string | null }[]) {
+        if (o.destination_id) idsDestinos.add(o.destination_id);
+      }
     }
   }
 
@@ -192,29 +220,162 @@ function imprimirContagem(titulo: string, linhas: LinhaDestino[]): void {
 }
 
 function imprimirProva(linhas: LinhaDestino[], prefixo: string, rotulo: string): boolean {
-  const achado = linhas.find((l) => l.id === prefixo || l.id.startsWith(prefixo));
-  if (!achado) {
+  const alvos =
+    prefixo === "todos"
+      ? linhas
+      : linhas.filter((l) => l.id === prefixo || l.id.startsWith(prefixo));
+  if (alvos.length === 0) {
     console.log(`${rotulo}: destino ${prefixo} NÃO encontrado nas cargas abertas.`);
     return false;
   }
-  const ok = achado.latitude != null && achado.longitude != null && achado.geo_status === "ok";
-  console.log(
-    `${rotulo}: ${achado.id} | ${achado.endereco ?? "(sem endereço)"}\n` +
-      `  lat/lng: ${achado.latitude ?? "null"}/${achado.longitude ?? "null"} | ` +
-      `geo_status: ${achado.geo_status} | fonte: ${achado.geo_fonte ?? "null"} | em: ${achado.geo_em ?? "null"} | ` +
-      `${ok ? "PASS" : "FAIL (ainda sem coordenada ou status != ok)"}`,
+  let todosOk = true;
+  for (const achado of alvos) {
+    const ok =
+      achado.latitude != null &&
+      achado.longitude != null &&
+      (achado.geo_status === "ok" || achado.geo_status === "aproximado");
+    todosOk = todosOk && ok;
+    console.log(
+      `${rotulo}: ${achado.id} | ${achado.endereco ?? "(sem endereço)"}\n` +
+        `  lat/lng: ${achado.latitude ?? "null"}/${achado.longitude ?? "null"} | ` +
+        `geo_status: ${achado.geo_status} | fonte: ${achado.geo_fonte ?? "null"} | em: ${achado.geo_em ?? "null"} | ` +
+        `${ok ? "PASS" : "FAIL (ainda sem coordenada ou status inválido)"}`,
+    );
+  }
+  return todosOk;
+}
+
+function fonteAproximadaLegada(fonte: string | null | undefined): boolean {
+  if (!fonte) return false;
+  return (
+    fonte === "nominatim" ||
+    (fonte.startsWith("nominatim:") && fonte !== "nominatim:numero") ||
+    fonte.startsWith("aproximado:")
   );
-  return ok;
+}
+
+interface PatchDestino {
+  latitude?: number | null;
+  longitude?: number | null;
+  geo_status?: string;
+  geo_fonte?: string | null;
+  geo_em?: string;
+}
+
+async function atualizarDestinoComCas(
+  admin: ReturnType<typeof createAdminClient>,
+  linha: LinhaDestino,
+  patch: PatchDestino,
+): Promise<{ ok: boolean; erro?: string }> {
+  let q = admin
+    .from("shipment_destinations")
+    .update(patch)
+    .eq("id", linha.id)
+    .eq("organization_id", linha.organization_id)
+    .eq("geo_status", linha.geo_status ?? "pendente");
+  q = linha.geo_fonte == null ? q.is("geo_fonte", null) : q.eq("geo_fonte", linha.geo_fonte);
+  q = linha.geo_em == null ? q.is("geo_em", null) : q.eq("geo_em", linha.geo_em);
+  const { data, error } = await q.select("id");
+  if (error) return { ok: false, erro: error.message };
+  if (!Array.isArray(data) || data.length === 0) return { ok: false, erro: "cas_conflito" };
+  return { ok: true };
+}
+
+async function auditarDestino(
+  linha: LinhaDestino,
+  patch: PatchDestino,
+  origem: string,
+  carga: string | null,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  await audit({
+    action: "shipment.rota.geocodificada",
+    organizationId: linha.organization_id,
+    resourceType: "shipment_destinations",
+    resourceId: linha.id,
+    bypassedRls: true,
+    metadata: {
+      origem,
+      carga_id: carga,
+      destination_id: linha.id,
+      contact_id: linha.contact_id,
+      ...extra,
+      antes: {
+        geo_status: linha.geo_status,
+        geo_fonte: linha.geo_fonte,
+        latitude: linha.latitude,
+        longitude: linha.longitude,
+        geo_em: linha.geo_em,
+      },
+      depois: {
+        geo_status: patch.geo_status ?? linha.geo_status,
+        geo_fonte: patch.geo_fonte === undefined ? linha.geo_fonte : patch.geo_fonte,
+        latitude: patch.latitude === undefined ? linha.latitude : patch.latitude,
+        longitude: patch.longitude === undefined ? linha.longitude : patch.longitude,
+        geo_em: patch.geo_em ?? linha.geo_em,
+      },
+      cas: true,
+    },
+  });
+}
+
+async function propagarContatoDoDestino(
+  admin: ReturnType<typeof createAdminClient>,
+  linha: LinhaDestino,
+  patch: PatchDePino,
+  origem: string,
+  carga: string | null,
+): Promise<boolean> {
+  const prop = await propagarPinDoDestinoParaContato(
+    admin,
+    {
+      id: linha.id,
+      organization_id: linha.organization_id,
+      contact_id: linha.contact_id,
+      endereco: linha.endereco,
+      numero: linha.numero,
+      cidade: linha.cidade,
+      uf: linha.uf,
+    },
+    patch,
+  );
+  if (!prop.atualizado) return false;
+  await audit({
+    action: "contact.updated",
+    organizationId: linha.organization_id,
+    resourceType: "contact",
+    resourceId: prop.contato_id ?? undefined,
+    bypassedRls: true,
+    metadata: {
+      origem,
+      carga_id: carga,
+      destination_id: linha.id,
+      fields: ["latitude", "longitude", "geo_status", "geo_fonte", "geo_em"],
+      antes: prop.antes ?? null,
+      depois: {
+        latitude: patch.latitude,
+        longitude: patch.longitude,
+        geo_status: patch.geo_status,
+        geo_fonte: patch.geo_fonte,
+        geo_em: patch.geo_em,
+      },
+      cas: true,
+    },
+  });
+  return true;
 }
 
 async function main(): Promise<void> {
   const org = argumento("--org")?.trim() || null;
+  const carga = argumento("--carga")?.trim() || null;
   const todas = process.argv.includes("--todas");
   const executar = process.argv.includes("--executar");
   const revisar = process.argv.includes("--revisar");
   const limite = Number(argumento("--limite") ?? "0") || 0;
   const desde = argumento("--desde")?.trim() || null;
-  const provar = argumento("--provar")?.trim() || null;
+  const provar = argumentoOpcional("--provar");
+  const propagarExistentes =
+    Boolean(carga) || process.argv.includes("--propagar-contatos");
   const prefixesForcados = (argumento("--regeocodificar") ?? "")
     .split(",")
     .map((v) => v.trim())
@@ -224,13 +385,13 @@ async function main(): Promise<void> {
     process.argv.includes("--exigir-via") ||
     (prefixesForcados.length > 0 && !process.argv.includes("--permitir-aproximado"));
   const intervaloMs = Number(argumento("--intervalo-ms") ?? "1100");
-  const alvo = alvoDosArgumentos();
+  const alvo = carga ? "destinos" : alvoDosArgumentos();
   const statusesContato = revisar
     ? ["pendente", "erro", "nao_encontrado", "ambiguo"]
     : ["pendente", "erro"];
 
-  if (executar && !org && !todas) {
-    console.error("Execução exige --org <uuid> (ou --todas, consciente). Dry-run não exige.");
+  if (executar && !org && !todas && !carga) {
+    console.error("Execução exige --org <uuid> (ou --carga <uuid>, ou --todas consciente). Dry-run não exige.");
     process.exitCode = 2;
     return;
   }
@@ -241,22 +402,35 @@ async function main(): Promise<void> {
   }
 
   const admin = createAdminClient();
+  let orgEfetivo = org;
+  if (!orgEfetivo && carga) {
+    const { data: navio, error } = await admin
+      .from("shipments")
+      .select("organization_id")
+      .eq("id", carga)
+      .maybeSingle();
+    if (error || !navio) throw new Error(`carga não encontrada: ${carga}`);
+    orgEfetivo = (navio as unknown as { organization_id: string }).organization_id;
+  }
   const itens: ItemDoBackfill[] = [];
   let destinosAbertos: LinhaDestino[] = [];
   let contatosLidos = 0;
 
   // ── 1. DESTINOS (o aceite) ────────────────────────────────────────────────
   if (alvo !== "contatos") {
-    destinosAbertos = await carregarDestinosAbertos(admin, org);
+    destinosAbertos = await carregarDestinosAbertos(admin, orgEfetivo, carga);
     for (const linha of destinosAbertos) {
       if (desde && linha.id <= desde) continue;
       itens.push(itemDeDestino(linha));
     }
-    imprimirContagem("ANTES — destinos de cargas abertas", destinosAbertos);
+    imprimirContagem(
+      carga ? `ANTES — destinos da carga ${carga}` : "ANTES — destinos de cargas abertas",
+      destinosAbertos,
+    );
   }
 
   // ── 2. CONTATOS (cache, só depois) ────────────────────────────────────────
-  if (alvo !== "destinos") {
+  if (alvo !== "destinos" && !carga) {
     let ultimo = desde;
     for (;;) {
       let q = admin
@@ -339,15 +513,27 @@ async function main(): Promise<void> {
       : itens.filter((i) => classificarItem(i).situacao === "geocodificar")
   ).slice(0, limite > 0 ? limite : undefined);
   const destinosExecutaveis = executaveis.filter((i) => i.tipo === "destino").length;
+  const destinosComPinExistente = propagarExistentes
+    ? destinosAbertos.filter(
+        (d) =>
+          d.latitude != null &&
+          d.longitude != null &&
+          (d.geo_status === "ok" || d.geo_status === "aproximado") &&
+          d.entrada_id == null &&
+          d.geo_fonte !== "manual" &&
+          d.geo_fonte !== "entrada",
+      )
+    : [];
 
   console.log("\n── plano da rodada ───────────────────────────────────────");
-  console.log(`alvo: ${alvo}`);
-  console.log(`organização: ${org ?? (todas ? "todas (--todas)" : "todas (dry-run)")}`);
+  console.log(`alvo: ${alvo}${carga ? ` (carga ${carga})` : ""}`);
+  console.log(`organização: ${orgEfetivo ?? (todas ? "todas (--todas)" : "todas (dry-run)")}`);
   console.log(`itens no plano: ${resumo.total} (${resumo.por_tipo.contato} contatos, ${resumo.por_tipo.destino} destinos)`);
   console.log(`a geocodificar: ${executaveis.length} (${destinosExecutaveis} destinos, ${executaveis.length - destinosExecutaveis} contatos)`);
   console.log(`incompletos:    ${resumo.incompletos}`);
   console.log(`travados:       ${resumo.travados} (pino manual/entrada — nunca sobrescritos)`);
   console.log(`já resolvidos:  ${resumo.resolvidos}`);
+  console.log(`pinos existentes a propagar/sinalizar: ${destinosComPinExistente.length}`);
   console.log(`estimativa:     ~${estimativaMinutos(executaveis.length, intervaloMs)} min a ${intervaloMs} ms/endereço`);
   if (resumo.exemplos_incompletos.length > 0) {
     console.log("exemplos de endereço incompleto (campo que falta):");
@@ -369,12 +555,12 @@ async function main(): Promise<void> {
     }
     console.log("\nNada foi escrito. Para executar:");
     console.log(
-      `  pnpm exec tsx --env-file=.env --env-file=.env.local scripts/backfill-geocodificacao.ts --org ${org ?? "<organization_id>"} --executar`,
+      `  pnpm exec tsx --env-file=.env --env-file=.env.local scripts/backfill-geocodificacao.ts ${orgEfetivo ? `--org ${orgEfetivo}` : "<organization_id>"}${carga ? ` --carga ${carga}` : ""} --executar`,
     );
     if (alvo === "destinos" || alvo === "todos") {
       console.log("\nDepois dos destinos, os contatos como cache:");
       console.log(
-        `  pnpm exec tsx --env-file=.env --env-file=.env.local scripts/backfill-geocodificacao.ts --org ${org ?? "<organization_id>"} --alvo contatos --executar`,
+        `  pnpm exec tsx --env-file=.env --env-file=.env.local scripts/backfill-geocodificacao.ts ${orgEfetivo ? `--org ${orgEfetivo}` : "<organization_id>"} --alvo contatos --executar`,
       );
     }
     return;
@@ -383,11 +569,15 @@ async function main(): Promise<void> {
   let feitos = 0;
   let falhas = 0;
   let pulados = 0;
+  let contatosPropagados = 0;
+  let normalizados = 0;
   let ultimoDestino: string | null = null;
   let ultimoContato: string | null = null;
   let resolvidosNominatim = 0;
   let aproximados = 0;
   let manuais = 0;
+  const porId = new Map(destinosAbertos.map((d) => [d.id, d]));
+  const agoraIso = () => new Date().toISOString();
 
   for (const item of executaveis) {
     const forcadoItem = forcado(item);
@@ -401,61 +591,140 @@ async function main(): Promise<void> {
     const resultado = await geocodificarComFallback(partes, item.endereco, {
       exigirVia: forcadoItem && exigirVia,
     });
-    let patch = patchDeGeocodificacao(resultado, new Date().toISOString());
+    let patch = patchDeGeocodificacao(resultado, agoraIso());
     if (
       forcadoItem &&
       exigirVia &&
       (resultado.estado !== "ok" || resultado.precisao === "bairro" || resultado.precisao === "cidade")
     ) {
-      // O pino antigo era cidade/bairro (ou não havia): sem VIA, não se
-      // inventa coordenada. O destino fica na lista de pino manual.
       patch = {
         latitude: null,
         longitude: null,
         geo_status: "nao_encontrado",
-        geo_em: new Date().toISOString(),
+        geo_em: agoraIso(),
         geo_fonte: resultado.provedor ?? "nominatim",
       };
       manuais += 1;
     } else if (resultado.estado === "ok") {
       resolvidosNominatim += 1;
-      if (resultado.precisao === "bairro" || resultado.precisao === "cidade") aproximados += 1;
+      if (resultado.precisao !== "numero") aproximados += 1;
     }
-    const { error } =
-      item.tipo === "contato"
-        ? await admin
-            .from("contacts")
-            .update(patch)
-            .eq("id", item.id)
-            .eq("organization_id", item.organization_id)
-        : await admin
-            .from("shipment_destinations")
-            .update(patch)
-            .eq("id", item.id)
-            .eq("organization_id", item.organization_id);
-    if (error) {
+
+    if (item.tipo === "contato") {
+      const { error } = await admin
+        .from("contacts")
+        .update(patch)
+        .eq("id", item.id)
+        .eq("organization_id", item.organization_id);
+      if (error) {
+        falhas += 1;
+        logger.error("[backfill.geocode] update de contato falhou", {
+          tipo: item.tipo,
+          id: item.id,
+          organization_id: item.organization_id,
+          erro: error.message,
+        });
+      } else {
+        feitos += 1;
+      }
+      ultimoContato = item.id;
+      continue;
+    }
+
+    const linha = porId.get(item.id);
+    if (!linha) {
       falhas += 1;
-      logger.error("[backfill.geocode] update falhou", {
+      continue;
+    }
+    const upd = await atualizarDestinoComCas(admin, linha, patch);
+    if (!upd.ok) {
+      falhas += 1;
+      logger.error("[backfill.geocode] CAS falhou", {
         tipo: item.tipo,
         id: item.id,
         organization_id: item.organization_id,
-        erro: error.message,
+        erro: upd.erro,
       });
     } else {
       feitos += 1;
+      await auditarDestino(linha, patch, "backfill_geocodificacao", carga, {
+        resultado: {
+          estado: resultado.estado,
+          precisao: resultado.precisao ?? null,
+          fonte: patch.geo_fonte ?? null,
+        },
+      });
+      if (
+        patch.latitude != null &&
+        patch.longitude != null &&
+        (patch.geo_status === "ok" || patch.geo_status === "aproximado")
+      ) {
+        const propagado = await propagarContatoDoDestino(
+          admin,
+          linha,
+          {
+            latitude: patch.latitude,
+            longitude: patch.longitude,
+            geo_status: patch.geo_status,
+            geo_fonte: patch.geo_fonte ?? null,
+            geo_em: patch.geo_em,
+          },
+          "backfill_geocodificacao",
+          carga,
+        );
+        if (propagado) contatosPropagados += 1;
+      }
     }
-    if (item.tipo === "destino") ultimoDestino = item.id;
-    else ultimoContato = item.id;
+    ultimoDestino = item.id;
     if ((feitos + falhas) % 50 === 0) {
       console.log(`  … ${feitos + falhas}/${executaveis.length} processados (${falhas} falhas)`);
     }
   }
 
+  // 2) Pinos já existentes: sinalizar legado aproximado como `aproximado` e
+  // propagar para o contato de mesmo endereço (o pino mora no destino).
+  for (const linha of destinosComPinExistente) {
+    let base: PatchDePino = {
+      latitude: linha.latitude,
+      longitude: linha.longitude,
+      geo_status: linha.geo_status as string,
+      geo_fonte: linha.geo_fonte,
+      geo_em: linha.geo_em ?? agoraIso(),
+    };
+    if (linha.geo_status === "ok" && fonteAproximadaLegada(linha.geo_fonte)) {
+      const patchNorm: PatchDestino = { geo_status: "aproximado", geo_em: agoraIso() };
+      const upd = await atualizarDestinoComCas(admin, linha, patchNorm);
+      if (!upd.ok) {
+        falhas += 1;
+        logger.error("[backfill.geocode] normalização CAS falhou", {
+          id: linha.id,
+          organization_id: linha.organization_id,
+          erro: upd.erro,
+        });
+        continue;
+      }
+      normalizados += 1;
+      await auditarDestino(linha, patchNorm, "backfill_normalizar_aproximado", carga, {});
+      base = { ...base, geo_status: "aproximado", geo_em: patchNorm.geo_em! };
+    }
+    const propagado = await propagarContatoDoDestino(
+      admin,
+      linha,
+      base,
+      "backfill_propagacao",
+      carga,
+    );
+    if (propagado) contatosPropagados += 1;
+  }
+
   console.log("\n── resultado ──────────────────────────────────────────────");
   console.log(`processados: ${feitos + falhas} (${feitos} gravados, ${falhas} falhas, ${pulados} pulados)`);
   console.log(
-    `resolvidos: ${resolvidosNominatim} (Nominatim); ` +
+    `resolvidos: ${resolvidosNominatim} (fonte Nominatim/fallback); ` +
       `aproximados: ${aproximados}; pino manual: ${manuais}`,
+  );
+  console.log(
+    `contatos propagados: ${contatosPropagados} | pinos legados normalizados para aproximado: ${normalizados}`,
   );
   if (ultimoDestino) {
     console.log(`retomar destinos a partir do próximo id: --desde ${ultimoDestino}`);
@@ -465,8 +734,11 @@ async function main(): Promise<void> {
   }
 
   if (alvo !== "contatos") {
-    const depois = await carregarDestinosAbertos(admin, org);
-    imprimirContagem("DEPOIS — destinos de cargas abertas", depois);
+    const depois = await carregarDestinosAbertos(admin, orgEfetivo, carga);
+    imprimirContagem(
+      carga ? `DEPOIS — destinos da carga ${carga}` : "DEPOIS — destinos de cargas abertas",
+      depois,
+    );
     if (provar) {
       console.log("");
       const ok = imprimirProva(depois, provar, "PROVA (depois)");
@@ -474,7 +746,6 @@ async function main(): Promise<void> {
     }
   }
 }
-
 main().catch((err) => {
   logger.error("[backfill.geocode] abortou", { erro: err instanceof Error ? err.message : String(err) });
   process.exitCode = 1;

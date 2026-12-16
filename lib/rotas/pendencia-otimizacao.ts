@@ -25,5 +25,6 @@ export interface DestinoParaPendencia {
 export function bloqueiaOtimizacao(d: DestinoParaPendencia): boolean {
   const status = d.recuperacao_status ?? "nao_tentada";
   if (status !== "nao_tentada" && status !== "ambiguo") return false;
-  return d.latitude == null || d.longitude == null || d.geo_status !== "ok";
+  const pinoUtilizavel = d.geo_status === "ok" || d.geo_status === "aproximado";
+  return d.latitude == null || d.longitude == null || !pinoUtilizavel;
 }
