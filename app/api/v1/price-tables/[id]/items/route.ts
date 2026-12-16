@@ -28,7 +28,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "price_table_items" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "price_table_items",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = corpoSchema.safeParse(await req.json().catch(() => null));

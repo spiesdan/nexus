@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
 
 import { lerCreds } from "./helpers/login-admin";
-import { rotuloDoPedido, semearPedido, semearProduto } from "./helpers/pedidos";
+import { rotuloDoPedido, semearPedido, semearProdutoComoServico } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
 
@@ -43,7 +43,7 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   const carimbo = Date.now();
   const sufixo = String(carimbo).slice(-6);
   await entrar(page);
-  const produtoId = await semearProduto(page, `Produto B ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto B ${sufixo}`);
   const contatoId = await criarContato(page, `Cliente B ${sufixo}`);
 
   const pedidos: { id: string; numero: number }[] = [];
@@ -150,7 +150,7 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
   // 7 pedidos no MESMO dia não são recorrência — em outro contato, para não
   // mexer na paginação acima.
   const contatoMesmoDia = await criarContato(page, `Cliente Mesmo Dia ${sufixo}`);
-  const produtoMesmoDia = await semearProduto(page, `Produto Mesmo Dia ${sufixo}`);
+  const produtoMesmoDia = await semearProdutoComoServico(`Produto Mesmo Dia ${sufixo}`);
   for (let i = 0; i < 7; i += 1) {
     await semearPedido(page, `Cliente Mesmo Dia ${sufixo} ${i}`, {
       produtoId: produtoMesmoDia,
@@ -194,7 +194,7 @@ test("cliente 360: documento não rola para além do menu em 1440x900 e 390x844"
 }) => {
   await entrar(page);
   const sufixo = String(Date.now()).slice(-6);
-  const produtoId = await semearProduto(page, `Produto Scroll ${sufixo}`);
+  const produtoId = await semearProdutoComoServico(`Produto Scroll ${sufixo}`);
   const contatoId = await criarContato(page, `Cliente Scroll ${sufixo}`);
   for (let i = 0; i < 7; i += 1) {
     await semearPedido(page, `Cliente Scroll ${sufixo} ${i}`, {

@@ -58,7 +58,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; imageId: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "product_images" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "product_images",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const { id, imageId } = await params;

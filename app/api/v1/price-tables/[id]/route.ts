@@ -53,7 +53,11 @@ export async function GET(_req: NextRequest, { params }: Params): Promise<Respon
 
 export async function PATCH(req: NextRequest, { params }: Params): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "price_tables" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "price_tables",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = tabelaPatchSchema.safeParse(await req.json().catch(() => null));

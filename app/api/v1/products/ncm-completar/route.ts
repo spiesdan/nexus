@@ -80,7 +80,11 @@ interface ParaRevisar {
 
 export async function POST(_req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "catalog_products" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "catalog_products",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const supabase = await createClient();

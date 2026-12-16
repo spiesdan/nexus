@@ -2,9 +2,9 @@
  * GET  /api/v1/products — o catálogo da organização ativa.
  * POST /api/v1/products — cadastra um produto.
  *
- * Escrita exige `manager`: preço de venda não se altera com papel de leitura, e
- * é o motivo de este catálogo não morar na tabela da Nuvemshop, cuja policy é
- * org-flat sem checagem de papel.
+ * Escrita exige `admin` (ou platform admin): preço de venda não se altera com
+ * papel de leitura, e é o motivo de este catálogo não morar na tabela da
+ * Nuvemshop, cuja policy é org-flat sem checagem de papel.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -106,7 +106,11 @@ export async function GET(req: NextRequest): Promise<Response> {
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "catalog_products" });
+  const authz = await requireRole("admin", {
+    requestId,
+    resource: "catalog_products",
+    allowPlatformAdmin: true,
+  });
   if (!authz.ok) return authz.response;
 
   const parsed = produtoCreateSchema.safeParse(await req.json().catch(() => null));
