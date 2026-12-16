@@ -55,11 +55,14 @@ import {
 } from "@/lib/rotas/geocodificacao-contato";
 import { patchDeGeocodificacao } from "@/lib/rotas/geocodificacao-patch";
 import {
+  carregarContatosDasCargasExcluidas,
   classificarItem,
   contarDestinos,
   estimativaMinutos,
+  itensDeContatosDoBackfill,
   resumoDoBackfill,
   type ItemDoBackfill,
+  type LinhaContatoParaBackfill,
 } from "@/lib/rotas/geocodificacao-backfill";
 
 const PAGINA = 500;
@@ -424,6 +427,7 @@ async function main(): Promise<void> {
   const itens: ItemDoBackfill[] = [];
   let destinosAbertos: LinhaDestino[] = [];
   let contatosLidos = 0;
+  let contatosIgnoradosExcluidos = 0;
 
   // ── 1. DESTINOS (o aceite) ────────────────────────────────────────────────
   if (alvo !== "contatos") {
@@ -440,6 +444,12 @@ async function main(): Promise<void> {
 
   // ── 2. CONTATOS (cache, só depois) ────────────────────────────────────────
   if (alvo !== "destinos" && !carga) {
+    // `--excluir-carga` também vale para o alvo `contatos`: o cadastro usado
+    // pela carga excluída (ex.: 087) não pode ser tocado por nenhum alvo.
+    const contatosExcluidos =
+      excluirCargas.length > 0
+        ? await carregarContatosDasCargasExcluidas(admin, org ?? orgEfetivo, excluirCargas)
+        : new Set<string>();
     let ultimo = desde;
     for (;;) {
       let q = admin
@@ -456,47 +466,20 @@ async function main(): Promise<void> {
       if (ultimo) q = q.gt("id", ultimo);
       const { data, error } = await q;
       if (error) throw new Error(`contatos: ${error.message}`);
-      const linhas = (data ?? []) as unknown as Array<{
-        id: string;
-        organization_id: string;
-        logradouro: string | null;
-        numero_end: string | null;
-        complemento: string | null;
-        bairro: string | null;
-        cidade: string | null;
-        uf: string | null;
-        cep: string | null;
-        latitude: number | null;
-        longitude: number | null;
-        geo_status: string | null;
-        geo_fonte: string | null;
-      }>;
-      for (const l of linhas) {
-        itens.push({
-          tipo: "contato",
-          id: l.id,
-          organization_id: l.organization_id,
-          endereco: null,
-          partes: {
-            logradouro: l.logradouro,
-            numero_end: l.numero_end,
-            complemento: l.complemento,
-            bairro: l.bairro,
-            cidade: l.cidade,
-            uf: l.uf,
-            cep: l.cep,
-          },
-          latitude: l.latitude,
-          longitude: l.longitude,
-          geo_status: l.geo_status,
-          geo_fonte: l.geo_fonte,
-        });
-      }
+      const linhas = (data ?? []) as unknown as LinhaContatoParaBackfill[];
+      const mapeados = itensDeContatosDoBackfill(linhas, contatosExcluidos);
+      itens.push(...mapeados.itens);
+      contatosIgnoradosExcluidos += mapeados.ignorados;
       contatosLidos += linhas.length;
       if (linhas.length < PAGINA) break;
       ultimo = linhas[linhas.length - 1]!.id;
     }
-    console.log(`\ncontatos lidos para cache: ${contatosLidos}`);
+    console.log(
+      `\ncontatos lidos para cache: ${contatosLidos}` +
+        (contatosIgnoradosExcluidos > 0
+          ? ` (${contatosIgnoradosExcluidos} ignorados por --excluir-carga)`
+          : ""),
+    );
   }
 
   const resumo = resumoDoBackfill(itens);
