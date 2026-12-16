@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { useAuth } from "@/hooks/auth/AuthProvider";
@@ -29,6 +30,13 @@ import { ImportContactsDialog } from "@/components/contacts/ImportContactsDialog
 import { EmptyContacts } from "@/components/empty";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 import type { CidadeCanonica } from "@/lib/contacts/cidades";
+import {
+  CAMINHO_CLIENTES,
+  lerFiltroCidadeDaUrl,
+  queryComCidade,
+  urlDaListaComQuery,
+} from "@/lib/contacts/url-da-lista";
+import { substituirQueryDaUrl } from "@/lib/navigation/shallow";
 
 const SOURCE_OPTIONS = [
   { value: "manual", label: "Manual" },
@@ -54,20 +62,26 @@ export function ContactsListClient({
     user.is_platform_admin ||
       (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager),
   );
+  const params = useSearchParams();
+  const paramsString = params.toString();
+  const [filtroInicial] = useState(() => lerFiltroCidadeDaUrl(params, inicial));
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | undefined>(undefined);
   const [source, setSource] = useState<string | undefined>(undefined);
-  const [cidade, setCidade] = useState<CidadeCanonica | undefined>(() => {
-    const variantes = inicial?.cidades?.filter((v) => v.trim().length > 0) ?? [];
-    if (variantes.length === 0) return undefined;
-    const nome = variantes[0]!;
-    return {
-      nome,
-      uf: inicial?.uf ?? "",
-      rotulo: inicial?.uf ? `${nome}/${inicial.uf}` : nome,
-      variantes,
-    };
+  const [cidadeBase, setCidadeBase] = useState<CidadeCanonica | undefined>(
+    filtroInicial.cidade,
+  );
+  const [uf, setUf] = useState<string | undefined>(filtroInicial.uf);
+  // Link da linha divergente: só os contatos com UF diferente da resolvida.
+  const [ufDivergenteDe, setUfDivergenteDe] = useState<string | undefined>(
+    filtroInicial.ufDivergenteDe,
+  );
+  const [urlDaLista, setUrlDaLista] = useState(() => {
+    if (paramsString) return urlDaListaComQuery(paramsString);
+    return filtroInicial.cidade
+      ? urlDaListaComQuery(queryComCidade("", filtroInicial.cidade.rotulo))
+      : CAMINHO_CLIENTES;
   });
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
@@ -81,24 +95,32 @@ export function ContactsListClient({
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  // Opções do seletor de cidade: vêm da rota própria, não da página carregada.
+  const cidadesQuery = useContactCities();
+  const cidades = useMemo(() => cidadesQuery.data ?? [], [cidadesQuery.data]);
+
+  // O rótulo canônico na URL (`?cidade=Ribeirão Preto/SP`) é resolvido para a
+  // cidade da rota de cidades, com TODAS as variantes cruas — o `IN` do banco.
+  const cidade = useMemo(() => {
+    if (!cidadeBase) return undefined;
+    return cidades.find((c) => c.rotulo === cidadeBase.rotulo) ?? cidadeBase;
+  }, [cidadeBase, cidades]);
+
   const filters = useMemo(
     () => ({
       search,
       tag,
       source,
       cidade: cidade?.variantes,
-      uf: inicial?.uf,
-      // Link da linha divergente: só os contatos com UF diferente da resolvida.
-      uf_divergente_de: inicial?.ufDivergenteDe,
+      uf,
+      uf_divergente_de: ufDivergenteDe,
       order_by: orderBy,
       order_dir: orderDir,
       limit,
     }),
-    [search, tag, source, cidade, inicial?.uf, inicial?.ufDivergenteDe, orderBy, orderDir, limit],
+    [search, tag, source, cidade, uf, ufDivergenteDe, orderBy, orderDir, limit],
   );
   const q = useContactList(filters);
-  // Opções do seletor de cidade: vêm da rota própria, não da página carregada.
-  const cidades = useContactCities().data ?? [];
 
   const allContacts = useMemo(() => q.data?.pages.flatMap((p) => p.data) ?? [], [q.data]);
 
@@ -120,12 +142,25 @@ export function ContactsListClient({
     [orderBy],
   );
 
+  function aplicarCidade(proxima: CidadeCanonica | undefined) {
+    setCidadeBase(proxima);
+    setUf(undefined);
+    setUfDivergenteDe(undefined);
+    const queryAtual =
+      typeof window === "undefined"
+        ? paramsString
+        : window.location.search.replace(/^\?/, "");
+    const query = queryComCidade(queryAtual, proxima?.rotulo);
+    substituirQueryDaUrl(query);
+    setUrlDaLista(urlDaListaComQuery(query));
+  }
+
   function limparFiltros() {
     setSearchInput("");
     setSearch("");
     setTag(undefined);
     setSource(undefined);
-    setCidade(undefined);
+    aplicarCidade(undefined);
   }
 
   const chips: ActiveChip[] = [];
@@ -146,7 +181,7 @@ export function ContactsListClient({
     chips.push({
       key: "cidade",
       label: `${t("Cidade")}: ${cidade.rotulo}`,
-      onRemove: () => setCidade(undefined),
+      onRemove: () => aplicarCidade(undefined),
     });
   }
   if (source) {
@@ -227,7 +262,7 @@ export function ContactsListClient({
             id="filtro-cidade"
             label={t("Cidade")}
             value={cidade?.rotulo ?? ""}
-            onChange={(v) => setCidade(cidades.find((c) => c.rotulo === v))}
+            onChange={(v) => aplicarCidade(cidades.find((c) => c.rotulo === v))}
             options={cidades.map((c) => ({ value: c.rotulo, label: c.rotulo }))}
             allLabel={t("Todas as cidades")}
           />
@@ -278,6 +313,7 @@ export function ContactsListClient({
               onSort={handleSort}
               selecionados={selecionados}
               onSelecaoChange={setSelecionados}
+              voltar={urlDaLista}
             />
           </Card>
           <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-between">
