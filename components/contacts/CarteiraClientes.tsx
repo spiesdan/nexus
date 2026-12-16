@@ -864,6 +864,18 @@ export function CarteiraClientes({
           ) : null}
         </>
       ) : null}
+
+      {/* FOLGA DO DOCK — o `main` é o scroller e o dock fixo mobile (57 px +
+          safe-area) cobria o "Carregar mais" e o "Abrir ficha" do último card no
+          scroll máximo em 390x844. Este espaçador entra no fluxo de rolagem
+          depois do botão; `6rem` (96 px) comporta o dock e o inset do iPhone,
+          e `lg:hidden` acompanha o breakpoint do `MobileDock`. */}
+      <div
+        aria-hidden
+        data-testid="carteira-folga-dock"
+        className="h-24 lg:hidden"
+        style={{ height: "calc(6rem + env(safe-area-inset-bottom))" }}
+      />
     </div>
   );
 }
