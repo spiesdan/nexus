@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { GOOGLE_CHECK_STATUS } from "@/lib/expedicao/google-checks";
 import { placaOuVaziaSchema, placaSchema } from "./placa";
 
 /**
@@ -52,6 +53,54 @@ export const cargaPatchSchema = z.object({
 
 export type CargaCreate = z.infer<typeof cargaCreateSchema>;
 export type CargaPatch = z.infer<typeof cargaPatchSchema>;
+
+/**
+ * CHECAGEM GOOGLE MAPS (0388) — o contrato da API que lê/registra/atualiza.
+ *
+ * `versao` é o CAS: obrigatória quando a linha já existe (a rota compara com a
+ * versão lida e devolve 409 se outra pessoa gravou antes). No INSERT é
+ * ignorada (nasce 1). `sem_ficha_google` exige justificativa explícita.
+ */
+export const googleCheckItemSchema = z
+  .object({
+    destination_id: z.string().uuid(),
+    shipment_order_id: z.string().uuid().nullable().optional(),
+    status: z.enum(GOOGLE_CHECK_STATUS),
+    empresa_consultada: z.string().trim().max(300).nullable().optional(),
+    endereco_consultado: z.string().trim().max(500).nullable().optional(),
+    consulta: z.string().trim().max(500).nullable().optional(),
+    resultado_nome: z.string().trim().max(300).nullable().optional(),
+    latitude_google: z.number().min(-90).max(90).nullable().optional(),
+    longitude_google: z.number().min(-180).max(180).nullable().optional(),
+    fonte: z.string().trim().max(120).nullable().optional(),
+    url_ref: z.string().trim().max(2000).nullable().optional(),
+    evidencia_path: z.string().trim().max(500).nullable().optional(),
+    evidencia_sha256: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{64}$/i, "SHA-256 deve ter 64 caracteres hexadecimais")
+      .nullable()
+      .optional(),
+    checked_at: z.string().datetime({ offset: true }).nullable().optional(),
+    checked_by: z.string().trim().max(200).nullable().optional(),
+    justificativa_excecao: z.string().trim().max(1000).nullable().optional(),
+    versao: z.number().int().min(1).optional(),
+  })
+  .superRefine((valor, ctx) => {
+    if (valor.status === "sem_ficha_google" && !(valor.justificativa_excecao ?? "").trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["justificativa_excecao"],
+        message: "Informe a justificativa/fallback explícito para sem_ficha_google.",
+      });
+    }
+  });
+
+export const googleChecksLoteSchema = z.object({
+  checks: z.array(googleCheckItemSchema).min(1).max(500),
+});
+
+export type GoogleCheckItem = z.infer<typeof googleCheckItemSchema>;
 
 export interface Carga {
   id: string;

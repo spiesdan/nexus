@@ -180,11 +180,28 @@ beforeEach(() => {
   sessao();
   vi.mocked(createClient).mockReturnValue(banco() as never);
   vi.mocked(carregarCargaComParadas).mockResolvedValue({
+    ...GOOGLE_CHECKS_OK,
     carga: carga as never,
     itens: [],
     paradas: PONTOS.map(parada) as never,
   });
 });
+
+const GOOGLE_CHECKS_OK = {
+  google_checks: {
+    gate: {
+      liberado: true,
+      total: 0,
+      confirmados: 0,
+      sem_ficha_google: 0,
+      divergentes: 0,
+      erros: 0,
+      pendentes: 0,
+      bloqueios: [],
+    },
+    checks: [],
+  },
+};
 
 describe("POST /rota/otimizar — distância a partir da base", () => {
   it("4 paradas: ordem radial não-decrescente, com os valores", async () => {
@@ -218,6 +235,7 @@ describe("POST /rota/otimizar — distância a partir da base", () => {
     // voltar a ordenar pelo índice do input, este caso reprova.
     const embaralhado = [PONTOS[1]!, PONTOS[2]!, PONTOS[0]!, PONTOS[3]!];
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: embaralhado.map(parada) as never,
@@ -235,6 +253,7 @@ describe("POST /rota/otimizar — distância a partir da base", () => {
 
   it("sem base, 422 e nenhuma ordem gravada", async () => {
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: { ...carga, origem_lat: null, origem_lng: null, origem_endereco: null } as never,
       itens: [],
       paradas: PONTOS.map(parada) as never,
@@ -248,6 +267,7 @@ describe("POST /rota/otimizar — distância a partir da base", () => {
   it("parada sem coordenada fica em nao_roteirizaveis e não some da resposta", async () => {
     const semPino = { chave: "E", lat: null, lng: null };
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: [...PONTOS.map(parada), parada(semPino)] as never,

@@ -589,6 +589,17 @@ beforeAll(() => {
             values (v_org, v_dest, 1, 'nominatim', 'Rua da Prova, 100', 'seed de invariante RLS');
         end if;
 
+        -- migration 0388 — checagem Google Maps por destino da carga. O seed
+        -- usa a carga e o destino já criados; a org lê a própria linha (≥1) e
+        -- 0 da vizinha. A escrita agent+ é provada na rota e no teste dedicado.
+        if v_dest is not null and v_shi is not null and not exists (
+          select 1 from public.shipment_destination_google_checks where organization_id = v_org
+        ) then
+          insert into public.shipment_destination_google_checks
+            (organization_id, shipment_id, destination_id, status, justificativa_excecao)
+            values (v_org, v_shi, v_dest, 'sem_ficha_google', 'seed de invariante RLS');
+        end if;
+
         -- migration 0315 — Sentinel: configuração, execução, ocorrência e
         -- histórico. O seed do run/ocorrência/evento é a prova comportamental
         -- (leitura org-scoped nas quatro); a escrita é service_role/agent+ e é
@@ -793,6 +804,9 @@ export const TABLES = [
   // Leitura org-scoped; escrita agent+ e sem delete por papel: histórico de
   // correção de endereço é auditoria, não rascunho.
   "shipment_destination_recoveries",
+  // migration 0388 — checagem Google Maps por destino da carga. Leitura
+  // org-scoped; escrita agent+ via API com CAS em versao; sem delete por papel.
+  "shipment_destination_google_checks",
   // migration 0315 — Nexus Sentinel v1. Leitura org-scoped nas quatro; escrita
   // de ocorrência/evento é agent+ (a rota PATCH valida a transição) e a do
   // runner/funções é service_role. Seed em `beforeAll`.

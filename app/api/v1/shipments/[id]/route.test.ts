@@ -64,6 +64,7 @@ type ItemDaCarga = {
   status: string;
   separado_em: string | null;
   status_comercial_ao_embarcar?: string | null;
+  destination_id?: string | null;
 };
 
 const ITEM_PADRAO: ItemDaCarga = {
@@ -83,8 +84,10 @@ function tabelas(
     placa: "ABC1D23",
     motorista_nome: "João",
   },
+  extras: Record<string, (op: string) => Registro> = {},
 ) {
   return {
+    ...extras,
     shipments: (op: string) =>
       op === "delete"
         ? { data: null, error: erroAoExcluir }
@@ -293,6 +296,69 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
         tabelas("montando", null, [{ ...ITEM_PADRAO, separado_em: "2026-12-01T10:00:00Z" }], {
           placa: null,
           motorista_nome: "João",
+        }),
+      ),
+    } as never);
+
+    const res = await patch("s1", { status: "em_rota" });
+    expect(res.status).toBe(200);
+  });
+
+  it("montando→em_rota bloqueia destino sem checagem Google aprovada", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1" },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    const item = {
+      ...ITEM_PADRAO,
+      separado_em: "2026-12-01T10:00:00Z",
+      destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    };
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(
+        tabelas("montando", null, [item], { placa: null, motorista_nome: "João" }, {
+          shipment_destination_google_checks: () => ({ data: [], error: null }),
+        }),
+      ),
+    } as never);
+
+    const res = await patch("s1", { status: "em_rota" });
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as {
+      error: { message: string; details: { google_checks: { bloqueios: unknown[] } } };
+    };
+    expect(corpo.error.message).toContain("Google Maps");
+    expect(corpo.error.details.google_checks.bloqueios).toHaveLength(1);
+    expect(
+      chamadas.some((c) => c.tabela === "shipments" && c.op === "update"),
+    ).toBe(false);
+  });
+
+  it("montando→em_rota com destino confirmado no Google libera", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1" },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    const item = {
+      ...ITEM_PADRAO,
+      separado_em: "2026-12-01T10:00:00Z",
+      destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    };
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(
+        tabelas("montando", null, [item], { placa: null, motorista_nome: "João" }, {
+          shipment_destination_google_checks: () => ({
+            data: [
+              {
+                destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                status: "confirmado",
+                justificativa_excecao: null,
+              },
+            ],
+            error: null,
+          }),
         }),
       ),
     } as never);

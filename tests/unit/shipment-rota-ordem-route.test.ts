@@ -125,6 +125,7 @@ const carga = {
 
 function mockCarregar(ordemPersistida: string[]) {
   vi.mocked(carregarCargaComParadas).mockResolvedValue({
+    ...GOOGLE_CHECKS_OK,
     carga: carga as never,
     itens: [],
     paradas: ordemPersistida.map((chave, i) => ({
@@ -195,6 +196,22 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessao();
 });
+
+const GOOGLE_CHECKS_OK = {
+  google_checks: {
+    gate: {
+      liberado: true,
+      total: 0,
+      confirmados: 0,
+      sem_ficha_google: 0,
+      divergentes: 0,
+      erros: 0,
+      pendentes: 0,
+      bloqueios: [],
+    },
+    checks: [],
+  },
+};
 
 describe("PATCH /api/v1/shipments/[id]/rota/ordem", () => {
   it.skipIf(MODO_ATOMICO)("com proposta no body grava a geometria enviada (não invalida)", async () => {
