@@ -1226,10 +1226,10 @@ export function ModoMotorista({
       ? haversineM(minhaPosicao, { lat: proxima.latitude, lng: proxima.longitude })
       : null;
 
-  const mapa = (
+  const mapa = (altura: string, cheio: boolean) => (
     <MapaRota
-      altura="100%"
-      imersivo
+      altura={altura}
+      imersivo={cheio}
       paradas={pontosDoMapa}
       geometria={rotaAtual.carga.rota_geojson?.geometria ?? []}
       origem={origemDoMapa}
@@ -2195,7 +2195,7 @@ export function ModoMotorista({
         "relative overflow-hidden",
         imersivo
           ? "h-full w-full"
-          : "mx-auto h-[80dvh] min-h-[640px] w-full max-w-xl rounded-2xl border",
+          : "mx-auto h-[80dvh] min-h-[640px] w-full max-w-xl rounded-2xl border lg:sticky lg:top-0 lg:z-10",
       )}
       style={{ background: "var(--driver-bg)", color: "var(--driver-text)" }}
       data-testid="cabine-motorista"
@@ -2204,11 +2204,11 @@ export function ModoMotorista({
         {montando ? (
           <div className="h-full w-full px-3 pt-24 pb-2">
             <div className="h-full w-full overflow-hidden rounded-[24px] border" style={{ borderColor: "var(--driver-border)" }}>
-              {mapa}
+              {mapa("100%", true)}
             </div>
           </div>
         ) : (
-          <div className="absolute inset-0">{mapa}</div>
+          <div className="absolute inset-0">{mapa("100%", true)}</div>
         )}
 
         {topo}
