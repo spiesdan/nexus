@@ -179,6 +179,22 @@ beforeEach(() => {
   sessao();
 });
 
+const GOOGLE_CHECKS_OK = {
+  google_checks: {
+    gate: {
+      liberado: true,
+      total: 0,
+      confirmados: 0,
+      sem_ficha_google: 0,
+      divergentes: 0,
+      erros: 0,
+      pendentes: 0,
+      bloqueios: [],
+    },
+    checks: [],
+  },
+};
+
 describe("gate de destino não resolvido", () => {
   it("422 com a lista de pendentes quando há destino sem pino válido", async () => {
     const { cliente } = banco({
@@ -198,6 +214,7 @@ describe("gate de destino não resolvido", () => {
     });
     vi.mocked(createClient).mockReturnValue(cliente as never);
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: [parada(DEST_A, -26.2, -50.2)] as never,
@@ -230,6 +247,7 @@ describe("gate de destino não resolvido", () => {
     });
     vi.mocked(createClient).mockReturnValue(cliente as never);
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: [parada(DEST_A, -26.2, -50.2)] as never,
@@ -268,6 +286,7 @@ describe("gate de destino não resolvido", () => {
     });
     vi.mocked(createClient).mockReturnValue(cliente as never);
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: [parada(DEST_A, null, null), parada(DEST_B, -26.3, -50.3)] as never,
@@ -297,6 +316,7 @@ describe("gate de destino não resolvido", () => {
     });
     vi.mocked(createClient).mockReturnValue(cliente as never);
     vi.mocked(carregarCargaComParadas).mockResolvedValue({
+      ...GOOGLE_CHECKS_OK,
       carga: carga as never,
       itens: [],
       paradas: [parada(DEST_A, -26.2, -50.2)] as never,
