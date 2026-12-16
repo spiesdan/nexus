@@ -180,7 +180,7 @@ function formComArquivo(nome: string, conteudo: BlobPart, tipo: string): FormDat
   return form;
 }
 
-function ctx(params: Record<string, string>) {
+function ctx<T extends Record<string, string>>(params: T) {
   return { params: Promise.resolve(params) };
 }
 
