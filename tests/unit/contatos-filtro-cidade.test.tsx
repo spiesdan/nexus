@@ -11,11 +11,14 @@
  *  4. "Limpar filtros" também limpa a cidade (era o esquecimento clássico:
  *     limpar tudo menos o filtro novo).
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Contact } from "@/lib/types/contacts";
 
 const useContactList = vi.fn();
+const navigation = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
@@ -45,10 +48,45 @@ vi.mock("@/hooks/contacts/useContactCities", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => navigation.params,
 }));
 
 import { ContactsListClient } from "@/app/app/contacts/_client";
+
+const CONTATO = {
+  id: "c1",
+  display_name: "Cliente Um",
+  name: "Cliente Um",
+  email: null,
+  phone_number: null,
+  cidade: "Ribeirão Preto",
+  uf: "SP",
+  tags: [] as string[],
+  last_activity_at: null,
+  is_anonymized: false,
+  is_blocked: false,
+  conversa: undefined,
+} as unknown as Contact;
+
+function paginacaoComContatos(contatos: Contact[]) {
+  return {
+    data: { pages: [{ data: contatos }] },
+    isLoading: false,
+    isError: false,
+    fetchNextPage: vi.fn(),
+    hasNextPage: false,
+    isFetchingNextPage: false,
+  };
+}
+
+function paramsDaUrl(): URLSearchParams {
+  return new URLSearchParams(window.location.search);
+}
+
+function abrirComQuery(query: string) {
+  navigation.params = new URLSearchParams(query);
+  window.history.replaceState(null, "", `/app/contacts${query ? `?${query}` : ""}`);
+}
 
 function renderizar() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -69,6 +107,10 @@ function paginacaoVazia() {
     isFetchingNextPage: false,
   };
 }
+
+beforeEach(() => {
+  abrirComQuery("");
+});
 
 afterEach(() => {
   cleanup();
@@ -122,5 +164,117 @@ describe("Clientes — filtro por cidade", () => {
     expect(
       (useContactList.mock.calls.at(-1)?.[0] as { cidade?: string[] }).cidade,
     ).toBeUndefined();
+  });
+
+  it("espelha a cidade na URL com acento codificado e leva a lista filtrada no Voltar do cliente", () => {
+    useContactList.mockReturnValue(paginacaoComContatos([CONTATO]));
+    renderizar();
+
+    const cidade = document.getElementById("filtro-cidade") as HTMLSelectElement;
+    fireEvent.change(cidade, { target: { value: "Ribeirão Preto/SP" } });
+
+    // O acento viaja em UTF-8 e a barra vira %2F; a leitura devolve o rótulo.
+    expect(window.location.search).toContain("Ribeir%C3%A3o+Preto%2FSP");
+    expect(paramsDaUrl().get("cidade")).toBe("Ribeirão Preto/SP");
+
+    const link = screen.getByRole("link", { name: "Cliente Um" });
+    const href = link.getAttribute("href") ?? "";
+    const url = new URL(href, "http://localhost");
+    expect(url.pathname).toBe("/app/contacts/c1");
+    const esperado = `/app/contacts?${new URLSearchParams({ cidade: "Ribeirão Preto/SP" }).toString()}`;
+    expect(url.searchParams.get("voltar")).toBe(esperado);
+  });
+
+  it("remover o filtro de cidade limpa a URL e o retorno do cliente", () => {
+    useContactList.mockReturnValue(paginacaoComContatos([CONTATO]));
+    renderizar();
+
+    const cidade = document.getElementById("filtro-cidade") as HTMLSelectElement;
+    fireEvent.change(cidade, { target: { value: "São Paulo/SP" } });
+    expect(paramsDaUrl().get("cidade")).toBe("São Paulo/SP");
+
+    const chip = screen.getByText("Cidade: São Paulo/SP");
+    const remover = chip.closest("button") ?? chip.parentElement?.querySelector("button");
+    fireEvent.click(remover!);
+
+    expect(paramsDaUrl().get("cidade")).toBeNull();
+    expect(
+      (useContactList.mock.calls.at(-1)?.[0] as { cidade?: string[] }).cidade,
+    ).toBeUndefined();
+    const link = screen.getByRole("link", { name: "Cliente Um" });
+    expect(link.getAttribute("href")).toBe("/app/contacts/c1");
+  });
+
+  it("reload com ?cidade=rótulo recupera o seletor e aplica todas as variantes canônicas", async () => {
+    const query = new URLSearchParams({ cidade: "Ribeirão Preto/SP" }).toString();
+    abrirComQuery(query);
+    useContactList.mockReturnValue(paginacaoComContatos([CONTATO]));
+    renderizar();
+
+    await waitFor(() => {
+      const ultimo = useContactList.mock.calls.at(-1)?.[0] as { cidade?: string[] };
+      expect(ultimo.cidade).toEqual(["Ribeirão Preto", "RIBEIRAO PRETO"]);
+    });
+    expect((document.getElementById("filtro-cidade") as HTMLSelectElement).value).toBe(
+      "Ribeirão Preto/SP",
+    );
+    expect(screen.getByText("Cidade: Ribeirão Preto/SP")).toBeTruthy();
+
+    const link = screen.getByRole("link", { name: "Cliente Um" });
+    const url = new URL(link.getAttribute("href") ?? "", "http://localhost");
+    expect(url.searchParams.get("voltar")).toBe(`/app/contacts?${query}`);
+  });
+
+  it("link antigo do widget (cidade repetida + uf divergente) continua funcionando e remover limpa os derivados", () => {
+    const query = "cidade=Imbituva&cidade=IMBITUVA&uf_divergente_de=PR";
+    abrirComQuery(query);
+    useContactList.mockReturnValue(paginacaoVazia());
+    renderizar();
+
+    const inicial = useContactList.mock.calls.at(-1)?.[0] as {
+      cidade?: string[];
+      uf?: string;
+      uf_divergente_de?: string;
+    };
+    expect(inicial.cidade).toEqual(["Imbituva", "IMBITUVA"]);
+    expect(inicial.uf_divergente_de).toBe("PR");
+    expect(inicial.uf).toBeUndefined();
+
+    const chip = screen.getByText("Cidade: Imbituva");
+    const remover = chip.closest("button") ?? chip.parentElement?.querySelector("button");
+    fireEvent.click(remover!);
+
+    const depois = useContactList.mock.calls.at(-1)?.[0] as {
+      cidade?: string[];
+      uf?: string;
+      uf_divergente_de?: string;
+    };
+    expect(depois.cidade).toBeUndefined();
+    expect(depois.uf_divergente_de).toBeUndefined();
+    expect(paramsDaUrl().has("cidade")).toBe(false);
+    expect(paramsDaUrl().has("uf_divergente_de")).toBe(false);
+  });
+
+  it("trocar a cidade preserva os outros filtros locais e não os grava na URL", () => {
+    useContactList.mockReturnValue(
+      paginacaoComContatos([{ ...CONTATO, tags: ["vip"] } as Contact]),
+    );
+    renderizar();
+
+    fireEvent.change(document.getElementById("filtro-tag") as HTMLSelectElement, {
+      target: { value: "vip" },
+    });
+    fireEvent.change(document.getElementById("filtro-cidade") as HTMLSelectElement, {
+      target: { value: "São Paulo/SP" },
+    });
+
+    const ultimo = useContactList.mock.calls.at(-1)?.[0] as {
+      cidade?: string[];
+      tag?: string;
+    };
+    expect(ultimo.tag).toBe("vip");
+    expect(ultimo.cidade).toEqual(["São Paulo", "SAO PAULO", "sao paulo"]);
+    expect(paramsDaUrl().get("cidade")).toBe("São Paulo/SP");
+    expect(paramsDaUrl().get("tag")).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ cliente-360-resumo.spec.ts
 cliente-360-historico.spec.ts
 criador-pedido-acessivel-320.spec.ts
 pedido-cliente-cnpj.spec.ts
+filtro-cidade-clientes.spec.ts
 busca-produto-no-pedido.spec.ts
 risk-radar.spec.ts
 indicadores-painel-sessao.spec.ts

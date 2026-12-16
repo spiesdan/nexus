@@ -27,6 +27,7 @@ import { useDeleteContact } from "@/hooks/contacts/useDeleteContact";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 import type { Contact } from "@/lib/types/contacts";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { hrefDoContato } from "@/lib/contacts/url-da-lista";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 
 interface Props {
@@ -37,6 +38,8 @@ interface Props {
   /** Seleção (§22 ações em massa). Ausente = tabela sem seleção (comportamento atual). */
   selecionados?: string[];
   onSelecaoChange?: (ids: string[]) => void;
+  /** Caminho da lista com os filtros ativos, para o Voltar do detalhe. */
+  voltar?: string;
 }
 
 function displayName(c: Contact, t: (texto: string) => string = (texto) => texto): string {
@@ -105,7 +108,15 @@ function SortableHead({
   );
 }
 
-export function ContactsTable({ contacts, orderBy, orderDir, onSort, selecionados, onSelecaoChange }: Props) {
+export function ContactsTable({
+  contacts,
+  orderBy,
+  orderDir,
+  onSort,
+  selecionados,
+  onSelecaoChange,
+  voltar,
+}: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
   const del = useDeleteContact();
@@ -241,7 +252,7 @@ export function ContactsTable({ contacts, orderBy, orderDir, onSort, selecionado
                 na ficha do contato. */}
             <TableCell className="max-w-[240px] font-medium">
               <Link
-                href={`/app/contacts/${c.id}`}
+                href={hrefDoContato(c.id, voltar)}
                 className="block truncate hover:underline"
                 title={displayName(c)}
               >
