@@ -278,4 +278,84 @@ describe("carregarCargaComParadas — endereço da parada", () => {
     expect(d?.paradas[0]?.longitude).toBe(-50.41);
     expect(d?.paradas[0]?.geo_status).toBe("ok");
   });
+
+  it("o payload da rota expõe o status e o gate da checagem Google Maps por parada", async () => {
+    const DESTINO = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const d = await carregarCargaComParadas(
+      banco({
+        shipments: [carga],
+        shipment_orders: [
+          {
+            id: "44444444-4444-4444-8444-444444444444",
+            order_id: PEDIDO,
+            sequencia: 1,
+            status: "na_carga",
+            separado_em: "2026-12-01T10:00:00Z",
+            destination_id: DESTINO,
+          },
+        ],
+        shipment_destinations: [
+          {
+            id: DESTINO,
+            organization_id: ORG,
+            endereco: "Rua X, 10 — Centro, Mafra/SC",
+            numero: "10",
+            complemento: null,
+            bairro: "Centro",
+            cidade: "Mafra",
+            uf: "SC",
+            cep: null,
+            latitude: -26.11,
+            longitude: -50.41,
+            geo_status: "ok",
+            geo_fonte: "manual",
+            geo_precisao_m: null,
+            recuperacao_status: null,
+            endereco_original: null,
+            endereco_recuperado: null,
+            confianca: null,
+            metodo: null,
+            entrada_id: null,
+            entrada_confirmada_em: null,
+          },
+        ],
+        shipment_destination_google_checks: [
+          {
+            id: "chk-1",
+            organization_id: ORG,
+            shipment_id: CARGA,
+            destination_id: DESTINO,
+            status: "divergente",
+            justificativa_excecao: null,
+            versao: 1,
+          },
+        ],
+        commercial_orders: [
+          {
+            id: PEDIDO,
+            numero: 19341,
+            cliente_nome: "WANDERLEI MACHADO",
+            contact_id: null,
+            endereco_entrega: null,
+            total_cents: 19500,
+            status: "expedido",
+          },
+        ],
+        contacts: [],
+        organizations: [],
+      }),
+      ORG,
+      CARGA,
+    );
+
+    expect(d?.google_checks.gate.liberado).toBe(false);
+    expect(d?.google_checks.gate.divergentes).toBe(1);
+    expect(d?.google_checks.gate.bloqueios[0]).toMatchObject({
+      destination_id: DESTINO,
+      status: "divergente",
+      motivo: "decisao_nao_registrada",
+    });
+    expect(d?.paradas[0]?.google_check_status).toBe("divergente");
+    expect(d?.itens[0]?.google_check_status).toBe("divergente");
+  });
 });

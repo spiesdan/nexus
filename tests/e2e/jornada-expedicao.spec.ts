@@ -4,6 +4,7 @@ import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
 import {
   placaDoCarimbo,
   preencherEquipeNaNovaCarga,
+  registrarChecagensGoogleDaCarga,
   semearContatoComEndereco,
 } from "./helpers/expedicao";
 import { rotuloDoPedido, semearPedido, semearProduto } from "./helpers/pedidos";
@@ -117,6 +118,9 @@ test("jornada 4 (expedição) — pedido vira carga, sai para rota e é concluí
   const separado = page.getByLabel(`Separado: ${numero}`);
   await separado.click();
   await expect(separado).toBeChecked({ timeout: 15_000 });
+  const cargaId = new URL(page.url()).pathname.split("/").pop();
+  if (!cargaId) throw new Error("carga sem id na URL");
+  await registrarChecagensGoogleDaCarga(page, cargaId);
   const revisar = page.getByRole("link", { name: "Revisar e publicar" });
   await expect(revisar).toBeVisible({ timeout: 15_000 });
 
