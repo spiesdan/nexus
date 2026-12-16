@@ -38,9 +38,11 @@ import { AtividadesDoContato } from "./_registrar-atividade";
 interface Props {
   contactId: string;
   visaoComercial: VisaoComercialDados;
+  /** Lista de Clientes com os filtros ativos, para o Voltar do cabeçalho. */
+  voltarHref?: string;
 }
 
-export function ContactDetailClient({ contactId, visaoComercial }: Props) {
+export function ContactDetailClient({ contactId, visaoComercial, voltarHref }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
   const q = useContact(contactId);
@@ -94,6 +96,7 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
         contact={contact}
         contactId={contactId}
         historico={visaoComercial.historico}
+        voltarHref={voltarHref}
         onEdit={() => setEditOpen(true)}
       />
 
@@ -145,6 +148,7 @@ export function ContactDetailClient({ contactId, visaoComercial }: Props) {
             <VisaoComercial
               contactId={contactId}
               dados={visaoComercial}
+              voltarHref={voltarHref}
               onVerPedidos={() => setAbaAtiva("compras")}
               onVerFinanceiro={() => setAbaAtiva("financeiro")}
               onVerProdutos={() => setAbaAtiva("produtos")}

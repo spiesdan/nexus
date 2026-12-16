@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
 import { useT } from "@/hooks/i18n/useT";
-import { PencilSimple } from "@/lib/ui/icons";
+import { CaretLeft, PencilSimple } from "@/lib/ui/icons";
 import { ROTULO_RECOMPRA, type HistoricoCompra } from "@/lib/comercial/radar-compras";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
@@ -27,11 +29,13 @@ export function Cabecalho360({
   contact,
   contactId,
   historico,
+  voltarHref = "/app/contacts",
   onEdit,
 }: {
   contact: Contact;
   contactId: string;
   historico: HistoricoCompra;
+  voltarHref?: string;
   onEdit: () => void;
 }) {
   const { resumo } = useResumo360(contactId);
@@ -48,6 +52,16 @@ export function Cabecalho360({
       <NexusPageHeader
         title={displayName}
         subtitle={linhasDeContato.length > 0 ? linhasDeContato.join(" • ") : undefined}
+        navigation={
+          <Link
+            href={voltarHref}
+            data-testid="voltar-clientes"
+            className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <CaretLeft size={14} aria-hidden />
+            {t("Voltar")}
+          </Link>
+        }
         actions={
           !contact.is_anonymized ? (
             <Button variant="outline" onClick={onEdit} className="shrink-0">
