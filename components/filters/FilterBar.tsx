@@ -26,11 +26,21 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 export function FilterBar({
   children,
   className = "",
+  ariaLabel,
 }: {
   children: React.ReactNode;
   className?: string;
+  /** Nome acessível da região de filtros, quando a tela quiser anunciá-la. */
+  ariaLabel?: string;
 }) {
-  return <section className={`space-y-3 rounded-lg border bg-card p-3 sm:p-4 ${className}`}>{children}</section>;
+  return (
+    <section
+      aria-label={ariaLabel}
+      className={`space-y-3 rounded-lg border bg-card p-3 sm:p-4 ${className}`}
+    >
+      {children}
+    </section>
+  );
 }
 
 /** Linha primária: busca cresce, selects têm largura fixa. Empilha no mobile. */
@@ -408,10 +418,13 @@ export function FilterChips({
   chips,
   onClearAll,
   clearLabel,
+  removeLabel,
 }: {
   chips: ActiveChip[];
   onClearAll: () => void;
   clearLabel: string;
+  /** Nome acessível do botão de remover, se a tela quiser qualificar o chip. */
+  removeLabel?: (label: string) => string;
 }) {
   if (chips.length === 0) return null;
   return (
@@ -421,6 +434,7 @@ export function FilterChips({
           key={c.key}
           type="button"
           onClick={c.onRemove}
+          aria-label={removeLabel ? removeLabel(c.label) : undefined}
           className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/60 py-1 pr-1.5 pl-2.5 text-xs hover:bg-muted"
           title={c.label}
         >
