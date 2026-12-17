@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
@@ -2205,6 +2206,10 @@ export function ModoMotorista({
     <div
       className={cn(
         "relative overflow-hidden",
+        // O modo gestor (não-imersivo) vive num `sticky z-10`: isso cria um
+        // contexto de empilhamento próprio. A T3 é portal para o `body` para o
+        // `fixed z-[60]` ficar acima da sidebar/TopBar da casca (o `z-10` do
+        // ancestral não deixaria o filho vencer o `z-30` da Sidebar).
         imersivo
           ? "h-full w-full"
           : "mx-auto h-[80dvh] min-h-[640px] w-full max-w-xl rounded-2xl border lg:sticky lg:top-0 lg:z-10",
@@ -2246,7 +2251,9 @@ export function ModoMotorista({
         </div>
       </div>
 
-      {telaDaParada}
+      {telaDaParada && typeof document !== "undefined"
+        ? createPortal(telaDaParada, document.body)
+        : null}
 
       <BottomSheet
         aberto={motivoAberto && paradaFocoAtual !== null}
