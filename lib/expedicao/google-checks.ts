@@ -61,7 +61,8 @@ export type MotivoBloqueioGoogle =
   | "sem_checagem"
   | "pendente"
   | "sem_justificativa"
-  | "decisao_nao_registrada";
+  | "decisao_nao_registrada"
+  | "sem_evidencia";
 
 export interface BloqueioGoogle {
   destination_id: string;
@@ -81,10 +82,96 @@ export interface GateGoogle {
   erro_consulta?: string | null;
 }
 
-interface CheckParaGate {
+export interface CheckParaGate {
   destination_id: string;
   status: string | null;
-  justificativa_excecao: string | null;
+  justificativa_excecao?: string | null;
+  /** Evidência da checagem — obrigatória para `confirmado` liberar. */
+  empresa_consultada?: string | null;
+  endereco_consultado?: string | null;
+  resultado_nome?: string | null;
+  latitude_google?: number | null;
+  longitude_google?: number | null;
+  fonte?: string | null;
+  url_ref?: string | null;
+  evidencia_path?: string | null;
+  evidencia_sha256?: string | null;
+  checked_at?: string | null;
+  checked_by?: string | null;
+}
+
+const CAMPOS_DE_EVIDENCIA = [
+  "empresa_consultada",
+  "endereco_consultado",
+  "resultado_nome",
+  "latitude_google",
+  "longitude_google",
+  "fonte",
+  "url_ref",
+  "evidencia_path",
+  "evidencia_sha256",
+  "checked_at",
+  "checked_by",
+] as const;
+
+function textoPreenchido(valor: string | null | undefined): boolean {
+  return Boolean((valor ?? "").trim());
+}
+
+/**
+ * A evidência real de `confirmado`: o que foi consultado, o que foi achado, as
+ * coordenadas do Google, uma URL/fonte com URL, o arquivo + sha256 e quando/por
+ * quem. Sem isto o status não libera a carga — `confirmado` vazio era um
+ * atalho para pular o portão.
+ */
+export function evidenciaConfirmadaCompleta(check: CheckParaGate): boolean {
+  const url = (check.url_ref ?? "").trim();
+  const fonte = (check.fonte ?? "").trim();
+  const temUrl = /^https?:\/\/[^\s]+$/i.test(url) || /https?:\/\/[^\s]+/i.test(fonte);
+  return (
+    textoPreenchido(check.empresa_consultada) &&
+    textoPreenchido(check.endereco_consultado) &&
+    textoPreenchido(check.resultado_nome) &&
+    typeof check.latitude_google === "number" &&
+    Number.isFinite(check.latitude_google) &&
+    typeof check.longitude_google === "number" &&
+    Number.isFinite(check.longitude_google) &&
+    temUrl &&
+    textoPreenchido(check.evidencia_path) &&
+    /^[a-f0-9]{64}$/i.test((check.evidencia_sha256 ?? "").trim()) &&
+    textoPreenchido(check.checked_at) &&
+    textoPreenchido(check.checked_by)
+  );
+}
+
+/**
+ * Algum campo de evidência veio no objeto? A leitura do banco sempre passa o
+ * registro completo (`checkParaGate`); a forma mínima de 3 campos continua
+ * aceita para chamadas puras antigas/testes, e nesse caso a régua de evidência
+ * não tem como ser medida aqui — quem lê o banco usa a forma completa.
+ */
+function trazFormatoDeEvidencia(check: CheckParaGate): boolean {
+  return CAMPOS_DE_EVIDENCIA.some((campo) => Object.prototype.hasOwnProperty.call(check, campo));
+}
+
+/** Converte a linha completa do banco na forma que o gate avalia. */
+export function checkParaGate(check: GoogleCheck): CheckParaGate {
+  return {
+    destination_id: check.destination_id,
+    status: check.status,
+    justificativa_excecao: check.justificativa_excecao,
+    empresa_consultada: check.empresa_consultada,
+    endereco_consultado: check.endereco_consultado,
+    resultado_nome: check.resultado_nome,
+    latitude_google: check.latitude_google,
+    longitude_google: check.longitude_google,
+    fonte: check.fonte,
+    url_ref: check.url_ref,
+    evidencia_path: check.evidencia_path,
+    evidencia_sha256: check.evidencia_sha256,
+    checked_at: check.checked_at,
+    checked_by: check.checked_by,
+  };
 }
 
 function statusValido(status: string | null | undefined): GoogleCheckStatus {
@@ -96,7 +183,8 @@ function statusValido(status: string | null | undefined): GoogleCheckStatus {
 /**
  * O motivo pelo qual um destino ainda NÃO libera a carga, ou null se libera.
  *
- * - `confirmado` libera;
+ * - `confirmado` libera só com evidência real completa (empresa, endereço,
+ *   resultado, coordenadas, URL/fonte com URL, arquivo + sha256, checked_at/by);
  * - `sem_ficha_google` só libera com justificativa/fallback escrito;
  * - `divergente`/`erro` só liberam com decisão registrada em
  *   `justificativa_excecao` (o status continua visível na UI como divergência);
@@ -105,7 +193,10 @@ function statusValido(status: string | null | undefined): GoogleCheckStatus {
 export function motivoBloqueioGoogle(check: CheckParaGate | undefined): MotivoBloqueioGoogle | null {
   if (!check) return "sem_checagem";
   const status = statusValido(check.status);
-  if (status === "confirmado") return null;
+  if (status === "confirmado") {
+    if (trazFormatoDeEvidencia(check) && !evidenciaConfirmadaCompleta(check)) return "sem_evidencia";
+    return null;
+  }
   const temJustificativa = Boolean((check.justificativa_excecao ?? "").trim());
   if (status === "sem_ficha_google") return temJustificativa ? null : "sem_justificativa";
   if (status === "divergente" || status === "erro") {
@@ -226,11 +317,7 @@ export async function carregarGateGoogleDaCarga(
   return {
     gate: avaliarGateGoogle(
       ids,
-      lista.map((c) => ({
-        destination_id: c.destination_id,
-        status: c.status,
-        justificativa_excecao: c.justificativa_excecao,
-      })),
+      lista.map((c) => checkParaGate(c)),
     ),
     destinos,
     checks: lista,

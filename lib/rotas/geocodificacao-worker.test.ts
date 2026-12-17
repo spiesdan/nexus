@@ -144,6 +144,39 @@ describe("geocodificarLinha — destino", () => {
     expect(geocodificar).not.toHaveBeenCalled();
     expect(updates).toHaveLength(0);
   });
+
+  it("destino só com 'Canoinhas/SC' é skipped sem chamar provedor nem gravar centroide", async () => {
+    const updates: ChamadaDeUpdate[] = [];
+    const admin = fakeAdmin({}, updates);
+    const geocodificar = vi.fn().mockResolvedValue({
+      estado: "ok" as const,
+      latitude: -26.177,
+      longitude: -50.39,
+      precisao: "cidade" as const,
+      provedor: "nominatim" as const,
+    });
+
+    const r = await geocodificarLinha(
+      "org-1",
+      "shipment_destination",
+      {
+        ...DESTINO,
+        endereco: "Canoinhas/SC",
+        numero: null,
+        complemento: null,
+        bairro: null,
+        cidade: "Canoinhas",
+        uf: "SC",
+        cep: null,
+      },
+      { admin, geocodificar },
+    );
+
+    expect(r.status).toBe("skipped");
+    expect(r.detail).toContain("logradouro");
+    expect(geocodificar).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+  });
 });
 
 describe("geocodificarLinha — contato é só cache", () => {

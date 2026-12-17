@@ -101,6 +101,28 @@ describe("fila de destinos", () => {
     expect(eventos).toHaveLength(0);
   });
 
+  it("linha só município/UF (Canoinhas/SC) não entra na fila e devolve logradouro faltando", async () => {
+    const { cliente, eventos } = fakeFila({
+      shipment_destinations: [
+        {
+          ...DESTINO_BASE,
+          endereco: "Canoinhas/SC",
+          numero: null,
+          complemento: null,
+          bairro: null,
+          cidade: "Canoinhas",
+          uf: "SC",
+          cep: null,
+        },
+      ],
+    });
+    const r = await enfileirarGeocodificacaoDeDestinos(cliente, "org-1", ["dest-1"]);
+
+    expect(r.enfileirados).toBe(0);
+    expect(r.incompletos[0]?.campos_faltando).toContain("logradouro");
+    expect(eventos).toHaveLength(0);
+  });
+
   it("avulso (sem contato) com linha completa entra — a linha é o endereço", async () => {
     const { cliente, eventos } = fakeFila({
       shipment_destinations: [

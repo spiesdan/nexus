@@ -17,7 +17,11 @@
  * Quem NÃO mora aqui: nome do cliente, telefone, itens (são do contato/pedido),
  * e a atribuição de veículo (é da parada, migration 0307).
  */
-import { enderecoEmLinha, partesDoEnderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
+import {
+  enderecoEmLinha,
+  limparTextoDoEndereco,
+  partesDoEnderecoEmLinha,
+} from "@/lib/contacts/endereco-em-linha";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
 
 export interface ContatoParaDestino {
@@ -83,7 +87,14 @@ export function chaveDoDestino(contactId: string | null, nomeCliente: string, en
  * discordar sobre qual endereço é o da entrega.
  */
 export function enderecoEfetivo(enderecoDoPedido: string | null, contato: ContatoParaDestino | null): string | null {
-  return linhaComRua(enderecoDoPedido) ?? enderecoEmLinha(contato) ?? null;
+  const doPedido = linhaComRua(enderecoDoPedido);
+  if (doPedido) return doPedido;
+  // Cadastro sem logradouro só tem localidade ("Canoinhas/SC", "Centro,
+  // Canoinhas/SC"): não é endereço de entrega, é ausência de rua. Sem esta
+  // guarda o snapshot nascia `pendente` com "endereco" de cidade e podia
+  // acabar geocodificado como centroide.
+  if (!contato || !limparTextoDoEndereco(contato.logradouro).trim()) return null;
+  return linhaComRua(enderecoEmLinha(contato));
 }
 
 /**
@@ -114,7 +125,8 @@ export function snapshotDoDestino(
     doPedidoValor ?? (doPedido && !mesmoEndereco ? null : (doContato ?? null));
   // Coordenada do contato só vale para o MESMO endereço; herdá-la para outro
   // endereço era o defeito original ("a coordenada vinha do contact_id").
-  const herdaGeo = contato?.latitude != null && (!doPedido || mesmoEndereco);
+  // Sem endereço efetivo (contato só com cidade/UF) não há pino a herdar.
+  const herdaGeo = Boolean(endereco) && contato?.latitude != null && (!doPedido || mesmoEndereco);
   return {
     contact_id: contato?.id ?? null,
     chave: chaveDoDestino(contato?.id ?? null, nomeCliente, endereco),

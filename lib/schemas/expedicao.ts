@@ -94,6 +94,28 @@ export const googleCheckItemSchema = z
         message: "Informe a justificativa/fallback explícito para sem_ficha_google.",
       });
     }
+    if (valor.status === "confirmado") {
+      const falta = (campo: string, rotulo: string) =>
+        ctx.addIssue({
+          code: "custom",
+          path: [campo],
+          message: `Confirmado no Google Maps exige evidência real: informe ${rotulo}.`,
+        });
+      const texto = (v: string | null | undefined) => Boolean((v ?? "").trim());
+      if (!texto(valor.empresa_consultada)) falta("empresa_consultada", "a empresa consultada");
+      if (!texto(valor.endereco_consultado)) falta("endereco_consultado", "o endereço consultado");
+      if (!texto(valor.resultado_nome)) falta("resultado_nome", "o resultado encontrado no Google Maps");
+      if (valor.latitude_google == null) falta("latitude_google", "a latitude do Google Maps");
+      if (valor.longitude_google == null) falta("longitude_google", "a longitude do Google Maps");
+      const url = (valor.url_ref ?? "").trim();
+      const fonte = (valor.fonte ?? "").trim();
+      const temUrl = /^https?:\/\/[^\s]+$/i.test(url) || /https?:\/\/[^\s]+/i.test(fonte);
+      if (!temUrl) falta("url_ref", "a URL de referência (ou uma fonte com URL)");
+      if (!texto(valor.evidencia_path)) falta("evidencia_path", "o caminho da evidência");
+      if (!texto(valor.evidencia_sha256)) falta("evidencia_sha256", "o SHA-256 da evidência");
+      if (!texto(valor.checked_at)) falta("checked_at", "a data/hora da checagem");
+      if (!texto(valor.checked_by)) falta("checked_by", "quem fez a checagem");
+    }
   });
 
 export const googleChecksLoteSchema = z.object({

@@ -46,6 +46,31 @@ export function limparTextoDoEndereco(v: string | null | undefined): string {
 }
 
 /**
+ * A linha é SÓ localidade (município/UF e, no máximo, CEP)?
+ *
+ * "Canoinhas/SC" e "Canoinhas/SC, 89460-000" são localidade, não rua. Sem
+ * esta distinção o parser tratava a cidade como logradouro, aceitava o
+ * endereço como completo e mandava geocodificar o município inteiro — pino
+ * falso no centroide para um destino que não tem rua nenhuma.
+ */
+export function linhaSoDeLocalidade(linha: string | null | undefined): boolean {
+  const texto = limparTextoDoEndereco(linha);
+  if (!texto) return false;
+  const segmentos = texto
+    .split(",")
+    .map((s) => limparTextoDoEndereco(s))
+    .filter(Boolean);
+  if (segmentos.length === 0) return false;
+  let temMunicipio = false;
+  for (const seg of segmentos) {
+    if (/^\d{5}-?\d{3}$/.test(seg)) continue;
+    if (!/^(.+?)\s*\/\s*([A-Za-z]{2})$/.test(seg)) return false;
+    temMunicipio = true;
+  }
+  return temMunicipio;
+}
+
+/**
  * "Cidade/UF" — o suficiente para distinguir homônimos na lista.
  *
  * A busca de cliente do pedido mostra nome e telefone; dois "Mercado São José"

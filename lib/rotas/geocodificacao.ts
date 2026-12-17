@@ -12,6 +12,7 @@
 
 
 import { municipioIbge } from "@/lib/fiscal/municipio-ibge";
+import { linhaSoDeLocalidade } from "@/lib/contacts/endereco-em-linha";
 
 export type EstadoGeo = "ok" | "nao_encontrado" | "ambiguo" | "erro";
 
@@ -459,6 +460,21 @@ export async function geocodificarEndereco(endereco: string, cidade?: string | n
  */
 export function parseLinhaEndereco(linha: string): PartesEndereco {
   const [esq, dir] = linha.split(/[—–]/).map((s) => (s ?? "").trim());
+  // "Canoinhas/SC" (ou com CEP) é localidade, não rua: sem travessão e com
+  // todos os pedaços sendo município/UF ou CEP, o logradouro é nulo e a
+  // cidade/UF saem da própria linha. Sem isto a cidade virava logradouro e o
+  // endereço passava como completo, caindo em pino de centroide.
+  if (!dir && linhaSoDeLocalidade(esq ?? "")) {
+    const primeiro = (esq ?? "").split(",")[0]?.trim() ?? "";
+    const m = primeiro.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+    return {
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: m?.[1]?.trim() || null,
+      uf: m?.[2]?.trim().toUpperCase() || null,
+    };
+  }
   const resto = (dir ?? "").split(",").map((s) => s.trim());
   // "BAIRRO, CIDADE/UF, CEP" ou "CIDADE/UF, ..." ou só "CIDADE/UF".
   let cidade: string | null = null;

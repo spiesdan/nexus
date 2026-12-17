@@ -231,6 +231,23 @@ describe("normalização da consulta", () => {
       uf: null,
     });
   });
+
+  it("linha só município/UF vira localidade, nunca logradouro", () => {
+    expect(parseLinhaEndereco("Canoinhas/SC")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+    expect(parseLinhaEndereco("Canoinhas/SC, 89460-000")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+  });
 });
 
 describe("ponto de emergência (CEP/município)", () => {
