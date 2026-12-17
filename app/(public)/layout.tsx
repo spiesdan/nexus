@@ -45,7 +45,7 @@ export default async function PublicLayout({ children }: { children: React.React
 
   return (
     <IdiomaProvider locale={locale}>
-      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-bg p-6">
         {/*
           O CARTÃO É A MESMA LÍNGUA DAS TELAS DE ESTADO.
 

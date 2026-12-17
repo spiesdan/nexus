@@ -45,7 +45,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
 
   return (
     <IdiomaProvider locale={user.locale}>
-      <div className="flex min-h-screen flex-col bg-muted/40">
+      <div className="flex min-h-dvh flex-col bg-muted/40">
         <header className="border-b bg-background">
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 py-4">
             <div>

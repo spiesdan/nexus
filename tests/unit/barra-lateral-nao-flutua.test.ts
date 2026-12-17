@@ -48,10 +48,13 @@ describe("a barra ocupa lugar, em vez de flutuar", () => {
     expect(BARRA, "a barra voltou a flutuar").not.toMatch(/\bfixed\b/);
   });
 
-  it("é `sticky` e ocupa a altura da tela", () => {
-    // O efeito visual precisa continuar: a barra não rola com a página.
+  it("é `sticky` e ocupa a altura dinâmica da tela", () => {
+    // O efeito visual precisa continuar: a barra não rola com a página. `dvh`
+    // acompanha a barra do navegador no celular; `100vh` ficaria maior que a
+    // área visível e abriria rolagem para além do conteúdo.
     expect(BARRA).toMatch(/\bsticky\b/);
-    expect(BARRA).toMatch(/h-screen/);
+    expect(BARRA).toMatch(/\bh-dvh\b/);
+    expect(BARRA).not.toMatch(/\bh-screen\b/);
   });
 
   it("não encolhe", () => {

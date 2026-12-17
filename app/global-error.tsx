@@ -42,7 +42,7 @@ export default function GlobalError({
             "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
           background: "#fafaf9",
           color: "#1c1917",
-          minHeight: "100vh",
+          minHeight: "100dvh",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",

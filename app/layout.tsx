@@ -299,7 +299,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <MarcaNoNavegador />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-bg font-sans text-text antialiased">
+      <body className="min-h-dvh bg-bg font-sans text-text antialiased">
         <Providers>
           <SentryLazy />
           <MarcaDosClientComponents>

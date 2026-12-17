@@ -212,6 +212,22 @@ test("cliente 360: documento não rola para além do menu em 1440x900 e 390x844"
   // porque a paginação sumiu.
   await expect(page.getByText("Página 1 de 2", { exact: true })).toBeAttached();
 
+  // O #1276 ancorou o `sr-only` no `main`; o complemento é a casca usar a
+  // viewport DINÂMICA (`dvh`): em celular real `100vh` (`h-screen`/
+  // `min-h-screen`) é maior que a área visível e deixa rolar para baixo mesmo
+  // com o conteúdo cabendo. A checagem de classe trava a unidade; a geometria
+  // abaixo prova o documento parado nos dois viewports.
+  const casca = await page.evaluate(() => ({
+    body: document.body.className,
+    shell: document.querySelector("[data-dock]")?.className ?? "",
+    main: getComputedStyle(document.querySelector("main#conteudo")!).position,
+  }));
+  expect(casca.body, "body usa min-h-dvh").toContain("min-h-dvh");
+  expect(casca.body, "body não usa min-h-screen (100vh)").not.toContain("min-h-screen");
+  expect(casca.shell, "casca usa h-dvh").toContain("h-dvh");
+  expect(casca.shell, "casca não usa h-screen (100vh)").not.toContain("h-screen");
+  expect(casca.main, "main ancora o absolute/sr-only").toBe("relative");
+
   for (const viewport of [
     { nome: "1440x900", width: 1440, height: 900 },
     { nome: "390x844", width: 390, height: 844 },
