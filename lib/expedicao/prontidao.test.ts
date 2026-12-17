@@ -15,10 +15,22 @@ describe("prontidão antes de criar carga", () => {
     expect(p.bloqueios).toBe(0);
   });
 
-  it("pedido sem endereço bloqueia", () => {
+  it("pedido sem endereço é aviso, não bloqueio", () => {
     const p = prontidaoDaCarga({ selecionados: ["b"], pedidos, placa: "", motorista: "Ana" });
+    expect(p.podeCriar).toBe(true);
+    expect(p.bloqueios).toBe(0);
+    expect(
+      p.itens.some((i) => i.tipo === "aviso" && /sem endereço/.test(i.texto)),
+    ).toBe(true);
+    expect(
+      p.itens.some((i) => i.tipo === "bloqueio" && /sem endereço/.test(i.texto)),
+    ).toBe(false);
+  });
+
+  it("pedido sem endereço não derruba o bloqueio de placa inválida", () => {
+    const p = prontidaoDaCarga({ selecionados: ["b"], pedidos, placa: "fiorino", motorista: "Ana" });
     expect(p.podeCriar).toBe(false);
-    expect(p.itens.some((i) => i.tipo === "bloqueio" && /sem endereço/.test(i.texto))).toBe(true);
+    expect(p.bloqueios).toBe(1);
   });
 
   it("placa inválida bloqueia", () => {
@@ -51,7 +63,7 @@ describe("prontidão lê o endereço que a entrega vai usar, não só o snapshot
     expect(p.itens.some((i) => /sem endereço/.test(i.texto))).toBe(false);
   });
 
-  it("resolvido vazio continua bloqueando — ausência de verdade não vira ok", () => {
+  it("resolvido vazio vira aviso, mas não bloqueia a carga", () => {
     const p = prontidaoDaCarga({
       selecionados: ["x"],
       pedidos: semSnapshot,
@@ -59,8 +71,11 @@ describe("prontidão lê o endereço que a entrega vai usar, não só o snapshot
       motorista: "Bill",
       enderecoResolvido: { x: null },
     });
-    expect(p.podeCriar).toBe(false);
-    expect(p.itens.some((i) => /1 pedidos sem endereço/.test(i.texto))).toBe(true);
+    expect(p.podeCriar).toBe(true);
+    expect(p.bloqueios).toBe(0);
+    expect(
+      p.itens.some((i) => i.tipo === "aviso" && /1 pedido sem endereço/.test(i.texto)),
+    ).toBe(true);
   });
 
   it("resolvido vence o snapshot, inclusive quando o snapshot tem texto velho", () => {
@@ -72,8 +87,9 @@ describe("prontidão lê o endereço que a entrega vai usar, não só o snapshot
       enderecoResolvido: { x: null },
     });
     // O mapa diz que NÃO há endereço utilizável (o snapshot não tem rua):
-    // o mapa vence, porque é ele que a rota vai usar.
-    expect(p.podeCriar).toBe(false);
+    // o mapa vence, porque é ele que a rota vai usar — e vira aviso, não trava.
+    expect(p.podeCriar).toBe(true);
+    expect(p.itens.some((i) => i.tipo === "aviso" && /sem endereço/.test(i.texto))).toBe(true);
   });
 
   it("selecionado de OUTRA página (fora do mapa) usa o snapshot do pedido", () => {

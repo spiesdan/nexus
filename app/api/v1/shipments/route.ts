@@ -14,8 +14,7 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { mensagemDePedidosSemEndereco } from "@/lib/expedicao/mensagem-endereco";
-import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
+import { garantirDestinosDosPedidos, type PedidoSemEndereco } from "@/lib/rotas/destinos-do-banco";
 import {
   enfileirarGeocodificacaoDeDestinos,
   type ClienteDaFila,
@@ -199,12 +198,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  // O GATE DE ENDEREÇO ANTES DE NUMERAR.
-  //
-  // A carga só consome número quando vai existir de fato. Antes, a numeração
-  // vinha primeiro e uma tentativa recusada por endereço queimava a sequência
-  // (medido em 07/12/2026: 64 a 74 números perdidos). O destino nasce aqui —
-  // ele é reutilizável pela chave e não pertence à carga.
+  // O DESTINO NASCE MESMO SEM ENDEREÇO (decisão do dono, 17/12): pedido sem
+  // rua entra na carga, o destino nasce sem pino e `incompletos` volta como
+  // aviso informativo — nunca 422. A rota/entrega continua exigindo endereço
+  // no gate próprio. O destino nasce aqui — ele é reutilizável pela chave e
+  // não pertence à carga.
+  const avisosDeEndereco: PedidoSemEndereco[] = [];
   let destinos = new Map<string, string>();
   if (ids.length > 0) {
     const { destinos: criados, erro: erroDestinos, incompletos } = await garantirDestinosDosPedidos(
@@ -215,16 +214,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (erroDestinos) {
       return fail("internal_error", erroDestinos, 500, { requestId });
     }
-    if (incompletos.length > 0) {
-      // Pedido sem logradouro + cidade/CEP não entra na carga: a resposta nomeia
-      // o campo que falta e NENHUM número é consumido (não há carga a desfazer).
-      return fail(
-        "validation_failed",
-        mensagemDePedidosSemEndereco(incompletos),
-        422,
-        { requestId, details: { pedidos: incompletos } },
-      );
-    }
+    avisosDeEndereco.push(...incompletos);
     destinos = criados;
   }
 
@@ -322,6 +312,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     numero,
   };
   if (mudancas.length > 0) resposta.mudancas = mudancas;
+  if (avisosDeEndereco.length > 0) resposta.avisos = avisosDeEndereco;
 
   return ok(resposta, { requestId, status: 201 });
 }
