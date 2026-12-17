@@ -227,4 +227,22 @@ describe("partesDoEnderecoEmLinha (o caminho inverso)", () => {
       cidade: null,
     });
   });
+
+  it("bairro + município/UF não vira logradouro; rua sem número continua rua", () => {
+    expect(partesDoEnderecoEmLinha("Centro, Canoinhas/SC")).toMatchObject({
+      logradouro: null,
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+    expect(partesDoEnderecoEmLinha("Canoinhas")).toMatchObject({
+      logradouro: null,
+      cidade: "Canoinhas",
+    });
+    expect(partesDoEnderecoEmLinha("Rua X, Canoinhas/SC")).toMatchObject({
+      logradouro: "Rua X",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+  });
 });

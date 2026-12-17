@@ -45,13 +45,24 @@ export function limparTextoDoEndereco(v: string | null | undefined): string {
     .replace(/^[\s,\-–]+|[\s,\-–]+$/g, "");
 }
 
+const TIPO_DE_LOGRADOURO =
+  /^(RUA|R\.|R\s|AVENIDA|AV\.|AV\s|RODOVIA|ROD\.|ROD\s|ESTRADA|EST\.|EST\s|ALAMEDA|AL\.|AL\s|TRAVESSA|TV\.|TV\s|PRACA|PRAÇA|PCA\.|PCA\s|SERVIDAO|SERVIDÃO|LINHA|BR[-\s]?\d|SC[-\s]?\d|PR[-\s]?\d|RS[-\s]?\d|KM\b|S\/?N\b|FAZ(?:ENDA)?\b|S[IÍ]TIO\b|CH[AÁ]CARA\b|LOTE\b|LT\b|QD\b)/i;
+
+/** O segmento tem sinal de rua (tipo de logradouro ou número)? */
+function temSinalDeRua(segmento: string): boolean {
+  return /\d/.test(segmento) || TIPO_DE_LOGRADOURO.test(segmento.trim());
+}
+
 /**
- * A linha é SÓ localidade (município/UF e, no máximo, CEP)?
+ * A linha é SÓ localidade (município/UF, bairro + município/UF, ou município
+ * sem UF, com CEP opcional)?
  *
- * "Canoinhas/SC" e "Canoinhas/SC, 89460-000" são localidade, não rua. Sem
- * esta distinção o parser tratava a cidade como logradouro, aceitava o
- * endereço como completo e mandava geocodificar o município inteiro — pino
- * falso no centroide para um destino que não tem rua nenhuma.
+ * "Canoinhas/SC", "Centro, Canoinhas/SC", "Canoinhas" e
+ * "Canoinhas/SC, 89460-000" são localidade, não rua. "Rua X, Canoinhas/SC"
+ * continua sendo rua (o tipo de logradouro é sinal de rua). Sem esta distinção
+ * o parser tratava a cidade/bairro como logradouro, aceitava o endereço como
+ * completo e mandava geocodificar o município inteiro — pino falso no
+ * centroide para um destino que não tem rua nenhuma.
  */
 export function linhaSoDeLocalidade(linha: string | null | undefined): boolean {
   const texto = limparTextoDoEndereco(linha);
@@ -61,13 +72,26 @@ export function linhaSoDeLocalidade(linha: string | null | undefined): boolean {
     .map((s) => limparTextoDoEndereco(s))
     .filter(Boolean);
   if (segmentos.length === 0) return false;
-  let temMunicipio = false;
-  for (const seg of segmentos) {
-    if (/^\d{5}-?\d{3}$/.test(seg)) continue;
-    if (!/^(.+?)\s*\/\s*([A-Za-z]{2})$/.test(seg)) return false;
-    temMunicipio = true;
+
+  const idxCidadeUf = segmentos.findIndex((seg) => /^(.+?)\s*\/\s*([A-Za-z]{2})$/.test(seg));
+  if (idxCidadeUf >= 0) {
+    for (let i = 0; i < segmentos.length; i++) {
+      const seg = segmentos[i]!;
+      if (i === idxCidadeUf) continue;
+      if (/^\d{5}-?\d{3}$/.test(seg)) {
+        if (i < idxCidadeUf) return false;
+        continue;
+      }
+      // Antes do município pode haver bairro (sem sinal de rua); depois, só CEP.
+      if (i > idxCidadeUf) return false;
+      if (temSinalDeRua(seg)) return false;
+    }
+    return true;
   }
-  return temMunicipio;
+
+  // Sem UF: só município (com CEP opcional), sem sinal de rua/número.
+  const naoCep = segmentos.filter((seg) => !/^\d{5}-?\d{3}$/.test(seg));
+  return naoCep.length === 1 && !temSinalDeRua(naoCep[0]!);
 }
 
 /**
@@ -216,6 +240,47 @@ export function cidadeSemEstado(
 export function partesDoEnderecoEmLinha(linha: string | null | undefined): EnderecoEstruturado {
   const texto = limparTextoDoEndereco(linha);
   if (!texto) return {};
+  // Localidade sem rua ("Canoinhas", "Canoinhas/SC", "Centro, Canoinhas/SC"):
+  // não inventa logradouro com o nome da cidade/bairro.
+  if (linhaSoDeLocalidade(texto)) {
+    const segmentosLocalidade = texto
+      .split(",")
+      .map((s) => limparTextoDoEndereco(s))
+      .filter(Boolean);
+    let bairro: string | null = null;
+    let cidade: string | null = null;
+    let uf: string | null = null;
+    let cep: string | null = null;
+    for (const seg of segmentosLocalidade) {
+      if (/^\d{5}-?\d{3}$/.test(seg)) {
+        cep = seg;
+        continue;
+      }
+      const m = seg.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+      if (m) {
+        if (!cidade) {
+          cidade = m[1]?.trim() ?? null;
+          uf = m[2]?.trim().toUpperCase() ?? null;
+        }
+      } else if (!cidade) {
+        bairro = bairro ? `${bairro}, ${seg}` : seg;
+      }
+    }
+    if (!cidade) {
+      const naoCep = segmentosLocalidade.filter((s) => !/^\d{5}-?\d{3}$/.test(s));
+      cidade = naoCep[0] ?? null;
+      bairro = null;
+    }
+    return {
+      logradouro: null,
+      numero_end: null,
+      complemento: null,
+      bairro,
+      cidade,
+      uf,
+      cep,
+    };
+  }
   const segmentos = texto.split(/[—–]/).map((s) => limparTextoDoEndereco(s)).filter(Boolean);
   const principal = segmentos[0] ?? "";
   const complementoDoMeio = segmentos.length > 2 ? segmentos.slice(1, -1).join(" — ") : null;
@@ -255,6 +320,12 @@ export function partesDoEnderecoEmLinha(linha: string | null | undefined): Ender
       } else if (antes.length === 2 && !numeroDeCadastro.test(antes[1]!)) {
         bairro = antes[1] ?? null;
         corpo = antes.slice(0, 1);
+      } else if (antes.length === 1 && !temSinalDeRua(antes[0]!)) {
+        // "Centro, Canoinhas/SC": o único segmento antes do município é
+        // bairro, não rua. "Rua X, Canoinhas/SC" continua logradouro pelo
+        // sinal de rua.
+        bairro = antes[0] ?? null;
+        corpo = [];
       }
       let logradouro = corpo[0] ?? null;
       let numeroEnd: string | null = null;

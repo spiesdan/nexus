@@ -123,6 +123,72 @@ describe("fila de destinos", () => {
     expect(eventos).toHaveLength(0);
   });
 
+  it("destino com bairro + município/UF (Centro, Canoinhas/SC) não entra na fila", async () => {
+    const { cliente, eventos } = fakeFila({
+      shipment_destinations: [
+        {
+          ...DESTINO_BASE,
+          endereco: "Centro, Canoinhas/SC",
+          numero: null,
+          complemento: null,
+          bairro: "Centro",
+          cidade: "Canoinhas",
+          uf: "SC",
+          cep: null,
+        },
+      ],
+    });
+    const r = await enfileirarGeocodificacaoDeDestinos(cliente, "org-1", ["dest-1"]);
+
+    expect(r.enfileirados).toBe(0);
+    expect(r.incompletos[0]?.campos_faltando).toContain("logradouro");
+    expect(eventos).toHaveLength(0);
+  });
+
+  it("destino com linha só município sem UF (Canoinhas) e coluna cidade preenchida não entra na fila", async () => {
+    const { cliente, eventos } = fakeFila({
+      shipment_destinations: [
+        {
+          ...DESTINO_BASE,
+          endereco: "Canoinhas",
+          numero: null,
+          complemento: null,
+          bairro: null,
+          cidade: "Canoinhas",
+          uf: "SC",
+          cep: null,
+        },
+      ],
+    });
+    const r = await enfileirarGeocodificacaoDeDestinos(cliente, "org-1", ["dest-1"]);
+
+    expect(r.enfileirados).toBe(0);
+    expect(r.incompletos[0]?.campos_faltando).toContain("logradouro");
+    expect(eventos).toHaveLength(0);
+  });
+
+  it("rua sem número (Rua X, Canoinhas/SC) continua sendo enfileirada", async () => {
+    const { cliente, eventos } = fakeFila({
+      shipment_destinations: [
+        {
+          ...DESTINO_BASE,
+          endereco: "Rua X, Canoinhas/SC",
+          numero: null,
+          complemento: null,
+          bairro: null,
+          cidade: "Canoinhas",
+          uf: "SC",
+          cep: null,
+        },
+      ],
+    });
+    const r = await enfileirarGeocodificacaoDeDestinos(cliente, "org-1", ["dest-1"]);
+
+    expect(r.enfileirados).toBe(1);
+    expect(r.incompletos).toHaveLength(0);
+    expect(eventos).toHaveLength(1);
+  });
+
   it("avulso (sem contato) com linha completa entra — a linha é o endereço", async () => {
     const { cliente, eventos } = fakeFila({
       shipment_destinations: [

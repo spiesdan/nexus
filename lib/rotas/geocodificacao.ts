@@ -465,14 +465,37 @@ export function parseLinhaEndereco(linha: string): PartesEndereco {
   // cidade/UF saem da própria linha. Sem isto a cidade virava logradouro e o
   // endereço passava como completo, caindo em pino de centroide.
   if (!dir && linhaSoDeLocalidade(esq ?? "")) {
-    const primeiro = (esq ?? "").split(",")[0]?.trim() ?? "";
-    const m = primeiro.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+    const segmentos = (esq ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    let bairro: string | null = null;
+    let cidade: string | null = null;
+    let uf: string | null = null;
+    for (const seg of segmentos) {
+      if (/^\d{5}-?\d{3}$/.test(seg)) continue;
+      const m = seg.match(/^(.+?)\s*\/\s*([A-Za-z]{2})$/);
+      if (m) {
+        if (!cidade) {
+          cidade = m[1]?.trim() || null;
+          uf = m[2]?.trim().toUpperCase() || null;
+        }
+      } else if (!cidade) {
+        bairro = bairro ? `${bairro}, ${seg}` : seg;
+      }
+    }
+    if (!cidade) {
+      // Município sem UF: o único segmento não-CEP é a cidade.
+      const naoCep = segmentos.filter((s) => !/^\d{5}-?\d{3}$/.test(s));
+      cidade = naoCep[0] ?? null;
+      bairro = null;
+    }
     return {
       logradouro: null,
       numero_end: null,
-      bairro: null,
-      cidade: m?.[1]?.trim() || null,
-      uf: m?.[2]?.trim().toUpperCase() || null,
+      bairro,
+      cidade,
+      uf,
     };
   }
   const resto = (dir ?? "").split(",").map((s) => s.trim());

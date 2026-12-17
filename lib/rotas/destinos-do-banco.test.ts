@@ -333,6 +333,42 @@ describe("aplicarEntradasConhecidas — a memória do endereço (0311)", () => {
     expect(sb.chamadas.some((c) => c.tabela === "endereco_entradas")).toBe(false);
   });
 
+  it("pedido com endereco_entrega 'Centro, Canoinhas/SC' e contato sem rua vira incompleto, sem endereço e sem pino", async () => {
+    const semRua = { ...CONTATO, logradouro: null, numero_end: null, bairro: "Centro" };
+    const pedido = { ...PEDIDO, endereco_entrega: "Centro, Canoinhas/SC" };
+    const sb = fakeSupabase({
+      pedidos: [pedido],
+      contatos: [semRua],
+      gravados: [
+        { id: "destino-sem-rua", chave: CONTATO.id, geo_status: "nao_encontrado", geo_fonte: null },
+      ],
+      entradas: [ENTRADA],
+    });
+
+    const r = await garantirDestinosDosPedidos(sb, "org-1", [PEDIDO.id]);
+
+    expect(r.erro).toBeNull();
+    expect(r.incompletos).toHaveLength(1);
+    expect(r.incompletos[0]!.campos_faltando).toContain("logradouro");
+    expect(r.destinos.get(PEDIDO.id)).toBe("destino-sem-rua");
+    const upsert = sb.chamadas.find(
+      (c) => c.tabela === "shipment_destinations" && c.op === "upsert",
+    );
+    expect(upsert?.valores).toEqual([
+      expect.objectContaining({
+        chave: CONTATO.id,
+        endereco: null,
+        numero: null,
+        complemento: null,
+        latitude: null,
+        longitude: null,
+        geo_status: "nao_encontrado",
+        geo_fonte: null,
+      }),
+    ]);
+    expect(sb.chamadas.some((c) => c.tabela === "endereco_entradas")).toBe(false);
+  });
+
   it("endereço vazio não consulta a memória — não há chave do nada", async () => {
     const semEndereco = { ...CONTATO, logradouro: null, bairro: null, cidade: null, uf: null };
     const snapshot = snapshotDoDestino(semEndereco, "Padaria", null);
