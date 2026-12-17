@@ -8,6 +8,160 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.1.0] — 2026-12-17
+
+### Adicionado
+
+- **Clientes ganha a aba Carteira de Clientes, organizada por cidade e UF** Em Clientes, a nova aba **Carteira de Clientes** reúne os clientes por cidade e UF (por exemplo, Irati/PR e Irati/SC aparecem separados) e mostra, para cada um, o status de contato, a última tentativa e a próxima ação quando houver. Contatos sem cidade ou UF ficam no grupo "Sem cidade/UF".
+
+  Os filtros de Cidade/UF, busca, status e próxima ação ficam no endereço da tela, então recarregar ou compartilhar o link mantém o mesmo recorte. Nesta primeira parte a tela é de consulta: o botão de WhatsApp, o registro de tentativas e as ações em lote chegam na próxima etapa.
+
+- **Registrar tentativa em lote para até 50 clientes da Carteira** Na Carteira de Clientes, agora dá para registrar a mesma tentativa de contato
+  (visita, ligação, WhatsApp, e-mail ou outro, com resultado, observação e data)
+  para até 50 clientes de uma vez. Contatos anonimizados ou fora da organização
+  ficam de fora do lote, e cada tentativa registrada aparece no histórico do
+  cliente e na auditoria.
+
+- **Carteira de Clientes grava status, próxima ação e atualização em lote** A Carteira de Clientes agora permite mudar o status rápido (não contatado,
+  contatado ou pedir retorno) de até 50 clientes de uma vez e editar a próxima
+  ação (data e anotação) no cadastro do cliente. Toda mudança de status fica
+  registrada na auditoria com o valor anterior e o novo.
+
+- **Leitura da Carteira de Clientes por cidade/UF e status** A lista de contatos agora aceita os filtros da Carteira de Clientes (status
+  rápido, próxima ação e "Sem cidade/UF"), devolve a última tentativa registrada
+  e a próxima ação de cada contato, e ganhou um resumo por cidade/UF canônica do
+  IBGE com contagem por status. Contatos sem cidade ou sem UF aparecem no grupo
+  "Sem cidade/UF" em vez de sumir, e Irati/PR nunca se mistura com Irati/SC.
+
+- **Carteira de Clientes ganha ações de contato, tentativas e próxima ação** Na Carteira de Clientes, cada cliente agora tem o link de WhatsApp (abre a conversa em nova aba, sem mensagem pronta), o registro de tentativa (visita, ligação, WhatsApp, e-mail ou outro, com resultado e observação) e a edição da próxima ação. É possível marcar o status de contato (não contatado, contatado ou pedir retorno) um a um ou em lote de até 50 clientes; toda mudança de status pede confirmação e fica registrada na auditoria.
+
+  Abrir o WhatsApp ou registrar uma tentativa não muda o status sozinho: a tela pergunta se o cliente deve ser marcado como contatado. Contatos anonimizados por LGPD ficam somente leitura e nunca mostram telefone. A ficha do cliente passa a mostrar o mesmo status, a última tentativa e a próxima ação.
+
+- **Base de dados da Carteira de Clientes** Cada contato passa a guardar o status na carteira (não contatado, contatado ou pedir retorno) e a próxima ação agendada. Esta etapa prepara a base de dados; a tela e o uso desses campos chegam nas próximas entregas.
+
+- **Script operacional de checagem Google Maps por carga** Foi adicionado o script `scripts/expedicao/checagem-google-cargas.py`, que
+  consulta o Google Maps público pelo nome da empresa e endereço de cada
+  destino de uma carga, em modo somente leitura, e grava um relatório com a
+  evidência de cada consulta para a equipe operacional. Não altera telas nem
+  dados da instalação.
+
+- **Cliente escolhido no pedido e Trocar cliente mostram CNPJ e cidade** Depois de escolher o cliente no "Criar pedido", o campo agora exibe abaixo do
+  nome o CNPJ formatado e a Cidade/UF do contato, e a busca de "Trocar cliente"
+  na ficha do pedido mostra essas mesmas informações na segunda linha de cada
+  sugestão (nome, CNPJ, telefone e Cidade/UF, com o nome acessível completo).
+
+  CPF nunca aparece como CNPJ: só entra CNPJ válido de 14 dígitos (com dígitos
+  verificadores conferidos); contatos sem CNPJ ou
+  sem cidade continuam com a linha só com o que existe, sem "null" nem separador
+  solto. Quando a cidade/UF está só nos metadados do Mercos, ela também aparece.
+
+- **Cargas só saem para rota com checagem Google Maps por destino** Antes de uma carga virar "Em rota", cada destino precisa de uma checagem
+  Google Maps registrada: confirmada ou marcada como "sem ficha no Google Maps"
+  com justificativa explícita. Divergências e erros também bloqueiam até alguém
+  registrar a decisão na checagem. Cargas que já estão em rota continuam
+  funcionando normalmente.
+
+  A ficha da carga e o payload da rota agora mostram o status da checagem por
+  parada e o resumo do gate (quantos destinos confirmados, sem ficha, pendentes
+  ou bloqueados). A API autenticada `/api/v1/shipments/[id]/google-checks` lê,
+  registra e atualiza as checagens em lote com controle de versão e auditoria.
+
+### Alterado
+
+- **Cabine do motorista refeita com ação única na dobra, roteiro próprio e fila offline visível** A tela do entregador (lista "Minhas entregas" e cabine `/app/expedicao/[id]/motorista`) foi redesenhada para uso na rua: mapa enquadrado na rota inteira com a próxima parada destacada, cartão de repouso sem rolagem com uma única ação primária de 56 px ("Entregar", "Iniciar rota", "Finalizar rota" ou "Corrigir endereço"), avisos de sem número, Km e entrada marcada à vista, e "Cheguei" virando estado.
+
+  O detalhe da parada agora é uma tela inteira de foco com checklist de pedidos (multi-pedido em N PATCH sequenciais com Idempotency-Key e posição sem bloquear em GPS), o "Não entreguei" vira sheet com os 6 motivos, o "Roteiro" abre uma folha própria com filtros e sem nomes truncados, e a operação de reordenar saiu da lista para o menu "Mais opções". Offline com fila, rastreio pausável, rota atualizada pelo escritório e erros de carga (401/403/404/servidor/offline frio) ganharam estados persistentes com saída, snackbar acima do cartão e tema escuro do mapa.
+
+- **Só administradores alteram produtos, preços e tabelas do catálogo** A edição do catálogo (produtos, preços, fotos, categorias e tabelas de preço)
+  agora exige papel `admin` ou superior, além do administrador da plataforma.
+  O `manager` deixa de cadastrar, alterar ou remover esses itens; a leitura
+  continua aberta e a edição de produto/preço dentro do pedido não mudou.
+
+### Corrigido
+
+- **Carga com pino confirmado no Google não mostra mais “sem número” nem “rua aproximada”** No modo motorista e no roteirizador, uma parada com ponto confirmado no Google
+  Maps (`google:poi`) deixava de parecer porta e mostrava alarmes falsos de
+  “Endereço sem número”, “(rua aproximada)” e “Tentar de novo” só porque o
+  cadastro tinha `S/N`. Em rodovia, o marco de km no logradouro (ex.: `KM 264 DA
+  ROD BR 373`) também era tratado como ausência de número.
+
+  Agora o pino confirmado no Google é reconhecido junto com entrada, CNEFE,
+  número do OSM e pino manual; o KM no logradouro vira “marco de km” em vez de
+  “sem número”. Endereços realmente sem número e sem pino confirmado continuam
+  mostrando o aviso de sempre.
+
+  A proteção também vale no servidor: a geocodificação automática e o backfill
+  CNEFE não sobrescrevem um ponto confirmado do Google (`google:poi`).
+
+- **Casca acompanha a área visível do celular e admin não rola além do conteúdo** A casca do painel, a barra lateral, o corpo da página e os layouts de tela
+  inteira ainda usavam `100vh`, que no celular é a altura com a barra do
+  navegador escondida: a página ficava mais alta que a área visível e ainda
+  dava para rolar para baixo mesmo com o conteúdo cabendo. Agora usam a altura
+  dinâmica do visível (`dvh`), como a caixa de entrada e a cabine do motorista
+  já faziam.
+
+  A tela de administração também ganhou a mesma âncora de rolagem do painel,
+  para que textos e elementos posicionados dentro do conteúdo não estiquem o
+  documento.
+
+- **Filtro de cidade em Clientes permanece ao voltar do cliente** Ao filtrar Clientes por cidade, abrir um cliente e clicar em Voltar, o filtro
+  selecionado e a lista filtrada se perdiam. Agora a cidade escolhida fica
+  guardada no endereço da lista, então continua ao voltar do detalhe, ao voltar
+  pelo navegador e ao recarregar a página.
+
+  O filtro só sai quando é removido no chip ou no seletor, ou quando se sai de
+  Clientes e entra de novo pelo menu. A tela de detalhe do cliente ganhou o
+  botão Voltar que devolve à lista com o mesmo filtro.
+
+- **Endereço sem porta exata no mapa passa a ter pino aproximado e honesto** Quando a rua ou o número não são encontrados pelo provedor, a parada deixa de ficar sem pino: usa bairro, cidade, o centroide oficial do município (IBGE) ou o CEP, marcados como aproximado e editáveis no mapa. O CNEFE agora lê o endereço de carga separado por vírgulas e o pino do destino só é copiado para o cadastro do contato quando o endereço é o mesmo.
+
+- **Imprimir o dia leva só pedidos, sem orçamentos** A ação "Imprimir o dia" em Pedidos incluía os orçamentos do dia (status
+  `rascunho` e `em_analise`) no lote. Agora ela leva apenas pedidos: todos os
+  outros status continuam entrando, e a contagem do aviso de limite de 50 é
+  feita sobre os pedidos que realmente vão para o papel.
+
+  Se o dia tiver apenas orçamentos, a tela não navega e avisa com clareza que não
+  há pedido para imprimir. "Imprimir pedidos" por seleção ou lista não mudou.
+
+- **Mapa do modo motorista no celular não cobre mais os textos ao rolar** No modo motorista do painel, o mapa ficava preso no topo da tela também no
+  celular e cobria os cartões conforme a página rolava: título da rota, resumo de
+  entregas e endereço da parada sumiam atrás dele.
+
+  Agora, abaixo de `lg`, o mapa fica no fluxo normal e rola junto com a página,
+  como os cartões. No desktop o mapa continua fixo no topo como antes, e o modo
+  imersivo do entregador (mapa de tela cheia) não mudou.
+
+- **Tela de parada do motorista fica acima da casca no modo gestor** No modo gestor (não imersivo), a tela de parada do motorista ficava presa ao
+  empilhamento do painel e atrás da barra lateral: o botão "É aqui" não
+  recebia o toque. Ela agora é desenhada diretamente sobre a página, acima da
+  casca, mantendo as folhas (como a de "Não entreguei") por cima; o modo
+  imersivo do entregador e o celular não mudaram.
+
+  O teste de ponta a ponta da entrada do endereço passou a separar a carga e
+  registrar as checagens do Google antes de abrir a cabine, acompanhando o
+  fluxo real.
+
+- **Pedido criado pela IA não recebe mais nome mascarado do cadastro** Quando o cadastro do cliente estava com o nome mascarado (`****`), o pedido
+  podia nascer com essa máscara no nome do cliente e levá-la para a tela e para
+  o PDF. Agora a máscara não é aceita como nome do cliente: na criação do pedido
+  a IA e a tela recusam o nome inválido em vez de gravar `****`, e o cadastro
+  pula a máscara para usar o próximo nome disponível (ou "Sem nome" se não
+  houver nenhum).
+
+  Corrigir o nome do contato também passou a atualizar o nome dos pedidos ainda
+  abertos, sem nota viva, que estavam vinculados a ele. Pedidos já faturados,
+  expedidos, entregues ou cancelados, e qualquer pedido com nota, continuam
+  intactos: o documento fiscal já emitido não é reescrito.
+
+- **Ficha do cliente não rola mais o documento para além do menu** Na ficha do cliente, o texto acessível da paginação do histórico (`sr-only`,
+  posicionado em `absolute`) ficava fora da âncora de rolagem do conteúdo e
+  esticava a página. Em 1440x900 e 390x844 a janela rolava além da casca, levando
+  a barra superior e o menu junto e deixando uma faixa vazia embaixo.
+
+  Agora o `main` da casca é a âncora dos elementos `absolute` do conteúdo: o
+  documento não passa da altura da janela, o menu permanece visível no topo e no
+  fim da rolagem, e o conteúdo continua rolando até o fim dentro do `main`.
+
 ## [5.0.0] — 2026-12-15
 
 ### ⚠️ Requer atenção
@@ -11147,7 +11301,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.0.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.1.0...HEAD
+[5.1.0]: https://github.com/spiesdan/nexus/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/spiesdan/nexus/compare/v4.11.0...v5.0.0
 [4.11.0]: https://github.com/spiesdan/nexus/compare/v4.10.1...v4.11.0
 [4.10.1]: https://github.com/spiesdan/nexus/compare/v4.10.0...v4.10.1
