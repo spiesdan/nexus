@@ -16,6 +16,7 @@ import {
   type GateGoogle,
   type GoogleCheck,
   avaliarGateGoogle,
+  checkParaGate,
   gateGoogleIndisponivel,
 } from "@/lib/expedicao/google-checks";
 import { agruparParadas, type ItemDaCargaParaParada, type ParadaDaRota } from "@/lib/rotas/paradas";
@@ -266,11 +267,7 @@ export async function carregarCargaComParadas(
     ? gateGoogleIndisponivel("Não foi possível ler as checagens Google Maps.")
     : avaliarGateGoogle(
         idsDestinos,
-        checksGoogle.map((c) => ({
-          destination_id: c.destination_id,
-          status: c.status,
-          justificativa_excecao: c.justificativa_excecao,
-        })),
+        checksGoogle.map((c) => checkParaGate(c)),
       );
   const porDestino = new Map<string, DestinoDaCarga>();
   if (idsDestinos.length > 0) {

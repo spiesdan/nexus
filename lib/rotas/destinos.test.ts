@@ -70,6 +70,26 @@ describe("endereço efetivo e snapshot", () => {
     expect(semRua.chave).toContain("Rua A");
   });
 
+  it("endereço vazio não é endereço: contato sem rua com 'Canoinhas/SC' nasce sem pino", () => {
+    const semRua = { ...contato, logradouro: null, numero_end: null, bairro: null };
+    const s = snapshotDoDestino(semRua, "Mercado Central", "Canoinhas/SC");
+    expect(s.endereco).toBeNull();
+    expect(s.chave).toBe("c1");
+    expect(s.geo_status).toBe("nao_encontrado");
+    expect(s.latitude).toBeNull();
+    expect(s.longitude).toBeNull();
+  });
+
+  it("endereço bairro + município/UF sem rua também nasce sem pino", () => {
+    const semRua = { ...contato, logradouro: null, numero_end: null, bairro: "Centro" };
+    const s = snapshotDoDestino(semRua, "Mercado Central", "Centro, Canoinhas/SC");
+    expect(s.endereco).toBeNull();
+    expect(s.chave).toBe("c1");
+    expect(s.geo_status).toBe("nao_encontrado");
+    expect(s.latitude).toBeNull();
+    expect(s.longitude).toBeNull();
+  });
+
   it("pedido com outro número/cidade vence o contato e não herda o pino dele", () => {
     const s = snapshotDoDestino(
       contato,

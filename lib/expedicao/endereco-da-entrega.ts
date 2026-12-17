@@ -22,7 +22,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { completarComEnderecoLegado } from "@/lib/contacts/endereco-legado-mercos";
-import { enderecoEmLinha, type EnderecoEstruturado } from "@/lib/contacts/endereco-em-linha";
+import {
+  enderecoEmLinha,
+  limparTextoDoEndereco,
+  linhaSoDeLocalidade,
+  partesDoEnderecoEmLinha,
+  type EnderecoEstruturado,
+} from "@/lib/contacts/endereco-em-linha";
 import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 
 export interface PedidoComEndereco {
@@ -72,7 +78,13 @@ export function linhaComRua(linha: string | null | undefined): string | null {
   const primeira = texto.split("—")[0]?.trim() ?? "";
   const temLetra = /\p{L}/u.test(primeira);
   const slotVazio = /^[,;]/.test(primeira);
-  return temLetra && !slotVazio ? texto : null;
+  if (!temLetra || slotVazio) return null;
+  // Município/UF sozinho ("Canoinhas/SC", com ou sem CEP) é localidade, não
+  // rua: não pode virar logradouro nem mandar geocodificar o centroide.
+  if (linhaSoDeLocalidade(primeira)) return null;
+  const partes = partesDoEnderecoEmLinha(texto);
+  if (!limparTextoDoEndereco(partes.logradouro).trim()) return null;
+  return texto;
 }
 
 export function enderecoDaEntrega(

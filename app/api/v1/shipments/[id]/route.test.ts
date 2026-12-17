@@ -355,6 +355,17 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
                 destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
                 status: "confirmado",
                 justificativa_excecao: null,
+                empresa_consultada: "Empresa X",
+                endereco_consultado: "Rua A, 10",
+                resultado_nome: "Empresa X Ltda",
+                latitude_google: -26.1,
+                longitude_google: -50.3,
+                fonte: "Google Maps (navegador)",
+                url_ref: "https://www.google.com/maps/place/empresa-x",
+                evidencia_path: "Shared/nexus-expedicao/check-google/88/empresa-x.png",
+                evidencia_sha256: "a".repeat(64),
+                checked_at: "2026-12-17T17:00:00.000Z",
+                checked_by: "operador",
               },
             ],
             error: null,
@@ -365,6 +376,45 @@ describe("PATCH /api/v1/shipments/[id] — transição de status", () => {
 
     const res = await patch("s1", { status: "em_rota" });
     expect(res.status).toBe(200);
+  });
+
+  it("montando→em_rota bloqueia destino confirmado SEM evidência (linha mínima do banco)", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: "u1" },
+      org: { orgId: ORG_ID, role: "agent" },
+    } as never);
+    const item = {
+      ...ITEM_PADRAO,
+      separado_em: "2026-12-01T10:00:00Z",
+      destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    };
+    vi.mocked(createClient).mockResolvedValue({
+      from: fake(
+        tabelas("montando", null, [item], { placa: null, motorista_nome: "João" }, {
+          shipment_destination_google_checks: () => ({
+            data: [
+              {
+                destination_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                status: "confirmado",
+                justificativa_excecao: null,
+              },
+            ],
+            error: null,
+          }),
+        }),
+      ),
+    } as never);
+
+    const res = await patch("s1", { status: "em_rota" });
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as {
+      error: { details: { google_checks: { bloqueios: { motivo: string }[] } } };
+    };
+    expect(corpo.error.details.google_checks.bloqueios[0]?.motivo).toBe("sem_evidencia");
+    expect(
+      chamadas.some((c) => c.tabela === "shipments" && c.op === "update"),
+    ).toBe(false);
   });
 
   it("manager cancela rota em andamento", async () => {

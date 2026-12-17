@@ -53,5 +53,47 @@ describe("validarEnderecoDeEntrega", () => {
   it("linha sem rua (só município) não passa", () => {
     const r = validarEnderecoDeEntrega({ linha: "Canoinhas/SC" });
     expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.campos_faltando).toContain("logradouro");
+  });
+
+  it("linha só município/UF não passa nem com cidade/UF nas partes", () => {
+    const r = validarEnderecoDeEntrega({
+      partes: {
+        logradouro: null,
+        numero_end: null,
+        bairro: null,
+        cidade: "Canoinhas",
+        uf: "SC",
+        cep: null,
+      },
+      linha: "Canoinhas/SC",
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.campos_faltando).toContain("logradouro");
+      expect(r.motivo).toContain("logradouro");
+    }
+  });
+
+  it("linha bairro + município/UF também não passa como rua", () => {
+    const r = validarEnderecoDeEntrega({
+      partes: {
+        logradouro: null,
+        numero_end: null,
+        bairro: "Centro",
+        cidade: "Canoinhas",
+        uf: "SC",
+        cep: null,
+      },
+      linha: "Centro, Canoinhas/SC",
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.campos_faltando).toContain("logradouro");
+  });
+
+  it("linha só município sem UF também não passa como rua", () => {
+    const r = validarEnderecoDeEntrega({ linha: "Canoinhas" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.campos_faltando).toContain("logradouro");
   });
 });

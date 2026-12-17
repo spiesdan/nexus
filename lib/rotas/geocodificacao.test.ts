@@ -231,6 +231,47 @@ describe("normalização da consulta", () => {
       uf: null,
     });
   });
+
+  it("linha só município/UF vira localidade, nunca logradouro", () => {
+    expect(parseLinhaEndereco("Canoinhas/SC")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+    expect(parseLinhaEndereco("Canoinhas/SC, 89460-000")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+  });
+
+  it("bairro + município/UF e município sem UF viram localidade, nunca logradouro", () => {
+    expect(parseLinhaEndereco("Centro, Canoinhas/SC")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+    expect(parseLinhaEndereco("Centro, Canoinhas/SC, 89460-000")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: "Centro",
+      cidade: "Canoinhas",
+      uf: "SC",
+    });
+    expect(parseLinhaEndereco("Canoinhas")).toEqual({
+      logradouro: null,
+      numero_end: null,
+      bairro: null,
+      cidade: "Canoinhas",
+      uf: null,
+    });
+  });
 });
 
 describe("ponto de emergência (CEP/município)", () => {

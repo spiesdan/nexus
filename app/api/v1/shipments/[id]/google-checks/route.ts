@@ -18,6 +18,8 @@ import {
   type GoogleCheck,
   avaliarGateGoogle,
   carregarGateGoogleDaCarga,
+  checkParaGate,
+  evidenciaConfirmadaCompleta,
   motivoBloqueioGoogle,
 } from "@/lib/expedicao/google-checks";
 import { googleChecksLoteSchema, type GoogleCheckItem } from "@/lib/schemas/expedicao";
@@ -116,13 +118,7 @@ export async function GET(_req: NextRequest, { params }: Params): Promise<Respon
       destinos: destinos.map((d) => {
         const check = porDestinoCheck.get(d.destination_id) ?? null;
         const motivo = motivoBloqueioGoogle(
-          check
-            ? {
-                destination_id: check.destination_id,
-                status: check.status,
-                justificativa_excecao: check.justificativa_excecao,
-              }
-            : undefined,
+          check ? checkParaGate(check) : undefined,
         );
         return {
           destination_id: d.destination_id,
@@ -156,6 +152,17 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     return fail("validation_failed", "Dados inválidos.", 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
+    });
+  }
+  // Defesa em profundidade: o schema já recusa `confirmado` sem evidência;
+  // a rota repete a régua para nunca gravar liberação sem prova real.
+  const semEvidencia = parsed.data.checks
+    .filter((c) => c.status === "confirmado" && !evidenciaConfirmadaCompleta(c))
+    .map((c) => c.destination_id);
+  if (semEvidencia.length > 0) {
+    return fail("validation_failed", "Confirmado no Google Maps exige evidência real completa.", 422, {
+      requestId,
+      details: { destinos_sem_evidencia: [...new Set(semEvidencia)] },
     });
   }
 
@@ -320,11 +327,7 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
 
   const gate = avaliarGateGoogle(
     [...pedidoPorDestino.keys()],
-    [...atuais.values()].map((c) => ({
-      destination_id: c.destination_id,
-      status: c.status,
-      justificativa_excecao: c.justificativa_excecao,
-    })),
+    [...atuais.values()].map((c) => checkParaGate(c)),
   );
 
   return ok({ shipment_id: id, checks: resultados, gate }, { requestId });

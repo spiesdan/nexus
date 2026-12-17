@@ -12,6 +12,7 @@ import {
   cnpjDoPedido,
   cidadeDaEntrega,
   enderecoDaEntrega,
+  linhaComRua,
   nomeDaEntrega,
   type ContatoDaEntrega,
   type ContatosDaEntrega,
@@ -99,6 +100,45 @@ describe("enderecoDaEntrega", () => {
   it("sem nada em lugar nenhum devolve null (a tela decide o texto)", () => {
     expect(enderecoDaEntrega({ endereco_entrega: "   " }, mapa())).toBeNull();
     expect(enderecoDaEntrega({ contact_id: "nao-existe" }, mapa([contato]))).toBeNull();
+  });
+});
+
+describe("linhaComRua", () => {
+  it("aceita rua, número, S/N, rural e KM", () => {
+    expect(linhaComRua("RUA X, 10")).toBe("RUA X, 10");
+    expect(linhaComRua("Rua Sem Numero, S/N — Centro, Mafra/SC")).toBe(
+      "Rua Sem Numero, S/N — Centro, Mafra/SC",
+    );
+    expect(linhaComRua("KM 89 — ZONA RURAL, Monte Castelo/SC")).toBe(
+      "KM 89 — ZONA RURAL, Monte Castelo/SC",
+    );
+    expect(linhaComRua("Obra na BR-280, km 3")).toBe("Obra na BR-280, km 3");
+  });
+
+  it("município/UF sozinho NÃO é rua (com ou sem CEP)", () => {
+    expect(linhaComRua("Canoinhas/SC")).toBeNull();
+    expect(linhaComRua("Canoinhas/SC, 89460-000")).toBeNull();
+    expect(linhaComRua("Canoinhas/SC — Centro")).toBeNull();
+  });
+
+  it("bairro + município/UF e município sem UF também NÃO são rua", () => {
+    expect(linhaComRua("Centro, Canoinhas/SC")).toBeNull();
+    expect(linhaComRua("Centro, Canoinhas/SC, 89460-000")).toBeNull();
+    expect(linhaComRua("Bela Vista do Sul, Mafra/SC")).toBeNull();
+    expect(linhaComRua("Canoinhas")).toBeNull();
+    expect(linhaComRua("Canoinhas, 89460-000")).toBeNull();
+  });
+
+  it("rua sem número continua valendo como rua (não confunde com bairro)", () => {
+    expect(linhaComRua("Rua X, Canoinhas/SC")).toBe("Rua X, Canoinhas/SC");
+    expect(linhaComRua("Rua X, Canoinhas/SC, 89460-000")).toBe("Rua X, Canoinhas/SC, 89460-000");
+    expect(linhaComRua("Av. Brasil, Mafra/SC")).toBe("Av. Brasil, Mafra/SC");
+    expect(linhaComRua("Rodovia SC-477, Canoinhas/SC")).toBe("Rodovia SC-477, Canoinhas/SC");
+  });
+
+  it("snapshot começando com vírgula ou sem letra continua recusado", () => {
+    expect(linhaComRua(", 679 — INDUSTRIAL, Ponte Alta do Norte/SC, 89535000")).toBeNull();
+    expect(linhaComRua("1919")).toBeNull();
   });
 });
 

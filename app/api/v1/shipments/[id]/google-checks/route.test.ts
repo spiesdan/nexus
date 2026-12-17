@@ -23,6 +23,21 @@ const SO1 = "44444444-4444-4444-8444-444444444444";
 const DEST1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DEST2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
+/** Evidência real completa de `confirmado` (regra 17/12/2026). */
+const EVIDENCIA_CONFIRMADA = {
+  empresa_consultada: "Empresa X",
+  endereco_consultado: "Rua A, 10",
+  resultado_nome: "Empresa X Ltda",
+  latitude_google: -26.1,
+  longitude_google: -50.3,
+  fonte: "Google Maps (navegador)",
+  url_ref: "https://www.google.com/maps/place/...",
+  evidencia_path: "Shared/nexus-expedicao/check-google/88/empresa-x.png",
+  evidencia_sha256: "A".repeat(64),
+  checked_at: "2026-12-17T17:00:00.000Z",
+  checked_by: "operador",
+};
+
 interface Caixa {
   pedidos: { id: string; destination_id: string | null }[];
   checks: Record<string, unknown>[];
@@ -170,6 +185,7 @@ describe("GET /shipments/[id]/google-checks", () => {
       status: "confirmado",
       justificativa_excecao: null,
       versao: 1,
+      ...EVIDENCIA_CONFIRMADA,
     });
     const res = await chamar("GET", state);
     const corpo = (await res.json()) as {
@@ -179,24 +195,44 @@ describe("GET /shipments/[id]/google-checks", () => {
     expect(corpo.data.destinos[0]?.status).toBe("confirmado");
     expect(corpo.data.destinos[0]?.bloqueado).toBe(false);
   });
+
+  it("mostra destino confirmado sem evidência BLOQUEADO (fail-closed)", async () => {
+    const state = estado();
+    state.checks.push({
+      id: "c1",
+      organization_id: ORG,
+      shipment_id: CARGA,
+      destination_id: DEST1,
+      status: "confirmado",
+      justificativa_excecao: null,
+      versao: 1,
+    });
+    const res = await chamar("GET", state);
+    const corpo = (await res.json()) as {
+      data: {
+        gate: { liberado: boolean; bloqueios: { motivo: string }[] };
+        destinos: { status: string; bloqueado: boolean; motivo: string }[];
+      };
+    };
+    expect(corpo.data.gate.liberado).toBe(false);
+    expect(corpo.data.gate.bloqueios[0]?.motivo).toBe("sem_evidencia");
+    expect(corpo.data.destinos[0]).toMatchObject({
+      status: "confirmado",
+      bloqueado: true,
+      motivo: "sem_evidencia",
+    });
+  });
 });
 
 describe("POST /shipments/[id]/google-checks", () => {
-  it("registra checagem confirmada com versao 1, checked_by do usuário e audit", async () => {
+  it("registra checagem confirmada com versao 1, evidência completa e audit", async () => {
     const state = estado();
     const res = await chamar("POST", state, {
       checks: [
         {
           destination_id: DEST1,
           status: "confirmado",
-          empresa_consultada: "Empresa X",
-          endereco_consultado: "Rua A, 10",
-          resultado_nome: "Empresa X Ltda",
-          latitude_google: -26.1,
-          longitude_google: -50.3,
-          fonte: "google_maps",
-          url_ref: "https://www.google.com/maps/place/...",
-          evidencia_sha256: "A".repeat(64),
+          ...EVIDENCIA_CONFIRMADA,
         },
       ],
     });
@@ -207,7 +243,7 @@ describe("POST /shipments/[id]/google-checks", () => {
     expect(corpo.data.checks[0]).toMatchObject({
       status: "confirmado",
       versao: 1,
-      checked_by: "u1",
+      checked_by: "operador",
       evidencia_sha256: "a".repeat(64),
     });
     expect(corpo.data.gate.liberado).toBe(true);
@@ -218,6 +254,45 @@ describe("POST /shipments/[id]/google-checks", () => {
         metadata: expect.objectContaining({ destination_id: DEST1, status: "confirmado", versao: 1 }),
       }),
     );
+  });
+
+  it("confirmado sem URL/resultado/evidência é 422 e não grava", async () => {
+    const state = estado();
+    const res = await chamar("POST", state, {
+      checks: [{ destination_id: DEST1, status: "confirmado" }],
+    });
+    expect(res.status).toBe(422);
+    expect(state.checks).toHaveLength(0);
+    expect(state.ops).toHaveLength(0);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("confirmado sem evidencia_path também é 422", async () => {
+    const state = estado();
+    const semPath = { ...EVIDENCIA_CONFIRMADA } as Record<string, unknown>;
+    delete semPath.evidencia_path;
+    const res = await chamar("POST", state, {
+      checks: [{ destination_id: DEST1, status: "confirmado", ...semPath }],
+    });
+    expect(res.status).toBe(422);
+    expect(state.checks).toHaveLength(0);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("confirmado com fonte contendo URL dispensa url_ref", async () => {
+    const state = estado();
+    const { url_ref: _url, ...semUrl } = EVIDENCIA_CONFIRMADA;
+    const res = await chamar("POST", state, {
+      checks: [
+        {
+          destination_id: DEST1,
+          status: "confirmado",
+          ...semUrl,
+          fonte: "Google Maps https://www.google.com/maps/place/empresa-x",
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
   });
 
   it("sem_ficha_google sem justificativa é 422 e não grava", async () => {
@@ -242,7 +317,7 @@ describe("POST /shipments/[id]/google-checks", () => {
       justificativa_excecao: null,
     });
     const res = await chamar("POST", state, {
-      checks: [{ destination_id: DEST1, status: "confirmado" }],
+      checks: [{ destination_id: DEST1, status: "confirmado", ...EVIDENCIA_CONFIRMADA }],
     });
     expect(res.status).toBe(409);
     const corpo = (await res.json()) as {
@@ -313,7 +388,7 @@ describe("POST /shipments/[id]/google-checks", () => {
   it("destino de outra carga é 422", async () => {
     const state = estado();
     const res = await chamar("POST", state, {
-      checks: [{ destination_id: DEST2, status: "confirmado" }],
+      checks: [{ destination_id: DEST2, status: "confirmado", ...EVIDENCIA_CONFIRMADA }],
     });
     expect(res.status).toBe(422);
     const corpo = (await res.json()) as {
