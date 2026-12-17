@@ -573,6 +573,16 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "zero da org B, e insert/update/delete são negados. Fora de TABLES porque " +
       "a escrita é exclusiva do service role (RPC).",
   },
+  {
+    tabela: "fiscal_invoice_drafts",
+    razao:
+      "tests/invariants/fiscal-invoice-drafts-rls.test.ts (0390) — `set role " +
+      "authenticated` + JWT: viewer e agent da org A leem o próprio rascunho e " +
+      "zero da org B; escrita cross-org e mudança de organization_id são " +
+      "bloqueadas; viewer não cria/edita/apaga; agent cria/edita/apaga na própria " +
+      "org. Fora de TABLES porque o usuário semeado lá é agent e aqui o gate de " +
+      "papel viewer×agent é provado no mesmo arquivo.",
+  },
 ];
 
 /**

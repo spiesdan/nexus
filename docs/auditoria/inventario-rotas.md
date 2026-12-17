@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 483)
+## Delta de handlers desde o baseline de 17/11 (419 → 485)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -830,6 +830,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Frota — alias de motorista | 1 | P1-4: revisão humana das grafias de `shipments.motorista_nome`; vincula, cria motorista ou ignora, sem reescrever carga. | `/api/v1/fleet/driver-aliases` |
 | Relatórios — diário | 1 | Cron das 18:00 no fuso da organização: envia o relatório do dia no WhatsApp do dono uma vez por dia, com idempotência em `daily_report_sends`. | `/api/v1/cron/relatorio-diario` |
 | Relatórios — diário (configuração) | 1 | A porta que faltava para ligar o relatório das 18:00: telefone e nome de quem recebe em `settings.relatorio_diario`, com merge não destrutivo e leitura/escrita admin. Desligar não apaga o histórico de `daily_report_sends`. | `/api/v1/settings/relatorio-diario` |
+| Fiscal — rascunho de nota avulsa | 2 | 0390: salva, lista, lê, atualiza com CAS em `version` e descarta rascunhos de NF-e de venda avulsa em tabela própria (sem emissão/SEFAZ/fila/numeração). | `/api/v1/fiscal-invoice-drafts`<br>`/api/v1/fiscal-invoice-drafts/:id` |
 
 | Vínculo — telefone | 4 | Emissão do código (ato 1) e a decisão do dono (ato 3): lista só os próprios vínculos, aprova, recusa e revoga com MFA fresca da sessão; organização e usuário vêm do cookie, nunca do corpo. | `/api/v1/me/phone-links`<br>`/api/v1/me/phone-links/:id/approve`<br>`/api/v1/me/phone-links/:id/reject`<br>`/api/v1/me/phone-links/:id/revoke` |
 

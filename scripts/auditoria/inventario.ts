@@ -285,6 +285,13 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
       "para comparar orcado com gasto (rotas GET/POST/PATCH/DELETE).",
   },
   {
+    prefixo: "app/api/v1/fiscal-invoice-drafts",
+    area: "Fiscal — rascunho de nota avulsa",
+    razao:
+      "0390: salva, lista, lê, atualiza com CAS em version e descarta rascunhos " +
+      "de NF-e de venda avulsa em tabela própria (sem emissão/SEFAZ/fila/numeração).",
+  },
+  {
     prefixo: "app/api/v1/shipments/[id]/google-checks",
     area: "Expedição — checagem Google Maps",
     razao:
