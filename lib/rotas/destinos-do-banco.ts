@@ -10,7 +10,12 @@
  * Se o endereço mudar, a chave muda, nasce outro destino, e a parada antiga
  * continua apontando para o destino antigo — que é o que o prompt §2 pede.
  */
-import { type SnapshotDoDestino, snapshotDoDestino, type ContatoParaDestino } from "./destinos";
+import {
+  chaveDoDestino,
+  type SnapshotDoDestino,
+  snapshotDoDestino,
+  type ContatoParaDestino,
+} from "./destinos";
 import { completarComEnderecoLegado } from "@/lib/contacts/endereco-legado-mercos";
 import { validarEnderecoDeEntrega } from "@/lib/expedicao/exige-endereco";
 import { linhaComRua } from "@/lib/expedicao/endereco-da-entrega";
@@ -97,8 +102,11 @@ export async function garantirDestinosDosPedidos(
     );
   }
 
-  // O GATE: pedido sem logradouro + cidade/CEP não entra na carga. O nome do
-  // campo volta para a tela; nada é reescrito e nada é gravado a partir dele.
+  // O GATE ANTES DE CRIAR O DESTINO: o endereço incompleto não vira pino.
+  // O pedido entra na carga (decisão do dono, 17/12), mas o destino nasce sem
+  // endereço: chave do contato (ou `avulso: nome`), cidade/UF quando houver,
+  // geo_status `nao_encontrado` e sem coordenada — a fila não o geocodifica.
+  // O nome do campo volta para a resposta como aviso informativo, nunca 422.
   const incompletos: PedidoSemEndereco[] = [];
   for (const p of lista) {
     const s = snapshots.get(p.id);
@@ -127,9 +135,21 @@ export async function garantirDestinosDosPedidos(
         campos_faltando: validacao.campos_faltando,
         motivo: validacao.motivo,
       });
+      // Sem rua não há endereço de entrega: a chave cai no contato (clientes
+      // diferentes nunca colapsam) e o destino guarda só cidade/UF/CEP.
+      snapshots.set(p.id, {
+        ...s,
+        chave: chaveDoDestino(s.contact_id, p.cliente_nome, null),
+        endereco: null,
+        numero: null,
+        complemento: null,
+        latitude: null,
+        longitude: null,
+        geo_status: "nao_encontrado",
+        geo_fonte: null,
+      });
     }
   }
-  if (incompletos.length > 0) return { destinos, erro: null, incompletos };
 
   // Uma linha por CHAVE, não por pedido: dois pedidos ao mesmo endereço são o
   // mesmo destino (uma parada só) — mesma regra de `agruparParadas`.

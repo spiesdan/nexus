@@ -24,7 +24,6 @@ import {
   cidadeDaEntrega,
   nomeDaEntrega,
 } from "@/lib/expedicao/endereco-da-entrega";
-import { mensagemDePedidosSemEndereco } from "@/lib/expedicao/mensagem-endereco";
 import { garantirDestinosDosPedidos } from "@/lib/rotas/destinos-do-banco";
 import {
   enfileirarGeocodificacaoDeDestinos,
@@ -273,9 +272,10 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
     .maybeSingle();
   const base = (ultimo as unknown as { sequencia: number } | null)?.sequencia ?? 0;
 
-  // O GATE antes de qualquer escrita: destino incompleto não entra na carga.
-  // Chamar `garantirDestinos` aqui também evita inserir `shipment_orders` e
-  // depois descobrir que o pedido não tem endereço.
+  // O DESTINO NASCE MESMO SEM ENDEREÇO (decisão do dono, 17/12): o destino
+  // sem rua nasce sem pino e `incompletos` volta como aviso informativo —
+  // nunca 422. Chamar `garantirDestinos` aqui também evita inserir
+  // `shipment_orders` e depois descobrir que o pedido ficou sem destino.
   const {
     destinos,
     erro: erroDestinos,
@@ -283,14 +283,6 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   } = await garantirDestinosDosPedidos(supabase, authz.org.orgId, ids);
   if (erroDestinos) {
     return fail("internal_error", erroDestinos, 500, { requestId });
-  }
-  if (incompletos.length > 0) {
-    return fail(
-      "validation_failed",
-      mensagemDePedidosSemEndereco(incompletos),
-      422,
-      { requestId, details: { pedidos: incompletos } },
-    );
   }
 
   const { data: inseridos, error: erroItens } = await supabase
@@ -351,5 +343,12 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   // O aviso ao cliente NÃO sai aqui: o pedido entrou na carga, mas ela ainda
   // pode estar `montando`. O gatilho é o "Sair para rota" (`rota/iniciar`).
 
-  return ok({ adicionados: inseridos ?? [], shipment_id: id }, { requestId, status: 201 });
+  return ok(
+    {
+      adicionados: inseridos ?? [],
+      shipment_id: id,
+      ...(incompletos.length > 0 ? { avisos: incompletos } : {}),
+    },
+    { requestId, status: 201 },
+  );
 }

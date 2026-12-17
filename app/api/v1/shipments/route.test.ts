@@ -99,9 +99,9 @@ beforeEach(() => {
 });
 
 describe("POST /api/v1/shipments", () => {
-  it("pedido sem endereço é 422, nomeia o campo e NÃO cria carga nem consome número", async () => {
+  it("pedido sem endereço cria a carga (201), liga destino e devolve aviso informativo", async () => {
     vi.mocked(garantirDestinosDosPedidos).mockResolvedValue({
-      destinos: new Map(),
+      destinos: new Map([[PEDIDO, "d-sem-endereco"]]),
       erro: null,
       incompletos: [
         {
@@ -124,14 +124,32 @@ describe("POST /api/v1/shipments", () => {
       }),
     );
 
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(201);
     const corpo = (await res.json()) as {
-      error: { details?: { pedidos?: { campos_faltando?: string[] }[] } };
+      data: {
+        id: string;
+        avisos?: { order_id: string; campos_faltando?: string[] }[];
+      };
     };
-    expect(corpo.error.details?.pedidos?.[0]?.campos_faltando).toContain("logradouro");
-    // Recusa acontece ANTES de numerar: nada de carga e nada de sequência queimada.
-    expect(chamadas.some((c) => c.tabela === "shipments" && (c.op === "insert" || c.op === "delete"))).toBe(false);
-    expect(chamadas.some((c) => c.tabela === "rpc" && c.op === "fn_proximo_numero_carga")).toBe(false);
+    expect(corpo.data.id).toBe("s1");
+    expect(corpo.data.avisos?.[0]?.order_id).toBe(PEDIDO);
+    expect(corpo.data.avisos?.[0]?.campos_faltando).toContain("logradouro");
+    expect(chamadas.some((c) => c.tabela === "rpc" && c.op === "fn_proximo_numero_carga")).toBe(
+      true,
+    );
+    const insercao = chamadas.find((c) => c.tabela === "shipment_orders" && c.op === "insert");
+    expect(insercao?.args[0]).toEqual([
+      expect.objectContaining({ order_id: PEDIDO, shipment_id: "s1", status: "na_carga" }),
+    ]);
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "shipment_orders" &&
+          c.op === "update" &&
+          (c.args[0] as { destination_id?: string } | undefined)?.destination_id ===
+            "d-sem-endereco",
+      ),
+    ).toBe(true);
   });
 
   it("grava o status comercial do pedido no item da carga", async () => {

@@ -69,8 +69,11 @@ export function prontidaoDaCarga({
   ];
   if (semEndereco > 0) {
     itens.push({
-      tipo: "bloqueio",
-      texto: `${semEndereco} pedidos sem endereço — corrija antes de incluir`,
+      tipo: "aviso",
+      texto:
+        semEndereco === 1
+          ? "1 pedido sem endereço — pode ser incluído; a parada fica sem pino até corrigir o cadastro"
+          : `${semEndereco} pedidos sem endereço — podem ser incluídos; a parada fica sem pino até corrigir o cadastro`,
     });
   }
   if (!motorista.trim()) {
