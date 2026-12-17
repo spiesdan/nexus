@@ -176,6 +176,22 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   //    porta, que é ali; isso dá procedência ao ponto e vale para as próximas
   //    cargas do mesmo endereço.
   await page.goto(`/app/expedicao/${cargaId}/motorista`);
+  // Redesenho: a carga nasce em "montando" e a cabine abre em T2 ("Carga
+  // pronta · ainda não iniciada"), que não renderiza o cartão de repouso com
+  // a referência da entrada. O caminho real é iniciar a rota pelo primário da
+  // T2, confirmando na folha; aí a cabine recarrega em T1 com o cartão de
+  // repouso e o chip da entrada.
+  await expect(page.getByText("Carga pronta · ainda não iniciada")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("button", { name: "Iniciar rota", exact: true }).click();
+  const sheetIniciar = page.getByTestId("sheet-confirmar-iniciar");
+  await expect(sheetIniciar).toBeVisible({ timeout: 20_000 });
+  await expect(sheetIniciar.getByText("Iniciar a rota?")).toBeVisible();
+  await sheetIniciar.getByRole("button", { name: "Iniciar rota", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Entregar", exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   // Redesenho (T1/T3): a referência aparece já no cartão de repouso (chip
   // verde) e, ao tocar em Entregar, na caixa da entrada dentro do foco da
   // parada — onde fica o botão "É aqui".
