@@ -47,7 +47,10 @@ do motorista T1/T2/T3 e sheets.
 
 ## Capturas
 
-`antes-*.png` e `depois-*.png` (topo e fundo do `main`, 1440×900 e 390×844, dark).
+`antes-1440x900-topo.png` e `antes-1440x900-fundo.png` (1440×900, dark);
+`antes-390x844-topo.png` e `antes-390x844-fundo.png` (390×844, dark);
+`depois-1440x900-topo.png` e `depois-1440x900-fundo.png` (1440×900, dark);
+`depois-390x844-topo.png` e `depois-390x844-fundo.png` (390×844, dark).
 No viewport fixo do Chromium as capturas são visualmente iguais (o excesso já era
 zero pelo #1276); a mudança de unidade é de viewport dinâmico no celular real e o
 contrato está travado nos testes.
