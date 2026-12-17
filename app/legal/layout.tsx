@@ -25,7 +25,7 @@ export default async function LegalLayout({ children }: { children: React.ReactN
   );
 
   return (
-    <div className="min-h-screen bg-muted/40">
+    <div className="min-h-dvh bg-muted/40">
       <header className="border-b bg-background">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-6 py-4">
           <p className="text-xs uppercase tracking-wider text-muted-foreground">{marca.name}</p>

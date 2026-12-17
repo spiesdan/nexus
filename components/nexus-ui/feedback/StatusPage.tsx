@@ -150,7 +150,7 @@ export function StatusPage({
 }) {
   const def = CATALOGO[variante];
   return (
-    <main className="flex min-h-screen items-center justify-center p-8">
+    <main className="flex min-h-dvh items-center justify-center p-8">
       <Card className={def.card ?? PADRAO.card}>
         <h1 className={def.tituloClasse ?? PADRAO.tituloClasse}>
           {traduzir(def.titulo, idioma)}

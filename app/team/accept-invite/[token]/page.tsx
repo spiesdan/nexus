@@ -152,7 +152,7 @@ export default async function AcceptInvitePage({ params }: PageProps) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center p-6">
+    <div className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-md rounded-lg border bg-card p-8 shadow-sm">{children}</div>
     </div>
   );

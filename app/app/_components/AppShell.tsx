@@ -84,7 +84,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
   return (
     <DockPresenceProvider presente={comDock}>
     <AssistenteProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-background" data-dock={comDock ? "presente" : "ausente"}>
+      <div className="flex h-dvh w-full overflow-hidden bg-background" data-dock={comDock ? "presente" : "ausente"}>
         {/* Primeiro alvo do Tab. A casca tem TopBar + Sidebar antes do conteúdo, e
           sem este atalho quem navega por teclado atravessa a navegação inteira
           em TODA tela. `focus:not-sr-only` o revela só quando recebe foco. */}
@@ -95,10 +95,12 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
           {t("Pular para o conteúdo")}
         </a>
         {/*
-        Casca travada no viewport: `h-screen overflow-hidden` em vez de
+        Casca travada no viewport: `h-dvh overflow-hidden` em vez de
         `min-h-screen`. Antes a casca crescia com o conteúdo e a rolagem era do
         body — o TopBar (`sticky`) ficava para cima e sumia da tela nas páginas
         longas. Agora só o `main` rola; TopBar e Sidebar ficam sempre visíveis.
+        `dvh` (e não `vh`) acompanha a barra dinâmica do navegador no celular:
+        `100vh` é o viewport grande e deixa o documento mais alto que o visível.
       */}
         <div className="hidden lg:block print:hidden">
           <Sidebar collapsed={sidebarCollapsed} />
@@ -128,7 +130,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
         abaixo do conteúdo — sem isso a coluna estourava o viewport de novo
         e a rolagem voltava para o body (o defeito original por outro caminho).
       */}
-        <div className="flex h-screen min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <TopBar />
           {/* `pb-24 lg:pb-6`: o dock mobile é fixo e cobriria o fim do conteúdo.
             A trilha de navegação NÃO mora mais aqui: ela subiu para a TopBar

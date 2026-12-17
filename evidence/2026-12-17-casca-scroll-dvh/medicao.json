@@ -1,0 +1,19 @@
+{
+  "descricao": "Casca /app — ficha do cliente com histórico paginado (7 pedidos, página 1 de 2), fixture fictícia no harness local; 1440x900 e 390x844; dark e light.",
+  "sem_relative_simulado": {
+    "descricao": "Main a31cb04c7 sem a classe `relative` do main (comportamento anterior ao #1276); prova que o harness reproduz o estouro do sr-only.",
+    "1440x900": { "docScrollHeight": 1392, "innerHeight": 900, "excesso": 492, "scrollY": 492 },
+    "390x844": { "docScrollHeight": 1774, "innerHeight": 844, "excesso": 930, "scrollY": 930 }
+  },
+  "antes_dvh_admin": {
+    "descricao": "Main a31cb04c7 antes deste PR: #1276 já contém o sr-only; casca/body ainda com h-screen/min-h-screen (100vh) e AdminShell.main sem relative.",
+    "1440x900": { "dark": { "docScrollHeight": 900, "innerHeight": 900, "excesso": 0, "scrollY": 0, "mainScrollHeight": 1827, "mainClientHeight": 844 }, "light": { "docScrollHeight": 900, "innerHeight": 900, "excesso": 0, "scrollY": 0 } },
+    "390x844": { "dark": { "docScrollHeight": 844, "innerHeight": 844, "excesso": 0, "scrollY": 0, "mainScrollHeight": 2732, "mainClientHeight": 788 }, "light": { "docScrollHeight": 844, "innerHeight": 844, "excesso": 0, "scrollY": 0 } }
+  },
+  "depois_dvh_admin": {
+    "descricao": "Com este PR: body min-h-dvh, casca h-dvh, Sidebar h-dvh, layouts min-h-dvh e AdminShell.main relative.",
+    "1440x900": { "dark": { "docScrollHeight": 900, "innerHeight": 900, "excesso": 0, "scrollY": 0, "mainScrollHeight": 1827, "mainClientHeight": 844 }, "light": { "docScrollHeight": 900, "innerHeight": 900, "excesso": 0, "scrollY": 0 } },
+    "390x844": { "dark": { "docScrollHeight": 844, "innerHeight": 844, "excesso": 0, "scrollY": 0, "mainScrollHeight": 2732, "mainClientHeight": 788, "bodyMinHeight": "844px", "shellHeight": 844 }, "light": { "docScrollHeight": 844, "innerHeight": 844, "excesso": 0, "scrollY": 0 } }
+  },
+  "nota_chromium": "No Chromium headless com viewport fixo 100vh == 100dvh; a diferença de dvh aparece no navegador móvel real quando a barra do navegador é dinâmica (como o comentário do InboxLayout já documenta). Por isso o contrato de classes também é travado em unit e e2e."
+}

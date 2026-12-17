@@ -77,7 +77,7 @@ export function AdminShell({ userEmail, children }: AdminShellProps) {
         no `main` — antes a sidebar e o hambúrguer rolavam para cima e sumiam
         nas páginas longas do admin.
       */}
-      <div data-admin-shell className="flex h-screen w-full flex-col overflow-hidden bg-background">
+      <div data-admin-shell className="flex h-dvh w-full flex-col overflow-hidden bg-background">
         {/*
           O PRIMEIRO ALVO DO TAB — o admin não tinha.
           
@@ -139,7 +139,7 @@ export function AdminShell({ userEmail, children }: AdminShellProps) {
                 o componente específico, contido nele mesmo. */}
             <main
               id="conteudo"
-              className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6"
+              className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6"
               // Região rolável precisa ser alcançável por teclado (axe
               // `scrollable-region-focusable`); o skip-link continua levando aqui.
               tabIndex={0}
