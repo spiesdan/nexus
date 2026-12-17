@@ -44,11 +44,20 @@ import {
 } from "@/lib/schemas/produtos";
 
 import {
+  CATIVSN_NA_TELA,
+  conflitoCativsn90,
+  MENSAGEM_CATIVSN_90,
+  type ProntidaoRtc,
+} from "@/app/app/notas/_components/rtc-referencia";
+
+import {
   FichaDoProduto,
   RASCUNHO_VAZIO,
   listaDeTexto,
   textoDeLista,
+  type PadraoRtcEmpresa,
   type Rascunho,
+  type StatusRtcProduto,
 } from "./_ficha";
 import { FotosDoProduto, type Foto } from "./_fotos";
 
@@ -104,10 +113,11 @@ async function buscarSugestaoDeNcm(nome: string): Promise<CandidatoDeNcm | null>
   }
 }
 
-function doRascunho(
+export function doRascunho(
   r: Rascunho,
   t: (s: string) => string,
   origemDoNcm: OrigemDoNcm | null,
+  padraoRtc?: PadraoRtcEmpresa | null,
 ): Record<string, unknown> | { erro: string } {
   const preco_cents = precoParaCentavos(r.preco);
   if (preco_cents === null) return { erro: t("Preço inválido. Escreva assim: 5.499,00") };
@@ -116,6 +126,53 @@ function doRascunho(
 
   const ncm = r.ncm.replace(/\D/g, "");
   if (ncm !== "" && !/^\d{8}$/.test(ncm)) return { erro: t("NCM tem 8 dígitos (só números).") };
+
+  // RTC/IBS-CBS do item (S3-A): vazio = null = herda o padrão da empresa.
+  const rtcCst = r.rtcCst.trim();
+  if (rtcCst !== "" && !/^\d{3}$/.test(rtcCst)) {
+    return { erro: t("CST do IBS/CBS tem 3 dígitos.") };
+  }
+  const rtcCclass = r.rtcCclassTrib.trim();
+  if (rtcCclass !== "" && !/^\d{6}$/.test(rtcCclass)) {
+    return { erro: t("cClassTrib do IBS/CBS tem 6 dígitos.") };
+  }
+  if (rtcCst !== "" && rtcCclass !== "" && rtcCclass.slice(0, 3) !== rtcCst) {
+    return {
+      erro: t("O cClassTrib precisa começar com o CST (ex.: CST 200 e cClassTrib 200035)."),
+    };
+  }
+  const rtcCativsn = r.rtcCativsn.trim();
+  if (
+    rtcCativsn !== "" &&
+    !CATIVSN_NA_TELA.includes(rtcCativsn as (typeof CATIVSN_NA_TELA)[number])
+  ) {
+    return { erro: t("cAtivSN inválido: use 01 a 04 (mercadoria) ou 90 (não tributável).") };
+  }
+  const cclassEfetivo = rtcCclass !== "" ? rtcCclass : (padraoRtc?.cclassTrib ?? "");
+  if (
+    rtcCativsn === "90" &&
+    cclassEfetivo !== "" &&
+    conflitoCativsn90(rtcCativsn, cclassEfetivo)
+  ) {
+    return { erro: t(MENSAGEM_CATIVSN_90) };
+  }
+  const percentualRtc = (texto: string, rotulo: string): number | null => {
+    const limpo = texto.trim();
+    if (limpo === "") return null;
+    const n = pctParaNumero(limpo);
+    if (n === null || n < 0 || n > 99.99) {
+      throw new Error(t(`${rotulo} deve ficar entre 0 e 99,99%.`));
+    }
+    return n;
+  };
+  let pRedIbs: number | null = null;
+  let pRedCbs: number | null = null;
+  try {
+    pRedIbs = percentualRtc(r.rtcPRedIbs, t("Redução do IBS"));
+    pRedCbs = percentualRtc(r.rtcPRedCbs, t("Redução da CBS"));
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : t("Número inválido.") };
+  }
 
   // 0275 — percentuais e dimensões. Vazio é `null` (não informado), e não 0:
   // "isento de IPI" e "ninguém preencheu" são coisas diferentes na nota.
@@ -204,6 +261,11 @@ function doRascunho(
     observacoes: r.observacoes.trim() === "" ? null : r.observacoes.trim(),
     ...pesos,
     variacoes,
+    cst_ibscbs: rtcCst === "" ? null : rtcCst,
+    cclass_trib: rtcCclass === "" ? null : rtcCclass,
+    cativsn: rtcCativsn === "" ? null : rtcCativsn,
+    p_red_ibs: pRedIbs,
+    p_red_cbs: pRedCbs,
   };
 }
 
@@ -456,6 +518,43 @@ export function ProdutosClient({
   const [importando, setImportando] = React.useState(false);
   const [resumo, setResumo] = React.useState<ResumoDaImportacao | null>(null);
   const [completandoNcm, setCompletandoNcm] = React.useState(false);
+  const [prontidaoRtc, setProntidaoRtc] = React.useState<ProntidaoRtc | null>(null);
+  const [padraoRtc, setPadraoRtc] = React.useState<PadraoRtcEmpresa | null>(null);
+
+  const carregarRtc = React.useCallback(async () => {
+    const [pr, cfg] = await Promise.allSettled([
+      apiClient.get<{ data: ProntidaoRtc }>("/api/v1/fiscal-rtc/prontidao"),
+      apiClient.get<{ data: Record<string, unknown> | null }>("/api/v1/fiscal-settings"),
+    ]);
+    if (pr.status === "fulfilled") setProntidaoRtc(pr.value?.data ?? null);
+    if (cfg.status === "fulfilled") {
+      const d = cfg.value?.data;
+      if (d) {
+        const modo = d.rtc_modo;
+        setPadraoRtc({
+          modo: modo === "simples" || modo === "regular" ? modo : null,
+          cst: typeof d.rtc_cst === "string" ? d.rtc_cst : null,
+          cclassTrib: typeof d.rtc_cclass_trib === "string" ? d.rtc_cclass_trib : null,
+          cativsn: typeof d.rtc_cativsn === "string" ? d.rtc_cativsn : null,
+        });
+      } else {
+        setPadraoRtc(null);
+      }
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void carregarRtc();
+  }, [carregarRtc]);
+
+  function statusRtcDoProduto(id: string, ativo = true): StatusRtcProduto | null {
+    if (!ativo || !prontidaoRtc) return null;
+    const pendente = (prontidaoRtc.produtos_pendentes ?? []).find((p) => p.id === id);
+    return pendente
+      ? { completo: false, pendencias: pendente.pendencias ?? [] }
+      : { completo: true, pendencias: [] };
+  }
+
   const [resumoNcm, setResumoNcm] = React.useState<{
     /** Quantos a REGRA sozinha fechou. */
     aplicados: number;
@@ -632,7 +731,7 @@ export function ProdutosClient({
   }, []);
 
   async function salvar(opcoes?: { eCadastrarOutro?: boolean }) {
-    const corpo = doRascunho(rascunho, t, origemNcmCriar);
+    const corpo = doRascunho(rascunho, t, origemNcmCriar, padraoRtc);
     if ("erro" in corpo) {
       toast.error(corpo.erro as string);
       return;
@@ -641,6 +740,7 @@ export function ProdutosClient({
     try {
       await apiClient.post("/api/v1/products", corpo);
       toast.success(t("Produto cadastrado"));
+      void carregarRtc();
       if (opcoes?.eCadastrarOutro) {
         // "Salvar e cadastrar outro" (Mercos): limpa a ficha e mantém o que
         // costuma se repetir no próximo item — unidade, categoria e marca.
@@ -706,6 +806,11 @@ export function ProdutosClient({
           ? ""
           : (p.preco_promocional_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
       promocaoAte: p.promocao_ate ?? "",
+      rtcCst: p.cst_ibscbs ?? "",
+      rtcCclassTrib: p.cclass_trib ?? "",
+      rtcCativsn: p.cativsn ?? "",
+      rtcPRedIbs: numeroParaTexto(p.p_red_ibs ?? null),
+      rtcPRedCbs: numeroParaTexto(p.p_red_cbs ?? null),
     });
     // A origem do NCM atual viaja na abertura: se a pessoa não mexer no
     // campo, o PATCH reenvia o mesmo valor em vez de marcar tudo como manual.
@@ -716,7 +821,7 @@ export function ProdutosClient({
 
   async function salvarEdicao() {
     if (!editando) return;
-    const corpo = doRascunho(rascunhoEdicao, t, origemNcmEditar);
+    const corpo = doRascunho(rascunhoEdicao, t, origemNcmEditar, padraoRtc);
     if ("erro" in corpo) {
       toast.error(corpo.erro as string);
       return;
@@ -729,6 +834,7 @@ export function ProdutosClient({
       await apiClient.patch(`/api/v1/products/${editando.id}`, patch);
       toast.success(t("Produto atualizado"));
       setEditando(null);
+      void carregarRtc();
       router.refresh();
     } catch (e) {
       showApiError(e);
@@ -1078,6 +1184,7 @@ export function ProdutosClient({
             aoMudarNome={nomeNoCriar}
             aoMudarNcm={ncmNoCriar}
             badgeNcm={badgeDeNcm(sugestaoCriar, rascunho.ncm, "ncm-sugerido-criar")}
+            padraoRtc={padraoRtc}
           />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={() => void salvar()} disabled={salvando} data-testid="salvar-produto">
@@ -1152,6 +1259,7 @@ export function ProdutosClient({
             <TableBody>
               {filtrados.map((p) => {
                 const vitrine = precoDeVitrine(p, hoje);
+                const statusRtc = statusRtcDoProduto(p.id, p.ativo);
                 return (
                   <TableRow
                     key={p.id}
@@ -1206,6 +1314,15 @@ export function ProdutosClient({
                         {vitrine.emPromocao ? (
                           <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800">
                             {t("Promoção")}
+                          </span>
+                        ) : null}
+                        {statusRtc && !statusRtc.completo ? (
+                          <span
+                            data-testid={`rtc-pendente-${p.codigo}`}
+                            title={statusRtc.pendencias.map((x) => x.motivo).join(" ")}
+                            className="shrink-0 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-fg"
+                          >
+                            {t("RTC pendente")}
                           </span>
                         ) : null}
                       </div>
@@ -1351,6 +1468,8 @@ export function ProdutosClient({
             aoMudarNome={nomeNaEdicao}
             aoMudarNcm={ncmNaEdicao}
             badgeNcm={badgeDeNcm(sugestaoEditar, rascunhoEdicao.ncm, "ncm-sugerido-editar")}
+            padraoRtc={padraoRtc}
+            statusRtc={editando ? statusRtcDoProduto(editando.id, editando.ativo) : null}
             fotoSlot={
               <FotosDoProduto
                 productId={editando.id}

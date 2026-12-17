@@ -305,6 +305,7 @@ export const JORNADAS: Jornada[] = [
     specs: [
       "jornada-fiscal",
       "notas-fiscais-modulo",
+      "rtc-configuracao",
       "jornadas-ui-p1-01",
       "j13-fiscal-homologacao",
     ],

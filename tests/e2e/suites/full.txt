@@ -138,3 +138,4 @@ campanhas-pesquisas.spec.ts
 vinculo-telefone-api.spec.ts
 vinculo-telefone.spec.ts
 correcao-uf-tela.spec.ts
+rtc-configuracao.spec.ts

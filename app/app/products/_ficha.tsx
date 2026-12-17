@@ -6,6 +6,13 @@ import { Plus } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/hooks/i18n/useT";
 import type { Categoria } from "@/lib/schemas/precos";
+import {
+  conflitoCativsn90,
+  MENSAGEM_CATIVSN_90,
+  opcoesCativsn,
+  ROTULO_MODO,
+  type RtcModo,
+} from "@/app/app/notas/_components/rtc-referencia";
 
 /**
  * A FICHA DO PRODUTO — a mesma nos dois formulários (cadastro e edição).
@@ -68,6 +75,26 @@ export interface Rascunho {
   emPromocao: boolean;
   precoPromocional: string;
   promocaoAte: string;
+  /** RTC/IBS-CBS do item — vazio = herda o padrão da empresa. */
+  rtcCst: string;
+  rtcCclassTrib: string;
+  rtcCativsn: string;
+  rtcPRedIbs: string;
+  rtcPRedCbs: string;
+}
+
+/** O padrão da empresa que o produto herda quando o campo do item está vazio. */
+export interface PadraoRtcEmpresa {
+  modo: RtcModo | null;
+  cst: string | null;
+  cclassTrib: string | null;
+  cativsn: string | null;
+}
+
+/** Status do produto na mesma régua do servidor (GET /fiscal-rtc/prontidao). */
+export interface StatusRtcProduto {
+  completo: boolean;
+  pendencias: Array<{ campo: string; motivo: string }>;
 }
 
 export const RASCUNHO_VAZIO: Rascunho = {
@@ -100,6 +127,11 @@ export const RASCUNHO_VAZIO: Rascunho = {
   emPromocao: false,
   precoPromocional: "",
   promocaoAte: "",
+  rtcCst: "",
+  rtcCclassTrib: "",
+  rtcCativsn: "",
+  rtcPRedIbs: "",
+  rtcPRedCbs: "",
 };
 
 /** Vírgula (ou ponto e vírgula) separa; espaço nas pontas e vazio saem. */
@@ -175,6 +207,8 @@ export function FichaDoProduto({
   aoMudarNcm,
   badgeNcm,
   fotoSlot,
+  padraoRtc,
+  statusRtc,
 }: {
   /** `produto` no cadastro, `editar` na edição — é o prefixo dos `data-testid`. */
   prefixo: "produto" | "editar";
@@ -187,8 +221,19 @@ export function FichaDoProduto({
   badgeNcm: React.ReactNode;
   /** A coluna da foto (o mesmo componente da lista, com upload). */
   fotoSlot?: React.ReactNode;
+  /** Padrão RTC da empresa (GET /fiscal-settings) — o que o item herda. */
+  padraoRtc?: PadraoRtcEmpresa | null;
+  /** Completude do produto na régua do servidor (GET /fiscal-rtc/prontidao). */
+  statusRtc?: StatusRtcProduto | null;
 }) {
   const t = useT();
+  const opcoesCativ = React.useMemo(() => opcoesCativsn(), []);
+  const cclassEfetivo = rascunho.rtcCclassTrib.trim() || padraoRtc?.cclassTrib || "";
+  const ncmSoDigitos = rascunho.ncm.replace(/\D/g, "");
+  const avisoCativsn90 = conflitoCativsn90(rascunho.rtcCativsn, cclassEfetivo);
+  const padraoModo = padraoRtc?.modo ?? null;
+  const textoPadrao = (valor: string | null | undefined) =>
+    valor && valor.trim() !== "" ? valor : t("não definido");
   const [variacoesAbertas, setVariacoesAbertas] = React.useState(
     rascunho.cores.trim() !== "" || rascunho.tamanhos.trim() !== "",
   );
@@ -286,6 +331,7 @@ export function FichaDoProduto({
           </TabsTrigger>
           <TabsTrigger value="variacoes">{t("Variações")}</TabsTrigger>
           <TabsTrigger value="peso">{t("Peso e dimensões")}</TabsTrigger>
+          <TabsTrigger value="rtc">{t("IBS/CBS (RTC)")}</TabsTrigger>
         </TabsList>
 
         {/* forceMount: ver o bloco do topo do arquivo. */}
@@ -569,6 +615,177 @@ export function FichaDoProduto({
               />
             </div>
           </fieldset>
+        </TabsContent>
+
+        <TabsContent value="rtc" forceMount className="space-y-3 pt-2">
+          <div
+            data-testid={`${prefixo}-rtc-heranca`}
+            className="rounded-lg border border-border bg-surface/60 p-3 text-xs text-muted-foreground"
+          >
+            <p className="font-medium text-text">
+              {t("Herda o padrão da empresa:")} cAtivSN {textoPadrao(padraoRtc?.cativsn)} · CST{" "}
+              {textoPadrao(padraoRtc?.cst)} · cClassTrib {textoPadrao(padraoRtc?.cclassTrib)} ·{" "}
+              {t("modo")} {t(ROTULO_MODO[padraoModo ?? ""])}
+            </p>
+            <p className="mt-1">
+              {t(
+                "Campo vazio no item herda o padrão da empresa; o item preenchido vence o padrão.",
+              )}
+            </p>
+          </div>
+
+          {statusRtc ? (
+            <div
+              data-testid={`${prefixo}-rtc-status`}
+              role="status"
+              className={
+                statusRtc.completo
+                  ? "rounded-lg border border-success/30 bg-success-bg p-3 text-sm text-success-fg"
+                  : "rounded-lg border border-warning/40 bg-warning-bg p-3 text-sm text-warning-fg"
+              }
+            >
+              {statusRtc.completo ? (
+                <p className="font-medium">{t("RTC/IBS-CBS: completo para este produto.")}</p>
+              ) : (
+                <>
+                  <p className="font-medium">
+                    {t("RTC/IBS-CBS: produto com pendência para ativar.")}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                    {statusRtc.pendencias.map((p) => (
+                      <li key={`${p.campo}-${p.motivo}`}>{p.motivo}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Campo
+              id={`${prefixo}-rtc-cst`}
+              rotulo="CST IBS/CBS do item"
+              valor={rascunho.rtcCst}
+              onChange={(v) =>
+                setRascunho((r) => ({
+                  ...r,
+                  rtcCst: v.replace(/\D/g, "").slice(0, 3),
+                }))
+              }
+              inputMode="numeric"
+              placeholder="Herda o padrão (3 dígitos)"
+              dica={
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  {t("Vazio = herda o padrão da empresa.")}
+                </span>
+              }
+            />
+            <Campo
+              id={`${prefixo}-rtc-cclass-trib`}
+              rotulo="cClassTrib IBS/CBS do item"
+              valor={rascunho.rtcCclassTrib}
+              onChange={(v) =>
+                setRascunho((r) => ({
+                  ...r,
+                  rtcCclassTrib: v.replace(/\D/g, "").slice(0, 6),
+                }))
+              }
+              inputMode="numeric"
+              placeholder="Herda o padrão (6 dígitos)"
+              dica={
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  {t("Vazio = herda o padrão; os 3 primeiros dígitos precisam ser o CST.")}
+                </span>
+              }
+            />
+          </div>
+
+          <label className="block text-sm" htmlFor={`${prefixo}-rtc-cativsn`}>
+            <span className="font-medium">{t("cAtivSN do item")}</span>
+            <select
+              id={`${prefixo}-rtc-cativsn`}
+              data-testid={`${prefixo}-rtc-cativsn`}
+              value={rascunho.rtcCativsn}
+              onChange={(e) =>
+                setRascunho((r) => ({ ...r, rtcCativsn: e.target.value }))
+              }
+              className={CLASSE_DO_CAMPO}
+            >
+              <option value="">
+                {`${t("Herda o padrão da empresa")} (${
+                  padraoRtc?.cativsn ? padraoRtc.cativsn : t("não definido")
+                })`}
+              </option>
+              {opcoesCativ.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              {t(
+                "Opcional: o item com cAtivSN próprio vence o padrão da empresa. A lista traz mercadoria (01 a 04) e não tributável (90).",
+              )}
+            </span>
+          </label>
+
+          {avisoCativsn90 ? (
+            <p
+              role="alert"
+              data-testid={`${prefixo}-rtc-aviso-cativsn-90`}
+              className="rounded-lg border border-error/40 bg-error-bg p-3 text-xs text-error-fg"
+            >
+              {t(MENSAGEM_CATIVSN_90)}
+            </p>
+          ) : null}
+
+          {padraoModo === "regular" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo
+                id={`${prefixo}-rtc-p-red-ibs`}
+                rotulo="Redução do IBS (%)"
+                valor={rascunho.rtcPRedIbs}
+                onChange={(v) => setRascunho((r) => ({ ...r, rtcPRedIbs: v }))}
+                inputMode="decimal"
+                placeholder="0 a 99,99"
+              />
+              <Campo
+                id={`${prefixo}-rtc-p-red-cbs`}
+                rotulo="Redução da CBS (%)"
+                valor={rascunho.rtcPRedCbs}
+                onChange={(v) => setRascunho((r) => ({ ...r, rtcPRedCbs: v }))}
+                inputMode="decimal"
+                placeholder="0 a 99,99"
+              />
+            </div>
+          ) : (
+            <p
+              data-testid={`${prefixo}-rtc-reducao-aviso`}
+              className="rounded-lg border border-border bg-surface/60 p-2.5 text-xs text-muted-foreground"
+            >
+              {t(
+                "A redução de IBS/CBS (%) só se aplica no regime regular. No Simples puro não há redutor de 60% nem gRed.",
+              )}
+            </p>
+          )}
+
+          <p className="rounded-lg border border-border bg-surface/60 p-2.5 text-xs text-muted-foreground">
+            {t(
+              "No Simples puro, o item com CST 200 / cClassTrib 200035 usa o mesmo par cheio de alíquota do 000001 (alíquota efetiva do DAS × partilha), sem redução de 60% e sem gRed.",
+            )}
+          </p>
+
+          {ncmSoDigitos === "96190000" ? (
+            <p
+              role="status"
+              data-testid={`${prefixo}-rtc-aviso-ncm-9619`}
+              className="rounded-lg border border-warning/40 bg-warning-bg p-3 text-xs text-warning-fg"
+            >
+              {t(
+                "NCM 9619.00.00: o enquadramento depende da descrição — fraldas e artigos higiênicos usam 200035; absorventes e tampões usam 200013 (a confirmar pela contadora). A classificação atual não é alterada automaticamente; revise manualmente.",
+              )}
+            </p>
+          ) : null}
         </TabsContent>
       </Tabs>
     </div>

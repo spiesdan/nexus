@@ -14,7 +14,66 @@ import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
 import type { ConfigFiscalSalva } from "@/lib/schemas/fiscal";
 
+import { RtcFiscal } from "./RtcFiscal";
+import {
+  CATIVSN_NA_TELA,
+  conflitoCativsn90,
+  MENSAGEM_CATIVSN_90,
+  numeroDoTexto,
+  rtcConfigDeInicial,
+  textoDoErroApi,
+  type RtcConfigForm,
+} from "./rtc-referencia";
 import type { Textos } from "./textos";
+
+/**
+ * A configuração RTC tem duas caras: campos livres para guardar depois (modo
+ * "não configurado") e campos completos para ativar. Devolve a primeira frase
+ * legível que impede salvar/ativar — a mesma que o servidor cobra de novo.
+ */
+function validarCamposRtc(rtc: RtcConfigForm, exigirCompleto: boolean): string | null {
+  const cativsn = rtc.cativsn.trim();
+  const cst = rtc.cst.trim();
+  const cclass = rtc.cclassTrib.trim();
+  if (cativsn !== "" && !CATIVSN_NA_TELA.includes(cativsn as (typeof CATIVSN_NA_TELA)[number])) {
+    return "cAtivSN inválido: use 01 a 04 (mercadoria) ou 90 (não tributável).";
+  }
+  if (cst !== "" && !/^\d{3}$/.test(cst)) return "Informe o CST do IBS/CBS (3 dígitos).";
+  if (cclass !== "" && !/^\d{6}$/.test(cclass)) return "Informe o cClassTrib do IBS/CBS (6 dígitos).";
+  if (cst !== "" && cclass !== "" && cclass.slice(0, 3) !== cst) {
+    return "cClassTrib do IBS/CBS coerente com o CST (os 3 primeiros dígitos são o CST).";
+  }
+  if (conflitoCativsn90(cativsn, cclass) && cativsn === "90" && cclass !== "") {
+    return MENSAGEM_CATIVSN_90;
+  }
+  for (const [nome, texto] of [
+    ["pIBSUF", rtc.pIbsUf],
+    ["pIBSMun", rtc.pIbsMun],
+    ["pCBS", rtc.pCbs],
+  ] as const) {
+    if (texto.trim() !== "") {
+      const n = numeroDoTexto(texto);
+      if (n === null || n < 0 || n > 100) {
+        return `${nome} deve estar entre 0 e 100%.`;
+      }
+    }
+  }
+  if (!exigirCompleto) return null;
+  if (cativsn === "") {
+    return "Informe o cAtivSN da empresa (01 a 04 para mercadoria, 90 para não tributável).";
+  }
+  if (cst === "") return "Informe o CST do IBS/CBS (3 dígitos).";
+  if (cclass === "") return "Informe o cClassTrib do IBS/CBS (6 dígitos).";
+  if (rtc.modo === "regular") {
+    const pi = numeroDoTexto(rtc.pIbsUf);
+    const pm = numeroDoTexto(rtc.pIbsMun);
+    const pc = numeroDoTexto(rtc.pCbs);
+    if (pi === null || pm === null || pc === null) {
+      return "No regime regular, informe pIBSUF, pIBSMun e pCBS.";
+    }
+  }
+  return null;
+}
 
 /**
  * Aba "Configuração" — os dados do emitente em seções (emitente, endereço,
@@ -70,6 +129,14 @@ export function ConfigFiscal({
   );
   const [salvandoConfig, setSalvandoConfig] = React.useState(false);
   const [enviandoCert, setEnviandoCert] = React.useState(false);
+  const [rtc, setRtc] = React.useState<RtcConfigForm>(() => rtcConfigDeInicial(configInicial));
+  const [erroRtc, setErroRtc] = React.useState<string | null>(null);
+  const [versaoProntidao, setVersaoProntidao] = React.useState(0);
+
+  function alterarRtc(patch: Partial<RtcConfigForm>) {
+    setErroRtc(null);
+    setRtc((atual) => ({ ...atual, ...patch }));
+  }
   /**
    * O certificado está NO SERVIDOR?
    *
@@ -129,8 +196,28 @@ export function ConfigFiscal({
     }
   }
 
-  async function salvarConfig() {
+  async function salvarConfig(opcoes?: {
+    ativarRtc?: boolean;
+  }): Promise<{ ok: boolean; erro?: string }> {
+    const ativarRtc = opcoes?.ativarRtc === true;
+    if (ativarRtc && rtc.modo === "") {
+      const msg = t(
+        "Escolha o modo do RTC (Simples Nacional no DAS ou Regime regular) para ativar.",
+      );
+      setErroRtc(msg);
+      toast.error(msg);
+      return { ok: false, erro: msg };
+    }
+    const erroValidacao = validarCamposRtc(rtc, rtc.modo !== "");
+    if (erroValidacao) {
+      const msg = t(erroValidacao);
+      setErroRtc(msg);
+      toast.error(msg);
+      return { ok: false, erro: msg };
+    }
+
     setSalvandoConfig(true);
+    setErroRtc(null);
     try {
       await apiClient.put("/api/v1/fiscal-settings", {
         serie: serie.trim() || "1",
@@ -152,6 +239,15 @@ export function ConfigFiscal({
         entrada_ativa: entradaAtiva,
         frequencia_minutos: Math.min(1440, Math.max(1, Number(frequencia) || 60)),
         manifestacao_automatica: manifestacaoAuto,
+        // RTC/IBS-CBS (S3-A). `undefined` preserva o salvo, `null` limpa; modo
+        // "Não configurado" guarda os campos com `rtc_modo: null` sem ativar.
+        rtc_modo: rtc.modo === "" ? null : rtc.modo,
+        rtc_cativsn: rtc.cativsn.trim() === "" ? null : rtc.cativsn.trim(),
+        rtc_cst: rtc.cst.trim() === "" ? null : rtc.cst.trim(),
+        rtc_cclass_trib: rtc.cclassTrib.trim() === "" ? null : rtc.cclassTrib.trim(),
+        rtc_p_ibs_uf: numeroDoTexto(rtc.pIbsUf),
+        rtc_p_ibs_mun: numeroDoTexto(rtc.pIbsMun),
+        rtc_p_cbs: numeroDoTexto(rtc.pCbs),
         // `certificado_path` NÃO é enviado aqui, de propósito. Ele é do
         // servidor: a rota de upload grava o arquivo e o caminho, juntos. Este
         // formulário já aceitou texto livre nesse campo, e foi assim que a
@@ -160,11 +256,18 @@ export function ConfigFiscal({
         // Quem muda o caminho agora é o envio do arquivo, e só ele.
         ...(certSenha !== "" ? { certificado_senha: certSenha } : {}),
       });
-      toast.success(t("Configuração salva"));
+      toast.success(t(ativarRtc ? "RTC ativado" : "Configuração salva"));
+      setErroRtc(null);
       setCertSenha("");
+      setVersaoProntidao((v) => v + 1);
       router.refresh();
+      return { ok: true };
     } catch (e) {
-      showApiError(e);
+      // Sem sucesso fingido: a mensagem do servidor (422 com pendência/schema,
+      // 500 etc.) aparece na seção RTC e o estado salvo não muda.
+      const msg = textoDoErroApi(e);
+      setErroRtc(msg);
+      return { ok: false, erro: msg };
     } finally {
       setSalvandoConfig(false);
     }
@@ -470,7 +573,18 @@ export function ConfigFiscal({
         </div>
       </fieldset>
 
-      {/* Barra fixa: o formulário tem cinco blocos, e o botão de salvar ficava
+      {/* RTC/IBS-CBS — seção 6 (configuração) e 7 (alíquota mensal). */}
+      <RtcFiscal
+        valor={rtc}
+        aoMudar={alterarRtc}
+        aoAtivarRtc={() => salvarConfig({ ativarRtc: true })}
+        salvando={salvandoConfig}
+        erroServidor={erroRtc}
+        versao={versaoProntidao}
+        crt={crt}
+      />
+
+      {/* Barra fixa: o formulário tem sete blocos, e o botão de salvar ficava
           no fim de todos eles — quem mexia no primeiro campo tinha de rolar a
           tela inteira para gravar. */}
       <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
