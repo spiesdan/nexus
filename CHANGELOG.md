@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.2.0] — 2026-12-17
+
+### Alterado
+
+- **Carga aceita pedido sem endereço com aviso e sem pino** Na tela de Expedição, pedido sem endereço não bloqueia mais a criação da carga
+  nem a inclusão em uma carga existente. O pedido entra normalmente e a parada
+  fica sem pino até o cadastro ser corrigido, com o campo que falta devolvido
+  como aviso informativo. A exigência de endereço continua valendo para publicar
+  a rota, geocodificar o pino e registrar a entrega.
+
 ## [5.1.0] — 2026-12-17
 
 ### Adicionado
@@ -11301,7 +11311,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.1.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.2.0...HEAD
+[5.2.0]: https://github.com/spiesdan/nexus/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/spiesdan/nexus/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/spiesdan/nexus/compare/v4.11.0...v5.0.0
 [4.11.0]: https://github.com/spiesdan/nexus/compare/v4.10.1...v4.11.0
