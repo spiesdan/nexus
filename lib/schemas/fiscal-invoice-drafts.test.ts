@@ -43,7 +43,7 @@ const COMPLETO = {
       codigo: "SKU-1",
       descricao: "Produto teste",
       quantidade: "2",
-      preco_cents: "1500",
+      preco_cents: "10.50",
       desconto_pct: "10",
       ncm: "12345678",
       unidade: "UN",
@@ -103,6 +103,16 @@ describe("fiscalInvoiceDraftPayloadSchema — parcial, estrito e técnico", () =
     expect(Object.keys(COMPLETO.itens[0]!)).toHaveLength(8);
   });
 
+  it("aceita preço decimal como string do input (10.50, 10.5, 0 e vazio)", () => {
+    for (const preco of ["10.50", "10.5", "0", "20000000", ""]) {
+      const parsed = fiscalInvoiceDraftPayloadSchema.safeParse({
+        itens: [{ preco_cents: preco }],
+      });
+      expect(parsed.success, preco).toBe(true);
+      if (parsed.success) expect(parsed.data.itens?.[0]?.preco_cents).toBe(preco);
+    }
+  });
+
   it("faz trim nas strings, como o contrato pede", () => {
     const parsed = fiscalInvoiceDraftPayloadSchema.safeParse({
       cliente: { nome: "  Mercado Central  " },
@@ -151,7 +161,9 @@ describe("fiscalInvoiceDraftPayloadSchema — parcial, estrito e técnico", () =
       { itens: [{ quantidade: "abc" }] },
       { itens: [{ quantidade: 2 }] },
       { itens: [{ preco_cents: "-1" }] },
-      { itens: [{ preco_cents: "1.5" }] },
+      { itens: [{ preco_cents: "20000000.01" }] },
+      { itens: [{ preco_cents: "10,50" }] },
+      { itens: [{ preco_cents: "abc" }] },
       { itens: [{ desconto_pct: "101" }] },
       { itens: [{ desconto_pct: "-1" }] },
       { extras: { frete_cents: "-1" } },

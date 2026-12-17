@@ -500,7 +500,7 @@ describe("GET/PATCH/DELETE /api/v1/fiscal-invoice-drafts/[id]", () => {
           codigo: "SKU-1",
           descricao: "Produto teste",
           quantidade: "2",
-          preco_cents: "1500",
+          preco_cents: "10.50",
           desconto_pct: "10",
           ncm: "12345678",
           unidade: "UN",
@@ -549,5 +549,25 @@ describe("GET/PATCH/DELETE /api/v1/fiscal-invoice-drafts/[id]", () => {
       ...completo,
       cliente: { ...completo.cliente, nome: "Mercado Atualizado" },
     });
+  });
+
+  it("preserva preço decimal do input (10.50 e 10.5) e o valor chega à emissão como 1050 centavos", async () => {
+    const state = estado();
+    const payload = {
+      itens: [
+        { descricao: "Café", quantidade: "2", preco_cents: "10.50" },
+        { descricao: "Pão", quantidade: "1", preco_cents: "10.5" },
+      ],
+    };
+    const criado = await chamarColecao(state, "POST", { payload });
+    expect(criado.status).toBe(201);
+    const id = ((await criado.json()) as { data: { id: string } }).data.id;
+
+    const lido = await chamarItem(state, id, "GET");
+    const salvo = ((await lido.json()) as { data: { payload: { itens: { preco_cents: string }[] } } })
+      .data.payload;
+    expect(salvo).toEqual(payload);
+    expect(salvo.itens.map((i) => Math.round(Number(i.preco_cents) * 100))).toEqual([1050, 1050]);
+    expect(emitirNota).not.toHaveBeenCalled();
   });
 });

@@ -139,8 +139,8 @@ const itemSchema = z
     descricao: texto(120).optional(),
     /** `ItemDaVendaAvulsa.quantidade` — string do input (1..999999 na emissão). */
     quantidade: inteiroTexto(1, 999_999).optional(),
-    /** `ItemDaVendaAvulsa.preco_cents` — string do input (0..R$ 20 mi). */
-    preco_cents: inteiroTexto(0, 2_000_000_000).optional(),
+    /** `ItemDaVendaAvulsa.preco_cents` — string em reais do input (0..R$ 20 mi); emissão converte para centavos. */
+    preco_cents: decimalTexto(0, 20_000_000).optional(),
     /** `ItemDaVendaAvulsa.desconto_pct` — string do input (0..100). */
     desconto_pct: decimalTexto(0, 100).optional(),
     /** `ItemDaVendaAvulsa.ncm` — vem do catálogo; teto de 8 dígitos na emissão. */
