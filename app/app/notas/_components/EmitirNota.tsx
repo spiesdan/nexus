@@ -11,6 +11,14 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +35,7 @@ import {
   type FormaDePagamento,
   type ModalidadeDeFrete,
 } from "@/lib/schemas/fiscal";
+import { fiscalInvoiceDraftPayloadSchema } from "@/lib/schemas/fiscal-invoice-drafts";
 import { type PedidoComercial } from "@/lib/schemas/pedidos";
 import type { ContatoFiscal, DestinatarioDaNota } from "@/lib/fiscal/destinatario-da-nota";
 import { camposDaAvulsa, precedenciaDigitado } from "@/lib/fiscal/avulsa-preenchimento";
@@ -57,6 +66,20 @@ export function mensagemDaChecagemFiscal(issue: { message?: string } | undefined
 import { ProductSearch, type PrecoDeTabela, type UltimoPreco } from "../../pedidos/novo/_produtos";
 import { CustomerSelector } from "../../pedidos/novo/_cliente";
 import type { Textos } from "./textos";
+import {
+  aplicarPayloadDoRascunho,
+  clienteDoRascunho,
+  ESTADO_AVULSA_VAZIO,
+  EXTRAS_VAZIOS,
+  montarPayloadDoRascunho,
+  type AvulsaDoFormulario,
+  type ExtrasDoFormulario,
+  type ItemDaVendaAvulsa,
+  type RascunhoFiscal,
+} from "./rascunho-avulsa";
+
+export { EXTRAS_VAZIOS };
+export type { ExtrasDoFormulario, ItemDaVendaAvulsa };
 
 /**
  * Faturado + o destinatário já resolvido do cadastro (nome, CPF/CNPJ e o
@@ -65,26 +88,19 @@ import type { Textos } from "./textos";
  */
 export type PedidoFaturavel = PedidoComercial & { destinatario?: DestinatarioDaNota };
 
+type RascunhoAberto = { id: string; version: number };
+type FeedbackDoRascunho = { tipo: "ok" | "erro"; texto: string } | null;
+
+function formatarDataHora(valor: string, tagIdioma: string): string {
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return "—";
+  return data.toLocaleString(tagIdioma, { dateStyle: "short", timeStyle: "short" });
+}
+
 type Transporte = NonNullable<ExtrasFiscais["transporte"]>;
 type Cobranca = NonNullable<ExtrasFiscais["cobranca"]>;
 type Adicionais = NonNullable<ExtrasFiscais["adicionais"]>;
 type Entrega = NonNullable<ExtrasFiscais["entrega"]>;
-
-/**
- * Item da venda avulsa no formulário — tudo em string; a conversão acontece na
- * montagem dos extras (`emitirAvulsa`). `codigo`/`product_id`/`unidade` acompanham
- * o item quando ele foi preenchido pelo seletor de catálogo (`ProdutoParaItem`).
- */
-export type ItemDaVendaAvulsa = {
-  descricao: string;
-  quantidade: string;
-  preco_cents: string;
-  desconto_pct: string;
-  ncm: string;
-  codigo?: string;
-  unidade?: string;
-  product_id?: string | null;
-};
 
 /** O item como a prévia da nota lê (GET /commercial-orders/[id]). */
 type ItemDaNota = {
@@ -94,68 +110,6 @@ type ItemDaNota = {
   quantidade: number;
   preco_unit_cents: number;
   subtotal_cents: number;
-};
-
-/** Tudo vira string no formulário; a conversão acontece na montagem dos extras. */
-export type ExtrasDoFormulario = {
-  modalidade: string;
-  transportadorNome: string;
-  transportadorDocumento: string;
-  volumesQuantidade: string;
-  volumesEspecie: string;
-  pesoLiquido: string;
-  pesoBruto: string;
-  formaPagamento: string;
-  descricaoPagamento: string;
-  parcelas: string;
-  primeiroVencimento: string;
-  diasEntre: string;
-  informacoesComplementares: string;
-  informacoesFisco: string;
-  destinatarioNome: string;
-  destinatarioDocumento: string;
-  destinatarioIe: string;
-  entregaLogradouro: string;
-  entregaNumero: string;
-  entregaComplemento: string;
-  entregaBairro: string;
-  entregaMunicipio: string;
-  entregaCodigoMunicipio: string;
-  entregaUf: string;
-  entregaCep: string;
-};
-
-/**
- * Estado inicial — `modalidade` já em `9` (sem operação de frete, o padrão da
- * NF-e) e `parcelas` em `1` (à vista): o formulário começa sem diferença em
- * relação a não enviar extras, e o grupo só é gravado quando alguém mexe.
- */
-export const EXTRAS_VAZIOS: ExtrasDoFormulario = {
-  modalidade: "9",
-  transportadorNome: "",
-  transportadorDocumento: "",
-  volumesQuantidade: "",
-  volumesEspecie: "",
-  pesoLiquido: "",
-  pesoBruto: "",
-  formaPagamento: "",
-  descricaoPagamento: "",
-  parcelas: "1",
-  primeiroVencimento: "",
-  diasEntre: "30",
-  informacoesComplementares: "",
-  informacoesFisco: "",
-  destinatarioNome: "",
-  destinatarioDocumento: "",
-  destinatarioIe: "",
-  entregaLogradouro: "",
-  entregaNumero: "",
-  entregaComplemento: "",
-  entregaBairro: "",
-  entregaMunicipio: "",
-  entregaCodigoMunicipio: "",
-  entregaUf: "",
-  entregaCep: "",
 };
 
 /** O que veio do pedido e deve ser gravado no cadastro, campo a campo. */
@@ -325,28 +279,32 @@ export function EmitirNota({
    */
   const [modo, setModo] = React.useState<"pedido" | "avulsa">("pedido");
   /** Campos do formulário da venda avulsa (NF-e sem pedido). */
-  const [avulsa, setAvulsa] = React.useState<{
-    cliente_nome: string;
-    cliente_documento: string;
-    frete_cents: string;
-    itens: ItemDaVendaAvulsa[];
-    /** Contato cadastrado que puxou o nome (a NF-e completa pelo cadastro). */
-    contato_id: string;
-  }>({
-    cliente_nome: "",
-    cliente_documento: "",
-    frete_cents: "0",
+  const [avulsa, setAvulsa] = React.useState<AvulsaDoFormulario>(() => ({
+    ...ESTADO_AVULSA_VAZIO,
     // V1: só item de catálogo — a lista nasce vazia e o produto entra pelo
     // ProductSearch (NCM vem do cadastro; texto livre fica para janeiro).
     itens: [],
-    contato_id: "",
-  });
+  }));
 
   /** Catálogo para o ProductSearch — carregado uma vez, como no seletor antigo. */
   const [produtos, setProdutos] = React.useState<Produto[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = React.useState(false);
   const buscaProdutoRef = React.useRef<HTMLInputElement | null>(null);
   const [erroEmissao, setErroEmissao] = React.useState<string | null>(null);
+
+  /** RASCUNHO DA AVULSA — estado persistido no servidor, separado da emissão. */
+  const [rascunhos, setRascunhos] = React.useState<RascunhoFiscal[]>([]);
+  const [carregandoRascunhos, setCarregandoRascunhos] = React.useState(false);
+  const [erroRascunhos, setErroRascunhos] = React.useState(false);
+  const [salvandoRascunho, setSalvandoRascunho] = React.useState(false);
+  const salvandoRascunhoRef = React.useRef(false);
+  const [feedbackRascunho, setFeedbackRascunho] = React.useState<FeedbackDoRascunho>(null);
+  const [rascunhoAberto, setRascunhoAberto] = React.useState<RascunhoAberto | null>(null);
+  const [rascunhoParaDescartar, setRascunhoParaDescartar] =
+    React.useState<RascunhoFiscal | null>(null);
+  const [descartandoRascunho, setDescartandoRascunho] = React.useState(false);
+  /** Invalida GET antigo que chega depois de um salvar local (não esconde o novo). */
+  const seqRascunhosRef = React.useRef(0);
 /** Um clique = uma nota: o ref barra o segundo clique antes do re-render. */
   const emitindoRef = React.useRef(false);
   /**
@@ -376,6 +334,160 @@ export function EmitirNota({
       vivo = false;
     };
   }, []);
+
+  const carregarRascunhos = React.useCallback(async () => {
+    const seq = ++seqRascunhosRef.current;
+    setCarregandoRascunhos(true);
+    setErroRascunhos(false);
+    try {
+      const resposta = await apiClient.get<{ data: RascunhoFiscal[] }>(
+        "/api/v1/fiscal-invoice-drafts",
+      );
+      if (seq !== seqRascunhosRef.current) return;
+      const lista = Array.isArray(resposta?.data) ? resposta.data : [];
+      setRascunhos(lista);
+    } catch {
+      if (seq === seqRascunhosRef.current) setErroRascunhos(true);
+    } finally {
+      if (seq === seqRascunhosRef.current) setCarregandoRascunhos(false);
+    }
+  }, []);
+
+  function guardarNaLista(salvo: RascunhoFiscal) {
+    // Um GET iniciado antes deste clique é mais velho que o rascunho recém-salvo.
+    seqRascunhosRef.current += 1;
+    setCarregandoRascunhos(false);
+    setRascunhos((atual) =>
+      [salvo, ...atual.filter((r) => r.id !== salvo.id)].sort((a, b) =>
+        (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
+      ),
+    );
+  }
+
+  /**
+   * Salva o estado atual do formulário avulso. NUNCA valida nem emite: não
+   * chama `/invoices/validar` nem `POST /invoices`. POST na primeira vez;
+   * PATCH com a versão do rascunho aberto depois de retomar/salvar.
+   */
+  async function salvarRascunho() {
+    if (salvandoRascunhoRef.current || emitindoRef.current) return;
+    const bruto = montarPayloadDoRascunho(avulsa, extras);
+    // Valida o envelope real do servidor antes de enviar: erro de forma (ex.:
+    // quantidade "0") aparece na tela sem POST/PATCH e sem chamar a emissão.
+    const validado = fiscalInvoiceDraftPayloadSchema.safeParse(bruto);
+    if (!validado.success) {
+      const detalhe = validado.error.issues[0]?.message;
+      setFeedbackRascunho({
+        tipo: "erro",
+        texto: `${t("Rascunho não salvo:")} ${detalhe ?? t("confira os campos preenchidos.")}`,
+      });
+      return;
+    }
+    salvandoRascunhoRef.current = true;
+    setSalvandoRascunho(true);
+    setFeedbackRascunho(null);
+    const payload = validado.data;
+    try {
+      const aberto = rascunhoAberto;
+      const resposta = aberto
+        ? await apiClient.patch<{ data: RascunhoFiscal }>(
+            `/api/v1/fiscal-invoice-drafts/${aberto.id}`,
+            { version: aberto.version, payload },
+          )
+        : await apiClient.post<{ data: RascunhoFiscal }>(
+            "/api/v1/fiscal-invoice-drafts",
+            { payload },
+          );
+      const salvo = resposta?.data;
+      if (!salvo?.id) {
+        throw new Error(t("O servidor não devolveu o rascunho salvo."));
+      }
+      setRascunhoAberto({ id: salvo.id, version: Number(salvo.version) || 1 });
+      guardarNaLista(salvo);
+      const hora = new Date().toLocaleTimeString(tagIdioma, {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      setFeedbackRascunho({
+        tipo: "ok",
+        texto: `${t("Rascunho salvo")} ${t("às")} ${hora}`,
+      });
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 409 || e.code === "state_conflict")) {
+        // O rascunho mudou noutra aba/outro usuário. Não sobrescreve calado:
+        // solta o vínculo com a versão velha, atualiza a lista e a pessoa
+        // escolhe de novo entre Retomar (versão nova) ou Descartar.
+        setRascunhoAberto(null);
+        setFeedbackRascunho({
+          tipo: "erro",
+          texto: t(
+            "Este rascunho foi alterado em outro lugar. Atualize a lista e clique em Retomar novamente ou descarte.",
+          ),
+        });
+        await carregarRascunhos();
+      } else {
+        setFeedbackRascunho({
+          tipo: "erro",
+          texto:
+            e instanceof ApiError && e.message
+              ? e.message
+              : t("Não foi possível salvar o rascunho. Tente de novo."),
+        });
+        showApiError(e);
+      }
+    } finally {
+      salvandoRascunhoRef.current = false;
+      setSalvandoRascunho(false);
+    }
+  }
+
+  function retomarRascunho(rascunho: RascunhoFiscal) {
+    const aplicado = aplicarPayloadDoRascunho(rascunho.payload);
+    setModo("avulsa");
+    setAvulsa({
+      ...ESTADO_AVULSA_VAZIO,
+      ...aplicado.avulsa,
+      itens: aplicado.avulsa.itens,
+    });
+    setExtras(aplicado.extras);
+    setRascunhoAberto({ id: rascunho.id, version: Number(rascunho.version) || 1 });
+    setFeedbackRascunho(null);
+    setErroEmissao(null);
+    setPendencias(null);
+    setPedidoId("");
+    setAgrupados([]);
+    chaveIdempotenciaRef.current = null;
+  }
+
+  async function confirmarDescarte() {
+    const alvo = rascunhoParaDescartar;
+    if (!alvo || descartandoRascunho) return;
+    setDescartandoRascunho(true);
+    try {
+      await apiClient.delete(`/api/v1/fiscal-invoice-drafts/${alvo.id}`);
+      setRascunhos((atual) => atual.filter((r) => r.id !== alvo.id));
+      if (rascunhoAberto?.id === alvo.id) setRascunhoAberto(null);
+      setRascunhoParaDescartar(null);
+      setFeedbackRascunho(null);
+      toast.success(t("Rascunho descartado."));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        setRascunhos((atual) => atual.filter((r) => r.id !== alvo.id));
+        if (rascunhoAberto?.id === alvo.id) setRascunhoAberto(null);
+        setRascunhoParaDescartar(null);
+        setFeedbackRascunho(null);
+        toast.warning(t("Este rascunho já não existia."));
+      } else {
+        setFeedbackRascunho({
+          tipo: "erro",
+          texto: t("Não foi possível descartar o rascunho. Tente de novo."),
+        });
+        showApiError(e);
+      }
+    } finally {
+      setDescartandoRascunho(false);
+    }
+  }
 
   const alterar =
     (campo: keyof ExtrasDoFormulario) =>
@@ -648,6 +760,7 @@ export function EmitirNota({
     setEmitindo(true);
     setPendencias(null);
     setErroEmissao(null);
+    const rascunhoEmitido = rascunhoAberto;
     try {
       // A avulsa passa pela MESMA pré-validação do pedido, com o payload cheio:
       // a rota devolve pendências nomeadas antes de a SEFAZ consumir número.
@@ -668,14 +781,27 @@ export function EmitirNota({
         { idempotencyKey: chaveIdempotencia },
       );
       chaveIdempotenciaRef.current = null;
+      // Emissão concluiu: rascunho aberto vira lixo. Se o DELETE falhar, a
+      // nota já saiu — não bloqueia nem esconde o sucesso; só avisa.
+      if (rascunhoEmitido) {
+        let descartou = false;
+        try {
+          await apiClient.delete(`/api/v1/fiscal-invoice-drafts/${rascunhoEmitido.id}`);
+          descartou = true;
+        } catch {
+          toast.warning(
+            t(
+              "Nota emitida, mas não foi possível descartar o rascunho. Descarte-o em Rascunhos salvos.",
+            ),
+          );
+        }
+        setRascunhoAberto(null);
+        if (descartou) {
+          setRascunhos((atual) => atual.filter((r) => r.id !== rascunhoEmitido.id));
+        }
+      }
       toast.success(t("Venda avulsa enfileirada para emissão"));
-      setAvulsa({
-        cliente_nome: "",
-        cliente_documento: "",
-        frete_cents: "0",
-        itens: [],
-        contato_id: "",
-      });
+      setAvulsa({ ...ESTADO_AVULSA_VAZIO, itens: [] });
       router.push("/app/notas?aba=notas");
       router.refresh();
     } catch (e) {
@@ -823,7 +949,10 @@ export function EmitirNota({
         <Button
           variant={modo === "avulsa" ? "default" : "outline"}
           size="sm"
-          onClick={() => setModo("avulsa")}
+          onClick={() => {
+            setModo("avulsa");
+            void carregarRascunhos();
+          }}
         >
           {t("NF-e de venda avulsa")}
         </Button>
@@ -1569,14 +1698,137 @@ export function EmitirNota({
               {t("Formulário pronto para emitir")}
             </span>
           )}
-          <Button
-            data-testid="nfe-emitir"
-            aria-busy={emitindo}
-            onClick={() => void emitir()}
-            disabled={emitindo || !podeEmitirAvulsa}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="rascunho-salvar"
+              aria-busy={salvandoRascunho}
+              onClick={() => void salvarRascunho()}
+              disabled={salvandoRascunho || emitindo}
+            >
+              {salvandoRascunho ? t("Salvando rascunho…") : t("Salvar rascunho")}
+            </Button>
+            <Button
+              data-testid="nfe-emitir"
+              aria-busy={emitindo}
+              onClick={() => void emitir()}
+              disabled={emitindo || salvandoRascunho || !podeEmitirAvulsa}
+            >
+              {emitindo ? t("Enviando…") : textos.emitir}
+            </Button>
+          </div>
+
+          {feedbackRascunho && (
+            <p
+              role={feedbackRascunho.tipo === "erro" ? "alert" : "status"}
+              data-testid="rascunho-feedback"
+              className={
+                feedbackRascunho.tipo === "erro"
+                  ? "rounded-lg border border-error/30 bg-error-bg/50 px-3 py-2 text-sm text-error-fg"
+                  : "rounded-lg border border-success/30 bg-success-bg/50 px-3 py-2 text-sm text-success-fg"
+              }
+            >
+              {feedbackRascunho.texto}
+            </p>
+          )}
+
+          <section
+            className="space-y-2 rounded-lg border border-border bg-muted/20 p-3"
+            aria-labelledby="rascunhos-salvos-titulo"
           >
-            {emitindo ? t("Enviando…") : textos.emitir}
-          </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3
+                  id="rascunhos-salvos-titulo"
+                  className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                >
+                  {t("Rascunhos salvos")}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {t("Retome de onde parou ou descarte um rascunho.")}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void carregarRascunhos()}
+                disabled={carregandoRascunhos}
+              >
+                {carregandoRascunhos ? t("Atualizando…") : t("Atualizar")}
+              </Button>
+            </div>
+            <div data-testid="rascunho-lista" className="space-y-2">
+              {carregandoRascunhos && rascunhos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("Carregando rascunhos…")}</p>
+              ) : erroRascunhos ? (
+                <div className="space-y-1.5">
+                  <p role="alert" className="text-sm text-error-fg">
+                    {t("Não foi possível carregar os rascunhos salvos.")}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void carregarRascunhos()}
+                  >
+                    {t("Tentar de novo")}
+                  </Button>
+                </div>
+              ) : rascunhos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("Nenhum rascunho salvo.")}</p>
+              ) : (
+                <ul className="divide-y divide-border rounded-lg border border-border bg-background">
+                  {rascunhos.map((rascunho) => {
+                    const cliente = clienteDoRascunho(rascunho.payload);
+                    const emEdicao = rascunhoAberto?.id === rascunho.id;
+                    return (
+                      <li
+                        key={rascunho.id}
+                        data-testid={`rascunho-item-${rascunho.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-text">
+                            {cliente || t("Sem cliente")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t("Atualizado em")} {formatarDataHora(rascunho.updated_at, tagIdioma)}
+                            {emEdicao ? ` · ${t("Em edição")}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-11"
+                            data-testid={`rascunho-retomar-${rascunho.id}`}
+                            onClick={() => retomarRascunho(rascunho)}
+                            disabled={descartandoRascunho}
+                          >
+                            {t("Retomar")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="min-h-11 text-error-fg"
+                            data-testid={`rascunho-descartar-${rascunho.id}`}
+                            onClick={() => setRascunhoParaDescartar(rascunho)}
+                            disabled={descartandoRascunho}
+                          >
+                            {t("Descartar")}
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
@@ -1600,6 +1852,45 @@ export function EmitirNota({
           </ul>
         </div>
       )}
+
+      <Dialog
+        open={rascunhoParaDescartar !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto && !descartandoRascunho) setRascunhoParaDescartar(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Descartar rascunho?")}</DialogTitle>
+            <DialogDescription>
+              {rascunhoParaDescartar
+                ? `${t("O rascunho de")} ${
+                    clienteDoRascunho(rascunhoParaDescartar.payload) || t("Sem cliente")
+                  } ${t("será removido e não poderá ser retomado.")}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRascunhoParaDescartar(null)}
+              disabled={descartandoRascunho}
+            >
+              {t("Cancelar")}
+            </Button>
+            <Button
+              type="button"
+              data-testid="rascunho-confirmar-descarte"
+              onClick={() => void confirmarDescarte()}
+              disabled={descartandoRascunho}
+              className="bg-error text-destructive-foreground hover:brightness-95"
+            >
+              {descartandoRascunho ? t("Descartando…") : t("Descartar")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

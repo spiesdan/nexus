@@ -51,7 +51,7 @@ o que o spec realmente abre.
 | J10 | criar e processar pedido, aplicar políticas, verificar estoque, cobrança e comissão        | 8     | 17                  | 4   | 0   | 0        | 0      |
 | J11 | compras, entrada de estoque, expedição, rota, motorista e fechamento                       | 4     | 4                   | 4   | 0   | 0        | 0      |
 | J12 | financeiro, títulos, recebimentos e indicadores                                            | 3     | 3                   | 3   | 0   | 0        | 0      |
-| J13 | operações fiscais e tratamento de falhas de sincronização                                  | 5     | 10                  | —   | —   | —        | —      |
+| J13 | operações fiscais e tratamento de falhas de sincronização                                  | 6     | 11                  | —   | —   | —        | —      |
 | J14 | importar/exportar dados, LGPD, solicitações e trilha de auditoria                          | 4     | 9                   | 3   | 1   | 0        | 1      |
 | J15 | atualizar, configurar integração, revisar erro e recuperar o serviço                       | 8     | 19                  | 18  | 0   | 1        | 0      |
 | J16 | captura de pedido offline, fila, sincronização, conflito e rejeição                        | 0     | 0                   | 0   | 0   | 0        | 0      |
@@ -378,7 +378,8 @@ conciliação é provada no caminho feliz e no de divergência de NF; os caminho
 sincronizações, manifestações, eventos, fornecedores, produtos, resumos, relatórios, XML,
 configurações, e a ficha da nota.
 
-**Specs.** `jornada-fiscal` (1), `notas-fiscais-modulo` (3), `rtc-configuracao` (1) — 5 no
+**Specs.** `jornada-fiscal` (1), `notas-fiscais-modulo` (3), `notas-rascunho-avulsa` (1),
+`rtc-configuracao` (1) — 6 no
 `full.txt`. Existe também
 `playwright.fiscal.config.ts`, que aponta para `./tests/fiscal` — suíte separada, fora do
 `full.txt`, e portanto **não medida nesta execução**.
