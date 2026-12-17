@@ -741,7 +741,7 @@ export function NovaCargaClient({
                 {prontidao.itens.map((item) => (
                   <li key={item.texto} className="flex items-start gap-1.5 text-xs">
                     <span aria-hidden className={item.tipo === "ok" ? "text-success-fg" : item.tipo === "bloqueio" ? "text-error-fg" : "text-warning-fg"}>
-                      {item.tipo === "ok" ? "✓" : "✗"}
+                      {item.tipo === "ok" ? "✓" : item.tipo === "aviso" ? "!" : "✗"}
                     </span>
                     <span className={item.tipo === "bloqueio" ? "text-error-fg" : item.tipo === "aviso" ? "text-warning-fg" : "text-text"}>
                       {item.texto}
@@ -794,7 +794,7 @@ export function NovaCargaClient({
           <ul className="space-y-1 rounded-lg border border-border p-2.5 text-xs">
             {prontidao.itens.map((item) => (
               <li key={item.texto} className={item.tipo === "bloqueio" ? "text-error-fg" : item.tipo === "aviso" ? "text-warning-fg" : "text-text"}>
-                {item.tipo === "ok" ? "✓" : "✗"} {item.texto} ({item.tipo})
+                {item.tipo === "ok" ? "✓" : item.tipo === "aviso" ? "!" : "✗"} {item.texto} ({item.tipo})
               </li>
             ))}
           </ul>

@@ -369,10 +369,10 @@ export function PainelDePedidosDisponiveis({
                           <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
                             {p.status}
                           </Badge>
-                          <span>
+                          <span className={p.endereco_entrega ? undefined : "text-warning-fg"}>
                             {p.endereco_entrega
                               ? t("Endereço no pedido")
-                              : t("Sem endereço — corrija antes de incluir")}
+                              : t("Sem endereço — pode incluir na carga; a parada fica sem pino até corrigir o cadastro")}
                           </span>
                           {marcado && (
                             <button
