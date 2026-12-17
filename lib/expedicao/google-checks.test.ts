@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   avaliarGateGoogle,
+  checkParaGate,
+  type GoogleCheck,
   mensagemBloqueioGoogle,
   motivoBloqueioGoogle,
 } from "./google-checks";
@@ -83,6 +85,17 @@ describe("gate Google Maps (0388)", () => {
       [checkCompleto(A, { url_ref: null, fonte: "Google Maps https://www.google.com/maps/place/x" })],
     );
     expect(gate.liberado).toBe(true);
+  });
+
+  it("checkParaGate sempre expande a linha do banco e bloqueia confirmado sem evidência", () => {
+    const linhaMinima = {
+      destination_id: A,
+      status: "confirmado",
+      justificativa_excecao: null,
+    } as GoogleCheck;
+    const gate = avaliarGateGoogle([A], [checkParaGate(linhaMinima)]);
+    expect(gate.liberado).toBe(false);
+    expect(gate.bloqueios[0]?.motivo).toBe("sem_evidencia");
   });
 
   it("sem_ficha_google exige justificativa explícita", () => {

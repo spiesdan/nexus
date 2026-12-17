@@ -146,9 +146,11 @@ export function evidenciaConfirmadaCompleta(check: CheckParaGate): boolean {
 
 /**
  * Algum campo de evidência veio no objeto? A leitura do banco sempre passa o
- * registro completo (`checkParaGate`); a forma mínima de 3 campos continua
- * aceita para chamadas puras antigas/testes, e nesse caso a régua de evidência
- * não tem como ser medida aqui — quem lê o banco usa a forma completa.
+ * registro completo (`checkParaGate`), e 100% dos chamadores de produção
+ * (carregarGateGoogleDaCarga, rota GET/POST de google-checks e rota/_carga)
+ * usam `checkParaGate`. A forma mínima de 3 campos fica só para chamadas puras
+ * antigas/harness de QA: nesse formato não há como medir a evidência aqui e o
+ * schema/POST já recusam `confirmado` vazio antes de chegar ao gate.
  */
 function trazFormatoDeEvidencia(check: CheckParaGate): boolean {
   return CAMPOS_DE_EVIDENCIA.some((campo) => Object.prototype.hasOwnProperty.call(check, campo));
