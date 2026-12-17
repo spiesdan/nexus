@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
-import { preencherEquipeNaNovaCarga } from "./helpers/expedicao";
+import { preencherEquipeNaNovaCarga, registrarChecagensGoogleDaCarga } from "./helpers/expedicao";
 import { rotuloDoPedido, semearContato, semearPedido, semearProduto } from "./helpers/pedidos";
 
 test.setTimeout(300_000);
@@ -100,6 +100,19 @@ test("endereço sem número — aviso, entrada marcada, memória e confirmação
   });
   await page.waitForURL(/\/app\/expedicao\/[0-9a-f-]+/, { timeout: 20_000 });
   const cargaId = page.url().split("/").filter(Boolean).pop() as string;
+
+  // A rota só sai de "montando" com a carga separada/conferida (§49, 0240) e
+  // com a checagem Google registrada (0388). Sem isso o "Iniciar rota" da
+  // cabine devolve 422 ("2 pedido(s) ainda sem separação/conferência.") e a
+  // folha de confirmação não fecha. A ficha abre em "Pedidos e paradas", onde
+  // vive o botão da doca; o mesmo caminho das demais specs de rota.
+  const separarTodos = page.getByTestId("separar-todos");
+  await expect(separarTodos, "a carga montando mostra o Separar todos").toBeVisible({
+    timeout: 30_000,
+  });
+  await separarTodos.click();
+  await expect(separarTodos).toHaveCount(0, { timeout: 30_000 });
+  await registrarChecagensGoogleDaCarga(page, cargaId);
 
   await page.goto(`/app/expedicao/${cargaId}/rota`);
 

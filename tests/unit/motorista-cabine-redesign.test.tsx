@@ -94,7 +94,7 @@ function rota(over: Partial<RotaCarregada> = {}): RotaCarregada {
   };
 }
 
-function montar(rotaMock: RotaCarregada) {
+function montar(rotaMock: RotaCarregada, opcoes: { imersivo?: boolean } = {}) {
   getMock.mockReset();
   postMock.mockReset();
   patchMock.mockReset();
@@ -104,7 +104,14 @@ function montar(rotaMock: RotaCarregada) {
   });
   postMock.mockResolvedValue({ data: {} });
   patchMock.mockResolvedValue({ data: {} });
-  render(<ModoMotorista cargaId="carga-1" podeOperar imersivo aoMudar={() => undefined} />);
+  render(
+    <ModoMotorista
+      cargaId="carga-1"
+      podeOperar
+      imersivo={opcoes.imersivo ?? true}
+      aoMudar={() => undefined}
+    />,
+  );
 }
 
 beforeEach(() => {
@@ -200,6 +207,15 @@ describe("cabine do motorista — redesenho (F1-F6)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Iniciar rota" }));
     await waitFor(() => expect(postMock).toHaveBeenCalled());
     expect(postMock.mock.calls[0]?.[0]).toContain("/rota/iniciar");
+  });
+
+  it("T3 no modo gestor (não-imersivo) fica em portal no body, acima da casca/sidebar", async () => {
+    montar(rota(), { imersivo: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Entregar" }));
+    const foco = await screen.findByTestId("tela-parada");
+    const cabine = screen.getByTestId("cabine-motorista");
+    expect(cabine.contains(foco)).toBe(false);
+    expect(foco.parentElement).toBe(document.body);
   });
 
   it("T3 multi-pedido: Entregar os 2 pedidos faz 2 PATCH sequenciais com Idempotency-Key e avança o progresso", async () => {
