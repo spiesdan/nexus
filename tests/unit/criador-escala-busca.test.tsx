@@ -245,16 +245,23 @@ describe("600 contatos: o seletor continua respondendo", () => {
 });
 
 describe("o browser não recebe o catálogo inteiro", () => {
-  it("a página pede lote limitado e a busca do produto pergunta ao servidor o resto", () => {
+  it("a página lê o catálogo em blocos de até 1000 e a busca do produto pergunta ao servidor o resto", () => {
     const raiz = process.cwd();
     const pagina = readFileSync(path.join(raiz, "app/app/pedidos/novo/page.tsx"), "utf8");
+    const catalogo = readFileSync(path.join(raiz, "app/app/pedidos/novo/catalogo.ts"), "utf8");
     const busca = readFileSync(path.join(raiz, "app/app/pedidos/novo/_produtos.tsx"), "utf8");
 
-    // Tetos explícitos. Se alguém trocar por um carregamento sem limite, este
-    // teste reprova antes de a tela de um cliente com 20 mil produtos cair.
-    expect(pagina).toContain(".limit(2000)");
+    // O PostgREST corta cada leitura em 1.000 linhas mesmo com `.limit(2000)`.
+    // A página precisa paginar no banco (com ordem estável) até o teto explícito
+    // do lote — senão os VERDINHA além da linha 1.000 somem em silêncio.
+    expect(pagina).toContain("carregarCatalogoDoPedido");
+    expect(pagina).not.toContain(".limit(2000)");
+    expect(catalogo).toContain("lerEmPaginas");
+    expect(catalogo).toContain(".range(de, ate)");
+    expect(catalogo).toContain("TETO_DO_CATALOGO_DO_PEDIDO = 2000");
+    expect(catalogo).toContain("tamanho: PAGINA_DO_POSTGREST");
     expect(pagina).toContain(".limit(500)");
-    // ... e o que ficou fora do lote chega por aqui.
+    // ... e o que ficou fora do lote (ou além do teto) chega por aqui.
     expect(busca).toContain("/api/v1/products?busca=");
     expect(busca).toContain("limite=100");
   });
