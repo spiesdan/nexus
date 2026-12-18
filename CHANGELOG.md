@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.3.0] — 2026-12-18
+
+### Adicionado
+
+- **Rascunho de NF-e de venda avulsa salvo no servidor** A tela de emitir NF-e de venda avulsa agora pode salvar o preenchimento como rascunho na organização, sem emitir nota. O rascunho fica disponível para retomar em outro navegador ou por outra pessoa da equipe, com controle de versão para avisar quando alguém salvou antes, e pode ser descartado sem gerar nota, número ou lançamento. Na tela de Notas → NF-e de venda avulsa, os rascunhos salvos aparecem em “Rascunhos salvos”, com Retomar, Descartar com confirmação e aviso quando outra pessoa salvou antes.
+
+- **Configuração, prontidão e alíquota mensal do RTC/IBS-CBS (preparar sem ativar)** O sistema passa a ter o que falta para o contador preparar o RTC/IBS-CBS sem ligá-lo em produção: configuração por organização no Simples ou regime regular, com validação por campo e bloqueio de ativação enquanto houver pendência; classificação e redução por produto; checklist de prontidão mostrando organização, alíquota do mês e produtos ativos pendentes; e cadastro da alíquota efetiva mensal do Simples com memória de cálculo, incluindo o gancho opcional com a API da RFB e uma rotina mensal que só grava quando a Receita responder. Por padrão o RTC continua desligado (`rtc_modo` nulo): nenhuma nota muda e a omissão de 2027 segue com aviso até ativação deliberada.
+
+- **Telas do RTC/IBS-CBS: configuração, alíquota mensal e classificação por produto** Em Notas → Configuração, a nova seção RTC/IBS-CBS (Reforma tributária) permite escolher o modo (Não configurado, Simples Nacional no DAS ou regime regular), informar cAtivSN, CST e cClassTrib padrão e as alíquotas do regime regular, com checklist de pendências vindo do servidor. O botão Ativar RTC fica desabilitado enquanto houver pendência (inclusive produto ativo incompleto ou alíquota da competência alvo ausente) e a recusa do servidor (422) aparece na tela sem gravar; o modo Não configurado guarda os campos para depois.
+
+  A rotina mensal cadastra a alíquota efetiva do DAS por competência com anexo, faixa, partilha IBS/CBS, observação e prévia da memória de cálculo igual à do servidor (a referência do Anexo I 2027–2028 é sugerida para conferência), lista as linhas salvas e oferece Buscar na Receita, que exibe a indisponibilidade sem inventar número.
+
+  Na ficha do produto, os campos de CST/cClassTrib, cAtivSN e redução (só no regime regular) mostram o padrão herdado da empresa, os avisos do cAtivSN 90, do NCM 9619.00.00 e do Simples puro com 200035, além do status de completude vindo da prontidão do servidor.
+
 ## [5.2.1] — 2026-12-17
 
 ### Corrigido
@@ -11319,7 +11333,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.2.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.3.0...HEAD
+[5.3.0]: https://github.com/spiesdan/nexus/compare/v5.2.1...v5.3.0
 [5.2.1]: https://github.com/spiesdan/nexus/compare/v5.2.0...v5.2.1
 [5.2.0]: https://github.com/spiesdan/nexus/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/spiesdan/nexus/compare/v5.0.0...v5.1.0
