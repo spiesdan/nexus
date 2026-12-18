@@ -13,6 +13,7 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ordenarProdutosDaBusca } from "@/lib/catalogo/busca-para-pedido";
+import { pendenciasParaFieldErrors, problemasDoProdutoRtc } from "@/lib/fiscal/rtc-produto";
 import { COLUNAS_DO_PRODUTO, produtoCreateSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
 
@@ -118,6 +119,13 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("validation_failed", "Dados inválidos.", 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
+    });
+  }
+  const problemasRtc = problemasDoProdutoRtc(parsed.data);
+  if (problemasRtc.length > 0) {
+    return fail("validation_failed", "Dados inválidos.", 422, {
+      requestId,
+      details: pendenciasParaFieldErrors(problemasRtc),
     });
   }
 

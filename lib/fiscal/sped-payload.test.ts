@@ -176,12 +176,71 @@ describe("classificação do item no payload", () => {
       p_red_cbs: number | null;
     }[];
   }
-  it("NCM da lista vira 200035 com redução de 60%", () => {
+  it("NCM da lista vira 200035; no Simples puro vai SEM redução (mesmo par cheio do 000001)", () => {
     expect(itensDoPayload(RTC_REAL, "3401.11.90")[0]).toMatchObject({
+      cst_ibscbs: "200",
+      cclass_trib: "200035",
+      p_red_ibs: null,
+      p_red_cbs: null,
+    });
+  });
+
+  it("no regime regular o 200035 leva redução de 60%", () => {
+    const regular: RtcDaEmissao = {
+      modo: "regular",
+      cativsn: "01",
+      cst: "200",
+      cclassTrib: "200035",
+      pIbsUf: 0.1,
+      pIbsMun: 0,
+      pCbs: 8.7,
+    };
+    expect(itensDoPayload(regular, "3401.11.90")[0]).toMatchObject({
       cst_ibscbs: "200",
       cclass_trib: "200035",
       p_red_ibs: 60,
       p_red_cbs: 60,
+    });
+  });
+
+  it("Simples puro: item 200035 e item 000001 recebem o MESMO par e p_red nulo", () => {
+    const r = montarPayloadSped(
+      { ...EMITENTE, rtc: { ...RTC_REAL, pIbsSn: 0.0161, pCbsSn: 1.4487 } },
+      "senha",
+      ORGANIZACAO,
+      PEDIDO,
+      [
+        { ...ITENS[0]!, codigo: "P1", ncm: "34011190", p_red_ibs: 60, p_red_cbs: 60 },
+        { ...ITENS[0]!, codigo: "P2", ncm: "12345678" },
+      ],
+      null,
+      { dataCompetencia: "2027-01-01" },
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error(r.falta);
+    const config = r.payload.config as { rtc: Record<string, unknown> };
+    expect(config.rtc).toMatchObject({ modo: "simples", p_ibs_sn: 0.0161, p_cbs_sn: 1.4487 });
+    expect(config.rtc).not.toHaveProperty("p_red_ibs");
+    const itens = r.payload.itens as {
+      cst_ibscbs: string;
+      cclass_trib: string;
+      p_red_ibs: number | null;
+      p_red_cbs: number | null;
+      cativsn: string | null;
+    }[];
+    expect(itens[0]).toMatchObject({
+      cst_ibscbs: "200",
+      cclass_trib: "200035",
+      p_red_ibs: null,
+      p_red_cbs: null,
+      cativsn: "01",
+    });
+    expect(itens[1]).toMatchObject({
+      cst_ibscbs: "000",
+      cclass_trib: "000001",
+      p_red_ibs: null,
+      p_red_cbs: null,
+      cativsn: "01",
     });
   });
 
@@ -199,7 +258,7 @@ describe("classificação do item no payload", () => {
  *
  * O leiaute põe o código dentro de cada item, então mercadoria (01) e não
  * tributável (90) convivem na mesma nota. O cadastro do produto vence; a
- * configuração é o padrão de quem não tem código próprio. 05–09 são de
+ * configuração é o padrão de quem não tem código próprio. 05–14 são de
  * serviço e não podem sair numa NF-e de mercadoria.
  */
 describe("cAtivSN por item no payload", () => {
@@ -220,7 +279,7 @@ describe("cAtivSN por item no payload", () => {
   }
 
   it("o código do item vence o da organização", () => {
-    expect(payloadCom("90")).toMatchObject({ ok: true, cativsn: "90" });
+    expect(payloadCom("02")).toMatchObject({ ok: true, cativsn: "02" });
   });
 
   it("item sem código herda o da organização", () => {
@@ -228,8 +287,8 @@ describe("cAtivSN por item no payload", () => {
     expect(payloadCom(undefined)).toMatchObject({ ok: true, cativsn: "01" });
   });
 
-  it("recusa 05–09 no item, nomeando o item e dizendo que é de serviço", () => {
-    for (const codigo of ["05", "06", "07", "08", "09"]) {
+  it("recusa 05–14 no item, nomeando o item e dizendo que é de serviço", () => {
+    for (const codigo of ["05", "06", "07", "08", "09", "10", "11", "12", "13", "14"]) {
       const r = payloadCom(codigo);
       expect(r.ok).toBe(false);
       if (r.ok) continue;
@@ -239,9 +298,34 @@ describe("cAtivSN por item no payload", () => {
     }
   });
 
-  it("aceita os códigos de mercadoria no item", () => {
-    for (const codigo of ["01", "02", "03", "04", "90"]) {
+  it("aceita os códigos de mercadoria no item (01–04)", () => {
+    for (const codigo of ["01", "02", "03", "04"]) {
       expect(payloadCom(codigo)).toMatchObject({ ok: true, cativsn: codigo });
     }
+  });
+
+  it("recusa cAtivSN 90 com cClassTrib 000001 na emissão (fail-closed, nada transmitido)", () => {
+    const r = payloadCom("90");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.falta).toContain('Item "Produto"');
+    expect(r.falta).toMatch(/cAtivSN 90/);
+    expect(r.falta).toMatch(/000001/);
+  });
+
+  it("recusa cAtivSN 90 herdado da configuração com cClassTrib 000001", () => {
+    const r = montarPayloadSped(
+      { ...EMITENTE, rtc: { ...RTC_REAL, cativsn: "90" } },
+      "senha",
+      ORGANIZACAO,
+      PEDIDO,
+      ITENS,
+      null,
+      { dataCompetencia: "2027-01-01" },
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.falta).toContain('Item "Produto"');
+    expect(r.falta).toMatch(/cAtivSN 90/);
   });
 });

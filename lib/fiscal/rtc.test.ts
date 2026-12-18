@@ -114,27 +114,45 @@ describe("motivoRtcIncompleto", () => {
     expect(motivoRtcIncompleto(BASE, ALIQUOTA_2027)).toBeNull();
   });
 
-  it("recusa cAtivSN 05–09 com mensagem de mercadoria", () => {
-    for (const codigo of ["05", "06", "07", "08", "09"]) {
+  it("recusa cAtivSN 05–14 (serviço) e qualquer código fora de 01–04/90", () => {
+    for (const codigo of ["05", "06", "07", "08", "09", "10", "11", "12", "13", "14"]) {
       expect(
         motivoRtcIncompleto({ ...BASE, rtc_cativsn: codigo }, ALIQUOTA_2027),
       ).toMatch(new RegExp(`cAtivSN ${codigo}.*não se aplica a NF-e de mercadoria`));
     }
-    // Os de mercadoria seguem aceitos.
-    for (const codigo of ["01", "02", "03", "04", "90"]) {
+    // Os de mercadoria seguem aceitos (90 depende do cClassTrib; ver abaixo).
+    for (const codigo of ["01", "02", "03", "04"]) {
       expect(
         motivoRtcIncompleto({ ...BASE, rtc_cativsn: codigo }, ALIQUOTA_2027),
       ).toBeNull();
     }
+    expect(motivoRtcIncompleto({ ...BASE, rtc_cativsn: "99" }, ALIQUOTA_2027)).toMatch(
+      /01, 02, 03, 04 ou 90/,
+    );
+  });
+
+  it("cAtivSN 90 é fail-closed: não combina com 000001 nem com cClassTrib fora da lista pendente", () => {
+    expect(motivoRtcIncompleto({ ...BASE, rtc_cativsn: "90" }, ALIQUOTA_2027)).toMatch(
+      /cAtivSN 90 não combina com cClassTrib 000001/,
+    );
+    expect(
+      motivoRtcIncompleto(
+        { ...BASE, rtc_cativsn: "90", rtc_cst: "200", rtc_cclass_trib: "200035" },
+        ALIQUOTA_2027,
+      ),
+    ).toMatch(/cAtivSN 90 só vale com cClassTrib/);
   });
 
   it("a mesma recusa de mercadoria vale para o cAtivSN do item", () => {
-    for (const codigo of ["05", "06", "07", "08", "09"]) {
+    for (const codigo of ["05", "06", "07", "08", "09", "10", "11", "12", "13", "14"]) {
       expect(motivoCativsnRecusado(codigo)).toMatch(
         new RegExp(`cAtivSN ${codigo}.*não se aplica a NF-e de mercadoria`),
       );
     }
     expect(motivoCativsnRecusado("90")).toBeNull();
+    for (const codigo of ["01", "02", "03", "04"]) {
+      expect(motivoCativsnRecusado(codigo)).toBeNull();
+    }
     expect(motivoCativsnRecusado("1")).toMatch(/2 dígitos/);
     expect(motivoCativsnRecusado("")).toMatch(/2 dígitos/);
   });

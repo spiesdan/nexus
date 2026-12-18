@@ -40,12 +40,22 @@ class ServicoNfe
     private const MAX_DUPLICATAS = 120;
 
     /**
-     * cAtivSN 05–09 (NT 2026.005) são de SERVIÇO; NF-e de mercadoria não os
+     * cAtivSN 05–14 (API da RFB) são de SERVIÇO; NF-e de mercadoria não os
      * usa. Espelho de `CATIVSN_DE_SERVICO` em lib/fiscal/rtc.ts — mudou lá,
      * muda aqui. `tests/unit/fiscal-sidecar-cativsn.test.ts` reprova se as
      * duas listas divergirem.
      */
-    private const CATIVSN_DE_SERVICO = ['05', '06', '07', '08', '09'];
+    private const CATIVSN_DE_SERVICO = ['05', '06', '07', '08', '09', '10', '11', '12', '13', '14'];
+
+    /** Únicos cAtivSN aceitos em NF-e/NFC-e de mercadoria (NT 2026.005). */
+    private const CATIVSN_PERMITIDOS = ['01', '02', '03', '04', '90'];
+
+    /**
+     * cClassTrib compatíveis com cAtivSN 90. Pendente da contadora; vazio =
+     * fail-closed (90 recusado em qualquer combinação), espelho de
+     * `CATIVSN_90_CCLASSTRIB_COMPATIVEIS` em lib/fiscal/rtc.ts.
+     */
+    private const CCLASS_TRIB_90_COMPATIVEIS = [];
 
     /** @var array<string,mixed> */
     private array $config;
@@ -606,6 +616,28 @@ class ServicoNfe
         if (preg_match('/^[0-9]{2}$/', $codigo) !== 1) {
             return 'cAtivSN (2 dígitos)';
         }
+        if (!in_array($codigo, self::CATIVSN_PERMITIDOS, true)) {
+            return 'cAtivSN deve ser 01, 02, 03, 04 ou 90 (código de mercadoria da NT 2026.005)';
+        }
+        return null;
+    }
+
+    /**
+     * cAtivSN 90 só vale com cClassTrib de operação não tributável compatível.
+     * Fail-closed: 000001 é explicitamente recusado (VSN-023) e a lista
+     * compatível está pendente da contadora (vazia hoje).
+     */
+    private function motivoCativsn90Incompativel(string $cativsn, string $cclassTrib): ?string
+    {
+        if ($cativsn !== '90') {
+            return null;
+        }
+        if ($cclassTrib === '000001') {
+            return 'cAtivSN 90 não combina com cClassTrib 000001 (operação tributada integralmente); use um cClassTrib de operação não tributável compatível definido pela contadora';
+        }
+        if ($cclassTrib === '' || !in_array($cclassTrib, self::CCLASS_TRIB_90_COMPATIVEIS, true)) {
+            return 'cAtivSN 90 só vale com cClassTrib de operação não tributável compatível (lista pendente de definição da contadora); hoje não há combinação liberada';
+        }
         return null;
     }
 
@@ -659,6 +691,13 @@ class ServicoNfe
                 || preg_match('/^[0-9]{6}$/', (string)($rtcCfg['cclass_trib'] ?? '')) !== 1) {
                 return 'config.rtc.cst (3 dígitos) e cclass_trib (6 dígitos) são obrigatórios quando o RTC está ligado.';
             }
+            $motivoCfg90 = $this->motivoCativsn90Incompativel(
+                (string)($rtcCfg['cativsn'] ?? ''),
+                (string)($rtcCfg['cclass_trib'] ?? '')
+            );
+            if ($motivoCfg90 !== null) {
+                return 'config.rtc.cativsn: ' . $motivoCfg90;
+            }
         }
         foreach ($this->itens as $i => $item) {
             if (empty($item['codigo']) || empty($item['descricao']) || empty($item['quantidade'])) {
@@ -674,7 +713,7 @@ class ServicoNfe
                 return 'Item ' . ($i + 1) . ': cclass_trib tem 6 dígitos.';
             }
             // cAtivSN do item (NT 2026.005): o valor vence o da configuração, e
-            // a regra é a mesma dos dois lados — formato E faixa (05–09 é
+            // a regra é a mesma dos dois lados — formato E faixa (05–14 é
             // serviço). Quem nomeia o item na tela é o app; aqui a frase é a
             // mesma para a prévia não divergir do que a API recusa.
             $cativsnItem = $item['cativsn'] ?? null;
@@ -682,6 +721,18 @@ class ServicoNfe
                 $motivoCativsnItem = $this->motivoCativsnRecusado((string)$cativsnItem);
                 if ($motivoCativsnItem !== null) {
                     return 'Item ' . ($i + 1) . ': ' . $motivoCativsnItem . '.';
+                }
+            }
+            if ($rtcLigadoNoPayload) {
+                $cativsnEfetivo = ($cativsnItem !== null && $cativsnItem !== '')
+                    ? (string)$cativsnItem
+                    : (string)($rtcCfg['cativsn'] ?? '');
+                $cclassEfetivo = !empty($item['cclass_trib'])
+                    ? (string)$item['cclass_trib']
+                    : (string)($rtcCfg['cclass_trib'] ?? '');
+                $motivoItem90 = $this->motivoCativsn90Incompativel($cativsnEfetivo, $cclassEfetivo);
+                if ($motivoItem90 !== null) {
+                    return 'Item ' . ($i + 1) . ': ' . $motivoItem90 . '.';
                 }
             }
             if (

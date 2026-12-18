@@ -5,11 +5,11 @@ XML do RTC nos cinco caminhos que importam:
 
 | argumento | o que prova |
 |---|---|
-| `simples0` | Simples com IBS 0% (6ª faixa): `gTribSN` no item **e** no total, `pIBSSN` zero |
+| `simples0` | Simples com IBS 0% (6ª faixa): `gTribSN` no item **e** no total, `pIBSSN` zero; item 200035 sem gRed/pRedAliq |
 | `regular` | regime regular: `tpRegimeIBSCBS=1`, `pCBS` e `gRed/pRedAliq` do item 200035 |
 | `guarda` | 2027 sem RTC: nenhum `IBSCBS`/`IBSCBSTot`/`gTribSN` no XML |
 | `teste2026` | 2026 sem RTC: grupo de teste `000001` com IBS 0,10% |
-| `doisitens` | cAtivSN por item: `01` no item de mercadoria e `90` no não tributável, cada `gTribSN` com o seu código |
+| `doisitens` | cAtivSN por item: `01` e `02` em dois itens; recusa 05–14 e 90+000001 (fail-closed) |
 
 Não é suíte de CI (o sidecar é PHP e a imagem é construída fora do vitest). É a
 prova reproduzível usada no PR da #1248:

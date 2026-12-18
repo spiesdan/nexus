@@ -96,6 +96,12 @@ const schema = z.object({
   /** Optional dedicated secret for cron endpoints (S-06.07 onwards). */
   INTERNAL_CRON_SECRET: z.string().optional().default(""),
 
+  // RTC/IBS-CBS (fiscal, 0380/#1248): gancho manual com a API da RFB para a
+  // alíquota efetiva do Simples. Opcionais e server-only; vazio = indisponível
+  // (o cadastro manual pela tela é o caminho). NUNCA NEXT_PUBLIC_.
+  RFB_RTC_ALIQUOTAS_URL: z.string().trim().optional().default(""),
+  RFB_RTC_ALIQUOTAS_TOKEN: z.string().optional().default(""),
+
   /**
    * Segredo do HMAC do código de vínculo telefone↔usuário.
    *

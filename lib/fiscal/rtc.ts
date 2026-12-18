@@ -12,11 +12,12 @@
  * competência. Duas fontes para a mesma pergunta foi o defeito que a branch
  * antiga trazia, e ele reintroduzia `cClassTrib 000001` em nota de 2027.
  *
- * A tabela do `cAtivSN` é a da NT 2026.005. A lista abaixo é PARCIAL: só os
- * códigos com fonte conferida. Os demais passam no formato (2 dígitos) e são
- * aceitos, porque recusar um código válido que ainda não mapeamos travaria a
- * emissão por uma limitação nossa, não da lei. Os códigos 05–09 (serviços)
- * saíram: nenhuma fonte os reproduziu e não se aplicam a NF-e de mercadoria.
+ * A tabela do `cAtivSN` é a da NT 2026.005. Para NF-e/NFC-e de mercadoria
+ * valem SOMENTE 01, 02, 03, 04 e 90. Os códigos 05–14 (serviços da API da
+ * RFB) são recusados; qualquer outro código também. O 90 (operação não
+ * tributável) é fail-closed: não combina com 000001 e só vale com um
+ * cClassTrib não tributável compatível — a lista está pendente da contadora,
+ * por isso hoje está vazia.
  */
 import { VIRADA_IBSCBS } from "./ibscbs-2027";
 
@@ -81,16 +82,34 @@ export const CATIVSN_CONHECIDOS: Record<string, string> = {
   "90": "Operações não tributáveis",
 };
 
-/** Códigos 05–09 da NT são de SERVIÇO; NF-e de mercadoria não os usa. */
-const CATIVSN_DE_SERVICO = new Set(["05", "06", "07", "08", "09"]);
+/** Códigos 05–14 da API da RFB são de SERVIÇO; NF-e de mercadoria não os usa. */
+const CATIVSN_DE_SERVICO = new Set([
+  "05", "06", "07", "08", "09", "10", "11", "12", "13", "14",
+]);
+
+/** Os únicos códigos de cAtivSN aceitos em NF-e/NFC-e de mercadoria (NT 2026.005). */
+export const CATIVSN_PERMITIDOS: ReadonlySet<string> = new Set(["01", "02", "03", "04", "90"]);
+
+/**
+ * cClassTrib compatíveis com cAtivSN 90 (operação não tributável).
+ *
+ * Pendente da contadora: a calculadora oficial da RFB recusa 90 com 000001
+ * (VSN-023), e ainda não há lista oficial confirmada dos cClassTrib de
+ * operação não tributável. Fail-closed: vazio hoje, então 90 é recusado em
+ * qualquer configuração/emissão. Quando a contadora definir a lista, ela entra
+ * aqui e vale nos dois lados (app e sidecar).
+ */
+export const CATIVSN_90_CCLASSTRIB_COMPATIVEIS: ReadonlySet<string> = new Set<
+  string
+>([]);
 
 /**
  * O cAtivSN pode sair numa NF-e de mercadoria? `null` = sim; a frase = não.
  *
- * Dois dígitos NÃO bastam: 05–09 são de serviço e não se aplicam a mercadoria.
- * A frase é a mesma para o código da organização e para o do item; quem chama
- * prefixa o campo (`Item "sabão": …`) para a pessoa saber onde corrigir. A
- * lista de códigos conhecidos continua parcial de propósito.
+ * Dois dígitos NÃO bastam: 05–14 são de serviço e não se aplicam a mercadoria;
+ * códigos fora de 01–04/90 também são recusados. A frase é a mesma para o
+ * código da organização e para o do item; quem chama prefixa o campo
+ * (`Item "sabão": …`) para a pessoa saber onde corrigir.
  */
 export function motivoCativsnRecusado(codigo: string | null | undefined): string | null {
   if (codigo === null || codigo === undefined || codigo === "") {
@@ -100,12 +119,133 @@ export function motivoCativsnRecusado(codigo: string | null | undefined): string
     return `cAtivSN ${codigo} é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)`;
   }
   if (!/^\d{2}$/.test(codigo)) return "cAtivSN (2 dígitos)";
+  if (!CATIVSN_PERMITIDOS.has(codigo)) {
+    return "cAtivSN deve ser 01, 02, 03, 04 ou 90 (código de mercadoria da NT 2026.005)";
+  }
+  return null;
+}
+
+/**
+ * cAtivSN 90 só vale com um cClassTrib de operação não tributável compatível.
+ *
+ * Fail-closed: 000001 é explicitamente recusado (VSN-023 na calculadora
+ * oficial) e qualquer cClassTrib fora da lista compatível também, enquanto a
+ * contadora não define a lista. `null` = combinação aceita.
+ */
+export function motivoCativsn90Incompativel(
+  cativsn: string | null | undefined,
+  cclassTrib: string | null | undefined,
+): string | null {
+  if (cativsn !== "90") return null;
+  if (cclassTrib === "000001") {
+    return "cAtivSN 90 não combina com cClassTrib 000001 (operação tributada integralmente); use um cClassTrib de operação não tributável compatível definido pela contadora";
+  }
+  if (!cclassTrib || !CATIVSN_90_CCLASSTRIB_COMPATIVEIS.has(cclassTrib)) {
+    return "cAtivSN 90 só vale com cClassTrib de operação não tributável compatível (lista pendente de definição da contadora); hoje não há combinação liberada";
+  }
   return null;
 }
 
 /** Formato e faixa do cAtivSN (ver `motivoCativsnRecusado`). */
 export function cativsnValido(codigo: string | null | undefined): boolean {
   return motivoCativsnRecusado(codigo) === null;
+}
+
+export interface PendenciaRtc {
+  campo: string;
+  motivo: string;
+}
+
+/**
+ * Pendências campo a campo da configuração RTC da organização.
+ *
+ * Fonte única para a validação do PUT (422 com erro por campo), para a
+ * prontidão e para a ativação. Espelha a constraint
+ * `fiscal_settings_rtc_completo` e as regras que o emissor exige: modo,
+ * CST/cClassTrib (3/6 dígitos e coerência), cAtivSN (01–04/90 e compatível
+ * com 90), alíquotas do regular (0–100) e CRT 1 no Simples. Não verifica a
+ * linha mensal de alíquota — isso é da prontidão, que tem a competência.
+ *
+ * `rtc_modo` ausente/null devolve a pendência de modo e também lista os
+ * demais campos que faltam, para a tela conseguir mostrar tudo que falta.
+ */
+export function pendenciasDosCamposRtc(
+  row: ConfigRtcDaOrg & { crt?: string | null },
+): PendenciaRtc[] {
+  const p: PendenciaRtc[] = [];
+  const modo = row.rtc_modo;
+  const modoValido = modo === "simples" || modo === "regular";
+  if (!modoValido) {
+    p.push({
+      campo: "rtc_modo",
+      motivo: "Escolha o modo do IBS/CBS (simples ou regular) ou desligue o RTC.",
+    });
+  }
+
+  const cst = row.rtc_cst ?? null;
+  const cclass = row.rtc_cclass_trib ?? null;
+  const cstValido = cst !== null && /^\d{3}$/.test(cst);
+  const cclassValido = cclass !== null && /^\d{6}$/.test(cclass);
+  if (!cstValido) {
+    p.push({ campo: "rtc_cst", motivo: "Informe o CST do IBS/CBS (3 dígitos)." });
+  }
+  if (!cclassValido) {
+    p.push({ campo: "rtc_cclass_trib", motivo: "Informe o cClassTrib do IBS/CBS (6 dígitos)." });
+  }
+  if (cstValido && cclassValido && cst.slice(0, 3) !== cclass.slice(0, 3)) {
+    p.push({
+      campo: "rtc_cclass_trib",
+      motivo: "cClassTrib do IBS/CBS precisa ser coerente com o CST (os 3 primeiros dígitos são o CST).",
+    });
+  }
+
+  const cativsn = row.rtc_cativsn ?? null;
+  const motivoCativsn = motivoCativsnRecusado(cativsn);
+  if (motivoCativsn) {
+    p.push({ campo: "rtc_cativsn", motivo: motivoCativsn });
+  } else if (cativsn === "90" && cclassValido) {
+    const motivo90 = motivoCativsn90Incompativel(cativsn, cclass);
+    if (motivo90) p.push({ campo: "rtc_cativsn", motivo: motivo90 });
+  } else if (cativsn === "90") {
+    const motivo90 = motivoCativsn90Incompativel(cativsn, cclass);
+    if (motivo90) p.push({ campo: "rtc_cativsn", motivo: motivo90 });
+  }
+
+  if (modoValido) {
+    const aliquotas: Array<[string, number | string | null | undefined]> =
+      modo === "regular"
+        ? [
+            ["rtc_p_ibs_uf", row.rtc_p_ibs_uf],
+            ["rtc_p_ibs_mun", row.rtc_p_ibs_mun],
+            ["rtc_p_cbs", row.rtc_p_cbs],
+          ]
+        : [
+            ["rtc_p_ibs_uf", row.rtc_p_ibs_uf],
+            ["rtc_p_ibs_mun", row.rtc_p_ibs_mun],
+            ["rtc_p_cbs", row.rtc_p_cbs],
+          ];
+    for (const [campo, valor] of aliquotas) {
+      const n = numero(valor);
+      const obrigatoria = modo === "regular";
+      if (n === null) {
+        if (obrigatoria) {
+          p.push({ campo, motivo: "Informe a alíquota do regime regular (0 a 100%)." });
+        }
+      } else if (n < 0 || n > 100) {
+        p.push({ campo, motivo: "A alíquota deve estar entre 0 e 100%." });
+      }
+    }
+  }
+
+  if (modo === "simples" && row.crt && row.crt !== "1") {
+    p.push({
+      campo: "crt",
+      motivo:
+        "RTC no Simples exige CRT 1 (Simples Nacional). CRT 2/3 (excesso de sublimite/regime regular) não é modelado.",
+    });
+  }
+
+  return p;
 }
 
 function numero(v: number | string | null | undefined): number | null {
@@ -210,6 +350,8 @@ export function motivoRtcIncompleto(
   if (!row.rtc_cativsn) return "cAtivSN do Simples (2 dígitos)";
   const motivoCativsn = motivoCativsnRecusado(row.rtc_cativsn);
   if (motivoCativsn) return motivoCativsn;
+  const motivo90 = motivoCativsn90Incompativel(row.rtc_cativsn, row.rtc_cclass_trib);
+  if (motivo90) return motivo90;
   if (rtcDeTesteEm2027(rtcDaConfig(row, aliquotaDoMes, null), competencia)) {
     return "alíquota e classificação de teste de 2026 (cClassTrib 000001, 0,10%/0,90%) numa competência de 2027";
   }

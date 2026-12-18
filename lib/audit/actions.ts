@@ -547,6 +547,10 @@ export const AUDIT_ACTIONS = [
   "fiscal.historico_importado",
   "fiscal.cfop_equivalente",
   "fiscal_settings.updated",
+  // RTC/IBS-CBS (0380, #1248 S3): alíquota efetiva mensal do Simples gravada
+  // manualmente ou consultada na RFB — número que entra no crédito do
+  // destinatário, então quem gravou e qual competência ficam na trilha.
+  "fiscal_rtc_aliquota.upserted",
   /**
    * O certificado A1 foi ENVIADO.
    *

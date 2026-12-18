@@ -6,6 +6,7 @@ import { competenciaDaEmissao } from "@/lib/fiscal/competencia";
 import { decidirIbsCbsDaCompetencia } from "@/lib/fiscal/ibscbs-2027";
 import { competenciaDoMesDoDia } from "@/lib/fiscal/rtc-aliquotas";
 import {
+  motivoCativsn90Incompativel,
   motivoCativsnRecusado,
   rtcDaConfig,
   rtcDeTesteEm2027,
@@ -170,7 +171,7 @@ export function montarPayloadSped(
   for (const item of itens) {
     if (!item.ncm) return { ok: false, falta: `NCM do produto "${item.descricao}"` };
     // O cAtivSN do item vence o da configuração, mas precisa ser de mercadoria:
-    // 05–09 são de serviço. A mensagem nomeia o item para a pessoa saber onde
+    // 05–14 são de serviço. A mensagem nomeia o item para a pessoa saber onde
     // corrigir, em vez de a nota sair com um código que o emissor não sustenta.
     if (item.cativsn != null && item.cativsn !== "") {
       const motivoCativsn = motivoCativsnRecusado(item.cativsn);
@@ -218,6 +219,54 @@ export function montarPayloadSped(
       ? null
       : { incluir: false };
 
+  const itensDoPayload = itens.map((i) => {
+    // O item vence o padrão da empresa. A classificação explícita (cadastro
+    // ou ajuste da nota) manda; sem ela, a lista fechada por NCM decide —
+    // 200035 nos 7 NCMs do Anexo VIII, 000001 em todo o resto. A redução de
+    // 60% acompanha o 200035 quando o item não traz o percentual — mas só no
+    // regime regular: no Simples puro (gTribSN) o 200035 recebe o MESMO par
+    // cheio do 000001, sem redutor e sem gRed (teste oficial na calculadora
+    // da RFB, CRT 1, cAtivSN 01).
+    const classificacao =
+      i.cst_ibscbs && i.cclass_trib
+        ? { cst: i.cst_ibscbs, cclassTrib: i.cclass_trib, reducao: null as number | null }
+        : classificacaoDoNcm(i.ncm);
+    const reducaoPadrao = classificacao.cclassTrib === "200035" ? 60 : null;
+    const noSimplesPuro = rtcValido?.modo === "simples";
+    return {
+      codigo: i.codigo,
+      descricao: i.descricao,
+      ncm: i.ncm,
+      cfop: i.cfop,
+      unidade: i.unidade ?? "UN",
+      quantidade: i.quantidade,
+      preco_cents: i.preco_cents,
+      desconto_pct: i.desconto_pct,
+      cst_ibscbs: classificacao.cst,
+      cclass_trib: classificacao.cclassTrib,
+      p_red_ibs: noSimplesPuro ? null : (i.p_red_ibs ?? reducaoPadrao),
+      p_red_cbs: noSimplesPuro ? null : (i.p_red_cbs ?? reducaoPadrao),
+      // O código vai RESOLVIDO por item: o do cadastro vence, e o da
+      // configuração é o padrão de quem não tem código próprio. O leiaute
+      // põe o cAtivSN dentro do gTribSN de cada item, então mercadoria e
+      // não tributável convivem na mesma nota.
+      cativsn: i.cativsn ?? rtcNoPayload?.cativsn ?? null,
+    };
+  });
+
+  // cAtivSN 90 só vale com cClassTrib de operação não tributável compatível.
+  // Emissão FAIL-CLOSED: item efetivo (override do produto ou herança da
+  // configuração) com 90 + cClassTrib incompatível reprova antes de montar o
+  // payload — nada é transmitido, e o motivo nomeia o item.
+  for (const item of itensDoPayload) {
+    if (item.cativsn === "90") {
+      const motivo90 = motivoCativsn90Incompativel(item.cativsn, item.cclass_trib);
+      if (motivo90) {
+        return { ok: false, falta: `Item "${item.descricao}": ${motivo90}` };
+      }
+    }
+  }
+
   return {
     ok: true,
     payload: {
@@ -259,36 +308,7 @@ export function montarPayloadSped(
         indicador_ie: pedido.indicador_ie ?? "9",
         frete_cents: pedido.frete_cents,
       },
-      itens: itens.map((i) => {
-        // O item vence o padrão da empresa. A classificação explícita (cadastro
-        // ou ajuste da nota) manda; sem ela, a lista fechada por NCM decide —
-        // 200035 nos 7 NCMs do Anexo VIII, 000001 em todo o resto. A redução
-        // de 60% acompanha o 200035 quando o item não traz o percentual.
-        const classificacao =
-          i.cst_ibscbs && i.cclass_trib
-            ? { cst: i.cst_ibscbs, cclassTrib: i.cclass_trib, reducao: null as number | null }
-            : classificacaoDoNcm(i.ncm);
-        const reducaoPadrao = classificacao.cclassTrib === "200035" ? 60 : null;
-        return {
-          codigo: i.codigo,
-          descricao: i.descricao,
-          ncm: i.ncm,
-          cfop: i.cfop,
-          unidade: i.unidade ?? "UN",
-          quantidade: i.quantidade,
-          preco_cents: i.preco_cents,
-          desconto_pct: i.desconto_pct,
-          cst_ibscbs: classificacao.cst,
-          cclass_trib: classificacao.cclassTrib,
-          p_red_ibs: i.p_red_ibs ?? reducaoPadrao,
-          p_red_cbs: i.p_red_cbs ?? reducaoPadrao,
-          // O código vai RESOLVIDO por item: o do cadastro vence, e o da
-          // configuração é o padrão de quem não tem código próprio. O leiaute
-          // põe o cAtivSN dentro do gTribSN de cada item, então mercadoria e
-          // não tributável convivem na mesma nota.
-          cativsn: i.cativsn ?? rtcNoPayload?.cativsn ?? null,
-        };
-      }),
+      itens: itensDoPayload,
       extras: extrasParaOSidecar,
     },
   };
