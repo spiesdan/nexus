@@ -8,6 +8,31 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.4.0] — 2026-12-18
+
+### Adicionado
+
+- **Runner de navegador da checagem Google Maps das cargas** Foi adicionado o script `scripts/expedicao/checagem-google-cargas-browser.py`, que
+  consulta o Google Maps pelo navegador (Playwright, sem API/chave) a partir de uma
+  lista JSON/JSONL/CSV de destinos (incluindo o `levantamento.json` real da Fase 1
+  e o `levantamento.csv`, com aliases e fantasia) e grava, por carga, relatório
+  JSON/TSV, HTML e PNG de cada consulta/ficha e `SHA256SUMS`, em modo somente
+  leitura e retomável. Não altera telas, banco ou dados da instalação.
+
+- **Maximizar mapa e ver ruas na cabine mobile** Na cabine do motorista, o painel da próxima parada agora tem o botão Ampliar mapa (48px), que recolhe o cartão em uma barra compacta e deixa mais área de mapa livre sem esconder a ação principal (Entregar, Iniciar rota, Finalizar rota ou Corrigir endereço), Navegar/Recalcular, Cheguei, Roteiro, a pílula de navegação/Encerrar e o aviso de sem sinal. Recolher mapa restaura o cartão completo, mantendo foco e acessibilidade.
+
+  O cluster de câmera ganhou Ver ruas: aproxima o mapa em zoom de rua (16 ou mais) no motorista quando há GPS ou na próxima parada quando não há, sem calcular rota nem iniciar navegação, enquanto Ver rota inteira continua mostrando a visão geral da rota. A atribuição OpenStreetMap fica visível nos dois estados (no rodapé do cartão normal e em pílula própria no expandido), e o mapa não é recriado ao alternar.
+
+### Corrigido
+
+- **Busca de produtos acha itens de catálogos grandes (acima de 1.000)** No criador de pedido e nas demais buscas de produto, procurar por palavra-chave agora encontra itens de catálogos com mais de 1.000 produtos — como o código 720 (VERDINHA 2,6KG) ou qualquer outro fora do primeiro lote. O filtro é feito no banco antes do limite, usando a mesma regra de busca (caixa, acento, palavra-chave, número/unidade e código exato/EAN no topo). A resposta continua no formato `{data}`, com ativos e inativos, e o limite pedido é aplicado depois do ranking. Nenhum dado de produto ou preço é alterado.
+
+- **Item recém-adicionado no pedido aparece no topo da lista** No criador de pedido, o item recém-adicionado agora aparece no topo da lista, com o mais novo primeiro (itens adicionados A, B, C aparecem como C, B, A de cima para baixo), e a mesma ordem vale no detalhe, na impressão e no PDF do pedido. Aumentar a quantidade de um item já existente não muda a posição dele; remover e adicionar de novo coloca o item no topo; duplicar um pedido preserva a ordem. Pedidos já salvos continuam exatamente na ordem que já tinham, sem migração ou reescrita.
+
+- **Itens recém-adicionados ficam no topo do pedido** No criador de pedidos, o produto recém-adicionado agora aparece no topo da lista (o último adicionado fica acima dos anteriores), em vez de ir para o fim. Produto que já está no pedido continua apenas somando quantidade no mesmo lugar. A ordem também vale ao editar um pedido existente e nos novos pedidos salvos, aparecendo igual no detalhe e na impressão; pedidos já salvos mantêm a ordem que tinham.
+
+- **Rascunho de NF-e avulsa mostra o total dos produtos ao vivo** Na venda avulsa de NF-e, cada item agora mostra o próprio subtotal (já com o desconto do item) e, abaixo dos itens, o bloco "Resumo da venda" traz o Total dos produtos em destaque, os descontos de cada item apenas como informação (já aplicados no subtotal, sem descontar duas vezes), o frete em reais quando existe e o Total da nota (produtos + frete), igual à conta que o servidor usa ao emitir. Tudo atualiza a cada mudança de quantidade, preço, desconto ou frete e ao retomar um rascunho, sem salvar nem emitir; com zero itens mostra R$ 0,00 e não há linha de impostos. O rótulo do preço do item foi corrigido de "Preço (centavos)" para "Preço unitário (R$)" — o valor digitado em reais e o payload continuam os mesmos. Nenhum schema, rascunho salvo ou regra fiscal muda.
+
 ## [5.3.0] — 2026-12-18
 
 ### Adicionado
@@ -11333,7 +11358,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.3.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.4.0...HEAD
+[5.4.0]: https://github.com/spiesdan/nexus/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/spiesdan/nexus/compare/v5.2.1...v5.3.0
 [5.2.1]: https://github.com/spiesdan/nexus/compare/v5.2.0...v5.2.1
 [5.2.0]: https://github.com/spiesdan/nexus/compare/v5.1.0...v5.2.0
