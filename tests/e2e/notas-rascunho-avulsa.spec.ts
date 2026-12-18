@@ -36,9 +36,7 @@ function cnpjDoCarimbo(carimbo: number): string {
   return `${base}${d1}${d2}`;
 }
 
-test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", async ({
-  page,
-}) => {
+test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", async ({ page }) => {
   test.setTimeout(240_000);
   const carimbo = Date.now();
   const cliente = `Cliente Rascunho Avulsa ${carimbo}`;
@@ -70,11 +68,12 @@ test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", a
   const corpoProduto = (await buscaProduto.json()) as {
     data: Array<{ nome: string; codigo: string }>;
   };
-  const codigoProduto =
-    corpoProduto.data.find((p) => p.nome === produto)?.codigo ?? "";
+  const codigoProduto = corpoProduto.data.find((p) => p.nome === produto)?.codigo ?? "";
 
-  // Nenhuma chamada de emissão/pré-validação pode sair enquanto só se salva rascunho.
+  // Nenhuma chamada de emissão/pré-validação pode sair enquanto só se salva
+  // rascunho; e editar itens na tela atualiza o total sem escrever rascunho.
   const chamadasDeEmissao: string[] = [];
+  const escritasDeRascunho: string[] = [];
   page.on("request", (req) => {
     const url = new URL(req.url());
     if (
@@ -82,6 +81,9 @@ test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", a
       (url.pathname === "/api/v1/invoices" || url.pathname === "/api/v1/invoices/validar")
     ) {
       chamadasDeEmissao.push(`${req.method()} ${url.pathname}`);
+    }
+    if (req.method() !== "GET" && url.pathname.startsWith("/api/v1/fiscal-invoice-drafts")) {
+      escritasDeRascunho.push(`${req.method()} ${url.pathname}`);
     }
   });
 
@@ -108,7 +110,39 @@ test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", a
   await expect(opcaoProduto).toBeVisible({ timeout: 20_000 });
   await opcaoProduto.click();
   await expect(page.getByTestId("nfe-item")).toBeVisible({ timeout: 20_000 });
-  await page.getByLabel("Preço (centavos)").fill("10");
+  await page.getByLabel("Preço unitário (R$)").fill("10");
+
+  // O total aparece ao vivo, sem salvar nem emitir: subtotal no item,
+  // Total dos produtos (sem frete) e Total da nota (com o frete de 450).
+  const resumo = page.getByTestId("nfe-resumo-venda");
+  await expect(resumo).toContainText("Resumo da venda");
+  await expect(page.getByTestId("nfe-item-subtotal")).toHaveText("Subtotal: R$ 10,00");
+  await expect(page.getByTestId("nfe-total-produtos")).toHaveText("R$ 10,00");
+  await expect(page.getByTestId("nfe-total-nota")).toHaveText("R$ 14,50");
+  await expect(resumo).toContainText("Frete");
+  await expect(resumo).toContainText("R$ 4,50");
+
+  // Editar quantidade e desconto recalcula na hora; o desconto entra no
+  // subtotal e a linha informativa não é subtraída de novo.
+  await page.getByLabel("Qtd.").fill("2");
+  await expect(page.getByTestId("nfe-item-subtotal")).toHaveText("Subtotal: R$ 20,00");
+  await expect(page.getByTestId("nfe-total-produtos")).toHaveText("R$ 20,00");
+  await expect(page.getByTestId("nfe-total-nota")).toHaveText("R$ 24,50");
+  await page.getByLabel("Desconto (%)").fill("10");
+  await expect(page.getByTestId("nfe-item-subtotal")).toHaveText("Subtotal: R$ 18,00");
+  await expect(page.getByTestId("nfe-total-produtos")).toHaveText("R$ 18,00");
+  await expect(page.getByTestId("nfe-total-nota")).toHaveText("R$ 22,50");
+  await expect(resumo).toContainText("Descontos nos itens");
+  await expect(resumo).toContainText("R$ 2,00");
+  await page.getByLabel("Qtd.").fill("1");
+  await page.getByLabel("Desconto (%)").fill("0");
+  await expect(page.getByTestId("nfe-item-subtotal")).toHaveText("Subtotal: R$ 10,00");
+  await expect(page.getByTestId("nfe-total-produtos")).toHaveText("R$ 10,00");
+  await expect(page.getByTestId("nfe-total-nota")).toHaveText("R$ 14,50");
+  await expect(resumo).not.toContainText("Descontos nos itens");
+  expect(escritasDeRascunho, "editar item/total ao vivo não pode chamar API").toEqual([]);
+  expect(chamadasDeEmissao, "editar item/total ao vivo não pode emitir").toEqual([]);
+  expect(resumo).toBeVisible();
 
   // 1. Salvar rascunho (POST) — sem emitir nem validar.
   const salvando = page.waitForResponse(
@@ -151,8 +185,14 @@ test("rascunho da NF-e avulsa salva sem emitir, recarrega, retoma e descarta", a
   if (codigoProduto) await expect(itemRestaurado).toContainText(codigoProduto);
   await expect(itemRestaurado.getByTestId("nfe-item-ncm")).toHaveText("19059090");
   await expect(page.getByLabel("Qtd.")).toHaveValue("1");
-  await expect(page.getByLabel("Preço (centavos)")).toHaveValue("10");
+  await expect(page.getByLabel("Preço unitário (R$)")).toHaveValue("10");
   await expect(page.getByLabel("Desconto (%)")).toHaveValue("0");
+  // Retomar mostra o total imediatamente, sem precisar salvar de novo.
+  await expect(page.getByTestId("nfe-resumo-venda")).toBeVisible();
+  await expect(page.getByTestId("nfe-item-subtotal")).toHaveText("Subtotal: R$ 10,00");
+  await expect(page.getByTestId("nfe-total-produtos")).toHaveText("R$ 10,00");
+  await expect(page.getByTestId("nfe-total-nota")).toHaveText("R$ 14,50");
+  await expect(page.getByTestId("nfe-resumo-venda")).toContainText("R$ 4,50");
 
   // 4. Salvar de novo usa PATCH no mesmo rascunho e continua sem emitir.
   const atualizando = page.waitForResponse(

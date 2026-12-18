@@ -63,9 +63,7 @@ vi.mock("@/app/app/pedidos/novo/_cliente", () => ({
       <span data-testid="mock-contato-id">{contatoId ?? ""}</span>
       <button
         type="button"
-        onClick={() =>
-          aoEscolher("11111111-1111-4111-8111-111111111111", "Maria da Silva")
-        }
+        onClick={() => aoEscolher("11111111-1111-4111-8111-111111111111", "Maria da Silva")}
       >
         escolher
       </button>
@@ -104,6 +102,7 @@ import {
   type ExtrasDoFormulario,
   type RascunhoFiscal,
 } from "@/app/app/notas/_components/rascunho-avulsa";
+import { calcularTotaisDaAvulsa } from "@/app/app/notas/_components/total-avulsa";
 import {
   fiscalInvoiceDraftPayloadSchema,
   type FiscalInvoiceDraftPayload,
@@ -278,7 +277,7 @@ async function prepararFormularioAvulso() {
   );
   fireEvent.click(screen.getByText("adicionar produto"));
   await screen.findByTestId("nfe-item");
-  fireEvent.change(screen.getByLabelText("Preço (centavos)"), { target: { value: "10" } });
+  fireEvent.change(screen.getByLabelText("Preço unitário (R$)"), { target: { value: "10" } });
 }
 
 beforeEach(() => {
@@ -345,6 +344,15 @@ describe("rascunho de NF-e avulsa", () => {
     expect(payload.destinatario?.nome).toBe("Maria da Silva");
     expect(payload.entrega?.logradouro).toBe("Rua das Flores");
     expect(payload.extras?.frete_cents).toBe("0");
+    // O total é derivado na tela; o payload persistido continua sem campo de total.
+    expect(JSON.stringify(payload)).not.toMatch(/total/i);
+    expect(Object.keys(payload).sort()).toEqual([
+      "cliente",
+      "destinatario",
+      "entrega",
+      "extras",
+      "itens",
+    ]);
 
     const feedback = await screen.findByTestId("rascunho-feedback");
     expect(feedback).toHaveTextContent("Rascunho salvo");
@@ -387,7 +395,7 @@ describe("rascunho de NF-e avulsa", () => {
     expect(screen.getByTestId("rascunho-salvar")).not.toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Qtd."), { target: { value: "1" } });
-    fireEvent.change(screen.getByLabelText("Preço (centavos)"), { target: { value: "10.5" } });
+    fireEvent.change(screen.getByLabelText("Preço unitário (R$)"), { target: { value: "10.5" } });
     fireEvent.click(screen.getByTestId("rascunho-salvar"));
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
@@ -449,8 +457,21 @@ describe("rascunho de NF-e avulsa", () => {
     expect(item).toHaveTextContent("PAO-1");
     expect(within(item).getByTestId("nfe-item-ncm")).toHaveTextContent("19059090");
     expect((screen.getByLabelText("Qtd.") as HTMLInputElement).value).toBe("3");
-    expect((screen.getByLabelText("Preço (centavos)") as HTMLInputElement).value).toBe("10");
+    expect((screen.getByLabelText("Preço unitário (R$)") as HTMLInputElement).value).toBe("10");
     expect((screen.getByLabelText("Desconto (%)") as HTMLInputElement).value).toBe("5");
+
+    // R5 — o total aparece já no Retomar, sem clicar em Salvar: 3 × R$10,00
+    // com 5% = R$28,50; desconto informativo R$1,50; frete R$4,50;
+    // Total da nota R$33,00 (mesma conta de emitir-nota.ts).
+    expect(screen.getByTestId("nfe-item-subtotal")).toHaveTextContent("Subtotal: R$ 28,50");
+    expect(screen.getByTestId("nfe-total-produtos")).toHaveTextContent("R$ 28,50");
+    const resumo = screen.getByTestId("nfe-resumo-venda");
+    expect(within(resumo).getByText("Descontos nos itens").parentElement).toHaveTextContent(
+      "R$ 1,50",
+    );
+    expect(within(resumo).getByText("Frete").parentElement).toHaveTextContent("R$ 4,50");
+    expect(screen.getByTestId("nfe-total-nota")).toHaveTextContent("R$ 33,00");
+    expect(screen.queryByText(/NaN|Imposto/i)).toBeNull();
 
     // Salvar depois de retomar usa PATCH com a versão do rascunho aberto.
     fireEvent.click(screen.getByTestId("rascunho-salvar"));
@@ -471,9 +492,9 @@ describe("rascunho de NF-e avulsa", () => {
       "Rua do Destinatário",
     );
     expect((screen.getByLabelText("Modalidade do frete") as HTMLSelectElement).value).toBe("0");
-    expect((screen.getByLabelText("Transportador — nome ou razão social") as HTMLInputElement).value).toBe(
-      "Transportadora X",
-    );
+    expect(
+      (screen.getByLabelText("Transportador — nome ou razão social") as HTMLInputElement).value,
+    ).toBe("Transportadora X");
     expect((screen.getByLabelText("Forma de pagamento") as HTMLSelectElement).value).toBe("17");
     expect((screen.getByLabelText("Informações complementares") as HTMLTextAreaElement).value).toBe(
       "Informações complementares teste",
@@ -493,9 +514,7 @@ describe("rascunho de NF-e avulsa", () => {
     expect(del).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    await waitFor(() =>
-      expect(screen.queryByText("Descartar rascunho?")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("Descartar rascunho?")).toBeNull());
     expect(screen.getByTestId("rascunho-item-rascunho-apagar")).toBeVisible();
     expect(del).not.toHaveBeenCalled();
 
@@ -506,11 +525,37 @@ describe("rascunho de NF-e avulsa", () => {
     await waitFor(() =>
       expect(del).toHaveBeenCalledWith("/api/v1/fiscal-invoice-drafts/rascunho-apagar"),
     );
-    await waitFor(() =>
-      expect(screen.queryByTestId("rascunho-item-rascunho-apagar")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("rascunho-item-rascunho-apagar")).toBeNull());
     expect(screen.getByText("Nenhum rascunho salvo.")).toBeVisible();
     expect(toast.success).toHaveBeenCalledWith("Rascunho descartado.");
+    // Formulário vazio: o resumo continua visível em R$0,00, sem NaN.
+    expect(screen.getByTestId("nfe-total-produtos")).toHaveTextContent("R$ 0,00");
+    expect(screen.getByTestId("nfe-total-nota")).toHaveTextContent("R$ 0,00");
+    expect(screen.queryByText(/NaN/)).toBeNull();
+  });
+
+  it("rascunho vazio mostra R$ 0,00; só frete aparece no resumo e nunca no Total dos produtos", async () => {
+    render(<EmitirNota faturados={[]} configInicial={CONFIG} textos={TEXTOS} />);
+    abrirAvulsa();
+    await screen.findByText("Nenhum rascunho salvo.");
+
+    expect(screen.getByTestId("nfe-resumo-venda")).toBeVisible();
+    expect(screen.getByTestId("nfe-total-produtos")).toHaveTextContent("R$ 0,00");
+    expect(screen.getByTestId("nfe-total-nota")).toHaveTextContent("R$ 0,00");
+    expect(within(screen.getByTestId("nfe-resumo-venda")).queryByText("Frete")).toBeNull();
+    expect(
+      within(screen.getByTestId("nfe-resumo-venda")).queryByText("Descontos nos itens"),
+    ).toBeNull();
+    expect(screen.getByTestId("nfe-emitir")).toBeDisabled();
+    expect(screen.queryByText(/NaN/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Frete (centavos)"), { target: { value: "450" } });
+    expect(screen.getByTestId("nfe-total-produtos")).toHaveTextContent("R$ 0,00");
+    expect(
+      within(screen.getByTestId("nfe-resumo-venda")).getByText("Frete").parentElement,
+    ).toHaveTextContent("R$ 4,50");
+    expect(screen.getByTestId("nfe-total-nota")).toHaveTextContent("R$ 4,50");
+    expect(screen.queryByText(/NaN/)).toBeNull();
   });
 
   it("409 ao salvar avisa que o rascunho mudou em outro lugar, atualiza a lista e oferece retomar de novo", async () => {
@@ -546,9 +591,7 @@ describe("rascunho de NF-e avulsa", () => {
     });
     // Lista recarregada mostra a versão mais nova; a pessoa retoma de novo.
     await waitFor(() =>
-      expect(screen.getByTestId("rascunho-item-rascunho-1")).toHaveTextContent(
-        "Maria Atualizada",
-      ),
+      expect(screen.getByTestId("rascunho-item-rascunho-1")).toHaveTextContent("Maria Atualizada"),
     );
     expect(
       get.mock.calls.filter(([url]) => String(url) === "/api/v1/fiscal-invoice-drafts").length,
@@ -628,6 +671,18 @@ describe("payload do rascunho avulsa", () => {
     expect(aplicado.modo).toBe("avulsa");
     expect(aplicado.avulsa).toEqual(AVULSA_COMPLETA);
     expect(aplicado.extras).toEqual(EXTRAS_COMPLETOS);
+    // O rascunho não guarda total (nenhum campo novo); o total derivado é o
+    // mesmo antes de salvar e depois de retomar o payload serializado.
+    expect(JSON.stringify(payload)).not.toMatch(/total/i);
+    expect(calcularTotaisDaAvulsa(AVULSA_COMPLETA.itens, AVULSA_COMPLETA.frete_cents)).toEqual({
+      totalProdutosCents: 2850,
+      descontosCents: 150,
+      freteCents: 450,
+      totalNotaCents: 3300,
+    });
+    expect(calcularTotaisDaAvulsa(aplicado.avulsa.itens, aplicado.avulsa.frete_cents)).toEqual(
+      calcularTotaisDaAvulsa(AVULSA_COMPLETA.itens, AVULSA_COMPLETA.frete_cents),
+    );
     expect(clienteDoRascunho(payload)).toBe("Maria da Silva");
     expect(
       clienteDoRascunho({
