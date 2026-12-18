@@ -246,7 +246,64 @@ export function EditorDeItens({
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody data-testid="itens-do-pedido-edicao">
+            {novos.map((n) => (
+              <TableRow key={n.chave}>
+                <TableCell>
+                  <span className="block font-medium">{n.nome}</span>
+                  <span className="block text-xs text-muted-foreground">{n.codigo || "—"}</span>
+                </TableCell>
+                <TableCell>
+                  <Input
+                    className="text-right tabular-nums"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={n.quantidade}
+                    aria-label={t("Qtde.")}
+                    onChange={(e) =>
+                      setNovos((v) =>
+                        v.map((x) =>
+                          x.chave === n.chave
+                            ? { ...x, quantidade: Math.max(1, Number(e.target.value) || 1) }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    className="text-right tabular-nums"
+                    inputMode="decimal"
+                    value={n.precoReais}
+                    aria-label={t("Preço un.")}
+                    onChange={(e) =>
+                      setNovos((v) =>
+                        v.map((x) => (x.chave === n.chave ? { ...x, precoReais: e.target.value } : x)),
+                      )
+                    }
+                  />
+                </TableCell>
+                <TableCell className="text-right text-sm text-muted-foreground">—</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {comoMoeda(
+                    n.quantidade * paraCents(n.precoReais),
+                    pedido.moeda,
+                  )}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("Remover item")}
+                    onClick={() => setNovos((v) => v.filter((x) => x.chave !== n.chave))}
+                  >
+                    {t("Remover")}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
             {visiveis.map((i) => {
               const l = rascunho[i.id];
               if (!l) return null;
@@ -308,63 +365,6 @@ export function EditorDeItens({
                 </TableRow>
               );
             })}
-            {novos.map((n) => (
-              <TableRow key={n.chave}>
-                <TableCell>
-                  <span className="block font-medium">{n.nome}</span>
-                  <span className="block text-xs text-muted-foreground">{n.codigo || "—"}</span>
-                </TableCell>
-                <TableCell>
-                  <Input
-                    className="text-right tabular-nums"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={n.quantidade}
-                    aria-label={t("Qtde.")}
-                    onChange={(e) =>
-                      setNovos((v) =>
-                        v.map((x) =>
-                          x.chave === n.chave
-                            ? { ...x, quantidade: Math.max(1, Number(e.target.value) || 1) }
-                            : x,
-                        ),
-                      )
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    className="text-right tabular-nums"
-                    inputMode="decimal"
-                    value={n.precoReais}
-                    aria-label={t("Preço un.")}
-                    onChange={(e) =>
-                      setNovos((v) =>
-                        v.map((x) => (x.chave === n.chave ? { ...x, precoReais: e.target.value } : x)),
-                      )
-                    }
-                  />
-                </TableCell>
-                <TableCell className="text-right text-sm text-muted-foreground">—</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {comoMoeda(
-                    n.quantidade * paraCents(n.precoReais),
-                    pedido.moeda,
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t("Remover item")}
-                    onClick={() => setNovos((v) => v.filter((x) => x.chave !== n.chave))}
-                  >
-                    {t("Remover")}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
             {visiveis.length === 0 && novos.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-sm text-muted-foreground">
@@ -390,7 +390,6 @@ export function EditorDeItens({
           inputRef={refBusca}
           aoAdicionar={(p, quantidade) =>
             setNovos((v) => [
-              ...v,
               {
                 chave: novoId(),
                 product_id: p.id,
@@ -403,6 +402,7 @@ export function EditorDeItens({
                 precoReais: paraReais(p.preco_cents),
                 quantidade,
               },
+              ...v,
             ])
           }
           textos={{ produtos: t("Adicionar produto"), buscarProduto: t("Buscar produto…") }}
