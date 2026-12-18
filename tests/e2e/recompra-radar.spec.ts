@@ -47,16 +47,25 @@ test("recompra atrasada aparece com atraso e link para os pedidos", async ({ pag
   await expect(page.getByRole("heading", { name: "Todos os alertas de recompra" })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByText("Mercado E2E Recompra", { exact: false }).first()).toBeVisible({ timeout: 20_000 });
-  // O filtro "Situação" tem <option>Recompra atrasada</option> (hidden) ANTES do
-  // selo no DOM — sem o filtro por visível, o `.first()` casa a option e o
-  // teste cobra um elemento escondido. O que importa é o selo APARECER no card.
-  await expect(page.getByText(/recompra atrasada/i).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
+  // O banco é compartilhado entre specs: outro contato (ex.: "Cliente B ..."
+  // semeado por cliente-360-historico) pode aparecer antes na ordenação por
+  // atraso. O clique tem de sair do card do Mercado, nunca do primeiro
+  // "Ver pedidos" da página inteira.
+  const cartaoMercado = page
+    .locator("div")
+    .filter({ has: page.getByRole("link", { name: "Mercado E2E Recompra", exact: true }) })
+    .filter({ has: page.getByRole("link", { name: /ver pedidos/i }) })
+    .last();
+  await expect(cartaoMercado).toBeVisible({ timeout: 20_000 });
+  // O selo "Recompra atrasada" fica dentro do card (o <option> escondido do
+  // filtro tem o mesmo texto e não entra aqui). O que importa é o selo
+  // APARECER no card do Mercado.
+  await expect(cartaoMercado.getByText(/recompra atrasada/i)).toBeVisible({ timeout: 20_000 });
   // O número de dias depende do relógio (a fixture é "última compra há 30d"),
   // então o selo é medido pela FORMA "+Nd", não por um 8 fixo que envelhece.
-  await expect(page.getByText(/\+\d+d?/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(cartaoMercado.getByText(/\+\d+d?/i)).toBeVisible({ timeout: 20_000 });
 
-  const verPedidos = page.getByRole("link", { name: /ver pedidos/i }).first();
+  const verPedidos = cartaoMercado.getByRole("link", { name: /ver pedidos/i });
   await expect(verPedidos).toBeVisible({ timeout: 20_000 });
   await verPedidos.click();
   await page.waitForURL(/\/app\/contacts\//, { timeout: 20_000 });
