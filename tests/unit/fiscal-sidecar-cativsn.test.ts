@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Paridade do cAtivSN entre o app (TypeScript) e o sidecar (PHP).
  *
- * POR QUE ESTE ARQUIVO EXISTE: a recusa de 05–09 (códigos de SERVIÇO numa NF-e
+ * POR QUE ESTE ARQUIVO EXISTE: a recusa de 05–14 (códigos de SERVIÇO numa NF-e
  * de mercadoria) nasceu no app, e a prévia do sidecar só conferia o formato de
  * dois dígitos. O resultado medido: `cativsn` 05 passava na prévia e só era
  * barrado no `schemaValidate` do XSD, com erro de schema no lugar da frase que
@@ -59,10 +59,12 @@ describe("cAtivSN: app e sidecar recusam a mesma lista", () => {
     expect(listaDoSidecar()).toEqual(listaDoApp());
   });
 
-  it("a lista é a de serviço (05 a 09), não um recorte qualquer", () => {
+  it("a lista é a de serviço (05 a 14), não um recorte qualquer", () => {
     // Trava o significado: um 01 entrar aqui passaria na paridade e quebraria
-    // a emissão de mercadoria nos dois lados ao mesmo tempo.
-    expect(listaDoApp()).toEqual(["05", "06", "07", "08", "09"]);
+    // a emissão de mercadoria nos dois lados ao mesmo tempo. A API da RFB
+    // lista 05–14 como serviços; a NT 2026.005 para NF-e/NFC-e só admite
+    // 01–04 e 90.
+    expect(listaDoApp()).toEqual(["05", "06", "07", "08", "09", "10", "11", "12", "13", "14"]);
   });
 
   it("a frase de recusa é a mesma nos dois arquivos", () => {

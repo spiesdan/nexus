@@ -79,6 +79,10 @@ CRONS="
 * * * * *|60|api/v1/cron/automatic-sales
 */2 * * * *|120|api/v1/cron/fiscal-drain
 */5 * * * *|120|api/v1/cron/fiscal-entradas-sync
+# RTC/IBS-CBS: rotina mensal da alíquota efetiva do Simples via RFB, no dia 1
+# às 08:00 UTC. Sem RFB_RTC_ALIQUOTAS_URL a rota responde configurado:false e
+# não grava nada; a contadora cadastra a linha pela tela (manual-first).
+0 8 1 * *|120|api/v1/cron/fiscal-rtc-aliquotas
 */5 * * * *|25|api/v1/cron/storage-redaction?limit=50
 */5 * * * *|25|api/v1/cron/snooze-watcher
 */10 * * * *|60|api/v1/cron/meu-dia-alertas

@@ -82,6 +82,49 @@ export function rotuloDaCompetencia(competencia: string): string {
   return `${mes}/${ano}`;
 }
 
+/**
+ * Percentuais oficiais de partilha do IBS/CBS para o Simples Nacional.
+ *
+ * Fonte: Resolução CGSN nº 196/2026 (DOU 24/11/2026), Anexo I, com efeitos a
+ * partir de 01/01/2027. É só referência para a tela pré-preencher e sinalizar
+ * a partilha digitada pela contadora: o sistema NÃO aplica isso sozinho e não
+ * inventa partilha para os demais anexos. Hoje a referência conhecida cobre
+ * 2027–2028 e somente o Anexo I (comércio): faixas 1–5 têm CBS 15,33% e IBS
+ * 0,17%; a 6ª faixa tem CBS 34,02% e IBS 0% (ICMS e IBS ficam fora do DAS).
+ * Demais anexos e o Anexo da Seiva (indústria) ficam manuais até a contadora
+ * confirmar.
+ */
+export const PARTILHA_REFERENCIA_ANEXO_I_2027_2028 = {
+  fonte: "Res. CGSN 196/2026 (Anexo I, 2027–2028)",
+  anexo: 1,
+  vigencia: { de: "2027-01-01", ate: "2028-12-31" },
+  faixas: {
+    1: { pCbsPartilha: 15.33, pIbsPartilha: 0.17 },
+    2: { pCbsPartilha: 15.33, pIbsPartilha: 0.17 },
+    3: { pCbsPartilha: 15.33, pIbsPartilha: 0.17 },
+    4: { pCbsPartilha: 15.33, pIbsPartilha: 0.17 },
+    5: { pCbsPartilha: 15.33, pIbsPartilha: 0.17 },
+    6: { pCbsPartilha: 34.02, pIbsPartilha: 0 },
+  },
+} as const;
+
+/** Partilha oficial de referência para (anexo, faixa) — só Anexo I, 2027–2028. */
+export function partilhaDeReferencia(
+  anexo: number | null | undefined,
+  faixa: number | null | undefined,
+): { pIbsPartilha: number; pCbsPartilha: number; fonte: string } | null {
+  if (anexo !== 1) return null;
+  if (faixa !== 1 && faixa !== 2 && faixa !== 3 && faixa !== 4 && faixa !== 5 && faixa !== 6) {
+    return null;
+  }
+  const f = PARTILHA_REFERENCIA_ANEXO_I_2027_2028.faixas[faixa];
+  return {
+    pIbsPartilha: f.pIbsPartilha,
+    pCbsPartilha: f.pCbsPartilha,
+    fonte: PARTILHA_REFERENCIA_ANEXO_I_2027_2028.fonte,
+  };
+}
+
 export const FONTES_DA_ALIQUOTA = ["rfb", "manual"] as const;
 export type FonteDaAliquota = (typeof FONTES_DA_ALIQUOTA)[number];
 

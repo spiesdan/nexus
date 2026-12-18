@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 485)
+## Delta de handlers desde o baseline de 17/11 (419 → 489)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -831,6 +831,9 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Relatórios — diário | 1 | Cron das 18:00 no fuso da organização: envia o relatório do dia no WhatsApp do dono uma vez por dia, com idempotência em `daily_report_sends`. | `/api/v1/cron/relatorio-diario` |
 | Relatórios — diário (configuração) | 1 | A porta que faltava para ligar o relatório das 18:00: telefone e nome de quem recebe em `settings.relatorio_diario`, com merge não destrutivo e leitura/escrita admin. Desligar não apaga o histórico de `daily_report_sends`. | `/api/v1/settings/relatorio-diario` |
 | Fiscal — rascunho de nota avulsa | 2 | 0390: salva, lista, lê, atualiza com CAS em `version` e descarta rascunhos de NF-e de venda avulsa em tabela própria (sem emissão/SEFAZ/fila/numeração). | `/api/v1/fiscal-invoice-drafts`<br>`/api/v1/fiscal-invoice-drafts/:id` |
+| Fiscal — RTC/IBS-CBS alíquota mensal | 2 | 0380/#1248 S3-A: lista/cadastra a alíquota efetiva mensal do Simples com memória de cálculo (manual) e consulta o gancho RFB opcional (indisponível sem URL, sem criar linha). | `/api/v1/fiscal-rtc-aliquotas`<br>`/api/v1/fiscal-rtc-aliquotas/consultar-rfb` |
+| Fiscal — RTC/IBS-CBS prontidão | 1 | 0380/#1248 S3-A: checklist de ativação/emissão do RTC (modo, classificação/cAtivSN efetivos, alíquota da competência alvo e produtos ativos pendentes) que também bloqueia o PUT de fiscal-settings. | `/api/v1/fiscal-rtc/prontidao` |
+| Fiscal — RTC/IBS-CBS rotina RFB | 1 | 0380/#1248 S3-A: rotina mensal que consulta a RFB para orgs no Simples CRT 1 e só grava quando há resposta ok; sem URL não grava nada. | `/api/v1/cron/fiscal-rtc-aliquotas` |
 
 | Vínculo — telefone | 4 | Emissão do código (ato 1) e a decisão do dono (ato 3): lista só os próprios vínculos, aprova, recusa e revoga com MFA fresca da sessão; organização e usuário vêm do cookie, nunca do corpo. | `/api/v1/me/phone-links`<br>`/api/v1/me/phone-links/:id/approve`<br>`/api/v1/me/phone-links/:id/reject`<br>`/api/v1/me/phone-links/:id/revoke` |
 

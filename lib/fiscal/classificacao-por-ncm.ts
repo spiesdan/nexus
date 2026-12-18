@@ -40,3 +40,25 @@ export function classificacaoDoNcm(ncm: string | null | undefined): Classificaca
     ? { cst: "200", cclassTrib: "200035", reducao: 60 }
     : { cst: "000", cclassTrib: "000001", reducao: null };
 }
+
+/**
+ * Aviso de revisão da contadora para o NCM 9619.00.00.
+ *
+ * A lista fechada continua com os 7 NCMs do Anexo VIII e a classificação
+ * automática NÃO muda: 9619.00.00 segue 200035. Mas no 9619 o enquadramento
+ * depende da descrição — fraldas/artigos higiênicos para incontinência são
+ * 200035; absorventes menstruais, tampões, calcinhas absorventes e coletores
+ * são 200013 (alíquota zero), a confirmar pela contadora. Por isso só
+ * sinalizamos; 200013 não é regra automática.
+ */
+export const NCM_9619_RESSALVA = "96190000";
+
+export function avisoDeClassificacaoPorNcm(ncm: string | null | undefined): string | null {
+  if (normalizarNcm(ncm) !== NCM_9619_RESSALVA) return null;
+  return (
+    "NCM 9619.00.00: o enquadramento depende da descrição — fraldas/artigos higiênicos " +
+    "para incontinência ficam em 200035; absorventes menstruais, tampões, calcinhas " +
+    "absorventes e coletores são 200013 (alíquota zero), a confirmar pela contadora. " +
+    "A classificação automática atual (200035) não foi alterada."
+  );
+}

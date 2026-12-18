@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { cativsnValido } from "@/lib/fiscal/rtc";
+
 /**
  * O CONTRATO DO CATÁLOGO — um só, lido pela tela E pela rota.
  *
@@ -122,6 +124,48 @@ export const produtoCreateSchema = z.object({
   ncm_origem: z.enum(ORIGENS_DO_NCM).nullable().optional(),
   unidade: z.string().trim().max(10).nullable().optional(),
   cfop: z.string().trim().regex(/^\d{4}$/, "CFOP tem 4 dígitos").nullable().optional(),
+  /**
+   * RTC/IBS-CBS por item (0381–0383): CST/cClassTrib efetivos do produto,
+   * redução de alíquota (regime regular) e cAtivSN próprio. Nulo herda o
+   * padrão da configuração fiscal. Espelha os CHECKs do banco; a coerência
+   * CST × cClassTrib com o valor já salvo no PATCH é conferida na rota.
+   */
+  cst_ibscbs: z
+    .string()
+    .trim()
+    .regex(/^\d{3}$/, "CST do IBS/CBS tem 3 dígitos")
+    .nullable()
+    .optional(),
+  cclass_trib: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "cClassTrib do IBS/CBS tem 6 dígitos")
+    .nullable()
+    .optional(),
+  p_red_ibs: z
+    .number()
+    .finite()
+    .min(0, "redução do IBS não pode ser negativa")
+    .max(99.99, "redução do IBS deve ser menor que 100%")
+    .nullable()
+    .optional(),
+  p_red_cbs: z
+    .number()
+    .finite()
+    .min(0, "redução da CBS não pode ser negativa")
+    .max(99.99, "redução da CBS deve ser menor que 100%")
+    .nullable()
+    .optional(),
+  cativsn: z
+    .string()
+    .trim()
+    .max(2)
+    .nullable()
+    .optional()
+    .refine(
+      (v) => v === null || v === undefined || cativsnValido(v),
+      "cAtivSN inválido: use 01, 02, 03, 04 ou 90 (05–14 são de serviço e não valem para NF-e de mercadoria)",
+    ),
   /** Vitrine (0228): destaque manual + preço promocional com validade. */
   destaque: z.boolean().optional(),
   preco_promocional_cents: z.number().int().min(0, "promoção não pode ser negativa").nullable().optional(),
@@ -195,6 +239,11 @@ export interface Produto {
   ncm_origem: OrigemDoNcm | null;
   unidade: string | null;
   cfop: string | null;
+  cst_ibscbs?: string | null;
+  cclass_trib?: string | null;
+  p_red_ibs?: number | null;
+  p_red_cbs?: number | null;
+  cativsn?: string | null;
   destaque: boolean;
   preco_promocional_cents: number | null;
   promocao_ate: string | null;
@@ -226,6 +275,7 @@ export interface VariacoesDoProduto {
 export const COLUNAS_DO_PRODUTO =
   "id, codigo, nome, descricao, marca, categoria, preco_cents, moeda, custo_cents, " +
   "controla_estoque, quantidade, ativo, origem, imagem_url, ncm, ncm_origem, unidade, cfop, " +
+  "cst_ibscbs, cclass_trib, p_red_ibs, p_red_cbs, cativsn, " +
   "destaque, preco_promocional_cents, promocao_ate, ipi_pct, comissao_pct, multiplo, " +
   "observacoes, peso_bruto_kg, largura_cm, altura_cm, comprimento_cm, caixa_peso_bruto_kg, " +
   "caixa_largura_cm, caixa_altura_cm, caixa_comprimento_cm, variacoes, updated_at";

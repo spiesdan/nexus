@@ -14,6 +14,9 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { certificadoPresenteNoServidor } from "@/lib/fiscal/certificado";
 import { registrarMetadadosDoCertificado } from "@/lib/fiscal/certificado-metadados";
+import { pendenciasDosCamposRtc } from "@/lib/fiscal/rtc";
+import { carregarProntidaoRtc } from "@/lib/fiscal/rtc-prontidao-servidor";
+import { pendenciasParaFieldErrors } from "@/lib/fiscal/rtc-produto";
 import { configFiscalSchema, type ConfigFiscalSalva } from "@/lib/schemas/fiscal";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,7 +28,8 @@ const COLUNAS =
   "serie, proximo_numero, natureza_operacao, cfop_padrao, emitente_documento, ie, crt, logradouro, " +
   "numero_end, bairro, municipio, codigo_municipio, uf, cep, ambiente, provedor, " +
   "certificado_path, updated_at, entrada_ativa, frequencia_minutos, " +
-  "manifestacao_automatica, ultima_sincronizacao, ultimo_cstat, ultimo_motivo";
+  "manifestacao_automatica, ultima_sincronizacao, ultimo_cstat, ultimo_motivo, " +
+  "rtc_modo, rtc_cativsn, rtc_cst, rtc_cclass_trib, rtc_p_ibs_uf, rtc_p_ibs_mun, rtc_p_cbs";
 
 export async function GET(_req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -65,7 +69,14 @@ export async function PUT(req: NextRequest): Promise<Response> {
   const authz = await requireRole("manager", { requestId, resource: "fiscal_settings" });
   if (!authz.ok) return authz.response;
 
-  const parsed = configFiscalSchema.safeParse(await req.json().catch(() => null));
+  const corpo = await req.json().catch(() => null);
+  const parsed = configFiscalSchema.safeParse(corpo);
+  const crtEnviadoNoCorpo = Boolean(
+    corpo &&
+      typeof corpo === "object" &&
+      !Array.isArray(corpo) &&
+      Object.prototype.hasOwnProperty.call(corpo as Record<string, unknown>, "crt"),
+  );
   if (!parsed.success) {
     return fail("validation_failed", "Dados inválidos.", 422, {
       requestId,
@@ -125,6 +136,13 @@ export async function PUT(req: NextRequest): Promise<Response> {
     frequencia_minutos: frequenciaPedida,
     manifestacao_automatica: manifestacaoPedida,
     proximo_numero: proximoNumeroPedido,
+    rtc_modo: rtcModoPedido,
+    rtc_cativsn: rtcCativsnPedido,
+    rtc_cst: rtcCstPedido,
+    rtc_cclass_trib: rtcCclassPedido,
+    rtc_p_ibs_uf: rtcPIbsUfPedido,
+    rtc_p_ibs_mun: rtcPIbsMunPedido,
+    rtc_p_cbs: rtcPCbsPedido,
     ...restoDaEntrada
   } = restoSemCaminho;
 
@@ -140,23 +158,95 @@ export async function PUT(req: NextRequest): Promise<Response> {
   // `certificado_path` continuava vazio depois do PUT, e a e2e reprovava no mesmo
   // ponto -- agora por um motivo diferente do original, e igualmente invisivel.
   const admin = createAdminClient();
-  const { data: antes, error: erroAntes } = await admin
+  const { data: dataAntes, error: erroAntes } = await admin
     .from("fiscal_settings")
     .select(
-      "certificado_path, entrada_ativa, frequencia_minutos, manifestacao_automatica, proximo_numero",
+      "certificado_path, entrada_ativa, frequencia_minutos, manifestacao_automatica, proximo_numero, " +
+        "crt, uf, rtc_modo, rtc_cativsn, rtc_cst, rtc_cclass_trib, rtc_p_ibs_uf, rtc_p_ibs_mun, rtc_p_cbs",
     )
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
   if (erroAntes) {
     return fail("internal_error", "Erro ao ler a configuracao atual.", 500, { requestId });
   }
+  const antes = (dataAntes ?? null) as unknown as {
+    certificado_path: string | null;
+    entrada_ativa: boolean | null;
+    frequencia_minutos: number | null;
+    manifestacao_automatica: boolean | null;
+    proximo_numero: number | null;
+    crt: string | null;
+    uf: string | null;
+    rtc_modo: string | null;
+    rtc_cativsn: string | null;
+    rtc_cst: string | null;
+    rtc_cclass_trib: string | null;
+    rtc_p_ibs_uf: number | null;
+    rtc_p_ibs_mun: number | null;
+    rtc_p_cbs: number | null;
+  } | null;
 
+  // RTC (0380): exatamente a mesma armadilha do certificado_path. PUT antigo
+  // (da tela de emissão) NÃO manda rtc_*, e um `undefined` no upsert faria o
+  // PostgREST gravar DEFAULT/null por cima do RTC já salvo. Aqui `undefined`
+  // preserva o valor atual; só `null` explícito limpa.
+  const rtcMerged = {
+    rtc_modo: rtcModoPedido === undefined ? (antes?.rtc_modo ?? null) : rtcModoPedido,
+    rtc_cativsn: rtcCativsnPedido === undefined ? (antes?.rtc_cativsn ?? null) : rtcCativsnPedido,
+    rtc_cst: rtcCstPedido === undefined ? (antes?.rtc_cst ?? null) : rtcCstPedido,
+    rtc_cclass_trib:
+      rtcCclassPedido === undefined ? (antes?.rtc_cclass_trib ?? null) : rtcCclassPedido,
+    rtc_p_ibs_uf:
+      rtcPIbsUfPedido === undefined ? (antes?.rtc_p_ibs_uf ?? null) : rtcPIbsUfPedido,
+    rtc_p_ibs_mun:
+      rtcPIbsMunPedido === undefined ? (antes?.rtc_p_ibs_mun ?? null) : rtcPIbsMunPedido,
+    rtc_p_cbs: rtcPCbsPedido === undefined ? (antes?.rtc_p_cbs ?? null) : rtcPCbsPedido,
+  };
+  const crtFinal = (
+    crtEnviadoNoCorpo ? (restoDaEntrada.crt ?? "1") : (antes?.crt ?? restoDaEntrada.crt ?? "1")
+  ) as string;
+  const ufFinal = (restoDaEntrada.uf ?? antes?.uf ?? null) as string | null;
+
+  if (rtcMerged.rtc_modo !== null) {
+    const pendenciasCampos = pendenciasDosCamposRtc({ ...rtcMerged, crt: crtFinal });
+    if (pendenciasCampos.length > 0) {
+      return fail("validation_failed", "Configuração do RTC incompleta.", 422, {
+        requestId,
+        details: pendenciasParaFieldErrors(pendenciasCampos),
+      });
+    }
+    const prontidao = await carregarProntidaoRtc(admin, authz.org.orgId, {
+      ...rtcMerged,
+      crt: crtFinal,
+      uf: ufFinal,
+    });
+    if (!prontidao.ok) {
+      return fail(
+        "validation_failed",
+        "RTC ainda tem pendências; resolva-as antes de ativar (produtos ativos, classificação, alíquota do mês).",
+        422,
+        {
+          requestId,
+          details: {
+            fieldErrors: pendenciasParaFieldErrors(prontidao.pendencias_org),
+            prontidao,
+          },
+        },
+      );
+    }
+  }
+
+  // Campo `rtc_*` é gravado explicitamente com o valor mesclado; os demais
+  // campos seguem o spread de sempre. Nenhum caminho daqui deixa o RTC sumir
+  // por omissão de um PUT antigo.
   const { data, error } = await supabase
     .from("fiscal_settings")
     .upsert(
       {
         organization_id: authz.org.orgId,
         ...restoDaEntrada,
+        crt: crtFinal,
+        ...rtcMerged,
         // Reaposta o que JA ESTAVA GRAVADO. `?? null` cobre a instalacao que
         // nunca teve certificado -- nesse caso e `null` de verdade, e gravar
         // `null` e o comportamento certo.

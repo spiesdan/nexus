@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { cativsnValido } from "@/lib/fiscal/rtc";
+
 /**
  * O CONTRATO FISCAL — um só, lido pela tela E pela rota.
  */
@@ -653,6 +655,36 @@ export const configFiscalSchema = z.object({
    * operador LIGAR conscientemente; o default do banco é falso.
    */
   manifestacao_automatica: z.boolean().optional(),
+  // ── RTC/IBS-CBS (0380, #1248 S3-A) ────────────────────────────────────────
+  // Undefined = preserva o que já está gravado (PUT antigo sem RTC não zera);
+  // null explícito limpa/desliga. A completude e a prontidão são cobradas no
+  // servidor, com erro por campo, antes do upsert.
+  rtc_modo: z.enum(["simples", "regular"]).nullable().optional(),
+  rtc_cativsn: z
+    .string()
+    .trim()
+    .max(2)
+    .nullable()
+    .optional()
+    .refine(
+      (v) => v === null || v === undefined || cativsnValido(v),
+      "cAtivSN inválido: use 01, 02, 03, 04 ou 90 (05–14 são de serviço e não valem para NF-e de mercadoria)",
+    ),
+  rtc_cst: z
+    .string()
+    .trim()
+    .regex(/^\d{3}$/, "CST do IBS/CBS tem 3 dígitos")
+    .nullable()
+    .optional(),
+  rtc_cclass_trib: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "cClassTrib do IBS/CBS tem 6 dígitos")
+    .nullable()
+    .optional(),
+  rtc_p_ibs_uf: z.number().finite().min(0).max(100).nullable().optional(),
+  rtc_p_ibs_mun: z.number().finite().min(0).max(100).nullable().optional(),
+  rtc_p_cbs: z.number().finite().min(0).max(100).nullable().optional(),
 });
 
 export type ConfigFiscal = z.infer<typeof configFiscalSchema>;
@@ -693,6 +725,14 @@ export interface ConfigFiscalSalva {
   ultima_sincronizacao?: string | null;
   ultimo_cstat?: string | null;
   ultimo_motivo?: string | null;
+  // ── RTC/IBS-CBS (0380) ───────────────────────────────────────────────────
+  rtc_modo?: "simples" | "regular" | null;
+  rtc_cativsn?: string | null;
+  rtc_cst?: string | null;
+  rtc_cclass_trib?: string | null;
+  rtc_p_ibs_uf?: number | null;
+  rtc_p_ibs_mun?: number | null;
+  rtc_p_cbs?: number | null;
 }
 
 export interface NotaFiscal {

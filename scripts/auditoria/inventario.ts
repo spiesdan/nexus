@@ -300,6 +300,29 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
       "montando→em_rota sem confirmado/sem_ficha_google justificado.",
   },
   {
+    prefixo: "app/api/v1/fiscal-rtc-aliquotas",
+    area: "Fiscal — RTC/IBS-CBS alíquota mensal",
+    razao:
+      "0380/#1248 S3-A: lista/cadastra a alíquota efetiva mensal do Simples " +
+      "com memória de cálculo (manual) e consulta o gancho RFB opcional " +
+      "(indisponível sem URL, sem criar linha).",
+  },
+  {
+    prefixo: "app/api/v1/fiscal-rtc/prontidao",
+    area: "Fiscal — RTC/IBS-CBS prontidão",
+    razao:
+      "0380/#1248 S3-A: checklist de ativação/emissão do RTC (modo, " +
+      "classificação/cAtivSN efetivos, alíquota da competência alvo e produtos " +
+      "ativos pendentes) que também bloqueia o PUT de fiscal-settings.",
+  },
+  {
+    prefixo: "app/api/v1/cron/fiscal-rtc-aliquotas",
+    area: "Fiscal — RTC/IBS-CBS rotina RFB",
+    razao:
+      "0380/#1248 S3-A: rotina mensal que consulta a RFB para orgs no Simples " +
+      "CRT 1 e só grava quando há resposta ok; sem URL não grava nada.",
+  },
+  {
     prefixo: "app/api/v1/shipments/[id]/rota/confirmar",
     area: "Expedição — aceite do motorista",
     razao:

@@ -58,10 +58,10 @@ $itens = [[
 if ($modo === 'doisitens') {
   $itens[0]['cativsn'] = '01';
   $itens[] = [
-    'codigo' => 'P2', 'descricao' => 'Item nao tributavel', 'ncm' => '99999999',
+    'codigo' => 'P2', 'descricao' => 'Item com codigo proprio', 'ncm' => '99999999',
     'cfop' => '5102', 'unidade' => 'UN', 'quantidade' => 1, 'preco_cents' => 500,
     'desconto_pct' => 0, 'cst_ibscbs' => '000', 'cclass_trib' => '000001',
-    'p_red_ibs' => null, 'p_red_cbs' => null, 'cativsn' => '90',
+    'p_red_ibs' => null, 'p_red_cbs' => null, 'cativsn' => '02',
   ];
 }
 
@@ -116,16 +116,16 @@ $checks = match ($modo) {
     ],
     [
       'presente',
-      'gTribSN e cAtivSN 90 no item 2',
+      'gTribSN e cAtivSN 02 no item 2',
       isset($dets[1])
         && str_contains($dets[1], '<gTribSN>')
-        && str_contains($dets[1], '<cAtivSN>90</cAtivSN>'),
+        && str_contains($dets[1], '<cAtivSN>02</cAtivSN>'),
     ],
     [
       'presente',
-      '01 e 90 distintos, um por item',
+      '01 e 02 distintos, um por item',
       substr_count($xml, '<cAtivSN>01</cAtivSN>') === 1
-        && substr_count($xml, '<cAtivSN>90</cAtivSN>') === 1,
+        && substr_count($xml, '<cAtivSN>02</cAtivSN>') === 1,
     ],
   ],
   'regular' => [
@@ -138,9 +138,13 @@ $checks = match ($modo) {
     ['presente', 'pIBSSN zero', str_contains($xml, '<pIBSSN>0.0000</pIBSSN>')],
     ['presente', 'gTribSN no TOTAL', str_contains($tot, '<gTribSN>')],
     ['presente', 'cAtivSN 01', str_contains($xml, '<cAtivSN>01</cAtivSN>')],
+    ['presente', 'pCBSSN 3.2149', str_contains($xml, '<pCBSSN>3.2149</pCBSSN>')],
+    // Simples puro: o item 200035 levava p_red 60 no payload de teste, mas o
+    // gTribSN ignora redução — sem gRed/pRedAliq no XML.
+    ['ausente', 'gRed no Simples', !str_contains($xml, '<gRed>') && !str_contains($xml, '<pRedAliq>')],
   ],
 };
-// ─── 05–09 SÃO DE SERVIÇO: O SIDECAR RECUSA COM A MESMA FRASE DO APP ───────
+// ─── 05–14 SÃO DE SERVIÇO: O SIDECAR RECUSA COM A MESMA FRASE DO APP ───────
 // A lista vive em `ServicoNfe::CATIVSN_DE_SERVICO`, espelho de
 // `CATIVSN_DE_SERVICO` em lib/fiscal/rtc.ts; a paridade das duas é cobrada por
 // tests/unit/fiscal-sidecar-cativsn.test.ts. Aqui a prova é de comportamento:
@@ -149,7 +153,7 @@ $checks = match ($modo) {
 // e só caía no XSD, com erro de schema em vez da frase.
 if ($modo === 'doisitens') {
     $fraseDeServico = 'é de serviço e não se aplica a NF-e de mercadoria (use 01 a 04 ou 90)';
-    foreach (['05', '06', '07', '08', '09'] as $codigo) {
+    foreach (['05', '06', '07', '08', '09', '10', '11', '12', '13', '14'] as $codigo) {
         $comItem = $payload;
         $comItem['itens'][0]['cativsn'] = $codigo;
         $r = (new ServicoNfe($comItem))->emitir();
@@ -176,10 +180,10 @@ if ($modo === 'doisitens') {
                 && str_contains($msg, 'cAtivSN ' . $codigo . ' ' . $fraseDeServico),
         ];
     }
-    // 01–04 e 90 atravessam a validação: o que aparece depois é a falta do
+    // 01–04 atravessam a validação: o que aparece depois é a falta do
     // certificado (CERT_NAO_LIDO), nunca VALIDACAO. Se algum dia um código de
     // mercadoria for recusado, cai aqui.
-    foreach (['01', '02', '03', '04', '90'] as $codigo) {
+    foreach (['01', '02', '03', '04'] as $codigo) {
         $naConfig = $payload;
         $naConfig['config']['rtc']['cativsn'] = $codigo;
         $r = (new ServicoNfe($naConfig))->emitir();
@@ -198,6 +202,29 @@ if ($modo === 'doisitens') {
             ($r['codigo'] ?? '') === 'CERT_NAO_LIDO',
         ];
     }
+    // 90 é fail-closed: não combina com 000001 e a lista de cClassTrib
+    // compatíveis está vazia (pendente da contadora). Recusa na config e no item.
+    $config90 = $payload;
+    $config90['config']['rtc']['cativsn'] = '90';
+    $r = (new ServicoNfe($config90))->emitir();
+    $checks[] = [
+        'recusado',
+        'cAtivSN 90 na configuração',
+        ($r['ok'] ?? true) === false
+            && ($r['codigo'] ?? '') === 'VALIDACAO'
+            && str_contains((string)($r['mensagem'] ?? ''), 'cAtivSN 90'),
+    ];
+    $item90 = $payload;
+    $item90['itens'][1]['cativsn'] = '90';
+    $r = (new ServicoNfe($item90))->emitir();
+    $checks[] = [
+        'recusado',
+        'cAtivSN 90 no item com 000001',
+        ($r['ok'] ?? true) === false
+            && ($r['codigo'] ?? '') === 'VALIDACAO'
+            && str_contains((string)($r['mensagem'] ?? ''), 'Item 2')
+            && str_contains((string)($r['mensagem'] ?? ''), 'cAtivSN 90'),
+    ];
 }
 
 $falhou = false;

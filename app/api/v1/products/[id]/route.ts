@@ -12,6 +12,7 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { pendenciasParaFieldErrors, problemasDoProdutoRtc } from "@/lib/fiscal/rtc-produto";
 import { COLUNAS_DO_PRODUTO, produtoPatchSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +43,32 @@ export async function PATCH(
   }
 
   const supabase = await createClient();
+
+  // O PATCH pode mandar só um lado do par CST/cClassTrib. A coerência é do
+  // par EFETIVO (valor salvo + o que veio), como no CHECK do banco; ler antes
+  // evita trocar um 422 nomeando o campo por um 500 de constraint.
+  const { data: atualRtc, error: erroAtualRtc } = await supabase
+    .from("catalog_products")
+    .select("id, cst_ibscbs, cclass_trib, p_red_ibs, p_red_cbs, cativsn")
+    .eq("organization_id", authz.org.orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (erroAtualRtc) {
+    return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
+  }
+  if (!atualRtc) return fail("not_found", "Produto não encontrado.", 404, { requestId });
+
+  const problemasRtc = problemasDoProdutoRtc({
+    ...(atualRtc as unknown as Record<string, unknown>),
+    ...parsed.data,
+  });
+  if (problemasRtc.length > 0) {
+    return fail("validation_failed", "Dados inválidos.", 422, {
+      requestId,
+      details: pendenciasParaFieldErrors(problemasRtc),
+    });
+  }
+
   const { data, error } = await supabase
     .from("catalog_products")
     .update(parsed.data)
