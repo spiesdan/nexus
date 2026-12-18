@@ -128,6 +128,38 @@ read-only, configuração segura sem vazamento, idempotência e retomada. O test
 Vitest roda a suíte Python dentro do `pnpm test:unit` para o verify cobrir o
 script.
 
+## Runner de navegador (Playwright)
+
+Para a checagem operacional no Google Maps **via navegador** (a mesma técnica da
+carga 88, sem API/chave) há o runner separado:
+
+```bash
+python3 scripts/expedicao/checagem-google-cargas-browser.py \
+  --entrada-arquivo destinos.jsonl \
+  --saida /Users/bill/OpenBot/Shared/nexus-expedicao/check-google
+```
+
+- **Entrada:** `--entrada-arquivo` JSON (lista, `{destinos: [...]}` ou
+  `{rows: [...]}`) ou JSONL com destinos `carga_id`, `carga_numero`,
+  `shipment_order_id`, `destination_id`, `seq`, `pedido_numero`, `empresa`,
+  `cnpj`, `endereco` (ou `rua`/`logradouro`), `numero`, `bairro`, `cidade`, `uf`,
+  `cep`; opcional `lat`/`lng` (ou `pino_lat`/`pino_lng`) do pino atual.
+- **Consultas:** empresa + cidade/UF e endereço/rua + número + CEP no Google Maps
+  web (`www.google.com/maps/search`, Chromium headless via Playwright, sem API e
+  sem chave); abre a ficha do candidato que casa com o nome da empresa e extrai
+  nome, endereço, coordenadas e URL final.
+- **Saída por carga:** `<saida>/<carga_id>/relatorio.json`, `relatorio.tsv`,
+  `evidencias/` (HTML bruto e PNG de cada consulta e da ficha, com data/hora e
+  SHA-256 por arquivo, mais o JSON consolidado do destino) e `SHA256SUMS`.
+- **Classificação:** `confirmado | divergente | sem_ficha_google | erro`, sem
+  inventar pista; com pino atual informado compara distância com
+  `--tolerancia-m` (default 100 m). `erro` é refeito na próxima execução;
+  `--refazer` reprocessa todos.
+- **Somente leitura:** não escreve no banco nem em serviços; não usa `API key`.
+  O runner não aplica correções de pino (isso continua com o DevOps, backup
+  fresco, transação única e auditoria). Requer Playwright + Chromium no
+  ambiente onde roda.
+
 ## Limites conhecidos
 
 - Usa o endpoint público do embed (HTML), não uma API; mudanças de marcação do
@@ -136,3 +168,6 @@ script.
 - A evidência é HTML + JSON (não gera screenshot).
 - O script não aplica correções nem grava em `api_audit_log`; a aplicação é do
   DevOps, com backup fresco, transação única, auditoria e prova antes/depois.
+- O runner de navegador (`checagem-google-cargas-browser.py`) usa Playwright e
+  gera PNG + HTML; o `checagem-google-cargas.py` acima continua sendo o caminho
+  HTTP/embed sem navegador.
