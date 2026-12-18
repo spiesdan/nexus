@@ -128,6 +128,60 @@ read-only, configuração segura sem vazamento, idempotência e retomada. O test
 Vitest roda a suíte Python dentro do `pnpm test:unit` para o verify cobrir o
 script.
 
+## Runner de navegador (Playwright)
+
+Para a checagem operacional no Google Maps **via navegador** (a mesma técnica da
+carga 88, sem API/chave) há o runner separado:
+
+```bash
+python3 scripts/expedicao/checagem-google-cargas-browser.py \
+  --entrada-arquivo destinos.jsonl \
+  --saida /Users/bill/OpenBot/Shared/nexus-expedicao/check-google
+```
+
+- **Entrada:** `--entrada-arquivo` JSON/JSONL/CSV. Aceita o formato real do
+  levantamento da Fase 1
+  (`{cargas:[{carga_id,carga_numero,destinos:[...]}]}`, herdando
+  `carga_id`/`carga_numero` do pai), além de lista, `{destinos:[...]}`,
+  `{rows:[...]}` e JSONL. O CSV aceita cabeçalho ou o layout sem cabeçalho do
+  `levantamento.csv` (25 colunas). Campos: `carga_id`, `carga_numero`,
+  `shipment_order_id`, `destination_id` (ou `destino_id`), `seq`,
+  `pedido_numero` (preservado como veio na entrada; nunca usa `seq`),
+  `empresa` (ou `nome`/`fantasia`/`nome_fantasia`), `cnpj`, `endereco` (ou
+  `rua`/`logradouro`), `numero`, `bairro`, `cidade`, `uf`, `cep`; opcional
+  `lat`/`lng` (ou `latitude`/`longitude`/`pino_lat`/`pino_lng`) do pino atual.
+  Campos extras do levantamento (`fantasia`, `geo_status`, `geo_fonte`,
+  `order_id`, `complemento` etc.) são preservados em `campos_origem` na
+  evidência. Cada arquivo de destino é identificado por
+  `shipment_order_id|destination_id` (não conflaciona pedidos no mesmo
+  destino).
+- **Consultas:** empresa **e fantasia** (quando distintas) + cidade/UF e
+  endereço/rua + número + CEP no Google Maps web
+  (`www.google.com/maps/search`, Chromium headless via Playwright, sem API e
+  sem chave). Se a busca redireciona direto para `/maps/place/`, a própria
+  página vira candidata/ficha a partir do HTML/título/URL final; abre a ficha do
+  candidato que casa com razão social ou fantasia (sem aceitar POI genérico só
+  por palavra de categoria, como "Lavação") e extrai nome real (ignorando
+  título genérico "Google Maps"), endereço completo (inclusive com apóstrofo),
+  coordenadas e URL final.
+- **Saída por carga:** `<saida>/<carga_id>/relatorio.json`, `relatorio.tsv`,
+  `evidencias/` (HTML bruto e PNG de cada consulta e da ficha, com data/hora e
+  SHA-256 por arquivo, mais o JSON consolidado do destino) e `SHA256SUMS`.
+  `SHA256SUMS` cobre todos os arquivos da pasta (relatórios, evidências e
+  quaisquer artefatos auxiliares, exceto o próprio manifesto).
+- **Rodadas isoladas:** `--rodada raw` (ou `final`) grava em
+  `<saida>/<carga_id>/<rodada>/` com relatório/evidências/manifesto próprios,
+  sem misturar rodadas. `--refazer` reprocessa todos os destinos.
+- **Classificação:** `confirmado | divergente | sem_ficha_google | erro`, sem
+  inventar pista; com pino atual informado compara distância com
+  `--tolerancia-m` (default **1 m**, alinhado à régua QA; divergências de
+  cidade/endereço também registram `distancia_m`). `erro` é refeito na próxima
+  execução.
+- **Somente leitura:** não escreve no banco nem em serviços; não usa `API key`.
+  O runner não aplica correções de pino (isso continua com o DevOps, backup
+  fresco, transação única e auditoria). Requer Playwright + Chromium no
+  ambiente onde roda.
+
 ## Limites conhecidos
 
 - Usa o endpoint público do embed (HTML), não uma API; mudanças de marcação do
@@ -136,3 +190,6 @@ script.
 - A evidência é HTML + JSON (não gera screenshot).
 - O script não aplica correções nem grava em `api_audit_log`; a aplicação é do
   DevOps, com backup fresco, transação única, auditoria e prova antes/depois.
+- O runner de navegador (`checagem-google-cargas-browser.py`) usa Playwright e
+  gera PNG + HTML; o `checagem-google-cargas.py` acima continua sendo o caminho
+  HTTP/embed sem navegador.
