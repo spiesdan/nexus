@@ -85,6 +85,7 @@ function banco() {
         filtros[col] = valor;
         return q;
       };
+      q.or = () => q;
       q.order = () => q;
       q.limit = (n: number) => {
         capturados.push(n);
@@ -246,6 +247,7 @@ describe("GET /api/v1/products — palavra-chave do seletor de pedido", () => {
           filtros[col] = valor;
           return q;
         };
+        q.or = () => q;
         q.order = () => q;
         q.limit = (n: number) =>
           Promise.resolve({

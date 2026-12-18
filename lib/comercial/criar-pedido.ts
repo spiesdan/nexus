@@ -438,6 +438,8 @@ export async function criarPedidoComercial(
         parcelas: parcelasDoPedido,
         created_by: ctx.userId,
       },
+      // A ordem do array de entrada é a ordem visual (topo → base, mais novo
+      // primeiro); `posicao` crescente é a ordem de leitura/exibição.
       p_itens: itensMontados.map((item, posicao) => ({ ...item, posicao })),
       p_chave: entrada.chave_sincronizacao ?? null,
       p_baixar_estoque: statusFinal !== "rascunho",
@@ -542,6 +544,8 @@ export async function criarPedidoComercial(
   }
   const pedidoId = (pedido as unknown as { id: string }).id;
 
+  // Mesmo contrato da RPC: o array veio em ordem visual (topo → base) e
+  // `posicao` crescente é o que o GET, a tela e o PDF leem.
   const { error: erroItens } = await supabase.from("commercial_order_items").insert(
     itensMontados.map((item, pos) => ({
       organization_id: ctx.orgId,

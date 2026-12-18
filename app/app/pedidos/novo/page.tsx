@@ -5,10 +5,12 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { documentoDoCadastro } from "@/lib/contacts/documento-do-cadastro";
 import { cidadeEUfDoContato } from "@/lib/contacts/endereco-em-linha";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
+import { type Produto } from "@/lib/schemas/produtos";
 import { custoSomenteParaQuemVeMargem } from "@/lib/pedidos/custo-so-para-quem-ve-margem";
+import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 
+import { carregarCatalogoDoPedido } from "./catalogo";
 import { OrderEditor } from "./_editor";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +44,7 @@ export default async function NovoPedidoPage({
   const camposDoContato =
     "id, fantasia, display_name, name, phone_number, email, cidade, uf, cnpj, tipo_pessoa, source_metadata";
   const [
-    { data: produtos },
+    catalogo,
     { data: contatos },
     { data: tabelas },
     { data: policies },
@@ -50,16 +52,13 @@ export default async function NovoPedidoPage({
     { data: contatoDoPedido },
     { data: prazos },
   ] = await Promise.all([
-      supabase
-        .from("catalog_products")
-        .select(COLUNAS_DO_PRODUTO)
-        .eq("organization_id", activeOrg.orgId)
-        .eq("ativo", true)
-        .order("nome")
-        // O mesmo teto da rota de produtos e da importação por IA. Com 500
-        // fixos, um catálogo de 635 fazia o seletor e a conferência da IA
-        // esconderem justamente os produtos que ficaram de fora.
-        .limit(2000),
+      // O catálogo é lido em BLOCOS de 1.000 (o PostgREST corta cada
+      // requisição nesse teto, mesmo quando a consulta pede 2.000 linhas de
+      // uma vez): a leitura única escondia os produtos além da linha 1.000 —
+      // como os VERDINHA da instalação real. O teto do lote continua
+      // explícito em 2.000; acima dele, a busca remota por palavra-chave
+      // cobre o catálogo inteiro.
+      carregarCatalogoDoPedido(supabase, activeOrg.orgId),
       supabase
         .from("contacts")
         .select(camposDoContato)
@@ -117,6 +116,15 @@ export default async function NovoPedidoPage({
         }
       })(),
     ]);
+
+  if (catalogo.erro || catalogo.truncado) {
+    logger.warn("pedidos/novo: catálogo local truncado ou incompleto", {
+      organization_id: activeOrg.orgId,
+      truncado: catalogo.truncado,
+      lidos: catalogo.produtos.length,
+      erro: catalogo.erro,
+    });
+  }
 
   type ContatoDoBanco = {
     id: string;
@@ -177,7 +185,7 @@ export default async function NovoPedidoPage({
   // Custo é dado de margem: quem não pode ver margem não precisa recebê-lo nem
   // no payload do RSC. A UI já escondia, mas o valor viajava até o browser.
   const produtosDoEditor = custoSomenteParaQuemVeMargem(
-    (produtos ?? []) as unknown as Produto[],
+    (catalogo.produtos ?? []) as unknown as Produto[],
     verMargem,
   );
   const politica = policies as unknown as {

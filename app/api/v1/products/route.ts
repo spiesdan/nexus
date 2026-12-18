@@ -12,7 +12,10 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { ordenarProdutosDaBusca } from "@/lib/catalogo/busca-para-pedido";
+import {
+  filtroIlikeDeCandidatosNoBanco,
+  ordenarProdutosDaBusca,
+} from "@/lib/catalogo/busca-para-pedido";
 import { pendenciasParaFieldErrors, problemasDoProdutoRtc } from "@/lib/fiscal/rtc-produto";
 import { COLUNAS_DO_PRODUTO, produtoCreateSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
@@ -68,10 +71,17 @@ export async function GET(req: NextRequest): Promise<Response> {
    * depois marca. Sem o `ilike` da frase inteira: "saco lixo 100" precisa
    * achar "SACO DE LIXO 100L C/100 AMARELO".
    *
-   * O pool de candidatos é o catálogo da org até o teto de 2000 (o mesmo da
-   * rota), SEM aplicar o `limite` pedido: ordenar e só então cortar é o que
-   * impede o `limite=12` do seletor de esconder o produto certo. A leitura
-   * exata por chave continua incluída mesmo se o pool truncar.
+   * O defeito de 18/12/2026: pedir `.limit(2000)` do catálogo inteiro não
+   * traz 2000 — o PostgREST corta em `PGRST_DB_MAX_ROWS` (1000 no self-host).
+   * Com 1.132 ativos, os três VERDINHA (posições 1.128–1.130) ficavam fora do
+   * lote e a busca dizia "nenhum produto encontrado" para produto ativo.
+   *
+   * Agora o FILTRO VAI AO BANCO antes do limite, derivado da mesma
+   * tokenização de `lib/catalogo/busca.ts` (ver
+   * `filtroIlikeDeCandidatosNoBanco`): o corte do servidor acontece sobre os
+   * candidatos que interessam, não sobre o catálogo inteiro. O `limite` pedido
+   * só é aplicado depois do ranking; a leitura exata por chave continua sendo
+   * consulta separada, com o exato/EAN no topo mesmo além do corte.
    */
   let q = supabase
     .from("catalog_products")
@@ -81,6 +91,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (busca === "") {
     q = q.order("ativo", { ascending: false }).order("nome").limit(limite);
   } else {
+    const filtro = filtroIlikeDeCandidatosNoBanco(busca);
+    if (filtro !== null) q = q.or(filtro);
     q = q.order("ativo", { ascending: false }).order("nome").limit(2000);
   }
 
