@@ -697,6 +697,14 @@ export const AUDIT_ACTIONS = [
    * tentativa). O `metadata` leva old/new para a trilha dizer de onde veio.
    */
   "contact.carteira_status_changed",
+  /**
+   * Rascunho de NF-e de venda avulsa (0390). Salvar, retomar e descartar é
+   * gesto do operador num documento compartilhado da organização; o metadata
+   * não leva o payload (pode ter nome/documento de cliente), só versão/grupos.
+   */
+  "fiscal_invoice_draft.created",
+  "fiscal_invoice_draft.updated",
+  "fiscal_invoice_draft.discarded",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
