@@ -305,11 +305,12 @@ describe("3 · tabela de preço reflete nos itens", () => {
     fireEvent.click(screen.getByRole("option", { name: /Produto dois/ }));
 
     // 90,00 é o preço da tabela (10% sobre 100,00). Antes da correção o item
-    // entrava a 100,00 — e ainda assim rotulado "preço da tabela".
+    // entrava a 100,00 — e ainda assim rotulado "preço da tabela". O item
+    // recém-adicionado agora fica no topo, então vem antes do restaurado.
     await waitFor(() =>
       expect(
         screen.getAllByLabelText("Preço").map((i) => (i as HTMLInputElement).value),
-      ).toEqual(["45,00", "90,00"]),
+      ).toEqual(["90,00", "45,00"]),
     );
     expect(
       [...document.querySelectorAll('[data-testid^="origem-preco-"]')].map((e) => e.textContent),

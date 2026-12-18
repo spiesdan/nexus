@@ -641,7 +641,7 @@ export function OrderEditor({
 
   function adicionar(produto: Produto, quantidade: number) {
     setLinhas((ls) => {
-      // Sem nova linha para o mesmo produto: incrementa (§8).
+      // Sem nova linha para o mesmo produto: incrementa (§8) e mantém a posição.
       const i = ls.findIndex((l) => l.product_id === produto.id);
       if (i >= 0) {
         const copia = [...ls];
@@ -663,23 +663,24 @@ export function OrderEditor({
             tabela.overrides.get(produto.id) ?? null,
           )
         : produto.preco_cents;
-      return [
-        ...ls,
-        {
-          key: `${produto.id}-${Date.now()}`,
-          product_id: produto.id,
-          codigo: produto.codigo,
-          nome: produto.nome,
-          quantidade,
-          permite_fracao: false,
-          precoTexto: textoDoPreco(valor),
-          descontoPct: 0,
-          estoque: produto.controla_estoque ? produto.quantidade : null,
-          unidade: produto.unidade ?? null,
-          multiplo: produto.multiplo ?? 1,
-          origemPreco: tabela && valor !== produto.preco_cents ? "tabela" : "base",
-        },
-      ];
+      const nova: LinhaDoPedido = {
+        key: `${produto.id}-${Date.now()}`,
+        product_id: produto.id,
+        codigo: produto.codigo,
+        nome: produto.nome,
+        quantidade,
+        permite_fracao: false,
+        precoTexto: textoDoPreco(valor),
+        descontoPct: 0,
+        estoque: produto.controla_estoque ? produto.quantidade : null,
+        unidade: produto.unidade ?? null,
+        multiplo: produto.multiplo ?? 1,
+        origemPreco: tabela && valor !== produto.preco_cents ? "tabela" : "base",
+      };
+      // Mais novo primeiro: o topo é o fim lógico da lista de itens. O array
+      // `linhas` é a ordem visual (topo → base) e é ela que vai para o rascunho
+      // e para o payload; o servidor grava `posicao` ascendente nessa ordem.
+      return [nova, ...ls];
     });
   }
 

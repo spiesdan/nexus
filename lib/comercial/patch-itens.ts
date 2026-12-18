@@ -339,10 +339,15 @@ export async function aplicarPatchDeItens(
     }
   }
 
-  // `posicao` continua a sequência sem buraco: remover o item 2 de 5 e ler a
-  // lista depois mostraria 0,1,3,4,5, e o próximo item nasce no 6 deixando o 5
-  // duplicado. A reindexação é aqui porque aqui é onde a lista muda.
-  const proximaPosicao = linhas.length > 0 ? Math.max(...linhas.map((l) => l.posicao)) + 1 : 0;
+  // `posicao` crescente É a ordem de exibição (topo → base, mais novo
+  // primeiro). Os pedidos já salvos não mudam: remover reindexa a lista
+  // restante preservando a ordem relativa. Item novo entra no TOPO: o array
+  // `adicionar` chega em ordem visual (topo → base) e recebe posições menores
+  // que o mínimo atual, sem tocar na posição de nenhum existente. Ex.:
+  // existentes 0,1 + novos [D,C] => D=-2, C=-1 (leitura asc: D,C,existentes).
+  const menorPosicaoExistente =
+    linhas.length > 0 ? Math.min(...linhas.map((l) => l.posicao)) : 0;
+  const quantidadeNova = patch.adicionar.length;
   const novos = patch.adicionar.map((item, i) => {
     const prod = item.product_id ? catalogo.get(item.product_id) : undefined;
     return {
@@ -360,7 +365,8 @@ export async function aplicarPatchDeItens(
         item.preco_unit_cents,
         item.desconto_pct ?? 0,
       ),
-      posicao: proximaPosicao + i,
+      posicao:
+        linhas.length > 0 ? menorPosicaoExistente - quantidadeNova + i : i,
     };
   });
 
@@ -370,23 +376,20 @@ export async function aplicarPatchDeItens(
       logger.error("patch de itens: falha ao adicionar", { pedidoId, erro: erroAdd.message, requestId });
       return { ok: false };
     }
-    linhas = [...linhas, ...novos];
+    // Ordem de exibição: bloco novo (já topo → base) antes dos existentes.
+    linhas = [...novos, ...linhas];
   }
 
-  linhas = linhas.map((l, i) => ({ ...l, posicao: i }));
+  // Só a remoção exige reindexar: sem buraco e sem mudar a ordem relativa do
+  // que ficou. Adicionar ou ajustar não reescreve a posição dos existentes.
+  if (remover.size > 0) {
+    linhas = linhas.map((l, i) => ({ ...l, posicao: i }));
+  }
 
   // ─── Gravar o que mudou ────────────────────────────────────────────────
-  // A reindexação acima mexe em TODAS as linhas, e não só nas ajustadas:
-  // remover o item do meio muda o `posicao` de quem veio depois. Por isso a
-  // escrita sai quando houve QUALQUER remoção ou ajuste — e inclui os itens
-  // recém-adicionados.
-  //
-  // Inclui porque eles nasceram em `proximaPosicao`, que é a maior posição
-  // ANTES da reindexação: remover o item 0 de uma lista de 2 fazia o novo
-  // nascer no 2 e o `\`.filter(idsConhecidos)\` o deixava de fora — a lista
-  // ficava 1,2 com um buraco no 0, e a tela ordenada por posição mostrava
-  // "o primeiro item sumiu" sem erro nenhum. Foi o teste de reindexação que
-  // pegou isso.
+  // Ajuste grava os campos do item sem mudar `posicao`; remoção reindexa todos
+  // os itens que ficaram (e inclui os recém-adicionados, que nasceram com
+  // posições negativas provisórias e agora passam a 0..n-1 na ordem visual).
   if (ajustados > 0 || remover.size > 0) {
     const idsNovos = new Set<string>(novos.map((n) => n.id));
     const aGravar = linhas.filter((l) => idsConhecidos.has(l.id) || idsNovos.has(l.id));
