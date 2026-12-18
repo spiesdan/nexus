@@ -1,0 +1,1942 @@
+{
+  "fase": "depois",
+  "capturadoEm": "2026-12-18T18:08:18.260Z",
+  "baseUrl": "http://localhost:3016",
+  "fonteDosDados": "Fixture fictícia de rascunho de 3 itens (Cliente Exemplo Ltda, produtos com sufixo '(exemplo)'), rede /api/v1/** interceptada no browser; rota temporária /preview-nota-avulsa com o componente EmitirNota real. Nenhum POST/PATCH/DELETE passou.",
+  "cenario": [
+    {
+      "nome": "desktop-light",
+      "width": 1280,
+      "height": 900,
+      "tema": "light"
+    },
+    {
+      "nome": "desktop-dark",
+      "width": 1280,
+      "height": 900,
+      "tema": "dark"
+    },
+    {
+      "nome": "mobile-390x844-light",
+      "width": 390,
+      "height": 844,
+      "tema": "light"
+    },
+    {
+      "nome": "mobile-390x844-dark",
+      "width": 390,
+      "height": 844,
+      "tema": "dark"
+    }
+  ],
+  "resultados": [
+    {
+      "cenario": "desktop-light",
+      "tema": "light",
+      "fase": "depois",
+      "arquivos": [
+        "depois-desktop-light.png",
+        "depois-desktop-light-acoes.png",
+        "depois-desktop-light-editado-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 752,
+            "y": 942,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 768,
+            "y": 1033,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 899,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 752,
+            "y": 690,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 768,
+            "y": 781,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 647,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 30,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 92,63",
+          "rect": {
+            "x": 752,
+            "y": 690,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 97,13",
+          "rect": {
+            "x": 768,
+            "y": 781,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 92,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 97,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 647,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "desktop-dark",
+      "tema": "dark",
+      "fase": "depois",
+      "arquivos": [
+        "depois-desktop-dark.png",
+        "depois-desktop-dark-acoes.png",
+        "depois-desktop-dark-editado-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 752,
+            "y": 942,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 768,
+            "y": 1033,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 899,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 752,
+            "y": 690,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 768,
+            "y": 781,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 647,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1404,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 30,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 92,63",
+          "rect": {
+            "x": 752,
+            "y": 690,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 97,13",
+          "rect": {
+            "x": 768,
+            "y": 781,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 92,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 97,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 277,
+            "y": 647,
+            "w": 576,
+            "h": 201
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "mobile-390x844-light",
+      "tema": "light",
+      "fase": "depois",
+      "arquivos": [
+        "depois-mobile-390x844-light.png",
+        "depois-mobile-390x844-light-acoes.png",
+        "depois-mobile-390x844-light-editado-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 260,
+            "y": 1582,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 276,
+            "y": 1673,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 1543,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 260,
+            "y": 614,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 276,
+            "y": 705,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 575,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 30,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 92,63",
+          "rect": {
+            "x": 260,
+            "y": 614,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 97,13",
+          "rect": {
+            "x": 276,
+            "y": 705,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 92,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 97,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 575,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "mobile-390x844-dark",
+      "tema": "dark",
+      "fase": "depois",
+      "arquivos": [
+        "depois-mobile-390x844-dark.png",
+        "depois-mobile-390x844-dark-acoes.png",
+        "depois-mobile-390x844-dark-editado-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 260,
+            "y": 1582,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 276,
+            "y": 1673,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 1543,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 20,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 82,63",
+          "rect": {
+            "x": 260,
+            "y": 614,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 87,13",
+          "rect": {
+            "x": 276,
+            "y": 705,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 82,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 87,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 575,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2426,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [
+          "Subtotal: R$ 30,00",
+          "Subtotal: R$ 27,00",
+          "Subtotal: R$ 35,63"
+        ],
+        "totalProdutos": {
+          "texto": "R$ 92,63",
+          "rect": {
+            "x": 260,
+            "y": 614,
+            "w": 84,
+            "h": 28
+          }
+        },
+        "totalNota": {
+          "texto": "R$ 97,13",
+          "rect": {
+            "x": 276,
+            "y": 705,
+            "w": 68,
+            "h": 24
+          }
+        },
+        "resumo": {
+          "texto": "Resumo da vendaTotal dos produtosR$ 92,63Descontos nos itensR$ 4,87FreteR$ 4,50Total da notaR$ 97,13Os descontos de cada item já estão aplicados no Total dos produtos.",
+          "rect": {
+            "x": 33,
+            "y": 575,
+            "w": 324,
+            "h": 209
+          }
+        },
+        "rotuloResumo": "Resumo da venda",
+        "linhaDescontos": {
+          "texto": "Descontos nos itens",
+          "irmao": "R$ 4,87"
+        },
+        "linhaFrete": {
+          "texto": "Frete",
+          "irmao": "R$ 4,50"
+        },
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": false,
+        "rotulosVisiveisPreco": [
+          "Preço unitário (R$)",
+          "Preço unitário (R$)",
+          "Preço unitário (R$)"
+        ],
+        "ariaLiveNoTotal": "polite",
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço unitário (R$)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    }
+  ]
+}

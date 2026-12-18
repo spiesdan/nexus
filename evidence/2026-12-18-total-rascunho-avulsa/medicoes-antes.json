@@ -1,0 +1,1058 @@
+{
+  "fase": "antes",
+  "capturadoEm": "2026-12-18T18:08:58.857Z",
+  "baseUrl": "http://localhost:3016",
+  "fonteDosDados": "Fixture fictícia de rascunho de 3 itens (Cliente Exemplo Ltda, produtos com sufixo '(exemplo)'), rede /api/v1/** interceptada no browser; rota temporária /preview-nota-avulsa com o componente EmitirNota real. Nenhum POST/PATCH/DELETE passou.",
+  "cenario": [
+    {
+      "nome": "desktop-light",
+      "width": 1280,
+      "height": 900,
+      "tema": "light"
+    },
+    {
+      "nome": "desktop-dark",
+      "width": 1280,
+      "height": 900,
+      "tema": "dark"
+    },
+    {
+      "nome": "mobile-390x844-light",
+      "width": 390,
+      "height": 844,
+      "tema": "light"
+    },
+    {
+      "nome": "mobile-390x844-dark",
+      "width": 390,
+      "height": 844,
+      "tema": "dark"
+    }
+  ],
+  "resultados": [
+    {
+      "cenario": "desktop-light",
+      "tema": "light",
+      "fase": "antes",
+      "arquivos": [
+        "antes-desktop-light.png",
+        "antes-desktop-light-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1076,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1076,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": null,
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "desktop-dark",
+      "tema": "dark",
+      "fase": "antes",
+      "arquivos": [
+        "antes-desktop-dark.png",
+        "antes-desktop-dark-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1076,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "documento": {
+          "scrollWidth": 1280,
+          "scrollHeight": 1076,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 36
+          },
+          "emitir": {
+            "w": 76,
+            "h": 36
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 576,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 282,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 558,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 85,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": null,
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "mobile-390x844-light",
+      "tema": "light",
+      "fase": "antes",
+      "arquivos": [
+        "antes-mobile-390x844-light.png",
+        "antes-mobile-390x844-light-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2090,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2090,
+          "overflowHorizontal": 0
+        },
+        "tema": "light",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": null,
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    },
+    {
+      "cenario": "mobile-390x844-dark",
+      "tema": "dark",
+      "fase": "antes",
+      "arquivos": [
+        "antes-mobile-390x844-dark.png",
+        "antes-mobile-390x844-dark-acoes.png"
+      ],
+      "rascunhoRetomado": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2090,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "blocoAcoes": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "documento": {
+          "scrollWidth": 390,
+          "scrollHeight": 2090,
+          "overflowHorizontal": 0
+        },
+        "tema": "dark",
+        "itens": 3,
+        "subtotaisDosItens": [],
+        "totalProdutos": null,
+        "totalNota": null,
+        "resumo": null,
+        "rotuloResumo": null,
+        "linhaDescontos": null,
+        "linhaFrete": null,
+        "temImposto": false,
+        "temNaN": false,
+        "temTextoPrecoAntigo": true,
+        "rotulosVisiveisPreco": [
+          "Preço (centavos)",
+          "Preço (centavos)",
+          "Preço (centavos)"
+        ],
+        "ariaLiveNoTotal": null,
+        "botoes": {
+          "salvar": {
+            "w": 144,
+            "h": 44
+          },
+          "emitir": {
+            "w": 76,
+            "h": 44
+          }
+        },
+        "inputs": [
+          {
+            "label": "busca-cliente",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-doc",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "av-frete",
+            "h": 40,
+            "w": 324,
+            "visivel": true
+          },
+          {
+            "label": "Buscar produto por nome ou código…",
+            "h": 40,
+            "w": 306,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Qtd.",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Preço (centavos)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          },
+          {
+            "label": "Desconto (%)",
+            "h": 40,
+            "w": 298,
+            "visivel": true
+          }
+        ]
+      },
+      "depoisDeEditarQtdPrimeiroItemPara3": null,
+      "requests": [
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/products?limite=2000",
+        "GET /api/v1/fiscal-invoice-drafts",
+        "GET /api/v1/contacts?search=Cliente%20Exemplo%20Ltda&limit=12"
+      ],
+      "bloqueados": [],
+      "pageErrors": []
+    }
+  ]
+}

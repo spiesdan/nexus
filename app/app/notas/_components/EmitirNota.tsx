@@ -77,6 +77,7 @@ import {
   type ItemDaVendaAvulsa,
   type RascunhoFiscal,
 } from "./rascunho-avulsa";
+import { calcularTotaisDaAvulsa, subtotalDoItemDaAvulsa } from "./total-avulsa";
 
 export { EXTRAS_VAZIOS };
 export type { ExtrasDoFormulario, ItemDaVendaAvulsa };
@@ -911,6 +912,13 @@ export function EmitirNota({
   const payloadPronto = avulsa.itens.length > 0 && avulsa.itens.every(itemDaAvulsaValido);
   const podeEmitirAvulsa =
     modo === "avulsa" && payloadPronto && itensSemNcm.length === 0 && Boolean(configInicial);
+  /**
+   * TOTAIS DERIVADOS (R1–R4): a cada tecla em quantidade/preço/desconto/frete
+   * ou ao retomar um rascunho, o mesmo cálculo da emissão
+   * (`lib/fiscal/emitir-nota.ts:140-142`) aparece na tela, sem salvar nem
+   * chamar API. O rascunho continua sem campo de total (o estado é a verdade).
+   */
+  const totaisDaAvulsa = calcularTotaisDaAvulsa(avulsa.itens, avulsa.frete_cents);
 
   /**
    * A CHAVE NASCE AQUI, não no clique nem no render: quando o formulário fica
@@ -1630,9 +1638,9 @@ export function EmitirNota({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>{t("Preço (centavos)")}</Label>
+                    <Label>{t("Preço unitário (R$)")}</Label>
                     <Input
-                      aria-label={t("Preço (centavos)")}
+                      aria-label={t("Preço unitário (R$)")}
                       type="number"
                       min={0}
                       value={item.preco_cents}
@@ -1675,6 +1683,14 @@ export function EmitirNota({
                       {t("Remover")}
                     </Button>
                   </div>
+                  <div className="flex justify-end border-t border-border/70 pt-2 sm:col-span-6">
+                    <span
+                      data-testid="nfe-item-subtotal"
+                      className="text-sm font-medium text-text tabular-nums"
+                    >
+                      {t("Subtotal:")} {comoMoeda(subtotalDoItemDaAvulsa(item), "BRL")}
+                    </span>
+                  </div>
                 </div>
               ))
             )}
@@ -1698,6 +1714,61 @@ export function EmitirNota({
               {t("Formulário pronto para emitir")}
             </span>
           )}
+          <section
+            aria-labelledby="resumo-da-venda-titulo"
+            data-testid="nfe-resumo-venda"
+            className="space-y-2.5 rounded-lg border border-border bg-surface p-3 sm:p-4"
+          >
+            <h3
+              id="resumo-da-venda-titulo"
+              className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+            >
+              {t("Resumo da venda")}
+            </h3>
+            <dl className="space-y-1.5 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="font-medium text-text">{t("Total dos produtos")}</dt>
+                <dd
+                  data-testid="nfe-total-produtos"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="text-xl font-semibold text-text tabular-nums"
+                >
+                  {comoMoeda(totaisDaAvulsa.totalProdutosCents, "BRL")}
+                </dd>
+              </div>
+              {totaisDaAvulsa.descontosCents > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-xs text-muted-foreground">{t("Descontos nos itens")}</dt>
+                  <dd className="text-xs text-muted-foreground tabular-nums">
+                    {comoMoeda(totaisDaAvulsa.descontosCents, "BRL")}
+                  </dd>
+                </div>
+              )}
+              {totaisDaAvulsa.freteCents > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-sm text-muted-foreground">{t("Frete")}</dt>
+                  <dd className="text-sm text-text tabular-nums">
+                    {comoMoeda(totaisDaAvulsa.freteCents, "BRL")}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2">
+                <dt className="font-medium text-text">{t("Total da nota")}</dt>
+                <dd
+                  data-testid="nfe-total-nota"
+                  className="text-base font-semibold text-text tabular-nums"
+                >
+                  {comoMoeda(totaisDaAvulsa.totalNotaCents, "BRL")}
+                </dd>
+              </div>
+            </dl>
+            {totaisDaAvulsa.descontosCents > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {t("Os descontos de cada item já estão aplicados no Total dos produtos.")}
+              </p>
+            )}
+          </section>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
