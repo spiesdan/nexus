@@ -45,10 +45,24 @@ export function filtrarProdutos(produtos: Produto[], termo: string): Produto[] {
 
 /** Teto de linhas da lista do seletor. Acima disso a tela pede para refinar. */
 export const LIMITE_DA_LISTA = 100;
-
+/** Teto do que a busca remota pede ao servidor — o mesmo da lista exibida. */
+export const LIMITE_DA_BUSCA_REMOTA = 100;
 
 /**
  * Busca de produto (§7–9): nome/SKU/código de barras (EAN), parcial, com debounce.
+ *
+ * ─── O SERVIDOR É A FONTE DO RESULTADO POR PALAVRA-CHAVE ──────────────────
+ *
+ * O lote local da página é limitado e o PostgREST corta cada leitura em 1.000
+ * linhas: numa loja com 1.132 ativos, "verdinha" (posições 1.128–1.130) não
+ * está no pool. Por isso o resultado do termo digitado é o que
+ * `GET /api/v1/products?busca=<termo>&limite=100` devolve, já filtrado no
+ * banco e ranqueado pela mesma régua (`ordenarProdutosDaBusca` /
+ * `buscarComRelaxamento`). A resposta NÃO é re-filtrada nem re-ordenada em
+ * memória — isso poderia esconder um casamento que só o banco viu (marca,
+ * sinônimo de balcão) ou derrubar o topo que o servidor calculou. O pool local
+ * responde na frente enquanto a resposta não chega, quando o servidor falha,
+ * e completa ids que o limite remoto não trouxe.
  *
  * - Código exato (o que o scanner bipa) vai para o topo e é o ÚNICO que o Enter
  *   aceita quando há mais de um resultado: digitar "CAF" e teclar Enter não pode
@@ -89,9 +103,11 @@ export function ProductSearch({
   const [debounced, setDebounced] = React.useState("");
   const [destaque, setDestaque] = React.useState(0);
   // Acima do lote carregado (2.000), o produto existe no banco e não existe na
-  // tela. A busca remota é o que impede "o produto não existe" numa carteira
-  // grande — a lista local continua valendo e responde primeiro.
-  const [remotos, setRemotos] = React.useState<Produto[]>([]);
+  // tela. A busca remota é a FONTE do resultado por palavra-chave: o servidor
+  // filtra no banco antes do limite e devolve ranqueado; o pool local é o
+  // fallback imediato/offline. `termo` diz a qual consulta a resposta pertence
+  // — resposta atrasada de outro termo não pode aparecer na lista atual.
+  const [remoto, setRemoto] = React.useState<{ termo: string; itens: Produto[] } | null>(null);
   const [buscandoRemoto, setBuscandoRemoto] = React.useState(false);
   const [erroRemoto, setErroRemoto] = React.useState(false);
   // Enter com vários candidatos e nenhum código exato: a tela precisa dizer por
@@ -121,7 +137,9 @@ export function ProductSearch({
     const b = debounced.trim();
     if (b.length < 2) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRemotos([]);
+      setRemoto(null);
+      setBuscandoRemoto(false);
+      setErroRemoto(false);
       return;
     }
     let vivo = true;
@@ -130,13 +148,15 @@ export function ProductSearch({
     apiClient
       .get<{ data: Produto[] }>(`/api/v1/products?busca=${encodeURIComponent(b)}&limite=100`)
       .then((r) => {
-        if (vivo) setRemotos(Array.isArray(r.data) ? r.data : []);
+        if (vivo) {
+          setRemoto({ termo: b, itens: Array.isArray(r.data) ? r.data : [] });
+        }
       })
       .catch(() => {
-        // Busca remota é reforço: sem rede, a lista local continua valendo —
-        // mas a tela DIZ que a busca no catálogo inteiro falhou.
+        // Busca remota é a fonte, mas sem rede a lista local continua valendo —
+        // e a tela DIZ que a busca no catálogo inteiro falhou.
         if (vivo) {
-          setRemotos([]);
+          setRemoto(null);
           setErroRemoto(true);
         }
       })
@@ -148,18 +168,36 @@ export function ProductSearch({
     };
   }, [debounced]);
 
-  // O universo pesquisável: o lote que a página carregou (até 2.000) + o que a
-  // busca remota trouxe. Inativo nunca entra no pedido — o endpoint devolve
-  // inativos também (o catálogo os mostra) e a tela de venda não.
-  const universo = React.useMemo(() => {
-    const porId = new Map(produtos.map((p) => [p.id, p]));
-    for (const p of remotos) if (p.ativo !== false) porId.set(p.id, p);
-    return [...porId.values()].filter((p) => p.ativo !== false);
-  }, [produtos, remotos]);
+  // Inativo nunca entra no pedido — o endpoint devolve inativos também (o
+  // catálogo os mostra) e a tela de venda não.
+  const produtosAtivos = React.useMemo(() => produtos.filter((p) => p.ativo !== false), [produtos]);
 
+  // O resultado do servidor já chega ranqueado pela mesma régua local; não se
+  // re-filtra nem se re-ordena em memória. O pool local completa ids ausentes
+  // (fallback enquanto a resposta não chega, erro de rede ou corte remoto).
   const resultados = React.useCallback(
-    (termo: string): Produto[] => filtrarProdutos(universo, termo),
-    [universo],
+    (termo: string): Produto[] => {
+      const chave = termo.trim();
+      const locais = filtrarProdutos(produtosAtivos, termo);
+      if (chave.length < 2 || erroRemoto || remoto === null || remoto.termo !== chave) {
+        return locais;
+      }
+      const vistos = new Set<string>();
+      const combinados: Produto[] = [];
+      for (const p of remoto.itens) {
+        if (p.ativo === false || vistos.has(p.id)) continue;
+        vistos.add(p.id);
+        combinados.push(p);
+      }
+      if (combinados.length === 0) return locais;
+      for (const p of locais) {
+        if (vistos.has(p.id)) continue;
+        vistos.add(p.id);
+        combinados.push(p);
+      }
+      return combinados;
+    },
+    [produtosAtivos, erroRemoto, remoto],
   );
 
   // A lista local é filtrada com o texto ATUAL, não com o debounced: o
@@ -170,7 +208,19 @@ export function ProductSearch({
   // A lista exibida tem teto para não despejar o catálogo inteiro no DOM, mas
   // o teto é DEPOIS da relevância — e a tela diz quando há mais.
   const visiveis = React.useMemo(() => filtrados.slice(0, LIMITE_DA_LISTA), [filtrados]);
-
+  // Aviso de corte: mais de 100 no pool, ou o servidor devolveu o teto remoto
+  // cheio (pode haver mais no banco; a resposta já vem cortada no limite).
+  const listaCortada =
+    filtrados.length > LIMITE_DA_LISTA ||
+    (busca.trim().length >= 2 &&
+      !erroRemoto &&
+      remoto !== null &&
+      remoto.termo === busca.trim() &&
+      remoto.itens.filter((p) => p.ativo !== false).length >= LIMITE_DA_BUSCA_REMOTA);
+  // "Buscando…" cobre também os 150 ms do debounce: sem isso a tela pisca
+  // "Nenhum produto encontrado." antes de a consulta ao servidor começar.
+  const buscandoNoCatalogo =
+    busca.trim().length >= 2 && (buscandoRemoto || debounced.trim() !== busca.trim());
 
   function efetivo(p: Produto): { valor: number; origem: string } {
     if (!tabela) return { valor: p.preco_cents, origem: t("Base") };
@@ -276,8 +326,6 @@ export function ProductSearch({
     }
   }
 
-
-
   return (
     <div className="space-y-1.5">
       <Label htmlFor="busca-produto">{textos.produtos}</Label>
@@ -362,15 +410,15 @@ export function ProductSearch({
           })}
         </ul>
       )}
-      {filtrados.length > LIMITE_DA_LISTA && (
-        <p className="px-1 text-xs text-muted-foreground">
+      {listaCortada && (
+        <p data-testid="produto-busca-cortada" className="px-1 text-xs text-muted-foreground">
           {`${t("Mostrando os")} ${LIMITE_DA_LISTA} ${t("mais relevantes; refine a busca para ver os demais.")}`}
         </p>
       )}
       {/* Busca sem resultado não é catálogo vazio: sem esta linha, o operador
           não distingue "não existe produto com esse termo" de "a lista ainda
           não carregou" — e digita de novo achando que errou. */}
-      {buscandoRemoto && busca.trim() !== "" ? (
+      {buscandoNoCatalogo ? (
         <p className="px-1 text-xs text-muted-foreground">{t("Buscando no catálogo…")}</p>
       ) : null}
       {erroRemoto && busca.trim() !== "" ? (
@@ -378,7 +426,7 @@ export function ProductSearch({
           {t("Não foi possível buscar no catálogo inteiro; mostrando os produtos já carregados.")}
         </p>
       ) : null}
-      {filtrados.length === 0 && busca.trim() !== "" && !buscandoRemoto && (
+      {filtrados.length === 0 && busca.trim() !== "" && !buscandoNoCatalogo && (
         <p
           id="busca-produto-ajuda"
           data-testid="produto-busca-vazia"
@@ -407,4 +455,3 @@ export function ProductSearch({
     </div>
   );
 }
-
