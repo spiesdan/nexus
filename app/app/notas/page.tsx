@@ -117,7 +117,8 @@ export default async function NotasPage({
       .select(
         "serie, proximo_numero, natureza_operacao, cfop_padrao, emitente_documento, ie, crt, logradouro, " +
           "numero_end, bairro, municipio, codigo_municipio, uf, cep, ambiente, provedor, certificado_path, " +
-          "entrada_ativa, frequencia_minutos, manifestacao_automatica",
+          "entrada_ativa, frequencia_minutos, manifestacao_automatica, " +
+          "rtc_modo, rtc_cativsn, rtc_cst, rtc_cclass_trib, rtc_p_ibs_uf, rtc_p_ibs_mun, rtc_p_cbs",
       )
       .eq("organization_id", activeOrg.orgId)
       .maybeSingle(),

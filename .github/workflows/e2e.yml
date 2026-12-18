@@ -416,6 +416,7 @@ jobs:
         j14-lgpd-aprovar-pela-tela.spec.ts
         entrada-do-endereco.spec.ts
         notas-fiscais-modulo.spec.ts
+        rtc-configuracao.spec.ts
       # Cada item aqui tem o motivo MEDIDO, não presumido — e o gate cobra que a
       # lista exista e some com as outras duas.
       #
