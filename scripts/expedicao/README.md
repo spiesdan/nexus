@@ -139,22 +139,44 @@ python3 scripts/expedicao/checagem-google-cargas-browser.py \
   --saida /Users/bill/OpenBot/Shared/nexus-expedicao/check-google
 ```
 
-- **Entrada:** `--entrada-arquivo` JSON (lista, `{destinos: [...]}` ou
-  `{rows: [...]}`) ou JSONL com destinos `carga_id`, `carga_numero`,
-  `shipment_order_id`, `destination_id`, `seq`, `pedido_numero`, `empresa`,
-  `cnpj`, `endereco` (ou `rua`/`logradouro`), `numero`, `bairro`, `cidade`, `uf`,
-  `cep`; opcional `lat`/`lng` (ou `pino_lat`/`pino_lng`) do pino atual.
-- **Consultas:** empresa + cidade/UF e endereço/rua + número + CEP no Google Maps
-  web (`www.google.com/maps/search`, Chromium headless via Playwright, sem API e
-  sem chave); abre a ficha do candidato que casa com o nome da empresa e extrai
-  nome, endereço, coordenadas e URL final.
+- **Entrada:** `--entrada-arquivo` JSON/JSONL/CSV. Aceita o formato real do
+  levantamento da Fase 1
+  (`{cargas:[{carga_id,carga_numero,destinos:[...]}]}`, herdando
+  `carga_id`/`carga_numero` do pai), além de lista, `{destinos:[...]}`,
+  `{rows:[...]}` e JSONL. O CSV aceita cabeçalho ou o layout sem cabeçalho do
+  `levantamento.csv` (25 colunas). Campos: `carga_id`, `carga_numero`,
+  `shipment_order_id`, `destination_id` (ou `destino_id`), `seq`,
+  `pedido_numero` (preservado como veio na entrada; nunca usa `seq`),
+  `empresa` (ou `nome`/`fantasia`/`nome_fantasia`), `cnpj`, `endereco` (ou
+  `rua`/`logradouro`), `numero`, `bairro`, `cidade`, `uf`, `cep`; opcional
+  `lat`/`lng` (ou `latitude`/`longitude`/`pino_lat`/`pino_lng`) do pino atual.
+  Campos extras do levantamento (`fantasia`, `geo_status`, `geo_fonte`,
+  `order_id`, `complemento` etc.) são preservados em `campos_origem` na
+  evidência. Cada arquivo de destino é identificado por
+  `shipment_order_id|destination_id` (não conflaciona pedidos no mesmo
+  destino).
+- **Consultas:** empresa **e fantasia** (quando distintas) + cidade/UF e
+  endereço/rua + número + CEP no Google Maps web
+  (`www.google.com/maps/search`, Chromium headless via Playwright, sem API e
+  sem chave). Se a busca redireciona direto para `/maps/place/`, a própria
+  página vira candidata/ficha a partir do HTML/título/URL final; abre a ficha do
+  candidato que casa com razão social ou fantasia (sem aceitar POI genérico só
+  por palavra de categoria, como "Lavação") e extrai nome real (ignorando
+  título genérico "Google Maps"), endereço completo (inclusive com apóstrofo),
+  coordenadas e URL final.
 - **Saída por carga:** `<saida>/<carga_id>/relatorio.json`, `relatorio.tsv`,
   `evidencias/` (HTML bruto e PNG de cada consulta e da ficha, com data/hora e
   SHA-256 por arquivo, mais o JSON consolidado do destino) e `SHA256SUMS`.
+  `SHA256SUMS` cobre todos os arquivos da pasta (relatórios, evidências e
+  quaisquer artefatos auxiliares, exceto o próprio manifesto).
+- **Rodadas isoladas:** `--rodada raw` (ou `final`) grava em
+  `<saida>/<carga_id>/<rodada>/` com relatório/evidências/manifesto próprios,
+  sem misturar rodadas. `--refazer` reprocessa todos os destinos.
 - **Classificação:** `confirmado | divergente | sem_ficha_google | erro`, sem
   inventar pista; com pino atual informado compara distância com
-  `--tolerancia-m` (default 100 m). `erro` é refeito na próxima execução;
-  `--refazer` reprocessa todos.
+  `--tolerancia-m` (default **1 m**, alinhado à régua QA; divergências de
+  cidade/endereço também registram `distancia_m`). `erro` é refeito na próxima
+  execução.
 - **Somente leitura:** não escreve no banco nem em serviços; não usa `API key`.
   O runner não aplica correções de pino (isso continua com o DevOps, backup
   fresco, transação única e auditoria). Requer Playwright + Chromium no

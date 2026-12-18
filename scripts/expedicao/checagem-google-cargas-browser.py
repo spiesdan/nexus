@@ -6,10 +6,15 @@ destinos exportado em JSON/JSONL. Modo relatorio, somente leitura: NAO grava no
 banco, NAO chama API e NAO usa chave. O unico acesso a rede sao as paginas
 publicas do Google Maps abertas pelo Chromium.
 
-Entrada: --entrada-arquivo JSON/JSONL com destinos contendo carga_id,
-carga_numero, shipment_order_id, destination_id, seq, pedido_numero, empresa,
-cnpj, endereco (ou rua/logradouro), numero, bairro, cidade, uf, cep; opcional
-lat/lng (ou pino_lat/pino_lng) do pino atual.
+Entrada: --entrada-arquivo JSON/JSONL/CSV com destinos. Aceita o formato real
+do levantamento da Fase 1 ({cargas:[{carga_id,carga_numero,destinos:[...]}]}),
+listas, {destinos:[...]}, {rows:[...]} e JSONL; o CSV pode ter cabecalho ou vir
+no layout sem cabecalho do levantamento (25 colunas). Cada destino deve conter
+carga_id (herdado da carga pai quando aninhado), shipment_order_id, destination_id
+(ou destino_id), seq, pedido_numero, empresa (ou nome/fantasia), cnpj, endereco
+(ou rua/logradouro), numero, bairro, cidade, uf, cep; opcional lat/lng (ou
+latitude/longitude/pino_lat/pino_lng) do pino atual. Campos extras do
+levantamento sao preservados na evidencia (campos_origem).
 
 Por destino:
 - consulta o Google Maps web por empresa + cidade/UF e por endereco/rua +
@@ -33,6 +38,7 @@ import asyncio
 import csv
 import hashlib
 import html
+import io
 import json
 import math
 import os
@@ -84,6 +90,35 @@ JS_LINKS_PLACE = """() => Array.from(document.querySelectorAll('a[href*="/maps/p
 }))"""
 
 CARGA_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+# Layout sem cabecalho do levantamento.csv da Fase 1 (25 colunas, nesta ordem).
+CSV_COLUNAS_LEVANTAMENTO = [
+    "carga_id",
+    "carga_numero",
+    "carga_status",
+    "seq",
+    "order_id",
+    "order_status",
+    "shipment_order_id",
+    "destino_id",
+    "contato_id",
+    "nome",
+    "fantasia",
+    "cnpj",
+    "endereco",
+    "numero",
+    "complemento",
+    "bairro",
+    "cidade",
+    "uf",
+    "cep",
+    "geo_status",
+    "geo_fonte",
+    "latitude",
+    "longitude",
+    "geo_em",
+    "google_checks",
+]
 COORD_3D_RE = re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)")
 COORD_AT_RE = re.compile(r"@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
 COORD_HTML_RE = re.compile(
@@ -115,6 +150,33 @@ STOPWORDS_EMPRESA = {
     "LOJA",
     "REDE",
     "GRUPO",
+    "LAVACAO",
+    "LAVAGEM",
+    "LAVA",
+    "BORRACHARIA",
+    "OFICINA",
+    "MECANICA",
+    "ELETRICA",
+    "PNEU",
+    "PNEUS",
+    "PECA",
+    "PECAS",
+    "ACESSORIOS",
+    "AUTOMOTIVA",
+    "CENTER",
+    "MOTO",
+    "MOTOS",
+    "MOTOCICLETAS",
+    "MATERIAIS",
+    "CONSTRUCAO",
+    "MERCADO",
+    "MERCADINHO",
+    "FARMACIA",
+    "PADARIA",
+    "RESTAURANTE",
+    "LANCHONETE",
+    "SALAO",
+    "BARBEARIA",
 }
 
 STOPWORDS_ENDERECO = {
@@ -229,10 +291,41 @@ def validar_carga_id(valor: str, origem: str = "destino") -> str:
     return carga_id
 
 
-def _destino_de_objeto(objeto: Any, origem: str) -> Dict[str, Any]:
+def _preenchido(valor: Any) -> bool:
+    return valor is not None and str(valor).strip() != ""
+
+
+def _destino_de_objeto(
+    objeto: Any,
+    origem: str,
+    carga_pai: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Normaliza aliases do levantamento sem descartar nenhum campo original."""
     if not isinstance(objeto, dict):
         raise ErroDeUso(f"{origem}: destino deve ser um objeto JSON")
     row = dict(objeto)
+    if carga_pai:
+        for campo in ("carga_id", "carga_numero", "carga_status"):
+            if not _preenchido(row.get(campo)) and _preenchido(carga_pai.get(campo)):
+                row[campo] = carga_pai[campo]
+    if not _preenchido(row.get("destination_id")) and _preenchido(row.get("destino_id")):
+        row["destination_id"] = row.get("destino_id")
+    if not _preenchido(row.get("fantasia")) and _preenchido(row.get("nome_fantasia")):
+        row["fantasia"] = row.get("nome_fantasia")
+    if not _preenchido(row.get("empresa")):
+        for alias in ("nome", "fantasia", "nome_fantasia"):
+            if _preenchido(row.get(alias)):
+                row["empresa"] = row.get(alias)
+                break
+    if not _preenchido(row.get("lat")) and _preenchido(row.get("latitude")):
+        row["lat"] = row.get("latitude")
+    if not _preenchido(row.get("lng")) and _preenchido(row.get("longitude")):
+        row["lng"] = row.get("longitude")
+    if not _preenchido(row.get("pedido_numero")):
+        for alias in ("numero_pedido", "order_number", "pedido"):
+            if _preenchido(row.get(alias)):
+                row["pedido_numero"] = row.get(alias)
+                break
     bruto = str(row.get("carga_id") or row.get("shipment_id") or "").strip()
     if not bruto:
         raise ErroDeUso(f"{origem}: destino sem carga_id")
@@ -240,29 +333,99 @@ def _destino_de_objeto(objeto: Any, origem: str) -> Dict[str, Any]:
     return row
 
 
+def _destinos_de_carga(
+    carga: Any, origem: str
+) -> List[Dict[str, Any]]:
+    if not isinstance(carga, dict):
+        raise ErroDeUso(f"{origem}: carga deve ser um objeto JSON")
+    destinos = carga.get("destinos")
+    if destinos is None:
+        raise ErroDeUso(f"{origem}: carga sem destinos")
+    if not isinstance(destinos, list):
+        raise ErroDeUso(f"{origem}: destinos deve ser uma lista")
+    rotulo = origem
+    numero_carga = carga.get("carga_numero")
+    if _preenchido(numero_carga):
+        rotulo = f"{origem} (carga_numero {numero_carga})"
+    linhas: List[Dict[str, Any]] = []
+    for i, item in enumerate(destinos, start=1):
+        linhas.append(
+            _destino_de_objeto(item, f"{rotulo} destino {i}", carga_pai=carga)
+        )
+    return linhas
+
+
 def _extrair_lista_json(dados: Any, origem: str) -> List[Dict[str, Any]]:
     if isinstance(dados, list):
-        itens = dados
-    elif isinstance(dados, dict):
+        return [_destino_de_objeto(item, origem) for item in dados]
+    if isinstance(dados, dict):
+        if "cargas" in dados:
+            cargas = dados.get("cargas")
+            if not isinstance(cargas, list):
+                raise ErroDeUso(f"{origem}: 'cargas' deve ser uma lista")
+            linhas: List[Dict[str, Any]] = []
+            for i, carga in enumerate(cargas, start=1):
+                linhas.extend(_destinos_de_carga(carga, f"{origem} carga {i}"))
+            return linhas
         if isinstance(dados.get("destinos"), list):
-            itens = dados["destinos"]
-        elif isinstance(dados.get("rows"), list):
-            itens = dados["rows"]
-        else:
-            itens = [dados]
-    else:
-        raise ErroDeUso(f"{origem}: esperado JSON com lista de destinos")
-    return [_destino_de_objeto(item, origem) for item in itens]
+            return [
+                _destino_de_objeto(item, origem, carga_pai=dados)
+                for item in dados["destinos"]
+            ]
+        if isinstance(dados.get("rows"), list):
+            return [
+                _destino_de_objeto(item, origem, carga_pai=dados)
+                for item in dados["rows"]
+            ]
+        return [_destino_de_objeto(dados, origem)]
+    raise ErroDeUso(f"{origem}: esperado JSON com lista de destinos")
+
+
+def _carregar_csv(texto: str) -> List[Dict[str, Any]]:
+    """Le CSV do levantamento com cabecalho ou no layout padrao sem cabecalho."""
+    linhas: List[Dict[str, Any]] = []
+    cabecalho: Optional[List[str]] = None
+    conhecidas = set(CSV_COLUNAS_LEVANTAMENTO) | {"carga"}
+    leitor = csv.reader(io.StringIO(texto))
+    try:
+        for campos in leitor:
+            numero = leitor.line_num
+            if not campos or all(not str(c).strip() for c in campos):
+                continue
+            if cabecalho is None:
+                nomes = [str(c).strip().lower() for c in campos]
+                if nomes[0] in conhecidas and len(set(nomes) & conhecidas) >= 2:
+                    cabecalho = [str(c).strip() for c in campos]
+                    continue
+                cabecalho = list(CSV_COLUNAS_LEVANTAMENTO)
+            if len(campos) != len(cabecalho):
+                raise ErroDeUso(
+                    f"CSV linha {numero}: esperado {len(cabecalho)} colunas, "
+                    f"recebido {len(campos)}"
+                )
+            registro = {
+                nome: (valor if str(valor).strip() != "" else None)
+                for nome, valor in zip(cabecalho, campos)
+            }
+            linhas.append(_destino_de_objeto(registro, f"CSV linha {numero}"))
+    except csv.Error as exc:
+        raise ErroDeUso(f"CSV invalido na linha {leitor.line_num}: {exc}")
+    return linhas
 
 
 def carregar_destinos(caminho: Path) -> List[Dict[str, Any]]:
-    """Le JSON (lista, objeto com destinos/rows ou objeto unico) ou JSONL."""
+    """Le JSON (lista, cargas, destinos/rows ou objeto), JSONL ou CSV."""
     try:
         texto = caminho.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise ErroDeUso(f"nao foi possivel ler a entrada: {exc.strerror or exc}")
     if not texto.strip():
-        raise ErroDeUso("entrada vazia: informe destinos em JSON/JSONL")
+        raise ErroDeUso("entrada vazia: informe destinos em JSON/JSONL/CSV")
+    if caminho.suffix.lower() == ".csv":
+        destinos = _carregar_csv(texto)
+        if not destinos:
+            raise ErroDeUso("entrada sem destinos")
+        return destinos
     try:
         dados = json.loads(texto)
     except json.JSONDecodeError:
@@ -275,7 +438,7 @@ def carregar_destinos(caminho: Path) -> List[Dict[str, Any]]:
                 objeto = json.loads(linha)
             except json.JSONDecodeError as exc:
                 raise ErroDeUso(f"JSONL invalido na linha {numero}: {exc.msg}")
-            linhas.append(_destino_de_objeto(objeto, f"linha {numero}"))
+            linhas.extend(_extrair_lista_json(objeto, f"linha {numero}"))
         if not linhas:
             raise ErroDeUso("entrada sem destinos")
         return linhas
@@ -293,9 +456,12 @@ def agrupar_por_carga(rows: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str
 
 
 def chave_destino(row: Dict[str, Any]) -> str:
-    ident = row.get("destination_id") or row.get("shipment_order_id")
-    if ident:
-        return str(ident)
+    shipment = row.get("shipment_order_id")
+    destino = row.get("destination_id")
+    if shipment or destino:
+        if shipment and destino:
+            return f"{shipment}|{destino}"
+        return str(shipment or destino)
     return "|".join(
         (
             str(row.get("seq") or ""),
@@ -379,6 +545,9 @@ def montar_consultas(row: Dict[str, Any]) -> List[str]:
 
     if empresa:
         adicionar(" ".join(p for p in (empresa, cidade, uf) if p))
+        fantasia = normalizar_espacos(row.get("fantasia") or row.get("nome_fantasia"))
+        if fantasia and normalizar(fantasia) != normalizar(empresa):
+            adicionar(" ".join(p for p in (fantasia, cidade, uf) if p))
 
     if rua:
         partes = [rua]
@@ -408,7 +577,11 @@ def montar_url_busca(consulta: str) -> str:
 
 
 def tokens_empresa(empresa: str) -> List[str]:
-    brutos = [t for t in normalizar(empresa).split() if len(t) >= 2]
+    brutos = [
+        t
+        for t in normalizar(empresa).split()
+        if len(t) >= 2 and any(ch.isalpha() for ch in t)
+    ]
     relevantes = [t for t in brutos if len(t) >= 3 and t not in STOPWORDS_EMPRESA]
     if not relevantes:
         relevantes = [t for t in brutos if t not in STOPWORDS_EMPRESA] or brutos
@@ -453,6 +626,28 @@ def empresa_confere(empresa: str, descricao: str) -> float:
     if ratio >= 0.5 or (len(presentes) >= 2 and len(tokens) <= 4):
         return ratio
     return 0.0
+
+
+def aliases_empresa(row: Dict[str, Any]) -> List[str]:
+    """Nomes usados para casar a ficha: razao social e fantasia (sem duplicar)."""
+    aliases: List[str] = []
+    vistos = set()
+    for campo in ("empresa", "nome", "fantasia", "nome_fantasia"):
+        valor = normalizar_espacos(row.get(campo))
+        chave = normalizar(valor)
+        if chave and chave not in vistos:
+            vistos.add(chave)
+            aliases.append(valor)
+    return aliases
+
+
+def empresa_confere_aliases(aliases: Sequence[str], descricao: str) -> float:
+    melhor = 0.0
+    for alias in aliases:
+        ratio = empresa_confere(alias, descricao)
+        if ratio > melhor:
+            melhor = ratio
+    return melhor
 
 
 def cidade_confere(cidade: str, descricao: str) -> bool:
@@ -534,42 +729,103 @@ def normalizar_resultados(links: Any) -> List[Dict[str, Any]]:
     return saida
 
 
+def _atributo_html(tag: str, nome: str) -> Optional[str]:
+    padrao = re.compile(
+        r"""\b%s\s*=\s*(?:"([^"]*)"|'([^']*)')""" % re.escape(nome),
+        flags=re.I,
+    )
+    m = padrao.search(tag)
+    if not m:
+        return None
+    valor = m.group(1) if m.group(1) is not None else m.group(2)
+    return html.unescape(valor)
+
+
+def _nome_generico(valor: str) -> bool:
+    n = normalizar(valor)
+    if not n:
+        return True
+    if n in ("GOOGLE MAPS", "GOOGLE", "MAPS", "GOOGLE MAPS PLATFORM", "GOOGLE MAPS BRASIL"):
+        return True
+    if n.startswith("BEFORE YOU CONTINUE TO GOOGLE MAPS"):
+        return True
+    if n.startswith("ANTES DE CONTINUAR PARA O GOOGLE MAPS"):
+        return True
+    return False
+
+
+def _extrair_nome_h1(html_texto: str) -> str:
+    m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html_texto or "", flags=re.I | re.S)
+    if not m:
+        return ""
+    sem_tags = re.sub(r"<[^>]+>", " ", m.group(1))
+    return normalizar_espacos(html.unescape(sem_tags))
+
+
 def _extrair_titulo_meta(html_texto: str) -> str:
     for tag in re.findall(r"<meta\b[^>]*>", html_texto, flags=re.I):
-        if re.search(
-            r'(?:property|name)=["\'](?:og:title|twitter:title)["\']',
-            tag,
-            flags=re.I,
+        prop = (_atributo_html(tag, "property") or "").lower()
+        name = (_atributo_html(tag, "name") or "").lower()
+        if prop in ("og:title", "twitter:title") or name in (
+            "og:title",
+            "twitter:title",
         ):
-            m = re.search(r'content=["\']([^"\']*)["\']', tag, flags=re.I)
-            if m:
-                return html.unescape(m.group(1))
+            m = _atributo_html(tag, "content")
+            if m and not _nome_generico(_limpar_titulo(m)):
+                return m
     m = re.search(r"<title[^>]*>(.*?)</title>", html_texto, flags=re.I | re.S)
-    return html.unescape(m.group(1)) if m else ""
+    if not m:
+        return ""
+    titulo = html.unescape(m.group(1))
+    return "" if _nome_generico(_limpar_titulo(titulo)) else titulo
 
 
 def _limpar_titulo(titulo: str) -> str:
     limpo = normalizar_espacos(titulo)
     limpo = re.sub(r"\s*[-–|]\s*Google\s+Maps\s*$", "", limpo, flags=re.I)
+    limpo = re.sub(r"\s*[-–|]\s*Google\s*$", "", limpo, flags=re.I)
     return limpo.strip()
 
 
+def _candidato_da_pagina_place(
+    url_final: str, titulo: str, texto: str
+) -> Optional[Dict[str, Any]]:
+    """Quando a busca redireciona direto para /maps/place/, a propria pagina e a ficha."""
+    if "/maps/place/" not in (url_final or ""):
+        return None
+    nome_url = nome_do_href(url_final) or _limpar_titulo(titulo or "")
+    lat, lng = coords_de_texto(url_final)
+    corpo = normalizar_espacos(f"{_limpar_titulo(titulo or '')} {(texto or '')[:1500]}")
+    return {
+        "href": url_final,
+        "nome_url": nome_url,
+        "texto": corpo[:2000],
+        "lat": lat,
+        "lng": lng,
+    }
+
+
 def _extrair_endereco_html(html_texto: str) -> Optional[str]:
-    for tag in re.findall(r"<[^>]*\bdata-item-id=[\"']address[\"'][^>]*>", html_texto, flags=re.I):
-        m = re.search(r'aria-label=["\']([^"\']+)["\']', tag, flags=re.I)
-        if not m:
+    tags = re.findall(r"<[^>]+>", html_texto or "")
+    for tag in tags:
+        item_id = _atributo_html(tag, "data-item-id")
+        if item_id and item_id.strip().lower() == "address":
+            valor = _atributo_html(tag, "aria-label")
+            if valor:
+                valor = re.sub(
+                    r"^\s*(?:Endere[çc]o|Address)\s*:\s*", "", valor, flags=re.I
+                )
+                valor = normalizar_espacos(valor)
+                if valor:
+                    return valor
+    for tag in tags:
+        valor = _atributo_html(tag, "aria-label")
+        if not valor:
             continue
-        valor = html.unescape(m.group(1))
-        valor = re.sub(r"^\s*(?:Endere[çc]o|Address)\s*:\s*", "", valor, flags=re.I)
-        valor = normalizar_espacos(valor)
-        if valor:
-            return valor
-    m = re.search(
-        r'aria-label=["\'](?:Endere[çc]o|Address)\s*:\s*([^"\']+)["\']',
-        html_texto,
-        flags=re.I,
-    )
-    return normalizar_espacos(html.unescape(m.group(1))) if m else None
+        m = re.match(r"^\s*(?:Endere[çc]o|Address)\s*:\s*(.+)$", valor, flags=re.I | re.S)
+        if m:
+            return normalizar_espacos(m.group(1))
+    return None
 
 
 def extrair_ficha(
@@ -591,9 +847,20 @@ def extrair_ficha(
                     lat, lng = lat_c, lng_c
             except ValueError:
                 pass
-    nome = _limpar_titulo(_extrair_titulo_meta(html_seguro) or titulo or "")
+    nome = ""
+    for bruto in (
+        _extrair_nome_h1(html_seguro),
+        _extrair_titulo_meta(html_seguro),
+        titulo,
+    ):
+        limpo = _limpar_titulo(bruto or "")
+        if limpo and not _nome_generico(limpo):
+            nome = limpo
+            break
     if not nome:
-        nome = nome_do_href(href) or nome_do_href(url_final)
+        nome = _limpar_titulo(nome_do_href(href) or nome_do_href(url_final))
+    if not nome or _nome_generico(nome):
+        nome = ""
     return {
         "url_final": url_final or href,
         "titulo": normalizar_espacos(titulo),
@@ -651,9 +918,9 @@ def pino_do_destino(row: Dict[str, Any]) -> Tuple[Optional[float], Optional[floa
 def selecionar_melhor_candidato(
     row: Dict[str, Any], consultas: Sequence[Dict[str, Any]]
 ) -> Optional[Dict[str, Any]]:
-    """Escolhe o lugar do Google que casa com o nome da EMPRESA (nunca POI/cliente)."""
-    empresa = normalizar_espacos(row.get("empresa"))
-    if not empresa:
+    """Escolhe o lugar do Google que casa com a empresa ou fantasia (nunca POI/cliente)."""
+    aliases = aliases_empresa(row)
+    if not aliases:
         return None
     cidade = normalizar_espacos(row.get("cidade"))
     vistos = set()
@@ -668,7 +935,7 @@ def selecionar_melhor_candidato(
             nome_url = str(item.get("nome_url") or nome_do_href(href))
             texto = str(item.get("texto") or "")
             alvo = f"{nome_url} {texto}"
-            ratio = empresa_confere(empresa, alvo)
+            ratio = empresa_confere_aliases(aliases, alvo)
             if ratio <= 0:
                 continue
             addr = endereco_confere(row, alvo)
@@ -768,16 +1035,21 @@ def classificar_resultado(
         candidato.get("nome_url") or ""
     )
     texto_nome = f"{nome_ficha} {ficha.get('texto') or ''}"
-    if empresa_confere(str(row.get("empresa") or ""), texto_nome) <= 0:
+    if empresa_confere_aliases(aliases_empresa(row), texto_nome) <= 0:
         return _resultado_base(
             "erro",
-            "ficha aberta no Google nao confirma o nome da empresa; repetir",
+            "ficha aberta no Google nao confirma o nome da empresa/fantasia; repetir",
         )
 
     endereco_ficha = ficha.get("endereco") or ""
     texto_ficha = " ".join(
         p for p in (endereco_ficha, ficha.get("texto") or "", ficha.get("titulo") or "") if p
     )
+    pino_lat, pino_lng = pino_do_destino(row)
+    lat_google, lng_google = ficha.get("lat"), ficha.get("lng")
+    dist = None
+    if pino_lat is not None and pino_lng is not None:
+        dist = haversine_m(pino_lat, pino_lng, lat_google, lng_google)
     cidade = normalizar_espacos(row.get("cidade"))
     if cidade and not cidade_confere(cidade, texto_ficha):
         return _resultado_com_ficha(
@@ -785,7 +1057,7 @@ def classificar_resultado(
             "ficha do Google em cidade diferente do destino",
             ficha,
             candidato,
-            None,
+            dist,
         )
 
     confere_endereco = endereco_confere(row, texto_ficha)
@@ -795,7 +1067,7 @@ def classificar_resultado(
             "endereco ou numero da ficha do Google nao confere com o destino",
             ficha,
             candidato,
-            None,
+            dist,
         )
     if confere_endereco is None:
         return _resultado_com_ficha(
@@ -803,11 +1075,9 @@ def classificar_resultado(
             "destino sem logradouro para conferir na ficha do Google",
             ficha,
             candidato,
-            None,
+            dist,
         )
 
-    pino_lat, pino_lng = pino_do_destino(row)
-    lat_google, lng_google = ficha.get("lat"), ficha.get("lng")
     if pino_lat is not None and pino_lng is not None:
         if lat_google is None or lng_google is None:
             return _resultado_com_ficha(
@@ -817,7 +1087,6 @@ def classificar_resultado(
                 candidato,
                 None,
             )
-        dist = haversine_m(pino_lat, pino_lng, lat_google, lng_google)
         if dist is None:
             return _resultado_com_ficha(
                 "divergente",
@@ -829,7 +1098,7 @@ def classificar_resultado(
         if dist > tolerancia_m:
             return _resultado_com_ficha(
                 "divergente",
-                f"distancia de {dist:.0f} m acima da tolerancia de {tolerancia_m:.0f} m",
+                f"distancia de {dist:.1f} m acima da tolerancia de {tolerancia_m:g} m",
                 ficha,
                 candidato,
                 dist,
@@ -893,16 +1162,25 @@ async def _consultar_com_retry(
                 raise RuntimeError(str(bruto["erro"]))
             links = bruto.get("links") if "links" in bruto else bruto.get("resultados")
             html_texto = str(bruto.get("html") or "")
+            url_final = str(bruto.get("url_final") or url)
+            titulo = normalizar_espacos(bruto.get("titulo"))
+            texto = normalizar_espacos(bruto.get("texto"))
+            resultados = normalizar_resultados(links)
+            direto = _candidato_da_pagina_place(url_final, titulo, texto)
+            if direto is not None and not any(
+                r.get("href") == direto["href"] for r in resultados
+            ):
+                resultados.insert(0, direto)
             return {
                 "consulta": consulta,
                 "url": url,
-                "url_final": bruto.get("url_final") or url,
-                "titulo": normalizar_espacos(bruto.get("titulo")),
+                "url_final": url_final,
+                "titulo": titulo,
                 "data_hora": ultima_hora,
                 "tentativas": tentativa,
                 "html": html_texto,
                 "png": _png_bytes(bruto.get("png")),
-                "resultados": normalizar_resultados(links),
+                "resultados": resultados,
                 "erro": None,
             }
         except Exception as exc:
@@ -1033,6 +1311,7 @@ def _gravar_evidencia(
         "empresa": normalizar_espacos(row.get("empresa")),
         "cnpj": normalizar_espacos(row.get("cnpj")) or None,
         "endereco": montar_endereco(row),
+        "campos_origem": dict(row),
         "pino_atual": (
             {"lat": pino_lat, "lng": pino_lng}
             if pino_lat is not None or pino_lng is not None
@@ -1081,15 +1360,12 @@ def escrever_tsv(caminho: Path, rows: Sequence[Dict[str, Any]]) -> None:
 
 
 def escrever_sha256sums(carga_dir: Path) -> Path:
-    arquivos: List[str] = []
-    for nome in ("relatorio.json", "relatorio.tsv"):
-        if (carga_dir / nome).is_file():
-            arquivos.append(nome)
-    ev_dir = carga_dir / "evidencias"
-    if ev_dir.exists():
-        for caminho in sorted(ev_dir.rglob("*")):
-            if caminho.is_file():
-                arquivos.append(caminho.relative_to(carga_dir).as_posix())
+    """Cobre todos os artefatos da pasta da carga/rodada, exceto o proprio manifesto."""
+    arquivos = sorted(
+        p.relative_to(carga_dir).as_posix()
+        for p in carga_dir.rglob("*")
+        if p.is_file() and p.name != "SHA256SUMS"
+    )
     linhas = [f"{sha256_file(carga_dir / rel)}  {rel}" for rel in arquivos]
     destino = carga_dir / "SHA256SUMS"
     escrever_atomico(destino, "\n".join(linhas) + ("\n" if linhas else ""))
@@ -1215,8 +1491,11 @@ async def processar_carga(
     pausa_s: float,
     refazer: bool = False,
     agora: Callable[[], str] = agora_iso,
+    rodada: Optional[str] = None,
 ) -> Dict[str, Any]:
     carga_dir = Path(saida_root) / carga_id
+    if rodada:
+        carga_dir = carga_dir / validar_carga_id(rodada, "--rodada")
     carga_dir.mkdir(parents=True, exist_ok=True)
     caminho_json = carga_dir / "relatorio.json"
     caminho_tsv = carga_dir / "relatorio.tsv"
@@ -1329,6 +1608,7 @@ async def executar(
             pausa_s=args.pausa_s,
             refazer=args.refazer,
             agora=agora,
+            rodada=getattr(args, "rodada", None),
         )
         resumos.append(resumo)
         print(
@@ -1450,7 +1730,11 @@ def criar_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--entrada-arquivo",
         required=True,
-        help="JSON/JSONL com destinos (carga_id, carga_numero, shipment_order_id, destination_id, seq, pedido_numero, empresa, cnpj, endereco, numero, bairro, cidade, uf, cep)",
+        help=(
+            "JSON/JSONL/CSV com destinos (aceita {cargas:[{carga_id,carga_numero,"
+            "destinos:[...]}]}, aliases destino_id/nome/latitude/longitude e CSV do "
+            "levantamento com ou sem cabecalho)"
+        ),
     )
     p.add_argument(
         "--saida",
@@ -1460,8 +1744,11 @@ def criar_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tolerancia-m",
         type=float,
-        default=100.0,
-        help="tolerancia de distancia em metros quando o pino atual e informado (default 100)",
+        default=1.0,
+        help=(
+            "tolerancia de distancia em metros quando o pino atual e informado; "
+            "default 1 m, alinhado a regua QA (confirmado <= 1 m)"
+        ),
     )
     p.add_argument(
         "--tentativas",
@@ -1494,6 +1781,14 @@ def criar_parser() -> argparse.ArgumentParser:
         help="espera apos abrir a ficha em ms (default 5500)",
     )
     p.add_argument(
+        "--rodada",
+        default=None,
+        help=(
+            "subpasta propria da rodada dentro de cada carga (ex.: raw ou final); "
+            "isola relatorio/evidencias/SHA256SUMS de rodadas diferentes"
+        ),
+    )
+    p.add_argument(
         "--refazer",
         action="store_true",
         help="reprocessa todos os destinos, mesmo os ja concluidos",
@@ -1510,6 +1805,8 @@ def _validar_args(args: argparse.Namespace) -> None:
         raise ErroDeUso("--pausa-s nao pode ser negativa")
     if args.timeout_ms < 1 or args.espera_ms < 0 or args.espera_ficha_ms < 0:
         raise ErroDeUso("timeouts/esperas invalidos")
+    if args.rodada is not None:
+        validar_carga_id(args.rodada, "--rodada")
 
 
 async def _main_async(args: argparse.Namespace) -> Dict[str, Any]:

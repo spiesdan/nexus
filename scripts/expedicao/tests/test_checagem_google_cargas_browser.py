@@ -91,12 +91,16 @@ def html_ficha(
 
 
 def pagina_busca(
-    links: List[Dict[str, Any]], html: str = "<html>busca</html>"
+    links: List[Dict[str, Any]],
+    html: str = "<html>busca</html>",
+    url_final: str = "https://www.google.com/maps/search/consulta?hl=pt-BR&gl=br",
+    titulo: str = "Google Maps",
+    texto: str = "Resultados da busca",
 ) -> Dict[str, Any]:
     return {
-        "url_final": "https://www.google.com/maps/search/consulta?hl=pt-BR&gl=br",
-        "titulo": "Google Maps",
-        "texto": "Resultados da busca",
+        "url_final": url_final,
+        "titulo": titulo,
+        "texto": texto,
         "html": html,
         "png": b"\x89PNG-busca-exemplo",
         "links": links,
@@ -262,6 +266,222 @@ class EntradaTests(unittest.TestCase):
             with self.assertRaises(mod.ErroDeUso):
                 mod.carregar_destinos(tmp_path / "nao-existe.json")
 
+    def test_pedido_numero_real_e_preservado_sem_cair_para_seq(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            entrada = tmp_path / "destinos.jsonl"
+            row_real = linha_exemplo(pedido_numero="70056")
+            row_alias = linha_exemplo(
+                carga_id=CARGA,
+                shipment_order_id=ORDER_2,
+                destination_id=DEST_2,
+                seq=2,
+                numero_pedido="70057",
+            )
+            row_alias.pop("pedido_numero")
+            row_sem = linha_exemplo(
+                shipment_order_id="99999999-9999-4999-8999-999999999999",
+                destination_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                seq=3,
+            )
+            row_sem.pop("pedido_numero")
+            entrada.write_text(
+                "\n".join(
+                    json.dumps(r) for r in (row_real, row_alias, row_sem)
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            lidos = mod.carregar_destinos(entrada)
+            self.assertEqual(lidos[0]["pedido_numero"], "70056")
+            self.assertEqual(lidos[1]["pedido_numero"], "70057")
+            self.assertIsNone(lidos[2].get("pedido_numero"))
+
+    def test_levantamento_real_cargas_aninhadas_aliases_e_campos_preservados(self) -> None:
+        item_real = {
+            "seq": "1",
+            "order_id": "82629cd3-bfbb-4b26-a08a-de0997ffa193",
+            "order_status": "na_carga",
+            "shipment_order_id": "015113f5-723c-496d-bb37-5fc287d765a9",
+            "destino_id": "7a3d666c-4871-4f61-bf80-a44edaec169f",
+            "contato_id": "241f9b66-4c7f-4420-b1b7-d4d5b602a7a7",
+            "nome": "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA",
+            "fantasia": "MEGA MOTOS",
+            "cnpj": "95815015000467",
+            "endereco": "DEZENOVE DE DEZEMBRO, 360 — CENTRO, Irati/PR, 84500016",
+            "numero": "360",
+            "complemento": None,
+            "bairro": "CENTRO",
+            "cidade": "Irati",
+            "uf": "PR",
+            "cep": "84500016",
+            "geo_status": "aproximado",
+            "geo_fonte": "nominatim:rua",
+            "latitude": "-25.4737529",
+            "longitude": "-50.650648",
+            "geo_em": "2026-12-17 12:24:21.565+00",
+            "google_checks": "0",
+        }
+        levantamento = {
+            "gerado_em": "2026-12-18",
+            "fonte": "producao read-only",
+            "criterio": "shipments.status in ('montando','em_rota')",
+            "cargas": [
+                {
+                    "carga_numero": 89,
+                    "carga_id": "aa1dd382-0f63-4976-9efd-c3e2a391f7a0",
+                    "carga_status": "montando",
+                    "total_pedidos": 21,
+                    "total_destinos_distintos": 20,
+                    "destinos": [item_real],
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            caminho = Path(tmp) / "levantamento.json"
+            caminho.write_text(json.dumps(levantamento), encoding="utf-8")
+            lidos = mod.carregar_destinos(caminho)
+            self.assertEqual(len(lidos), 1)
+            row = lidos[0]
+            self.assertEqual(row["carga_id"], "aa1dd382-0f63-4976-9efd-c3e2a391f7a0")
+            self.assertEqual(row["carga_numero"], 89)
+            self.assertEqual(row["destination_id"], item_real["destino_id"])
+            self.assertEqual(row["empresa"], item_real["nome"])
+            self.assertEqual(mod.pino_do_destino(row), (-25.4737529, -50.650648))
+            # campos originais do levantamento seguem preservados na evidencia
+            for campo, valor in item_real.items():
+                self.assertEqual(row[campo], valor)
+            self.assertEqual(
+                mod.chave_destino(row),
+                f"{item_real['shipment_order_id']}|{item_real['destino_id']}",
+            )
+            outro_pedido = dict(row, shipment_order_id="outro-shipment-id")
+            self.assertNotEqual(
+                mod.chave_destino(row), mod.chave_destino(outro_pedido)
+            )
+            consultas = mod.montar_consultas(row)
+            self.assertIn(
+                "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA Irati PR",
+                consultas,
+            )
+            self.assertIn("MEGA MOTOS Irati PR", consultas)
+            self.assertTrue(
+                any(
+                    "DEZENOVE DE DEZEMBRO" in q and "360" in q and "84500016" in q
+                    for q in consultas
+                ),
+                consultas,
+            )
+            self.assertFalse(any("95815015000467" in q for q in consultas))
+
+    def test_levantamento_csv_com_e_sem_cabecalho(self) -> None:
+        item = {
+            "carga_id": "aa1dd382-0f63-4976-9efd-c3e2a391f7a0",
+            "carga_numero": "89",
+            "carga_status": "montando",
+            "seq": "1",
+            "order_id": "82629cd3-bfbb-4b26-a08a-de0997ffa193",
+            "order_status": "na_carga",
+            "shipment_order_id": "015113f5-723c-496d-bb37-5fc287d765a9",
+            "destino_id": "7a3d666c-4871-4f61-bf80-a44edaec169f",
+            "contato_id": "241f9b66-4c7f-4420-b1b7-d4d5b602a7a7",
+            "nome": "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA",
+            "fantasia": "MEGA MOTOS",
+            "cnpj": "95815015000467",
+            "endereco": "DEZENOVE DE DEZEMBRO, 360 — CENTRO, Irati/PR, 84500016",
+            "numero": "360",
+            "complemento": "",
+            "bairro": "CENTRO",
+            "cidade": "Irati",
+            "uf": "PR",
+            "cep": "84500016",
+            "geo_status": "aproximado",
+            "geo_fonte": "nominatim:rua",
+            "latitude": "-25.4737529",
+            "longitude": "-50.650648",
+            "geo_em": "2026-12-17 12:24:21.565+00",
+            "google_checks": "0",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sem_header = tmp_path / "levantamento.csv"
+            with sem_header.open("w", encoding="utf-8", newline="") as f:
+                escritor = csv.writer(f)
+                escritor.writerow([item[c] for c in mod.CSV_COLUNAS_LEVANTAMENTO])
+            row = mod.carregar_destinos(sem_header)[0]
+            self.assertEqual(row["carga_id"], item["carga_id"])
+            self.assertEqual(row["destination_id"], item["destino_id"])
+            self.assertEqual(row["empresa"], item["nome"])
+            self.assertEqual(row["fantasia"], "MEGA MOTOS")
+            self.assertIsNone(row["complemento"])
+            self.assertEqual(mod.pino_do_destino(row), (-25.4737529, -50.650648))
+
+            com_header = tmp_path / "levantamento-header.csv"
+            with com_header.open("w", encoding="utf-8", newline="") as f:
+                escritor = csv.DictWriter(
+                    f,
+                    fieldnames=[
+                        "carga_id",
+                        "carga_numero",
+                        "shipment_order_id",
+                        "destino_id",
+                        "seq",
+                        "nome",
+                        "nome_fantasia",
+                        "endereco",
+                        "numero",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "cep",
+                        "latitude",
+                        "longitude",
+                    ],
+                )
+                escritor.writeheader()
+                escritor.writerow(
+                    {
+                        "carga_id": item["carga_id"],
+                        "carga_numero": item["carga_numero"],
+                        "shipment_order_id": item["shipment_order_id"],
+                        "destino_id": item["destino_id"],
+                        "seq": item["seq"],
+                        "nome": item["nome"],
+                        "nome_fantasia": "MEGA MOTOS",
+                        "endereco": item["endereco"],
+                        "numero": item["numero"],
+                        "bairro": item["bairro"],
+                        "cidade": item["cidade"],
+                        "uf": item["uf"],
+                        "cep": item["cep"],
+                        "latitude": item["latitude"],
+                        "longitude": item["longitude"],
+                    }
+                )
+            row_h = mod.carregar_destinos(com_header)[0]
+            self.assertEqual(row_h["destination_id"], item["destino_id"])
+            self.assertEqual(row_h["empresa"], item["nome"])
+            self.assertEqual(row_h["fantasia"], "MEGA MOTOS")
+            self.assertEqual(mod.pino_do_destino(row_h), (-25.4737529, -50.650648))
+
+            vazio = tmp_path / "vazio.csv"
+            vazio.write_text("", encoding="utf-8")
+            with self.assertRaises(mod.ErroDeUso):
+                mod.carregar_destinos(vazio)
+
+            quebrado = tmp_path / "quebrado.csv"
+            quebrado.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
+            with self.assertRaises(mod.ErroDeUso):
+                mod.carregar_destinos(quebrado)
+
+            sem_carga = tmp_path / "sem-carga.csv"
+            linha = [item[c] for c in mod.CSV_COLUNAS_LEVANTAMENTO]
+            linha[0] = ""
+            with sem_carga.open("w", encoding="utf-8", newline="") as f:
+                csv.writer(f).writerow(linha)
+            with self.assertRaises(mod.ErroDeUso):
+                mod.carregar_destinos(sem_carga)
+
 
 class ConsultasTests(unittest.TestCase):
     def test_montar_consultas_empresa_cidade_e_rua_numero_cep(self) -> None:
@@ -391,6 +611,47 @@ class ExtracaoTests(unittest.TestCase):
         self.assertEqual(fallback["nome"], "OFICINA EXEMPLO PECAS LTDA")
         self.assertIsNone(fallback["lat"])
 
+    def test_extrair_ficha_ignora_titulo_generico_e_preserva_endereco_com_apostrofo(self) -> None:
+        html_real = (
+            "<html><head><title>Lavação - Google Maps</title>"
+            '<meta content="Google Maps" property="og:title">'
+            "</head><body>"
+            '<h1 class="DUwDvf lfPIob">Lavação<span class="G0bp3e"></span></h1>'
+            '<button class="CsEnBe" '
+            'aria-label="Endereço: R. Alinor Vieira Corte, 180 - Campo d\'Água Verde, Canoinhas - SC, 89466-314 " '
+            'data-item-id="address" data-tooltip="Copiar endereço">'
+            "<div>R. Alinor Vieira Corte, 180 - Campo d'Água Verde, "
+            "Canoinhas - SC, 89466-314</div></button>"
+            "</body></html>"
+        )
+        url = (
+            "https://www.google.com/maps/place/Lava%C3%A7%C3%A3o/"
+            "@-26.1853567,-50.3803405,17z/data=!3d-26.1853567!4d-50.3803405"
+        )
+        ficha = mod.extrair_ficha(
+            html_real,
+            url,
+            "Lavação - Google Maps",
+            "Lavação R. Alinor Vieira Corte, 180",
+            "",
+        )
+        self.assertEqual(ficha["nome"], "Lavação")
+        self.assertEqual(
+            ficha["endereco"],
+            "R. Alinor Vieira Corte, 180 - Campo d'Água Verde, Canoinhas - SC, 89466-314",
+        )
+        self.assertEqual((ficha["lat"], ficha["lng"]), (-26.1853567, -50.3803405))
+        self.assertEqual(ficha["url_final"], url)
+        generico = mod.extrair_ficha(
+            "<html><head><title>Google Maps</title>"
+            '<meta content="Google Maps" property="og:title"></head><body></body></html>',
+            "https://www.google.com/maps/place/Google+Maps/",
+            "Google Maps",
+            "Google Maps",
+            HREF_OK,
+        )
+        self.assertEqual(generico["nome"], "OFICINA EXEMPLO PECAS LTDA")
+
 
 class ClassificacaoTests(unittest.TestCase):
     def _consultas(self) -> List[Dict[str, Any]]:
@@ -416,6 +677,109 @@ class ClassificacaoTests(unittest.TestCase):
         }
         base.update(extra)
         return base
+
+    def test_default_tolerancia_e_1m_e_limite(self) -> None:
+        args = mod.criar_parser().parse_args(
+            ["--entrada-arquivo", "entrada.json", "--saida", "saida"]
+        )
+        self.assertEqual(args.tolerancia_m, 1.0)
+        consultas = self._consultas()
+        candidato = mod.selecionar_melhor_candidato(linha_exemplo(), consultas)
+        perto = mod.classificar_resultado(
+            linha_exemplo(lat=-25.100001, lng=-50.200001),
+            consultas,
+            candidato,
+            self._ficha(),
+            None,
+            1.0,
+        )
+        self.assertEqual(perto["resultado"], "confirmado")
+        self.assertIsNotNone(perto["distancia_m"])
+        self.assertLessEqual(perto["distancia_m"], 1.0)
+        longe = mod.classificar_resultado(
+            linha_exemplo(lat=-25.10005, lng=-50.20005),
+            consultas,
+            candidato,
+            self._ficha(),
+            None,
+            1.0,
+        )
+        self.assertEqual(longe["resultado"], "divergente")
+        self.assertGreater(longe["distancia_m"], 1.0)
+        self.assertIn("distancia", longe["motivo"])
+
+    def test_poi_generico_nao_casa_so_por_palavra_de_categoria(self) -> None:
+        href_lavacao = (
+            "https://www.google.com/maps/place/Lava%C3%A7%C3%A3o/"
+            "data=!4m7!3m6!1s0x0:0x0!8m2!3d-26.1853567!4d-50.3803405"
+        )
+        consultas_lavacao = [
+            {
+                "consulta": "x",
+                "erro": None,
+                "resultados": mod.normalizar_resultados(
+                    [{"href": href_lavacao, "texto": "Lavação"}]
+                ),
+            }
+        ]
+        row = linha_exemplo(
+            empresa="MARCEL LAVAÇÃO",
+            endereco="AV SENADOR IVO DE AQUINO, 1018",
+            numero="1018",
+            bairro="INDUSTRIAL I",
+            cidade="Canoinhas",
+            uf="SC",
+            cep="89460000",
+        )
+        self.assertIsNone(mod.selecionar_melhor_candidato(row, consultas_lavacao))
+
+        href_perpetuo = (
+            "https://www.google.com/maps/place/Borracharia+e+Lava%C3%A7%C3%A3o+Perp%C3%A9tuo+Socorro/"
+            "data=!4m7!3m6!1s0x0:0x0!8m2!3d-26.1665989!4d-50.4139423"
+        )
+        consultas_perpetuo = [
+            {
+                "consulta": "LAVAÇÃO PERPETUO SOCORRO CANOINHAS SC",
+                "erro": None,
+                "resultados": mod.normalizar_resultados(
+                    [
+                        {
+                            "href": href_perpetuo,
+                            "texto": "Borracharia e Lavação Perpétuo Socorro",
+                        }
+                    ]
+                ),
+            }
+        ]
+        row_fantasia = linha_exemplo(
+            empresa="MARCEL LAVAÇÃO",
+            fantasia="LAVAÇÃO PERPETUO SOCORRO",
+            endereco="AV SENADOR IVO DE AQUINO, 1018",
+            numero="1018",
+            bairro="INDUSTRIAL I",
+            cidade="Canoinhas",
+            uf="SC",
+            cep="89460000",
+            lat=-26.1755121,
+            lng=-50.3949592,
+        )
+        candidato = mod.selecionar_melhor_candidato(row_fantasia, consultas_perpetuo)
+        self.assertIsNotNone(candidato)
+        ficha_perpetuo = self._ficha(
+            nome="Borracharia e Lavação Perpétuo Socorro",
+            endereco="Av. Sen. Ivo D'Aquino, 1 - Industrial I, Canoinhas/SC, 89460-000",
+            texto="Borracharia e Lavação Perpétuo Socorro Av. Sen. Ivo D'Aquino, 1 - Industrial I, Canoinhas",
+        )
+        resultado = mod.classificar_resultado(
+            row_fantasia, consultas_perpetuo, candidato, ficha_perpetuo, None, 1.0
+        )
+        self.assertEqual(resultado["resultado"], "divergente")
+        self.assertIn("endereco", resultado["motivo"])
+        self.assertEqual(
+            resultado["nome_local"], "Borracharia e Lavação Perpétuo Socorro"
+        )
+        self.assertIsNotNone(resultado["distancia_m"])
+        self.assertGreater(resultado["distancia_m"], 1000.0)
 
     def test_confirmado_com_e_sem_pino(self) -> None:
         row = linha_exemplo()
@@ -559,6 +923,293 @@ class ClassificacaoTests(unittest.TestCase):
 
 
 class ExecucaoTests(unittest.TestCase):
+    def test_carga89_real_processa_sem_erro_de_schema(self) -> None:
+        item_real = {
+            "seq": "1",
+            "order_id": "82629cd3-bfbb-4b26-a08a-de0997ffa193",
+            "order_status": "na_carga",
+            "shipment_order_id": "015113f5-723c-496d-bb37-5fc287d765a9",
+            "destino_id": "7a3d666c-4871-4f61-bf80-a44edaec169f",
+            "contato_id": "241f9b66-4c7f-4420-b1b7-d4d5b602a7a7",
+            "nome": "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA",
+            "fantasia": "MEGA MOTOS",
+            "cnpj": "95815015000467",
+            "endereco": "DEZENOVE DE DEZEMBRO, 360 — CENTRO, Irati/PR, 84500016",
+            "numero": "360",
+            "complemento": None,
+            "bairro": "CENTRO",
+            "cidade": "Irati",
+            "uf": "PR",
+            "cep": "84500016",
+            "geo_status": "aproximado",
+            "geo_fonte": "nominatim:rua",
+            "latitude": "-25.4737529",
+            "longitude": "-50.650648",
+            "geo_em": "2026-12-17 12:24:21.565+00",
+            "google_checks": "0",
+        }
+        levantamento = {
+            "cargas": [
+                {
+                    "carga_numero": 89,
+                    "carga_id": "aa1dd382-0f63-4976-9efd-c3e2a391f7a0",
+                    "destinos": [item_real],
+                }
+            ]
+        }
+        href = (
+            "https://www.google.com/maps/place/MEGA+MOTOS+COMERCIO+IMPORTACAO+E+EXPORTACAO+LTDA/"
+            "data=!4m7!3m6!1s0x0:0x0!8m2!3d-25.4737529!4d-50.650648"
+        )
+        ficha_html = html_ficha(
+            "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA",
+            "Rua Dezenove de Dezembro, 360 - Centro, Irati - PR, 84500-000",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            entrada = tmp_path / "levantamento.json"
+            entrada.write_text(json.dumps(levantamento), encoding="utf-8")
+            saida = tmp_path / "saida"
+            row = mod.carregar_destinos(entrada)[0]
+            buscas: Dict[str, Any] = {}
+            for q in mod.montar_consultas(row):
+                buscas[mod.montar_url_busca(q)] = pagina_busca(
+                    [{"href": href, "texto": row["nome"]}]
+                )
+            driver = NavegadorFalso(
+                buscas=buscas,
+                fichas={
+                    href: pagina_ficha(
+                        url_final=(
+                            "https://www.google.com/maps/place/MEGA+MOTOS+COMERCIO+IMPORTACAO+E+EXPORTACAO+LTDA/"
+                            "@-25.4737529,-50.650648,17z/data=!3d-25.4737529!4d-50.650648"
+                        ),
+                        html=ficha_html,
+                        titulo="MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA - Google Maps",
+                        texto=(
+                            "MEGA MOTOS COMERCIO IMPORTACAO E EXPORTACAO LTDA "
+                            "Rua Dezenove de Dezembro, 360 - Centro, Irati - PR"
+                        ),
+                    )
+                },
+            )
+            resumo = rodar(args_de(entrada, saida), driver)
+            self.assertEqual(
+                resumo["cargas"][0]["por_resultado"],
+                {"confirmado": 1, "divergente": 0, "sem_ficha_google": 0, "erro": 0},
+            )
+            relatorio = json.loads(
+                (saida / "aa1dd382-0f63-4976-9efd-c3e2a391f7a0" / "relatorio.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            destino = relatorio["destinos"][0]
+            self.assertEqual(destino["resultado"], "confirmado")
+            self.assertEqual(destino["carga_numero"], 89)
+            self.assertEqual(destino["destination_id"], item_real["destino_id"])
+            self.assertEqual(destino["empresa"], item_real["nome"])
+            self.assertEqual(destino["nome_local"], item_real["nome"])
+            self.assertEqual(destino["distancia_m"], 0.0)
+            self.assertIsNone(destino["pedido_numero"])
+            evidencia = json.loads(
+                (
+                    saida
+                    / "aa1dd382-0f63-4976-9efd-c3e2a391f7a0"
+                    / destino["evidencia_path"]
+                ).read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                evidencia["pino_atual"], {"lat": -25.4737529, "lng": -50.650648}
+            )
+            self.assertEqual(evidencia["campos_origem"]["geo_status"], "aproximado")
+            self.assertEqual(evidencia["campos_origem"]["destino_id"], item_real["destino_id"])
+            self.assertTrue(driver.urls_consultadas)
+            self.assertEqual(driver.hrefs_abertos, [href])
+
+    def test_redirect_direto_e_match_por_fantasia(self) -> None:
+        place_fermaq = (
+            "https://www.google.com/maps/place/Fermaq/"
+            "@-26.1813887,-50.3848983,17z/data=!3d-26.1813887!4d-50.3848983"
+        )
+        place_doces = (
+            "https://www.google.com/maps/place/Doces+%26+Fricotes/"
+            "data=!4m7!3m6!1s0x0:0x0!8m2!3d-26.1777563!4d-50.3918144"
+        )
+        row_nk = linha_exemplo(
+            shipment_order_id=ORDER_1,
+            destination_id=DEST_1,
+            seq=2,
+            pedido_numero="70056",
+            empresa="NK FERRAGENS LTDA",
+            fantasia="FERMAQ",
+            endereco="Rua Paul Harris, 346",
+            numero="346",
+            bairro="Centro",
+            cidade="Canoinhas",
+            uf="SC",
+            cep="89460000",
+        )
+        row_mjh = linha_exemplo(
+            shipment_order_id=ORDER_2,
+            destination_id=DEST_2,
+            seq=3,
+            pedido_numero="70057",
+            empresa="M.J.H. BACH LTDA",
+            fantasia="DOCES E FRICOTES",
+            endereco="Rua XV de Novembro, 500",
+            numero="500",
+            bairro="Centro",
+            cidade="Canoinhas",
+            uf="SC",
+            cep="89460000",
+        )
+        ficha_fermaq_html = html_ficha(
+            "Fermaq", "Rua Paul Harris, 346 - Centro, Canoinhas - SC, 89460-000"
+        )
+        texto_fermaq = "Fermaq Rua Paul Harris, 346 - Centro, Canoinhas - SC"
+        ficha_doces_html = html_ficha(
+            "Doces & Fricotes",
+            "Rua XV de Novembro, 500 - Centro, Canoinhas - SC, 89460-000",
+        )
+        texto_doces = "Doces & Fricotes Rua XV de Novembro, 500 - Centro, Canoinhas - SC"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            entrada = tmp_path / "destinos.jsonl"
+            entrada.write_text(
+                json.dumps(row_nk) + "\n" + json.dumps(row_mjh) + "\n",
+                encoding="utf-8",
+            )
+            saida = tmp_path / "saida"
+            buscas: Dict[str, Any] = {}
+            for q in mod.montar_consultas(row_nk):
+                buscas[mod.montar_url_busca(q)] = pagina_busca(
+                    [],
+                    html=ficha_fermaq_html,
+                    url_final=place_fermaq,
+                    titulo="Fermaq - Google Maps",
+                    texto=texto_fermaq,
+                )
+            for q in mod.montar_consultas(row_mjh):
+                buscas[mod.montar_url_busca(q)] = pagina_busca(
+                    [{"href": place_doces, "texto": "Doces & Fricotes"}],
+                    html="<html>busca doces</html>",
+                )
+            driver = NavegadorFalso(
+                buscas=buscas,
+                fichas={
+                    place_fermaq: pagina_ficha(
+                        url_final=place_fermaq,
+                        html=ficha_fermaq_html,
+                        titulo="Fermaq - Google Maps",
+                        texto=texto_fermaq,
+                    ),
+                    place_doces: pagina_ficha(
+                        url_final=place_doces,
+                        html=ficha_doces_html,
+                        titulo="Doces & Fricotes - Google Maps",
+                        texto=texto_doces,
+                    ),
+                },
+            )
+            self.assertIn("FERMAQ Canoinhas SC", mod.montar_consultas(row_nk))
+            self.assertIn("DOCES E FRICOTES Canoinhas SC", mod.montar_consultas(row_mjh))
+            resumo = rodar(args_de(entrada, saida), driver)
+            self.assertEqual(
+                resumo["cargas"][0]["por_resultado"],
+                {"confirmado": 2, "divergente": 0, "sem_ficha_google": 0, "erro": 0},
+            )
+            relatorio = json.loads(
+                (saida / CARGA / "relatorio.json").read_text(encoding="utf-8")
+            )
+            nk, mjh = relatorio["destinos"]
+            self.assertEqual(nk["resultado"], "confirmado")
+            self.assertEqual(nk["nome_local"], "Fermaq")
+            self.assertEqual(nk["url_final"], place_fermaq)
+            self.assertEqual(nk["pedido_numero"], "70056")
+            self.assertEqual(
+                nk["endereco_local"],
+                "Rua Paul Harris, 346 - Centro, Canoinhas - SC, 89460-000",
+            )
+            self.assertEqual(mjh["resultado"], "confirmado")
+            self.assertEqual(mjh["nome_local"], "Doces & Fricotes")
+            self.assertEqual(mjh["pedido_numero"], "70057")
+            self.assertEqual(
+                mjh["endereco_local"],
+                "Rua XV de Novembro, 500 - Centro, Canoinhas - SC, 89460-000",
+            )
+            ev_nk = json.loads(
+                (saida / CARGA / nk["evidencia_path"]).read_text(encoding="utf-8")
+            )
+            self.assertIn(
+                "Fermaq",
+                [r["nome_url"] for r in ev_nk["consultas"][0]["resultados"]],
+            )
+            self.assertEqual(ev_nk["campos_origem"]["fantasia"], "FERMAQ")
+            self.assertTrue(all("key=" not in u.lower() for u in driver.urls_consultadas))
+
+    def test_rodada_e_sha256sums_cobre_todos_os_arquivos_da_pasta(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            saida = tmp_path / "saida"
+            row = linha_exemplo()
+            entrada = tmp_path / "destinos.json"
+            entrada.write_text(json.dumps([row]), encoding="utf-8")
+            buscas: Dict[str, Any] = {}
+            for q in mod.montar_consultas(row):
+                buscas[mod.montar_url_busca(q)] = pagina_busca(
+                    [{"href": HREF_OK, "texto": "OFICINA EXEMPLO PECAS LTDA"}]
+                )
+            driver = NavegadorFalso(
+                buscas=buscas, fichas={HREF_OK: pagina_ficha()}
+            )
+            rodada_dir = saida / CARGA / "raw"
+            (rodada_dir / "receita").mkdir(parents=True)
+            (rodada_dir / "RUN-INFO.json").write_text(
+                '{"rodada":"raw"}\n', encoding="utf-8"
+            )
+            (rodada_dir / "receita" / "index.json").write_text(
+                "{}\n", encoding="utf-8"
+            )
+            resumo = rodar(args_de(entrada, saida, rodada="raw"), driver)
+            self.assertEqual(resumo["cargas"][0]["por_resultado"]["confirmado"], 1)
+            self.assertTrue((rodada_dir / "relatorio.json").is_file())
+            self.assertTrue((rodada_dir / "relatorio.tsv").is_file())
+            self.assertTrue((rodada_dir / "SHA256SUMS").is_file())
+            self.assertFalse((saida / CARGA / "relatorio.json").exists())
+            linhas = (rodada_dir / "SHA256SUMS").read_text(encoding="utf-8").strip().splitlines()
+            caminhos = {}
+            for linha in linhas:
+                digest, rel = linha.split("  ", 1)
+                caminhos[rel] = digest
+                self.assertEqual(
+                    digest, hashlib.sha256((rodada_dir / rel).read_bytes()).hexdigest()
+                )
+            self.assertIn("relatorio.json", caminhos)
+            self.assertIn("relatorio.tsv", caminhos)
+            self.assertIn("RUN-INFO.json", caminhos)
+            self.assertIn("receita/index.json", caminhos)
+            self.assertNotIn("SHA256SUMS", caminhos)
+            self.assertTrue(any(c.startswith("evidencias/") for c in caminhos))
+            esperados = {
+                p.relative_to(rodada_dir).as_posix()
+                for p in rodada_dir.rglob("*")
+                if p.is_file() and p.name != "SHA256SUMS"
+            }
+            self.assertEqual(set(caminhos), esperados)
+            with self.assertRaises(mod.ErroDeUso):
+                mod._validar_args(
+                    mod.criar_parser().parse_args(
+                        [
+                            "--entrada-arquivo",
+                            str(entrada),
+                            "--saida",
+                            str(saida),
+                            "--rodada",
+                            "../fora",
+                        ]
+                    )
+                )
+
     def test_executar_gera_relatorio_tsv_evidencias_e_sha256sums(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
