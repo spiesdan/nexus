@@ -56,16 +56,23 @@ test("cliente 360: recorrência por dia e histórico de 5 por página", async ({
       }),
     );
   }
-  // 4 no dia A, 3 no dia B → 2 dias distintos, mediana 19 dias.
+  // 4 no dia A (40 dias atrás), 3 no dia B (21 dias atrás) → 2 dias
+  // distintos, mediana 19 dias. A última compra fica recente (21 dias,
+  // atraso ~2 < 8 do "Mercado E2E Recompra") para este contato não subir
+  // para o topo da lista do radar, que ordena atrasadas por atraso desc.
+  // O âncora é um só para as duas datas não cruzarem a meia-noite entre si.
+  const agora = Date.now();
+  const isoDeDiasAtras = (dias: number) =>
+    new Date(agora - dias * 24 * 60 * 60 * 1000).toISOString();
   const diaA = pedidos.slice(0, 4).map((p) => p.id);
   const diaB = pedidos.slice(4).map((p) => p.id);
   await admin
     .from("commercial_orders")
-    .update({ created_at: "2026-11-01T10:00:00Z" })
+    .update({ created_at: isoDeDiasAtras(40) })
     .in("id", diaA);
   await admin
     .from("commercial_orders")
-    .update({ created_at: "2026-11-20T10:00:00Z" })
+    .update({ created_at: isoDeDiasAtras(21) })
     .in("id", diaB);
 
   const rascunho = await semearPedido(page, `Rascunho B ${sufixo}`, {
