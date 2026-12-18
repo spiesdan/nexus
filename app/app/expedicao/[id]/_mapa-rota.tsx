@@ -154,6 +154,7 @@ export function MapaRota({
   esticar = false,
   paddingDoEnquadramento,
   recentralizarNonce = 0,
+  focoDeRua = null,
   maxZoomDoEnquadramento = 14,
   semLegenda = false,
 }: {
@@ -214,6 +215,8 @@ export function MapaRota({
   paddingDoEnquadramento?: { top: number; bottom: number; left: number; right: number };
   /** Muda para pedir "Ver rota inteira": limpa o arrasto e reenquadra os alvos. */
   recentralizarNonce?: number;
+  /** "Ver ruas": foco de câmera em um ponto, em zoom de rua (≥16), sem OSRM. */
+  focoDeRua?: { nonce: number; lat: number; lng: number } | null;
   /** Teto de zoom no fitBounds (cabine: 14 para mostrar a rota inteira). */
   maxZoomDoEnquadramento?: number;
   /** Cabine: sem legenda interna < 12px (o roteiro/lista é a fonte textual). */
@@ -315,6 +318,8 @@ export function MapaRota({
   const refAgrupando = React.useRef<boolean | null>(null);
   /** Foco pedido antes de o mapa existir (lista clicada no primeiro paint). */
   const refFocoPendente = React.useRef<string | null>(null);
+  /** "Ver ruas" pedido antes de o mapa existir: aplica no `load`. */
+  const refFocoDeRuaPendente = React.useRef<{ lat: number; lng: number } | null>(null);
 
   // O CSS do pulso é do marcador HTML: entra uma vez, no cliente.
   React.useEffect(() => {
@@ -796,14 +801,27 @@ export function MapaRota({
       `|p:${pad.top},${pad.bottom},${pad.left},${pad.right}|z:${maxZoomFit}`;
     const mudouOAlvo = assinatura !== refAssinaturaDoEnquadramento.current;
     refAssinaturaDoEnquadramento.current = assinatura;
+    const reduzirMovimento =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     if (seguindo && mot) {
-      m.easeTo({ center: [mot.lng, mot.lat], zoom: Math.max(m.getZoom(), 15) });
+      m.easeTo({
+        center: [mot.lng, mot.lat],
+        zoom: Math.max(m.getZoom(), 16),
+        ...(reduzirMovimento ? { duration: 0 } : {}),
+      });
     } else if (!refArrastou.current && mudouOAlvo) {
       // Só reenquadra quando o ALVO mudou. Selecionar uma parada ou filtrar a
       // legenda redesenha (para o pino vir à frente) e não pode puxar o mapa
       // de volta para a rota inteira.
       const caixa = limitesDe(todos);
-      if (caixa) m.fitBounds(caixa, { padding: pad, maxZoom: maxZoomFit });
+      if (caixa) {
+        m.fitBounds(caixa, {
+          padding: pad,
+          maxZoom: maxZoomFit,
+          ...(reduzirMovimento ? { duration: 0 } : {}),
+        });
+      }
     }
   }
 
@@ -884,6 +902,16 @@ export function MapaRota({
         if (pendente) {
           refFocoPendente.current = null;
           focarNaParada(pendente);
+        }
+        const ruaPendente = refFocoDeRuaPendente.current;
+        if (ruaPendente) {
+          refFocoDeRuaPendente.current = null;
+          refArrastou.current = true;
+          mapa.jumpTo({
+            center: [ruaPendente.lng, ruaPendente.lat],
+            zoom: Math.max(mapa.getZoom(), 16),
+          });
+          publicarCamera(mapa);
         }
       });
       // Agrupamento muda com o zoom: abaixo de 11 as células são recalculadas,
@@ -1013,6 +1041,30 @@ export function MapaRota({
     const m = refMapa.current;
     if (m) refRedesenhar.current(m);
   }, [recentralizarNonce]);
+
+  // "Ver ruas": foco de câmera no ponto pedido em zoom de rua ≥16. Não
+  // recria o mapa, não altera camadas, não chama o OSRM. Marca arrasto manual
+  // para o próximo redesenho não puxar a câmera para a rota inteira.
+  React.useEffect(() => {
+    if (!focoDeRua) return;
+    const m = refMapa.current;
+    if (!m) {
+      refFocoDeRuaPendente.current = { lat: focoDeRua.lat, lng: focoDeRua.lng };
+      return;
+    }
+    refArrastou.current = true;
+    const centro: [number, number] = [focoDeRua.lng, focoDeRua.lat];
+    const zoom = Math.max(m.getZoom(), 16);
+    const reduzirMovimento =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    if (reduzirMovimento) {
+      m.jumpTo({ center: centro, zoom });
+    } else {
+      m.easeTo({ center: centro, zoom, duration: 450 });
+    }
+    publicarCamera(m);
+  }, [focoDeRua]);
 
   /**
    * CLICAR NA LISTA LEVA O MAPA AO PINO.
