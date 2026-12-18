@@ -417,6 +417,7 @@ jobs:
         entrada-do-endereco.spec.ts
         notas-fiscais-modulo.spec.ts
         rtc-configuracao.spec.ts
+        notas-rascunho-avulsa.spec.ts
       # Cada item aqui tem o motivo MEDIDO, não presumido — e o gate cobra que a
       # lista exista e some com as outras duas.
       #
