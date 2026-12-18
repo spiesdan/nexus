@@ -50,7 +50,7 @@ export function OrderItems({
     );
   }
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-2" data-testid="itens-do-pedido">
       {linhas.map((l) => (
         <li key={l.key} className="rounded-2xl border p-3">
           <div className="flex items-center justify-between gap-2">
