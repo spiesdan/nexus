@@ -33,6 +33,8 @@ import {
 } from "@/lib/schemas/expedicao";
 import {
   ArrowsClockwise,
+  ArrowsOutSimple,
+  CaretDown,
   CaretLeft,
   CaretRight,
   Check,
@@ -223,6 +225,19 @@ export function ModoMotorista({
   const [calculandoRota, setCalculandoRota] = React.useState(false);
   const [rotaFalhou, setRotaFalhou] = React.useState(false);
   const [recentrarNonce, setRecentrarNonce] = React.useState(0);
+  /**
+   * Estado de expansão do mapa: local da carga, padrão normal ao abrir,
+   * recarregar ou trocar de carga. Guardar o `cargaId` junto evita que o
+   * expandido de uma carga vaze para a próxima sem efeito de reset.
+   */
+  const [mapaUi, setMapaUi] = React.useState<{ cargaId: string; expandido: boolean; anuncio: string }>({
+    cargaId,
+    expandido: false,
+    anuncio: "",
+  });
+  const mapaExpandido = mapaUi.cargaId === cargaId ? mapaUi.expandido : false;
+  const anuncioMapa = mapaUi.cargaId === cargaId ? mapaUi.anuncio : "";
+  const [focoDeRua, setFocoDeRua] = React.useState<{ nonce: number; lat: number; lng: number } | null>(null);
 
   const [menuAberto, setMenuAberto] = React.useState(false);
   const [roteiroAberto, setRoteiroAberto] = React.useState(false);
@@ -262,6 +277,8 @@ export function ModoMotorista({
 
   const [alturaCartao, setAlturaCartao] = React.useState(380);
   const refCartao = React.useRef<HTMLDivElement>(null);
+  const [alturaTopo, setAlturaTopo] = React.useState(0);
+  const refTopo = React.useRef<HTMLDivElement>(null);
   const [snackbar, setSnackbar] = React.useState<{
     texto: string;
     tom: "ok" | "erro";
@@ -541,7 +558,23 @@ export function ModoMotorista({
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => medir());
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, [rota?.paradas.length, rota?.carga.status, fila.length, online, versaoNovaSafe(rota, versaoVista)]);
+  }, [rota?.paradas.length, rota?.carga.status, fila.length, online, mapaExpandido, versaoNovaSafe(rota, versaoVista)]);
+
+  // Mede o topo real (com banner de rota nova) para o enquadramento não
+  // reservar espaço fixo errado no expandido/normal.
+  React.useEffect(() => {
+    const el = refTopo.current;
+    if (!el) return;
+    const medir = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setAlturaTopo(Math.round(h));
+    };
+    medir();
+    const ro =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => medir());
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [rota?.carga.status, mapaExpandido, versaoNovaSafe(rota, versaoVista)]);
 
   // ─── Carregando / Erro / Sem paradas / Concluída (T6 e T10) ───────────────
   if (!rota) {
@@ -639,7 +672,7 @@ export function ModoMotorista({
       : null;
 
   const paddingMapa = {
-    top: 150 + (versaoNova ? 112 : 0),
+    top: alturaTopo > 0 ? alturaTopo + 12 : (mapaExpandido ? 112 : 150) + (versaoNova ? 112 : 0),
     bottom: alturaCartao + 24,
     left: 28,
     right: 28,
@@ -1114,6 +1147,40 @@ export function ModoMotorista({
     setRecentrarNonce((n) => n + 1);
   }
 
+  /**
+   * "Ver ruas": só câmera. Com GPS, centraliza no motorista em zoom ≥16 e liga
+   * `seguir`; sem GPS, foca a próxima parada em zoom ≥16 sem seguir. Nunca
+   * chama o OSRM, não abre navegação e não altera a rota.
+   */
+  function verRuas() {
+    if (minhaPosicao) {
+      const { lat, lng } = minhaPosicao;
+      setSeguir(true);
+      setFocoDeRua((atual) => ({ nonce: (atual?.nonce ?? 0) + 1, lat, lng }));
+      return;
+    }
+    const lat = proxima?.latitude;
+    const lng = proxima?.longitude;
+    if (lat != null && lng != null) {
+      setSeguir(false);
+      setFocoDeRua((atual) => ({ nonce: (atual?.nonce ?? 0) + 1, lat, lng }));
+      return;
+    }
+    mostrarSnackbar(t("Ligue o GPS para ver as ruas."), "erro");
+  }
+
+  function alternarMapa() {
+    setMapaUi((atual) => {
+      const expandidoAtual = atual.cargaId === cargaId ? atual.expandido : false;
+      const expandido = !expandidoAtual;
+      return {
+        cargaId,
+        expandido,
+        anuncio: expandido ? t("Mapa ampliado.") : t("Painel da parada restaurado."),
+      };
+    });
+  }
+
   async function pedirProposta(modo: "tsp" | "distancia") {
     if (organizando) return;
     setOrganizando(modo);
@@ -1253,32 +1320,243 @@ export function ModoMotorista({
       aoArrastar={() => setSeguir(false)}
       paddingDoEnquadramento={paddingMapa}
       recentralizarNonce={recentrarNonce}
+      focoDeRua={focoDeRua}
       maxZoomDoEnquadramento={14}
       semLegenda
     />
+  );
+
+  const tituloDoPainel = montando
+    ? t("Carga pronta")
+    : todasComDesfecho
+      ? t("Tudo entregue")
+      : proxima
+        ? `${t("Próxima parada")} · ${ordemDaProxima} ${t("de")} ${totalParadas}`
+        : t("Próxima parada");
+
+  /** Barra compacta do estado expandido: só o essencial continua à mão. */
+  const painelCompacto = (
+    <div className="space-y-1 pb-0.5" data-testid="painel-compacto">
+      {montando ? (
+        <>
+          <p
+            className="truncate text-[18px] leading-tight font-bold"
+            title={`${totalParadas} ${totalParadas === 1 ? t("parada") : t("paradas")}${
+              cidadesDaCarga(rotaAtual.paradas) ? ` · ${cidadesDaCarga(rotaAtual.paradas)}` : ""
+            }`}
+          >
+            {totalParadas} {totalParadas === 1 ? t("parada") : t("paradas")}
+            {cidadesDaCarga(rotaAtual.paradas) ? ` · ${cidadesDaCarga(rotaAtual.paradas)}` : ""}
+          </p>
+          {podeOperar ? (
+            <>
+              <button
+                type="button"
+                className={BOTAO_PRIMARIO}
+                style={{ background: "var(--driver-primary)", color: "var(--driver-primary-fg)" }}
+                onClick={() => setConfirmarIniciar(true)}
+              >
+                <Truck size={20} aria-hidden /> {t("Iniciar rota")}
+              </button>
+              <button
+                type="button"
+                className={cn(BOTAO_SECUNDARIO, "w-full")}
+                style={{
+                  borderColor: "var(--driver-accent-ink)",
+                  color: "var(--driver-accent-ink)",
+                }}
+                onClick={() => setRoteiroAberto(true)}
+              >
+                <List size={18} aria-hidden /> {t("Ver roteiro")}
+              </button>
+            </>
+          ) : null}
+        </>
+      ) : todasComDesfecho ? (
+        <>
+          <p
+            className="truncate text-[18px] leading-tight font-bold"
+            title={`${totalParadas} ${t("de")} ${totalParadas} ${t("paradas")}`}
+          >
+            {totalParadas} {t("de")} {totalParadas} {t("paradas")} · {totalPedidos}{" "}
+            {totalPedidos === 1 ? t("pedido") : t("pedidos")}
+          </p>
+          {podeOperar && emRota ? (
+            <>
+              <button
+                type="button"
+                className={BOTAO_PRIMARIO}
+                style={{ background: "var(--driver-primary)", color: "var(--driver-primary-fg)" }}
+                onClick={() => setConfirmarFinalizar(true)}
+              >
+                <CheckCircle size={20} aria-hidden /> {t("Finalizar rota")}
+              </button>
+              <button
+                type="button"
+                className={cn(BOTAO_SECUNDARIO, "w-full")}
+                style={{
+                  borderColor: "var(--driver-accent-ink)",
+                  color: "var(--driver-accent-ink)",
+                }}
+                onClick={() => setRoteiroAberto(true)}
+              >
+                <List size={18} aria-hidden /> {t("Ver roteiro")}
+              </button>
+            </>
+          ) : null}
+        </>
+      ) : proxima ? (
+        <>
+          <p className="truncate text-[18px] leading-tight font-bold" title={proxima.cliente}>
+            {proxima.cliente}
+          </p>
+          {podeOperar && !podeRegistrarDesfecho(proxima) ? (
+            <button
+              type="button"
+              className={BOTAO_PRIMARIO}
+              style={{ background: "var(--driver-warn)", color: "#181925" }}
+              onClick={() => abrirCorrecaoEndereco(proxima)}
+            >
+              <MapPin size={20} aria-hidden /> {t("Corrigir endereço")}
+            </button>
+          ) : podeOperar ? (
+            <button
+              type="button"
+              className={BOTAO_PRIMARIO}
+              style={{ background: "var(--driver-primary)", color: "var(--driver-primary-fg)" }}
+              onClick={() => abrirParada(proxima.chave)}
+            >
+              <Check size={20} aria-hidden /> {t("Entregar")}
+            </button>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2">
+            {proxima.latitude != null && proxima.longitude != null ? (
+              <button
+                type="button"
+                className={cn(BOTAO_SECUNDARIO, "min-w-[8.5rem] flex-1")}
+                style={{
+                  borderColor: "var(--driver-accent-ink)",
+                  color: "var(--driver-accent-ink)",
+                }}
+                disabled={calculandoRota}
+                onClick={() => void navegar(proxima)}
+              >
+                <NavigationArrow size={18} aria-hidden />
+                {calculandoRota
+                  ? t("Calculando…")
+                  : navegacao
+                    ? t("Recalcular")
+                    : t("Navegar")}
+              </button>
+            ) : null}
+            {podeOperar && !todosNoLocal ? (
+              <button
+                type="button"
+                className={cn(BOTAO_SECUNDARIO, "min-w-[8.5rem] flex-1")}
+                style={{
+                  borderColor: "var(--driver-border-strong)",
+                  color: "var(--driver-text)",
+                }}
+                disabled={chegando}
+                onClick={() => void marcarCheguei(proxima)}
+              >
+                <MapPin size={18} aria-hidden /> {chegando ? t("Registrando…") : t("Cheguei")}
+              </button>
+            ) : null}
+            {proxima.latitude == null || proxima.longitude == null ? (
+              proxima.endereco ? (
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(proxima.endereco)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(BOTAO_SECUNDARIO, "min-w-[8.5rem] flex-1")}
+                  style={{
+                    borderColor: "var(--driver-border-strong)",
+                    color: "var(--driver-accent-ink)",
+                  }}
+                >
+                  <MapPin size={18} aria-hidden /> {t("Abrir no Maps")}
+                </a>
+              ) : null
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 
   /** T1/T2 cartão de repouso (sem rolagem interna). */
   const cartaoDeRepouso = (
     <div
       ref={refCartao}
+      id="painel-parada"
       data-testid="cartao-proxima"
-      className="relative rounded-t-[24px] border-t px-4 pt-2 shadow-[0_-18px_50px_rgba(0,0,0,0.28)]"
+      aria-label={tituloDoPainel}
+      className="relative rounded-t-[24px] border-t px-3 shadow-[0_-18px_50px_rgba(0,0,0,0.28)]"
       style={{
         background: "var(--driver-surface)",
         color: "var(--driver-text)",
         borderColor: "var(--driver-border)",
-        paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))",
+        paddingBottom: "max(0.125rem, env(safe-area-inset-bottom))",
       }}
     >
-      <div className="flex justify-center pb-1">
-        <span
-          aria-hidden
-          className="h-1 w-10 rounded-full"
-          style={{ background: "var(--driver-border-strong)" }}
-        />
+      <div className="relative flex min-h-12 items-center justify-between gap-2">
+        {mapaExpandido ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              aria-hidden
+              className="h-1 w-8 shrink-0 rounded-full"
+              style={{ background: "var(--driver-border-strong)" }}
+            />
+            <span
+              className="min-w-0 truncate text-[13px] font-semibold"
+              style={{ color: "var(--driver-accent-ink)" }}
+              title={tituloDoPainel}
+            >
+              {tituloDoPainel}
+            </span>
+          </div>
+        ) : (
+          <span
+            aria-hidden
+            className="absolute left-1/2 h-1 w-10 -translate-x-1/2 rounded-full"
+            style={{ background: "var(--driver-border-strong)" }}
+          />
+        )}
+        <button
+          type="button"
+          onClick={alternarMapa}
+          aria-expanded={mapaExpandido}
+          aria-controls="painel-parada"
+          aria-label={
+            mapaExpandido
+              ? t("Recolher mapa e mostrar o painel da parada")
+              : t("Ampliar mapa e recolher o painel da parada")
+          }
+          title={mapaExpandido ? t("Recolher mapa") : t("Ampliar mapa")}
+          data-testid="alternar-mapa"
+          className={cn(
+            "inline-flex h-12 min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold shadow-sm backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+            !mapaExpandido && "ml-auto",
+          )}
+          style={{
+            background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+            borderColor: "var(--driver-border)",
+            color: "var(--driver-text)",
+            outlineColor: "var(--driver-accent-ink)",
+          }}
+        >
+          {mapaExpandido ? (
+            <CaretDown size={18} aria-hidden />
+          ) : (
+            <ArrowsOutSimple size={18} aria-hidden />
+          )}
+          {mapaExpandido ? t("Recolher mapa") : t("Ampliar mapa")}
+        </button>
       </div>
 
+      {mapaExpandido ? painelCompacto : (<>
       {montando ? (
         <div className="space-y-2 pb-1">
           <p
@@ -1602,207 +1880,298 @@ export function ModoMotorista({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-end pt-0.5">
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-11 items-center text-xs"
-          style={{ color: "var(--driver-subtle)" }}
-        >
-          © OpenStreetMap contributors
-        </a>
-      </div>
+      {!mapaExpandido ? (
+        <div className="flex items-center justify-end pt-0.5">
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 min-h-11 items-center text-xs"
+            style={{ color: "var(--driver-subtle)" }}
+          >
+            © OpenStreetMap contributors
+          </a>
+        </div>
+      ) : null}
+      </>)}
     </div>
   );
 
   const topo = (
     <div
+      ref={refTopo}
       className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1.5 px-3 pt-2"
       style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
       data-testid="topo-cabine"
     >
-      <div className="pointer-events-auto flex items-center gap-2">
-        <div
-          data-testid="progresso-cabine"
-          className="flex min-h-12 flex-1 flex-col justify-center gap-1 rounded-[16px] border px-3 py-1.5 backdrop-blur"
-          style={{
-            background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-            borderColor: "var(--driver-border)",
-            color: "var(--driver-text)",
-          }}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[13px] font-bold">
-              {t("Carga")} {String(rotaAtual.carga.numero).padStart(3, "0")}
-            </span>
-            <span className="text-[13px] font-semibold tabular-nums">
-              {montando
-                ? t("Pronta para sair")
-                : `${paradasComDesfecho} ${t("de")} ${totalParadas} ${t("paradas")}`}
-            </span>
-          </div>
-          <span
-            aria-hidden
-            className="block h-[5px] overflow-hidden rounded-full"
-            style={{ background: "var(--driver-border)" }}
-          >
-            <span
-              className="block h-full rounded-full transition-[width] duration-300"
+      {mapaExpandido ? (
+        <>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <div
+              data-testid="progresso-cabine"
+              className="flex min-h-12 min-w-0 flex-1 items-center rounded-full border px-3 text-[13px] font-bold backdrop-blur"
               style={{
-                width: `${montando ? 0 : pctFeito}%`,
-                background: "var(--driver-primary)",
-              }}
-            />
-          </span>
-          {!montando && pedidosEntregues > 0 && paradasComDesfecho < totalParadas ? (
-            <span className="text-xs" style={{ color: "var(--driver-muted)" }}>
-              {pedidosEntregues === 1
-                ? t("1 pedido entregue")
-                : `${pedidosEntregues} ${t("pedidos entregues")}`}
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-full border backdrop-blur"
-          style={{
-            background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-            borderColor: "var(--driver-border)",
-            color: "var(--driver-text)",
-          }}
-          aria-label={t("Mais opções")}
-          onClick={() => setMenuAberto(true)}
-        >
-          <DotsThree size={24} weight="bold" aria-hidden />
-        </button>
-      </div>
-
-      {navegacao ? (
-        <div className="pointer-events-auto flex items-center gap-2">
-          <div
-            className="flex min-h-11 flex-1 items-center gap-2 rounded-full px-3 text-[13px] font-semibold"
-            style={{ background: "var(--driver-accent)", color: "var(--driver-accent-fg)" }}
-          >
-            <NavigationArrow size={16} aria-hidden className="shrink-0" />
-            <span className="tabular-nums">{formatarDistancia(navegacao.distancia_m)}</span>
-            <span className="tabular-nums opacity-80">{formatarDuracao(navegacao.duracao_s)}</span>
-            <button
-              type="button"
-              className="ml-auto inline-flex h-11 min-h-11 items-center rounded-full px-2 text-[13px] font-bold underline underline-offset-2"
-              onClick={() => {
-                setNavegacao(null);
-                setSeguir(false);
-                setRecentrarNumero();
+                background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: "var(--driver-border)",
+                color: "var(--driver-text)",
               }}
             >
-              {t("Encerrar")}
+              <span className="truncate">
+                {t("Carga")} {String(rotaAtual.carga.numero).padStart(3, "0")} ·{" "}
+                {montando
+                  ? t("Pronta para sair")
+                  : `${paradasComDesfecho} ${t("de")} ${totalParadas}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full border backdrop-blur focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{
+                background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: "var(--driver-border)",
+                color: "var(--driver-text)",
+                outlineColor: "var(--driver-accent-ink)",
+              }}
+              aria-label={t("Abrir roteiro")}
+              title={t("Abrir roteiro")}
+              onClick={() => setRoteiroAberto(true)}
+            >
+              <List size={20} aria-hidden />
             </button>
           </div>
-          <button
-            type="button"
-            className="inline-flex h-11 min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
-            style={{
-              background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-              borderColor: "var(--driver-border)",
-              color: "var(--driver-text)",
-            }}
-            onClick={() => setRoteiroAberto(true)}
-          >
-            <List size={16} aria-hidden /> {t("Roteiro")}
-          </button>
-        </div>
-      ) : montando ? (
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            className="pointer-events-auto inline-flex h-11 min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
-            style={{
-              background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-              borderColor: "var(--driver-border)",
-              color: "var(--driver-text)",
-            }}
-            onClick={() => setRoteiroAberto(true)}
-          >
-            <List size={16} aria-hidden /> {t("Roteiro")} · {totalParadas}{" "}
-            {totalParadas === 1 ? t("parada") : t("paradas")}
-          </button>
-        </div>
-      ) : (
-        <div className="pointer-events-auto flex items-center gap-2">
+
+          {navegacao ? (
+            <div className="pointer-events-auto flex items-center gap-2">
+              <div
+                className="flex min-h-12 flex-1 items-center gap-2 rounded-full px-3 text-[13px] font-semibold"
+                style={{ background: "var(--driver-accent)", color: "var(--driver-accent-fg)" }}
+              >
+                <NavigationArrow size={16} aria-hidden className="shrink-0" />
+                <span className="tabular-nums">{formatarDistancia(navegacao.distancia_m)}</span>
+                <span className="tabular-nums opacity-80">{formatarDuracao(navegacao.duracao_s)}</span>
+                <button
+                  type="button"
+                  className="ml-auto inline-flex h-12 min-h-12 items-center rounded-full px-2 text-[13px] font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{ outlineColor: "var(--driver-accent-fg)" }}
+                  onClick={() => {
+                    setNavegacao(null);
+                    setSeguir(false);
+                    setRecentrarNumero();
+                  }}
+                >
+                  {t("Encerrar")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {!online || fila.length > 0 ? (
-            <button
-              type="button"
-              aria-live="polite"
-              className="inline-flex h-11 min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
-              style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}
-              onClick={() => {
-                setErroSync(null);
-                setSyncSheetAberto(true);
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                aria-live="polite"
+                className="inline-flex h-12 min-h-12 min-w-0 flex-1 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
+                style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}
+                onClick={() => {
+                  setErroSync(null);
+                  setSyncSheetAberto(true);
+                }}
+              >
+                <Warning size={16} aria-hidden className="shrink-0" />
+                <span className="truncate">
+                  {fila.length > 0
+                    ? `${t("Sem sinal")} · ${fila.length} ${t("para enviar")}`
+                    : t("Sem sinal")}
+                </span>
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <div
+              data-testid="progresso-cabine"
+              className="flex min-h-12 flex-1 flex-col justify-center gap-1 rounded-[16px] border px-3 py-1.5 backdrop-blur"
+              style={{
+                background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: "var(--driver-border)",
+                color: "var(--driver-text)",
               }}
             >
-              <Warning size={16} aria-hidden className="shrink-0" />
-              <span className="truncate">
-                {fila.length > 0
-                  ? `${t("Sem sinal")} · ${fila.length} ${t("para enviar")}`
-                  : t("Sem sinal")}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] font-bold">
+                  {t("Carga")} {String(rotaAtual.carga.numero).padStart(3, "0")}
+                </span>
+                <span className="text-[13px] font-semibold tabular-nums">
+                  {montando
+                    ? t("Pronta para sair")
+                    : `${paradasComDesfecho} ${t("de")} ${totalParadas} ${t("paradas")}`}
+                </span>
+              </div>
+              <span
+                aria-hidden
+                className="block h-[5px] overflow-hidden rounded-full"
+                style={{ background: "var(--driver-border)" }}
+              >
+                <span
+                  className="block h-full rounded-full transition-[width] duration-300"
+                  style={{
+                    width: `${montando ? 0 : pctFeito}%`,
+                    background: "var(--driver-primary)",
+                  }}
+                />
               </span>
+              {!montando && pedidosEntregues > 0 && paradasComDesfecho < totalParadas ? (
+                <span className="text-xs" style={{ color: "var(--driver-muted)" }}>
+                  {pedidosEntregues === 1
+                    ? t("1 pedido entregue")
+                    : `${pedidosEntregues} ${t("pedidos entregues")}`}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full border backdrop-blur"
+              style={{
+                background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: "var(--driver-border)",
+                color: "var(--driver-text)",
+              }}
+              aria-label={t("Mais opções")}
+              onClick={() => setMenuAberto(true)}
+            >
+              <DotsThree size={24} weight="bold" aria-hidden />
             </button>
-          ) : (
-            <span className="flex-1" />
-          )}
-          {emRota ? (
-            !online || fila.length > 0 ? (
-              <button
-                type="button"
-                aria-label={rastreando ? t("Rastreio ligado") : t("Rastreio pausado")}
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-full border"
-                style={{
-                  background: "var(--driver-surface)",
-                  borderColor: rastreando ? "var(--driver-primary)" : "var(--driver-border-strong)",
-                  color: rastreando ? "var(--driver-ok-text)" : "var(--driver-muted)",
-                }}
-                onClick={() => {
-                  setConfirmandoPausa(false);
-                  setRastreioSheetAberto(true);
-                }}
+          </div>
+
+          {navegacao ? (
+            <div className="pointer-events-auto flex items-center gap-2">
+              <div
+                className="flex min-h-12 flex-1 items-center gap-2 rounded-full px-3 text-[13px] font-semibold"
+                style={{ background: "var(--driver-accent)", color: "var(--driver-accent-fg)" }}
               >
-                <ShieldCheck size={20} aria-hidden />
-              </button>
-            ) : (
+                <NavigationArrow size={16} aria-hidden className="shrink-0" />
+                <span className="tabular-nums">{formatarDistancia(navegacao.distancia_m)}</span>
+                <span className="tabular-nums opacity-80">{formatarDuracao(navegacao.duracao_s)}</span>
+                <button
+                  type="button"
+                  className="ml-auto inline-flex h-12 min-h-12 items-center rounded-full px-2 text-[13px] font-bold underline underline-offset-2"
+                  onClick={() => {
+                    setNavegacao(null);
+                    setSeguir(false);
+                    setRecentrarNumero();
+                  }}
+                >
+                  {t("Encerrar")}
+                </button>
+              </div>
               <button
                 type="button"
-                className="inline-flex h-11 min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
+                className="inline-flex h-12 min-h-12 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
                 style={{
-                  background: rastreando
-                    ? "var(--driver-ok-bg)"
-                    : "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                  background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
                   borderColor: "var(--driver-border)",
-                  color: rastreando ? "var(--driver-ok-text)" : "var(--driver-muted)",
+                  color: "var(--driver-text)",
                 }}
-                onClick={() => {
-                  setConfirmandoPausa(false);
-                  setRastreioSheetAberto(true);
-                }}
+                onClick={() => setRoteiroAberto(true)}
               >
-                <ShieldCheck size={16} aria-hidden />
-                {rastreando ? t("Rastreio ligado") : t("Rastreio pausado")}
+                <List size={16} aria-hidden /> {t("Roteiro")}
               </button>
-            )
-          ) : null}
-          <button
-            type="button"
-            className="inline-flex h-11 min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
-            style={{
-              background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-              borderColor: "var(--driver-border)",
-              color: "var(--driver-text)",
-            }}
-            onClick={() => setRoteiroAberto(true)}
-          >
-            <List size={16} aria-hidden /> {t("Roteiro")}
-          </button>
-        </div>
+            </div>
+          ) : montando ? (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                className="pointer-events-auto inline-flex h-12 min-h-12 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
+                style={{
+                  background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                  borderColor: "var(--driver-border)",
+                  color: "var(--driver-text)",
+                }}
+                onClick={() => setRoteiroAberto(true)}
+              >
+                <List size={16} aria-hidden /> {t("Roteiro")} · {totalParadas}{" "}
+                {totalParadas === 1 ? t("parada") : t("paradas")}
+              </button>
+            </div>
+          ) : (
+            <div className="pointer-events-auto flex items-center gap-2">
+              {!online || fila.length > 0 ? (
+                <button
+                  type="button"
+                  aria-live="polite"
+                  className="inline-flex h-12 min-h-12 min-w-0 flex-1 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
+                  style={{ background: "var(--driver-warn-bg)", color: "var(--driver-warn-fg)" }}
+                  onClick={() => {
+                    setErroSync(null);
+                    setSyncSheetAberto(true);
+                  }}
+                >
+                  <Warning size={16} aria-hidden className="shrink-0" />
+                  <span className="truncate">
+                    {fila.length > 0
+                      ? `${t("Sem sinal")} · ${fila.length} ${t("para enviar")}`
+                      : t("Sem sinal")}
+                  </span>
+                </button>
+              ) : (
+                <span className="flex-1" />
+              )}
+              {emRota ? (
+                !online || fila.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-label={rastreando ? t("Rastreio ligado") : t("Rastreio pausado")}
+                    className="grid h-12 w-12 shrink-0 place-items-center rounded-full border"
+                    style={{
+                      background: "var(--driver-surface)",
+                      borderColor: rastreando ? "var(--driver-primary)" : "var(--driver-border-strong)",
+                      color: rastreando ? "var(--driver-ok-text)" : "var(--driver-muted)",
+                    }}
+                    onClick={() => {
+                      setConfirmandoPausa(false);
+                      setRastreioSheetAberto(true);
+                    }}
+                  >
+                    <ShieldCheck size={20} aria-hidden />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="inline-flex h-12 min-h-12 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
+                    style={{
+                      background: rastreando
+                        ? "var(--driver-ok-bg)"
+                        : "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                      borderColor: "var(--driver-border)",
+                      color: rastreando ? "var(--driver-ok-text)" : "var(--driver-muted)",
+                    }}
+                    onClick={() => {
+                      setConfirmandoPausa(false);
+                      setRastreioSheetAberto(true);
+                    }}
+                  >
+                    <ShieldCheck size={16} aria-hidden />
+                    {rastreando ? t("Rastreio ligado") : t("Rastreio pausado")}
+                  </button>
+                )
+              ) : null}
+              <button
+                type="button"
+                className="inline-flex h-12 min-h-12 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold backdrop-blur"
+                style={{
+                  background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                  borderColor: "var(--driver-border)",
+                  color: "var(--driver-text)",
+                }}
+                onClick={() => setRoteiroAberto(true)}
+              >
+                <List size={16} aria-hidden /> {t("Roteiro")}
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {versaoNova ? (
@@ -1823,7 +2192,7 @@ export function ModoMotorista({
           <div className="mt-2 flex gap-2">
             <button
               type="button"
-              className="inline-flex h-11 min-h-11 flex-1 items-center justify-center rounded-[14px] px-3 text-[14px] font-semibold"
+              className="inline-flex h-12 min-h-12 flex-1 items-center justify-center rounded-[14px] px-3 text-[14px] font-semibold"
               style={{ background: "var(--driver-accent)", color: "var(--driver-accent-fg)" }}
               onClick={() => void aplicarVersao()}
             >
@@ -1831,7 +2200,7 @@ export function ModoMotorista({
             </button>
             <button
               type="button"
-              className="inline-flex h-11 min-h-11 flex-1 items-center justify-center rounded-[14px] border px-3 text-[14px] font-semibold"
+              className="inline-flex h-12 min-h-12 flex-1 items-center justify-center rounded-[14px] border px-3 text-[14px] font-semibold"
               style={{
                 borderColor: "var(--driver-accent-ink)",
                 color: "var(--driver-accent-ink)",
@@ -2217,34 +2586,70 @@ export function ModoMotorista({
       style={{ background: "var(--driver-bg)", color: "var(--driver-text)" }}
       data-testid="cabine-motorista"
     >
+      <p role="status" aria-live="polite" className="sr-only" data-testid="anuncio-mapa">
+        {anuncioMapa}
+      </p>
       <div aria-hidden={paradaFocoAtual ? true : undefined} className="absolute inset-0">
-        {montando ? (
-          <div className="h-full w-full px-3 pt-24 pb-2">
-            <div className="h-full w-full overflow-hidden rounded-[24px] border" style={{ borderColor: "var(--driver-border)" }}>
-              {mapa("100%", true)}
-            </div>
-          </div>
-        ) : (
-          <div className="absolute inset-0">{mapa("100%", true)}</div>
-        )}
+        <div className="absolute inset-0">{mapa("100%", true)}</div>
 
         {topo}
 
-        {!montando ? (
-          <button
-            type="button"
-            className="absolute left-3 z-20 inline-flex h-11 min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold shadow-md backdrop-blur"
-            style={{
-              bottom: alturaCartao + 12,
-              background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
-              borderColor: "var(--driver-border)",
-              color: "var(--driver-text)",
-            }}
-            onClick={verRotaInteira}
-          >
-            <MapPin size={16} aria-hidden /> {t("Ver rota inteira")}
-          </button>
-        ) : null}
+        <div
+          className="pointer-events-none absolute inset-x-0 z-20 mx-auto flex w-full max-w-xl flex-col gap-2 px-3"
+          style={{ bottom: alturaCartao + 12 }}
+        >
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex h-12 min-h-12 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold shadow-md backdrop-blur focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{
+                background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: "var(--driver-border)",
+                color: "var(--driver-text)",
+                outlineColor: "var(--driver-accent-ink)",
+              }}
+              onClick={verRotaInteira}
+            >
+              <MapPin size={16} aria-hidden /> {t("Ver rota inteira")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={seguir}
+              title={t("Ver ruas: centralizar no motorista ou na próxima parada")}
+              className="inline-flex h-12 min-h-12 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold shadow-md backdrop-blur focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{
+                background: seguir
+                  ? "var(--driver-accent)"
+                  : "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                borderColor: seguir ? "var(--driver-accent)" : "var(--driver-border)",
+                color: seguir ? "var(--driver-accent-fg)" : "var(--driver-text)",
+                outlineColor: "var(--driver-accent-ink)",
+              }}
+              onClick={verRuas}
+            >
+              <Crosshair size={16} weight={seguir ? "fill" : "regular"} aria-hidden />{" "}
+              {t("Ver ruas")}
+            </button>
+          </div>
+          {mapaExpandido ? (
+            <div className="pointer-events-auto self-end">
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium shadow-md backdrop-blur focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{
+                  background: "color-mix(in srgb, var(--driver-surface) 92%, transparent)",
+                  borderColor: "var(--driver-border)",
+                  color: "var(--driver-subtle)",
+                  outlineColor: "var(--driver-accent-ink)",
+                }}
+              >
+                © OpenStreetMap contributors
+              </a>
+            </div>
+          ) : null}
+        </div>
 
         <div className="absolute inset-x-0 bottom-0 z-20 mx-auto w-full max-w-xl">
           {cartaoDeRepouso}
@@ -3116,7 +3521,7 @@ export function ModoMotorista({
           key={snackbar.id}
           texto={snackbar.texto}
           tom={snackbar.tom}
-          bottom={alturaCartao + 12}
+          bottom={alturaCartao + (mapaExpandido ? 120 : 68)}
         />
       ) : null}
     </div>

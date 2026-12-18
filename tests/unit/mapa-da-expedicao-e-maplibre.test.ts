@@ -78,8 +78,8 @@ describe("o mapa da expedição roda em MapLibre", () => {
     expect(CODIGO, "arrastar o mapa desliga o 'seguindo você'").toMatch(
       /on\("dragstart"[\s\S]{0,200}aoArrastar/,
     );
-    // O modo navegação acompanha o motorista no zoom de rua.
-    expect(CODIGO).toMatch(/easeTo\(\{[\s\S]{0,120}zoom: Math\.max\(m\.getZoom\(\), 15\)/);
+    // O modo navegação acompanha o motorista no zoom de rua (piso 16).
+    expect(CODIGO).toMatch(/easeTo\(\{[\s\S]{0,160}zoom: Math\.max\(m\.getZoom\(\), 16\)/);
   });
 
   it("o popup continua com as ações de entrega", () => {
