@@ -58,12 +58,21 @@ function banco(tabelas: Tabelas): never {
       const inativos: Record<string, unknown[]> = {};
       const mudas: Linha[] = [];
       const pendentesDelete: boolean[] = [];
+      let ordem: { coluna: string; ascending: boolean } | null = null;
       const linhas = () => {
         let out = tabelas[nome].filter((l) =>
           Object.entries(filtros).every(([k, v]) => l[k] === v),
         );
         for (const [coluna, valores] of Object.entries(inativos)) {
           out = out.filter((l) => valores.includes(l[coluna]));
+        }
+        if (ordem) {
+          const { coluna, ascending } = ordem;
+          out = [...out].sort((a, b) => {
+            const va = Number(a[coluna] ?? 0);
+            const vb = Number(b[coluna] ?? 0);
+            return ascending ? va - vb : vb - va;
+          });
         }
         return out;
       };
@@ -81,7 +90,10 @@ function banco(tabelas: Tabelas): never {
           inativos[c] = v;
           return q;
         },
-        order: () => q,
+        order: (coluna: string, opts?: { ascending?: boolean }) => {
+          ordem = { coluna, ascending: opts?.ascending !== false };
+          return q;
+        },
         maybeSingle: () => Promise.resolve({ data: linhas()[0] ?? null, error: null }),
         // `update` NÃO é aplicado na hora: o serviço encadeia `.eq()` depois
         // dele, e devolver promise aqui quebraria a cadeia com `not a function`.
@@ -313,6 +325,72 @@ describe("aplicarPatchDeItens", () => {
       .map((i) => i.posicao)
       .sort((a, b) => (a as number) - (b as number));
     expect(posicoes).toEqual([0, 1]);
+  });
+
+  it("adicionar entra no TOPO em ordem visual sem tocar na posição dos existentes", async () => {
+    // Contrato do dono (18/12): item recém-adicionado fica no topo. O array
+    // `adicionar` chega em ordem visual (topo → base); existentes 0,1 + [D,C]
+    // => D=-2, C=-1. As posições 0 e 1 de i1/i2 não mudam (pedido existente
+    // fica intacto) e a leitura por posição asc mostra D,C,i1,i2.
+    const t = cenario();
+    const r = await aplicarPatchDeItens(banco(t), {
+      ...base,
+      patch: {
+        adicionar: [
+          { quantidade: 1, preco_unit_cents: 5000, desconto_pct: 0 }, // D (topo)
+          { quantidade: 1, preco_unit_cents: 3000, desconto_pct: 0 }, // C (abaixo)
+        ],
+        remover: [],
+        ajustar: [],
+      },
+    });
+    expect(r.ok).toBe(true);
+    expect(r.adicionados).toBe(2);
+    const doPedido = t.commercial_order_items.filter((i) => i.order_id === PEDIDO);
+    const i1 = doPedido.find((i) => i.id === "i1")!;
+    const i2 = doPedido.find((i) => i.id === "i2")!;
+    expect(i1.posicao).toBe(0);
+    expect(i2.posicao).toBe(1);
+    const exibicao = [...doPedido].sort(
+      (a, b) => (a.posicao as number) - (b.posicao as number),
+    );
+    expect(exibicao.map((i) => i.posicao)).toEqual([-2, -1, 0, 1]);
+    expect(exibicao[0]!.preco_unit_cents).toBe(5000);
+    expect(exibicao[1]!.preco_unit_cents).toBe(3000);
+    expect(new Set(exibicao.map((i) => i.posicao)).size).toBe(4);
+  });
+
+  it("incrementar item existente NÃO muda a posição nem a ordem", async () => {
+    const t = cenario();
+    t.commercial_order_items[0]!.posicao = 1;
+    t.commercial_order_items[1]!.posicao = 2;
+    const r = await aplicarPatchDeItens(banco(t), {
+      ...base,
+      patch: { adicionar: [], remover: [], ajustar: [{ id: "i1", quantidade: 5 }] },
+    });
+    expect(r.ok).toBe(true);
+    expect(t.commercial_order_items.find((i) => i.id === "i1")!.posicao).toBe(1);
+    expect(t.commercial_order_items.find((i) => i.id === "i2")!.posicao).toBe(2);
+  });
+
+  it("remover e readicionar coloca o novo item no topo", async () => {
+    const t = cenario();
+    const r = await aplicarPatchDeItens(banco(t), {
+      ...base,
+      patch: {
+        adicionar: [{ quantidade: 1, preco_unit_cents: 2500, desconto_pct: 0 }],
+        remover: ["i1"],
+        ajustar: [],
+      },
+    });
+    expect(r.ok).toBe(true);
+    const doPedido = t.commercial_order_items
+      .filter((i) => i.order_id === PEDIDO)
+      .sort((a, b) => (a.posicao as number) - (b.posicao as number));
+    expect(doPedido.map((i) => i.posicao)).toEqual([0, 1]);
+    expect(doPedido[0]!.preco_unit_cents).toBe(2500);
+    expect(doPedido[1]!.id).toBe("i2");
+    expect(doPedido.some((i) => i.id === "i1")).toBe(false);
   });
 
   it("adicionar resolve codigo e nome do catálogo", async () => {

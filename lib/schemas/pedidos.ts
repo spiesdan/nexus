@@ -386,6 +386,7 @@ export interface ItemDoPedido {
   preco_unit_cents: number;
   desconto_pct: number;
   subtotal_cents: number;
+  /** Ordem de exibição (asc, topo → base): item novo no topo recebe posição menor. */
   posicao: number;
 }
 
