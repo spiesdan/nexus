@@ -89,6 +89,10 @@ export async function buildMcpTurnTools(
     },
     apiTokenId: ephemeral.id,
     requestId: ids.jobId,
+    // B-7/F2: o job real do turno; o engine não tem run id (actor.id aqui é o
+    // id do agente, nunca pode virar run_id da aprovação).
+    runId: null,
+    jobId: ids.jobId,
     // Conversa do turno (inbound a tem; operador não — e lá a tool que precisa
     // de destino recusa em vez de adivinhar).
     conversationId: ids.conversationId ?? null,

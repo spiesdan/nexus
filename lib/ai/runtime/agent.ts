@@ -495,6 +495,10 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       actor: auth.actor,
       apiTokenId: ephemeral.id,
       requestId: run.id,
+      // B-7/F2: run real (id de ai_agent_runs) e sem job_id (a tabela de runs
+      // não tem essa coluna); nunca derivar runId de actor.id no engine.
+      runId: run.id,
+      jobId: null,
       // Alvo de envios do turno (ex.: foto do produto): vem da row do run,
       // nunca do payload do modelo.
       conversationId: run.conversation_id,

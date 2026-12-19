@@ -583,6 +583,16 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "org. Fora de TABLES porque o usuário semeado lá é agent e aqui o gate de " +
       "papel viewer×agent é provado no mesmo arquivo.",
   },
+  {
+    tabela: "agent_step_approvals",
+    razao:
+      "tests/invariants/agent-step-approvals.test.ts (0393/B-7) prova, com " +
+      "`set role authenticated` + JWT simulado de org A (manager), que " +
+      "authenticated não lê, não insere, não atualiza e não apaga (permission " +
+      "denied por grant — a tabela é service-role-only, RLS ligada e zero " +
+      "policy), e que service_role enxerga as duas organizações. Fora de TABLES " +
+      "porque não há policy nem grant de leitura/escrita para o usuário semeado.",
+  },
 ];
 
 /**

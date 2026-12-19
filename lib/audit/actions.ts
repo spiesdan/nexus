@@ -715,6 +715,16 @@ export const AUDIT_ACTIONS = [
    * leva só o estado final booleano das flags; não há PII nem texto de consulta.
    */
   "ia_fase1.config_changed",
+  /**
+   * B-7 (0393): fila de aprovação por passo de capability critico. Cada
+   * transição (pedido do agente, aprovação/rejeição humana, execução/falha)
+   * vira uma linha; args entram só redigidos (nunca os originais).
+   */
+  "ai.approval_requested",
+  "ai.approval_approved",
+  "ai.approval_rejected",
+  "ai.approval_executed",
+  "ai.approval_failed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
