@@ -135,14 +135,17 @@ function ouvir(page) {
 async function assentar(page) {
   await page.waitForLoadState("domcontentloaded").catch(() => undefined);
   await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => undefined);
-  await page.waitForTimeout(300);
+  await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+  await page.waitForTimeout(500);
 }
 
 async function capturar(page, { nome, tema, vp, rota, logs, extra }) {
   const pasta = join(SAIDA, tema, vp.nome);
   mkdirSync(pasta, { recursive: true });
   const arquivo = join(pasta, `${nome}.png`);
-  const buffer = await page.screenshot({ path: arquivo });
+  // `animations: disabled` congela transições/animações (ex.: o glyph de tema
+  // no cabeçalho) para o hash de pixels ser determinístico entre dois SHAs.
+  const buffer = await page.screenshot({ path: arquivo, animations: "disabled" });
   const sha256 = createHash("sha256").update(buffer).digest("hex");
   const medidas = await page.evaluate(() => {
     const doc = document.documentElement;
