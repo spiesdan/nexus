@@ -35,19 +35,25 @@ const AudioRecorderLazy = dynamic(
   () => import("@/components/inbox/composer/AudioRecorder").then((m) => m.AudioRecorder),
   {
     ssr: false,
-    loading: () => (
-      <Button
-        type="button"
-        size="icon"
-        className="h-10 w-10 shrink-0 lg:h-10 lg:w-10"
-        aria-label="Gravar áudio"
-        disabled
-      >
-        <Microphone size={16} weight="fill" aria-hidden />
-      </Button>
-    ),
+    loading: () => <CarregandoGravador />,
   },
 );
+
+function CarregandoGravador() {
+  const t = useT();
+  return (
+    <Button
+      type="button"
+      size="icon"
+      className="h-10 w-10 shrink-0 lg:h-10 lg:w-10"
+      aria-label={t("Gravar áudio")}
+      title={t("Carregando o gravador de áudio…")}
+      disabled
+    >
+      <Microphone size={16} weight="fill" aria-hidden />
+    </Button>
+  );
+}
 
 export interface ComposerHandle {
   focus: () => void;
@@ -111,6 +117,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // de áudio; ao voltar a ficar vazio o botão estático volta, sem auto-gravar.
   useEffect(() => {
     if (text.trim() || mode === "note") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAudioSolicitado(false);
     }
   }, [text, mode]);
