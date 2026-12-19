@@ -475,7 +475,7 @@ function LinhaDetalhe({ rotulo, valor }: { rotulo: string; valor: string }) {
 function TituloDaSecao({ numero, children }: { numero: number; children: React.ReactNode }) {
   return (
     <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground">
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] text-foreground">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[12px] text-foreground">
         {numero}
       </span>
       {children}

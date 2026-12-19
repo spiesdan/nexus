@@ -6,6 +6,7 @@ import { CaretDown, Check, Funnel, MagnifyingGlass, X } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /**
@@ -91,19 +92,21 @@ export function FilterSearch({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="pr-8 pl-9"
+          className="pr-11 pl-9 lg:pr-8"
           type="search"
           data-testid={dataTestId}
         />
         {value && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => onChange("")}
-            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="absolute top-1/2 right-0.5 h-11 w-11 -translate-y-1/2 rounded-full p-0 text-muted-foreground hover:bg-muted hover:text-foreground lg:h-6 lg:w-6"
             aria-label={`${label}: limpar`}
           >
-            <X size={14} />
-          </button>
+            <X size={14} aria-hidden />
+          </Button>
         )}
       </div>
     </div>
@@ -137,9 +140,8 @@ export function FilterSelect({
       <Label htmlFor={id} className="block text-sm font-medium">
         {label}
       </Label>
-      <select
+      <NativeSelect
         id={id}
-        className="h-9 w-full rounded-lg border bg-background px-3 text-sm"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -149,7 +151,7 @@ export function FilterSelect({
             {o.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }
@@ -237,14 +239,15 @@ export function FilterMultiSelect({
         }}
       >
         <PopoverTrigger asChild>
-          <button
+          <Button
             id={id}
             type="button"
+            variant="outline"
             aria-labelledby={labelId}
             aria-expanded={aberto}
             aria-haspopup="listbox"
             data-testid={dataTestId}
-            className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 text-left text-sm"
+            className="h-11 w-full justify-between gap-2 rounded-lg border-border-control bg-bg px-3 text-left text-sm font-normal tracking-normal hover:border-accent-600 hover:text-text lg:h-9"
           >
             <span className={`truncate ${values.length === 0 ? "text-muted-foreground" : ""}`}>
               {resumo}
@@ -254,7 +257,7 @@ export function FilterMultiSelect({
               aria-hidden
               className={`shrink-0 transition-transform ${aberto ? "rotate-180" : ""}`}
             />
-          </button>
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-2">
           <Input
@@ -276,13 +279,14 @@ export function FilterMultiSelect({
               visiveis.map((o) => {
                 const marcado = marcados.has(o.value);
                 return (
-                  <button
+                  <Button
                     key={o.value}
                     type="button"
+                    variant="ghost"
                     role="option"
                     aria-selected={marcado}
                     onClick={() => alternar(o.value)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                    className="h-auto min-h-11 w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-sm font-normal tracking-normal text-text hover:bg-muted hover:text-text"
                   >
                     <span
                       className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${
@@ -292,7 +296,7 @@ export function FilterMultiSelect({
                       {marcado && <Check size={12} aria-hidden />}
                     </span>
                     <span className="truncate">{o.label}</span>
-                  </button>
+                  </Button>
                 );
               })
             )}
@@ -303,7 +307,7 @@ export function FilterMultiSelect({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-2"
+              className="min-h-11 px-2 lg:h-7"
               onClick={() => onChange([])}
               disabled={values.length === 0}
             >
@@ -349,7 +353,6 @@ export function FilterNumber({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-9"
       />
     </div>
   );
@@ -385,7 +388,7 @@ export function FilterAdvanced({
         <Funnel size={14} aria-hidden />
         {toggleLabel}
         {activeCount > 0 && (
-          <span className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary-foreground">
+          <span className="rounded-full bg-primary px-1.5 py-0.5 text-[12px] leading-none font-medium text-primary-foreground">
             {activeCount}
           </span>
         )}
@@ -430,26 +433,29 @@ export function FilterChips({
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
       {chips.map((c) => (
-        <button
+        <Button
           key={c.key}
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={c.onRemove}
           aria-label={removeLabel ? removeLabel(c.label) : undefined}
-          className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/60 py-1 pr-1.5 pl-2.5 text-xs hover:bg-muted"
+          className="h-auto min-h-11 max-w-full gap-1 rounded-full border bg-muted/60 py-1 pr-1.5 pl-2.5 text-xs font-normal tracking-normal text-text hover:bg-muted hover:text-text lg:min-h-8"
           title={c.label}
         >
           <span className="truncate">{c.label}</span>
           <X size={12} aria-hidden className="shrink-0 text-muted-foreground" />
           <span className="sr-only">remover</span>
-        </button>
+        </Button>
       ))}
-      <button
+      <Button
         type="button"
+        variant="link"
         onClick={onClearAll}
-        className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        className="min-h-11 px-0 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground lg:min-h-6"
       >
         {clearLabel}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -485,7 +491,7 @@ export function SavedFilters({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Input
-        className="h-8 w-40"
+        className="w-40 lg:h-9"
         value={nome}
         onChange={(e) => setNome(e.target.value)}
         onKeyDown={(e) => {
@@ -499,8 +505,9 @@ export function SavedFilters({
       </Button>
       {names.length > 0 && (
         <>
-          <select
-            className="h-8 rounded-lg border bg-background px-2 text-sm"
+          <NativeSelect
+            className="w-auto lg:h-9"
+            wrapperClassName="w-auto"
             value={aplicado}
             onChange={(e) => {
               setAplicado(e.target.value);
@@ -514,7 +521,7 @@ export function SavedFilters({
                 {n}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {aplicado && names.includes(aplicado) && (
             <Button
               size="sm"
@@ -524,7 +531,7 @@ export function SavedFilters({
                 setAplicado("");
               }}
               aria-label={`${texts.removeLabel}: ${aplicado}`}
-              className="h-8 px-2 text-muted-foreground"
+              className="min-h-11 px-2 text-muted-foreground lg:h-8"
             >
               <X size={14} aria-hidden />
             </Button>

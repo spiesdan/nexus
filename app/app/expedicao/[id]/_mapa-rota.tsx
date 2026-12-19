@@ -1281,13 +1281,13 @@ export function MapaRota({
                     }`}
                     title={t(token.rotulo)}
                     onClick={() => alternarEstado(estado)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-opacity ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[12px] font-medium transition-opacity ${
                       escondido ? "opacity-40" : "opacity-100"
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/80 text-[8px] leading-none font-bold text-white"
+                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/80 text-[12px] leading-none font-bold text-white"
                       style={{ background: token.cor }}
                     >
                       {token.simbolo ?? ""}
@@ -1300,11 +1300,11 @@ export function MapaRota({
               {semCoordenadaNoMapa > 0 && (
                 <span
                   title={t("Sem coordenada no mapa")}
-                  className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                  className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[12px] font-medium"
                 >
                   <span
                     aria-hidden="true"
-                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-dashed border-muted-foreground text-[8px] leading-none font-bold text-muted-foreground"
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-dashed border-muted-foreground text-[12px] leading-none font-bold text-muted-foreground"
                   >
                     ?
                   </span>
@@ -1329,20 +1329,20 @@ export function MapaRota({
           coisa: a ausência de ponto é tracejado com "?", a posição estimada é
           pino cheio com selo "~". Antes os dois usavam o mesmo tracejado. */}
       {!semLegenda && (
-      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-subtle">
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-text-subtle">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-full border-2 border-solid border-muted-foreground" />
           {t("Pino confirmado")}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-full border-2 border-solid border-muted-foreground" />
-          <span className="-ml-2 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-border bg-background px-0.5 text-[8px] font-bold text-text">
+          <span className="-ml-2 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-border bg-background px-0.5 text-[12px] font-bold text-text">
             ~
           </span>
           {t("Pino aproximado")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground text-[7px] font-bold text-muted-foreground">
+          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border-2 border-dashed border-muted-foreground text-[12px] font-bold text-muted-foreground">
             ?
           </span>
           {t("Sem coordenada")}

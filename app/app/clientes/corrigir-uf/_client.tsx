@@ -795,7 +795,7 @@ export function CorrigirUfClient() {
                                           {t("Regra: {regra}").replace("{regra}", t(regra))}
                                         </p>
                                       ) : null}
-                                      <p className="font-mono text-[11px] break-all text-muted-foreground">
+                                      <p className="font-mono text-[12px] break-all text-muted-foreground">
                                         {item.contactId}
                                       </p>
                                     </div>

@@ -469,7 +469,7 @@ export default async function NotaDeEntradaPage({ params }: { params: Promise<{ 
                       </span>
                       <Badge
                         variant={p.status === "pago" ? "success" : "neutral"}
-                        className="text-[10px]"
+                        className="text-[12px]"
                       >
                         {ROTULO_PAGAVEL[p.status] ?? p.status}
                       </Badge>
@@ -492,7 +492,7 @@ export default async function NotaDeEntradaPage({ params }: { params: Promise<{ 
                       {m.evento}
                       <Badge
                         variant={m.resultado === "sucesso" ? "success" : "error"}
-                        className="text-[10px]"
+                        className="text-[12px]"
                       >
                         {m.resultado}
                       </Badge>

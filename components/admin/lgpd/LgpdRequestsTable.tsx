@@ -152,7 +152,7 @@ function colunasAdmin(
       cabecalho: t("Risco"),
       classeCabecalho: "w-[80px]",
       celula: (row) => (
-        <Badge variant={RISK_VARIANT[row.risk_level]} className="text-[10px]">
+        <Badge variant={RISK_VARIANT[row.risk_level]} className="text-[12px]">
           {t(RISK_LABELS[row.risk_level])}
         </Badge>
       ),
@@ -162,7 +162,7 @@ function colunasAdmin(
       cabecalho: t("Status"),
       classeCabecalho: "w-[100px]",
       celula: (row) => (
-        <Badge variant={STATUS_VARIANT[row.status]} className="text-[10px]">
+        <Badge variant={STATUS_VARIANT[row.status]} className="text-[12px]">
           {t(STATUS_LABELS[row.status] ?? row.status)}
         </Badge>
       ),

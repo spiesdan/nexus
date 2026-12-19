@@ -166,7 +166,7 @@ export function SidebarContent({
               ) : (
                 <h2
                   id={tituloId}
-                  className="px-3 pt-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                  className="px-3 pt-1 text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                 >
                   {t(group.label)}
                 </h2>

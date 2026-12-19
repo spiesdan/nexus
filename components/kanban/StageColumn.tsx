@@ -73,13 +73,13 @@ export function StageColumn({
         <h2 className="flex-1 truncate text-sm font-semibold text-text">
           {stage.name}
         </h2>
-        <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-text-muted">
+        <span className="rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-text-muted">
           {leads.length}
         </span>
       </div>
 
       {totalCents > 0 && (
-        <div className="border-b border-border px-3 py-1.5 text-[11px] tabular-nums text-text-muted">
+        <div className="border-b border-border px-3 py-1.5 text-[12px] tabular-nums text-text-muted">
           {formatBRL(totalCents)}
         </div>
       )}
@@ -115,7 +115,7 @@ export function StageColumn({
             ))}
             {provided.placeholder}
             {leads.length === 0 && !snapshot.isDraggingOver && (
-              <div className="flex h-20 items-center justify-center text-[11px] text-text-muted">
+              <div className="flex h-20 items-center justify-center text-[12px] text-text-muted">
                 {t("vazio")}
               </div>
             )}

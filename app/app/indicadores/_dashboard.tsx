@@ -450,7 +450,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               data-testid="indicador-ia"
             >
               <Sparkle size={14} aria-hidden /> {t("Indicador IA")}
-              <span className="ml-1.5 rounded-full bg-success-bg px-1.5 py-0.5 text-[9px] font-semibold text-success-fg">
+              <span className="ml-1.5 rounded-full bg-success-bg px-1.5 py-0.5 text-[12px] font-semibold text-success-fg">
                 {t("NOVO")}
               </span>
             </Button>
@@ -640,7 +640,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
           <Card className="p-4">
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-sm font-semibold tracking-wide">{t("POSITIVAÇÃO")}</p>
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              <span className="text-[12px] font-medium tracking-wide text-muted-foreground uppercase">
                 {nomeDoMes(dados.mes, tagDoIdioma).toUpperCase()} {t("DE")} {ano}
               </span>
             </div>
@@ -674,7 +674,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                 <span className="text-3xl font-semibold tabular-nums">
                   {dados.positivacao.compraram}
                 </span>
-                <span className="text-center text-[11px] leading-tight text-muted-foreground">
+                <span className="text-center text-[12px] leading-tight text-muted-foreground">
                   {t("Clientes")}
                   <br />
                   {t("positivados")}
@@ -867,7 +867,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               {semPedidosNoPeriodo ? null : (
                 <dl className="grid grid-cols-2 gap-2 rounded-xl border bg-surface p-3 sm:grid-cols-5">
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                       {t("Pedidos")}
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -875,7 +875,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                       {t("Valor dos pedidos")}
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -883,7 +883,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                       {t("Faturado")}
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -891,7 +891,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                       {t("Recebido (já recebido destes pedidos)")}
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -899,7 +899,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                       {t("Clientes")}
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -911,7 +911,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
 
               {semPedidosNoPeriodo ? null : (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[12px] text-muted-foreground">
                     {t("Ordenado por")}{" "}
                     <strong className="font-medium text-text">
                       {cidadeOrdem === "faturado"
@@ -1064,13 +1064,13 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                 ("cidade" ou "cidade aviso") para o drill-down
                                 por nome e o contrato de acessibilidade. */}
                             {c.semCidade ? (
-                              <span className="text-[10px] font-medium text-warning-fg">
+                              <span className="text-[12px] font-medium text-warning-fg">
                                 {" "}
                                 {t("corrija o cadastro")}
                               </span>
                             ) : null}
                             {!c.uf && !c.semCidade ? (
-                              <span className="text-[10px] text-muted-foreground">
+                              <span className="text-[12px] text-muted-foreground">
                                 {" "}
                                 <Warning
                                   className="mr-1 inline-block h-3 w-3 align-text-bottom"
@@ -1086,7 +1086,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                               </span>
                             ) : null}
                             {c.ufDivergentePeriodo ? (
-                              <span className="text-[10px] font-medium text-warning-fg">
+                              <span className="text-[12px] font-medium text-warning-fg">
                                 {" "}
                                 <Warning
                                   className="mr-1 inline-block h-3 w-3 align-text-bottom"
@@ -1107,7 +1107,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                               </span>
                             ) : null}
                             {c.revisar ? (
-                              <span className="text-[10px] font-medium text-warning-fg">
+                              <span className="text-[12px] font-medium text-warning-fg">
                                 {" "}
                                 <Warning
                                   className="mr-1 inline-block h-3 w-3 align-text-bottom"
@@ -1127,7 +1127,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                           </TableCell>
                           <TableCell
                             data-testid={`cidade-${chave}-uf`}
-                            className="min-w-0 text-right whitespace-nowrap text-muted-foreground max-sm:col-span-1 max-sm:px-1 max-sm:text-[10px] sm:text-left"
+                            className="min-w-0 text-right whitespace-nowrap text-muted-foreground max-sm:col-span-1 max-sm:px-1 max-sm:text-[12px] sm:text-left"
                           >
                             {c.semCidade ? t("sem UF") : (c.uf ?? t("sem UF"))}
                           </TableCell>
@@ -1135,7 +1135,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                             data-testid={`cidade-${chave}-pedidos`}
                             className="min-w-0 text-right tabular-nums max-sm:col-span-2"
                           >
-                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                               {t("Pedidos")}
                             </span>
                             {c.pedidosPeriodo}
@@ -1144,7 +1144,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                             data-testid={`cidade-${chave}-valor`}
                             className="min-w-0 text-right tabular-nums max-sm:col-span-2"
                           >
-                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                               {t("Valor")}
                             </span>
                             {brl(c.totalPedidosPeriodo)}
@@ -1153,7 +1153,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                             data-testid={`cidade-${chave}-faturado`}
                             className="min-w-0 text-right tabular-nums max-sm:col-span-2"
                           >
-                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                               {t("Faturado")}
                             </span>
                             {c.faturadoPeriodo == null ? "—" : brl(c.faturadoPeriodo)}
@@ -1162,7 +1162,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                             data-testid={`cidade-${chave}-recebido`}
                             className="min-w-0 text-right tabular-nums max-sm:col-span-3"
                           >
-                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                               {t("Recebido")}
                             </span>
                             {c.recebidoPeriodo == null ? "—" : brl(c.recebidoPeriodo)}
@@ -1176,7 +1176,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                 : `${formatarParticipacao(c.participacao)} ${t("de")} ${brl(c.totalPedidosPeriodo)}`
                             }
                           >
-                            <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                               {t("%")}
                             </span>
                             {formatarParticipacao(c.participacao)}
@@ -1209,31 +1209,31 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                         </TableCell>
                         <TableCell className="max-sm:col-span-1" />
                         <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
-                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                          <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                             {t("Pedidos")}
                           </span>
                           {totalPedidosQtdPeriodo}
                         </TableCell>
                         <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
-                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                          <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                             {t("Valor")}
                           </span>
                           {brl(totalPedidosPeriodo)}
                         </TableCell>
                         <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-2">
-                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                          <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                             {t("Faturado")}
                           </span>
                           {totalFaturadoPeriodo == null ? "—" : brl(totalFaturadoPeriodo)}
                         </TableCell>
                         <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-3">
-                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                          <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                             {t("Recebido")}
                           </span>
                           {totalRecebidoPeriodo == null ? "—" : brl(totalRecebidoPeriodo)}
                         </TableCell>
                         <TableCell className="min-w-0 text-right tabular-nums max-sm:col-span-3">
-                          <span className="block text-[9px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
+                          <span className="block text-[12px] font-semibold tracking-wide text-muted-foreground uppercase sm:hidden">
                             {t("%")}
                           </span>
                           {totalPedidosPeriodo > 0 ? "100,0%" : "—"}
@@ -1249,12 +1249,12 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               </div>
 
               {verTodasCidades || !temTopN || semCidade ? null : cidadesRanqueadas.length > 10 ? (
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-[12px] text-muted-foreground">
                   {`10 ${t("de")} ${cidadesRanqueadas.length} ${t("cidades")}`}
                 </p>
               ) : null}
 
-              <div className="mt-3 border-t pt-2 text-[11px] leading-relaxed text-muted-foreground">
+              <div className="mt-3 border-t pt-2 text-[12px] leading-relaxed text-muted-foreground">
                 <div className="hidden flex-wrap gap-x-3 gap-y-1 sm:flex">
                   <span>
                     <b className="font-medium text-text">{t("Pedidos")}:</b>{" "}

@@ -69,7 +69,7 @@ export function SearchTrigger() {
         <kbd
           aria-hidden
           data-atalho={atalho}
-          className="ml-auto hidden rounded-md border bg-muted px-1.5 py-0.5 text-[10px] text-text after:content-[attr(data-atalho)] md:inline"
+          className="ml-auto hidden rounded-md border bg-muted px-1.5 py-0.5 text-[12px] text-text after:content-[attr(data-atalho)] md:inline"
         />
       </Button>
       <CommandPalette open={open} onOpenChange={setOpen} />

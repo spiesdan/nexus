@@ -338,12 +338,12 @@ export function EntradasFiscais({
                             </Badge>
                             <Badge
                               variant={VARIANTE_CONFERENCIA[e.conferencia_status]}
-                              className="text-[10px]"
+                              className="text-[12px]"
                             >
                               {ROTULO_DA_CONFERENCIA[e.conferencia_status]}
                             </Badge>
                             {e.situacao_fiscal !== "desconhecida" && (
-                              <Badge variant="outline" className="text-[10px]">
+                              <Badge variant="outline" className="text-[12px]">
                                 {ROTULO_DA_SITUACAO[e.situacao_fiscal]}
                               </Badge>
                             )}
@@ -431,7 +431,7 @@ export function EntradasFiscais({
                                                 variant={
                                                   p.status === "pago" ? "success" : "neutral"
                                                 }
-                                                className="text-[10px]"
+                                                className="text-[12px]"
                                               >
                                                 {t(ROTULO_PAGAVEL[p.status] ?? p.status)}
                                               </Badge>

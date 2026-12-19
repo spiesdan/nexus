@@ -1054,7 +1054,7 @@ function CamposDaEvidencia({ evidencia }: { evidencia: unknown }) {
     <dl className="grid gap-x-4 gap-y-1.5 rounded-md border border-border bg-surface-elevated/40 p-3 text-sm sm:grid-cols-2">
       {entradas.map(([chave, v]) => (
         <div key={chave} className="min-w-0">
-          <dt className="text-[10px] font-semibold tracking-[0.1em] text-text-muted uppercase">
+          <dt className="text-[12px] font-semibold tracking-[0.1em] text-text-muted uppercase">
             {rotulo(chave)}
           </dt>
           <dd className="truncate text-text">{valor(v)}</dd>

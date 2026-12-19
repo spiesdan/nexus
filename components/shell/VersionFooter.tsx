@@ -34,7 +34,7 @@ export function VersionFooter({
     return (
       <p
         className={cn(
-          "px-3 py-1 text-[11px] text-muted-foreground",
+          "px-3 py-1 text-[12px] text-muted-foreground",
           collapsed && "px-0 text-center",
         )}
         title={`${t("Versão")} ${label}`}

@@ -297,7 +297,7 @@ export default async function FiscalVisaoGeralPage() {
                                 ? "warning"
                                 : "neutral"
                         }
-                        className="text-[10px]"
+                        className="text-[12px]"
                       >
                         {log.resultado}
                       </Badge>

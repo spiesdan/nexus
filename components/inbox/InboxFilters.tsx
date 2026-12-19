@@ -181,7 +181,7 @@ export function InboxFilters({ value, onChange }: Props) {
         placeholder={t("Buscar por nome, telefone ou mensagem…")}
         // `.input` da referência: 38px, raio 8, 12px de recuo — sem ícone,
         // a folha não tem lupa e o placeholder já diz o que é o campo.
-        className="h-[38px] rounded-lg bg-muted px-3 text-sm"
+        className="h-11 rounded-lg bg-muted px-3 text-sm lg:h-[38px]"
         aria-label={t("Buscar conversas")}
       />
 
@@ -231,14 +231,14 @@ export function InboxFilters({ value, onChange }: Props) {
                 // tem quatro em 330px): o aperto é o suficiente para caber o
                 // máximo de abas por linha, e o `flex-wrap` acima resolve o
                 // resto quebrando a faixa.
-                className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-[7px] px-0.5 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:shadow-[inset_0_0_0_1px_var(--color-border)]"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-0.5 rounded-[7px] px-0.5 py-1.5 text-[12px] font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:shadow-[inset_0_0_0_1px_var(--color-border)] lg:min-h-8"
               >
                 {t(meta.label)}
                 {/* Contador na cor da marca em negrito — é o número que a aba
                     existe para responder, e em cinza ele disputava atenção com
                     o próprio rótulo (referência: `.tabs b` em `--brand`). */}
                 {typeof count === "number" && count > 0 && (
-                  <span className="text-[10px] font-bold text-accent-ink tabular-nums">
+                  <span className="text-[12px] font-bold text-accent-ink tabular-nums">
                     {count}
                   </span>
                 )}

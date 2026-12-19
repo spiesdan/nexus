@@ -292,7 +292,7 @@ export function FunisClient({
                           // surface-elevated + text-muted (4,44 no dark, abaixo
                           // do piso 4.5:1 do a11y do e2e). Outline usa text-text
                           // sobre o fundo da página e passa nos dois temas.
-                          <Badge variant="outline" className="text-[10px]">
+                          <Badge variant="outline" className="text-[12px]">
                             {t("Padrão")}
                           </Badge>
                         )}

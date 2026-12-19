@@ -40,7 +40,7 @@ export function PillDoStatus({ status }: { status: StatusDoPedido }) {
 export function SeloMercos({ numeroMercos }: { numeroMercos?: number | null }) {
   if (numeroMercos == null) return null;
   return (
-    <span className="inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
+    <span className="inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-muted-foreground">
       <Globe size={12} aria-hidden />
       (Mercos)
     </span>

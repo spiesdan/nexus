@@ -106,7 +106,7 @@ export function CarteiraDoContato({
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
             {t("Status na carteira")}
           </p>
           <div className="mt-1">
@@ -114,7 +114,7 @@ export function CarteiraDoContato({
           </div>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
             {t("Próxima ação")}
           </p>
           <div className="mt-1">
@@ -136,7 +136,7 @@ export function CarteiraDoContato({
           ) : null}
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
             {t("Última tentativa")}
           </p>
           <div className="mt-1">

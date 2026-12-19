@@ -267,7 +267,7 @@ export function ConversationListItem({
           {/* Hora: um degrau ABAIXO da prévia, e não no mesmo tamanho dela. O
               relógio é a informação menos importante da linha e competia com o
               texto que se lê. */}
-          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{time}</span>
+          <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">{time}</span>
         </div>
 
         <p
@@ -288,13 +288,13 @@ export function ConversationListItem({
         {temSelos && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {visibleTags.map((t) => (
-              <Badge key={t} variant="secondary" className="h-4 px-1.5 text-[10px]">
+              <Badge key={t} variant="secondary" className="h-4 px-1.5 text-[12px]">
                 {t}
               </Badge>
             ))}
             {overflow > 0 && (
               <span
-                className={cn("text-[10px]", isSelected ? "text-text" : "text-muted-foreground")}
+                className={cn("text-[12px]", isSelected ? "text-text" : "text-muted-foreground")}
               >
                 +{overflow}
               </span>
@@ -310,7 +310,7 @@ export function ConversationListItem({
                 // pelo axe: `color-contrast` em `Entrou por …`). Metadado de 10px
                 // em linha selecionada vai na tinta cheia.
                 className={cn(
-                  "h-4 gap-1 px-1.5 text-[10px] font-normal",
+                  "h-4 gap-1 px-1.5 text-[12px] font-normal",
                   isSelected ? "text-text" : "text-muted-foreground",
                 )}
                 title={`${t("Entrou por")} ${rotuloCanal}`}
@@ -320,17 +320,17 @@ export function ConversationListItem({
               </Badge>
             )}
             {c?.is_blocked && (
-              <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
+              <Badge variant="destructive" className="h-4 px-1.5 text-[12px]">
                 {t("Bloqueado")}
               </Badge>
             )}
             {c?.is_anonymized && (
-              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+              <Badge variant="outline" className="h-4 px-1.5 text-[12px]">
                 {t("Anonimizado")}
               </Badge>
             )}
             {unread > 0 && (
-              <Badge className={`ml-auto h-4 min-w-4 px-1.5 text-[10px] ${WA.unread}`}>
+              <Badge className={`ml-auto h-4 min-w-4 px-1.5 text-[12px] ${WA.unread}`}>
                 {unread}
                 {/* Um número sozinho não diz o que conta. "3 não lidas" é o que
                   o leitor de tela precisa ouvir para o selo significar algo. */}

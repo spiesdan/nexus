@@ -158,7 +158,7 @@ function EditorDeCategoria({
         </div>
       )}
       {prospect.categoria_motivo && (
-        <p className="text-[11px] text-muted-foreground">{prospect.categoria_motivo}</p>
+        <p className="text-[12px] text-muted-foreground">{prospect.categoria_motivo}</p>
       )}
     </div>
   );
@@ -181,7 +181,7 @@ const FIT_ROTULO: Record<string, string> = {
 function BadgeFit({ fit, t }: { fit: string | null | undefined; t: (s: string) => string }) {
   if (!fit || !FIT_COR[fit]) return null;
   return (
-    <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ${FIT_COR[fit]}`}>
+    <span className={`rounded-full px-1.5 py-0.5 text-[12px] font-medium ${FIT_COR[fit]}`}>
       {t(FIT_ROTULO[fit] as string)}
     </span>
   );
@@ -198,11 +198,11 @@ function BadgeClassificacao({
 }) {
   return (
     <>
-      <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ${CLASSE_COR[classe]}`}>
+      <span className={`rounded-full px-1.5 py-0.5 text-[12px] font-medium ${CLASSE_COR[classe]}`}>
         {t(ROTULO_CLASSIFICACAO[classe])}
       </span>
       {prioridadeAlta(score) && (
-        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
+        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[12px] font-medium text-emerald-800">
           {t("Alta prioridade")}
         </span>
       )}
@@ -1395,7 +1395,7 @@ export function EmpresasTab({
               <ol className="space-y-1 text-sm">
                 {rota.pontos.map((p, i) => (
                   <li key={p.id} className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] text-primary-foreground">
                       {i + 1}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{p.nome}</span>
@@ -1456,7 +1456,7 @@ export function EmpresasTab({
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {p.telefone && <span className="tabular-nums">{p.telefone}</span>}
                       {p.status_comercial !== "novo" && (
-                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-foreground">
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[12px] text-foreground">
                           {t(ROTULO_STATUS_COMERCIAL[p.status_comercial])}
                         </span>
                       )}
@@ -1644,7 +1644,7 @@ export function EmpresasTab({
                     <TableCell className="hidden text-muted-foreground md:table-cell">
                       {categoriaDaTela(p) ?? "—"}
                       {p.categoria_revisar && (
-                        <span className="ml-1 text-[10px] font-medium text-amber-600">
+                        <span className="ml-1 text-[12px] font-medium text-amber-600">
                           {t("revisar")}
                         </span>
                       )}

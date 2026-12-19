@@ -682,14 +682,14 @@ export function ExpedicaoClient({
             filtroCargas === "em_rota" ? "bg-info-bg" : "hover:bg-muted/50",
           )}
         >
-          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <span className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Na rua")}
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 text-2xl font-semibold text-text tabular-nums">
               {contagem.em_rota}
             </span>
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-[12px] text-muted-foreground">
               {situacao.pedidos.naRua}{" "}
               {situacao.pedidos.naRua === 1 ? t("pedido na rua") : t("pedidos na rua")}
             </span>
@@ -712,14 +712,14 @@ export function ExpedicaoClient({
             filtroCargas === "montando" ? "bg-warning-bg" : "hover:bg-muted/50",
           )}
         >
-          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <span className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Montando")}
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 text-2xl font-semibold text-text tabular-nums">
               {contagem.montando}
             </span>
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-[12px] text-muted-foreground">
               {situacao.pedidos.montando}{" "}
               {situacao.pedidos.montando === 1 ? t("pedido na doca") : t("pedidos na doca")}
             </span>
@@ -737,14 +737,14 @@ export function ExpedicaoClient({
             /nova. Dois caminhos para o mesmo destino com nomes diferentes
             faziam o operador adivinhar qual era a ação real (auditoria 72). */}
         <div className="relative flex flex-col items-start gap-0.5 border-r border-border px-3.5 py-3 text-left">
-          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <span className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {textos.embarcaveis}
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 text-2xl font-semibold text-text tabular-nums">
               {situacao.pedidos.aguardando}
             </span>
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-[12px] text-muted-foreground">
               {comoMoeda(situacao.valorAguardandoCents, "BRL")}
             </span>
           </span>
@@ -760,14 +760,14 @@ export function ExpedicaoClient({
             filtroCargas === "concluidas" ? "bg-success-bg" : "hover:bg-muted/50",
           )}
         >
-          <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <span className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Concluídas")}
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
             <span className="shrink-0 text-2xl font-semibold text-text tabular-nums">
               {contagem.concluidas}
             </span>
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-[12px] text-muted-foreground">
               {situacao.pedidos.concluidas}{" "}
               {situacao.pedidos.concluidas === 1 ? t("pedido concluído") : t("pedidos concluídos")}
             </span>
@@ -1041,10 +1041,10 @@ function GrupoDaFila({
     <section className="space-y-1.5" aria-label={titulo}>
       <div className="flex items-center gap-2 px-1">
         <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", ponto)} />
-        <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+        <h3 className="text-[12px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
           {titulo}
         </h3>
-        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[12px] font-medium text-muted-foreground tabular-nums">
           {cargas.length}
         </span>
       </div>
@@ -1133,7 +1133,7 @@ function LinhaDaCarga({
       />
 
       <div className="w-11 shrink-0">
-        <p className="text-[9px] font-semibold tracking-[0.14em] text-text-subtle uppercase">
+        <p className="text-[12px] font-semibold tracking-[0.14em] text-text-subtle uppercase">
           {t("Carga")}
         </p>
         <p className="text-xl leading-none font-semibold tracking-tight text-text tabular-nums">
@@ -1164,7 +1164,7 @@ function LinhaDaCarga({
         )}
 
         {((progresso.semCoordenada ?? 0) > 0 || diasParada !== null) && (
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-warning-fg">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-medium text-warning-fg">
             {(progresso.semCoordenada ?? 0) > 0 && (
               <span className="tabular-nums">
                 {progresso.semCoordenada} {t("sem coordenada")}
@@ -1190,7 +1190,7 @@ function LinhaDaCarga({
           </Link>
         )}
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
           <span className="flex items-center gap-1.5 font-medium text-text">
             <span
               aria-hidden

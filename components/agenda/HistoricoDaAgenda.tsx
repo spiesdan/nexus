@@ -165,7 +165,7 @@ export function HistoricoDaAgenda({
               <span
                 data-testid={`contador-${a.id}`}
                 className={cn(
-                  "rounded-full px-1.5 text-[10px] tabular-nums",
+                  "rounded-full px-1.5 text-[12px] tabular-nums",
                   aba === a.id ? "bg-accent-fg/20" : "bg-surface-elevated text-text-subtle",
                 )}
               >
@@ -205,7 +205,7 @@ export function HistoricoDaAgenda({
                     <div className="text-sm font-medium tabular-nums first-letter:uppercase">
                       {format(comeca, t("d 'de' MMM"), { locale: localeDaData })}
                     </div>
-                    <div className="text-[11px] text-text-muted tabular-nums">
+                    <div className="text-[12px] text-text-muted tabular-nums">
                       {format(comeca, "HH:mm")}
                       {" – "}
                       {format(new Date(a.termina), "HH:mm")}
@@ -213,7 +213,7 @@ export function HistoricoDaAgenda({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">{a.quemSeraAtendido ?? t(a.titulo)}</div>
-                    <div className="truncate text-[11px] text-text-muted">
+                    <div className="truncate text-[12px] text-text-muted">
                       {a.tipo ? t(a.tipo) : t("Agendamento")}
                       {pessoa ? ` · ${t("com")} ${pessoa.nome}` : ""}
                     </div>

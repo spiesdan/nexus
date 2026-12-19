@@ -268,7 +268,7 @@ export function TiposDeAgendamentoClient({
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium text-text">{t(tipo.name)}</span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-text-muted">
+              <span className="rounded-full border border-border px-2 py-0.5 text-[12px] text-text-muted">
                 {rotuloDe(CATEGORIAS, tipo.category)}
               </span>
               <span className="text-xs text-text-muted tabular-nums">

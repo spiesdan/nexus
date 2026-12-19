@@ -71,7 +71,7 @@ function colunasAdmin(
       classeCabecalho: "w-[130px]",
       celula: (row) =>
         row.organizations ? (
-          <Badge variant="neutral" className="font-mono text-[10px]">
+          <Badge variant="neutral" className="font-mono text-[12px]">
             {row.organizations.slug}
           </Badge>
         ) : (

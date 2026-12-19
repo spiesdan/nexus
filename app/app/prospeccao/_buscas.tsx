@@ -554,10 +554,10 @@ function CartaoDaBusca({
               <p className="mt-0.5 text-text">{t(motivoDegradada.texto)}</p>
               {motivoDegradada.tecnico && (
                 <details className="mt-1 text-muted-foreground">
-                  <summary className="w-fit cursor-pointer text-[11px] underline underline-offset-2">
+                  <summary className="w-fit cursor-pointer text-[12px] underline underline-offset-2">
                     {t("Detalhe técnico")}
                   </summary>
-                  <p className="mt-1 break-words text-[11px]">{motivoDegradada.tecnico}</p>
+                  <p className="mt-1 break-words text-[12px]">{motivoDegradada.tecnico}</p>
                 </details>
               )}
               <p className="mt-1 text-muted-foreground">

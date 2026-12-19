@@ -192,10 +192,10 @@ export function AuditClient() {
                       {r.resource_type ?? "—"}
                       {r.resource_id ? `:${r.resource_id.slice(0, 8)}` : ""}
                     </TableCell>
-                    <TableCell className="hidden font-mono text-[10px] text-muted-foreground md:table-cell">
+                    <TableCell className="hidden font-mono text-[12px] text-muted-foreground md:table-cell">
                       {r.request_id ? r.request_id.slice(0, 8) : "—"}
                     </TableCell>
-                    <TableCell className="hidden font-mono text-[10px] text-muted-foreground md:table-cell">
+                    <TableCell className="hidden font-mono text-[12px] text-muted-foreground md:table-cell">
                       {truncJson(r.metadata)}
                     </TableCell>
                   </TableRow>

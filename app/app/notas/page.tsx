@@ -532,7 +532,7 @@ export default async function NotasPage({
         aria-label={t("Situação das notas fiscais")}
       >
         <div className="border-r border-b border-border px-3.5 py-3 sm:border-b-0">
-          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("A emitir")}
           </p>
           <p className="mt-0.5 flex items-baseline gap-2">
@@ -548,22 +548,22 @@ export default async function NotasPage({
                 {aguardandoNota}
               </span>
             )}
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+            <span className="min-w-0 truncate text-[12px] text-muted-foreground">
               {aguardandoNota === 1 ? t("pedido aguardando nota") : t("pedidos aguardando nota")}
             </span>
           </p>
         </div>
         <div className="border-b border-border px-3.5 py-3 sm:border-r sm:border-b-0">
-          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Autorizadas")}
           </p>
           <p className="mt-0.5 text-2xl font-semibold text-success-fg tabular-nums">
             {autorizadas}
           </p>
-          <p className="mt-1 text-[11px] text-text-subtle">{t("com protocolo da SEFAZ")}</p>
+          <p className="mt-1 text-[12px] text-text-subtle">{t("com protocolo da SEFAZ")}</p>
         </div>
         <div className="border-r border-border px-3.5 py-3">
-          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Com erro")}
           </p>
           <p
@@ -571,16 +571,16 @@ export default async function NotasPage({
           >
             {comErro}
           </p>
-          <p className="mt-1 text-[11px] text-text-subtle">
+          <p className="mt-1 text-[12px] text-text-subtle">
             {comErro > 0 ? t("veja o motivo na grade") : t("nenhuma rejeitada")}
           </p>
         </div>
         <div className="px-3.5 py-3">
-          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Na fila")}
           </p>
           <p className="mt-0.5 text-2xl font-semibold text-text tabular-nums">{emFila}</p>
-          <p className="mt-1 text-[11px] text-text-subtle">
+          <p className="mt-1 text-[12px] text-text-subtle">
             {emFila > 0 ? t("aguardando o emissor") : t("fila vazia")}
           </p>
         </div>
@@ -625,12 +625,12 @@ export default async function NotasPage({
             <TabsTrigger key={a} value={a}>
               {rotuloAba[a]}
               {a === "notas" && notasLista.length > 0 && (
-                <span className="ml-1.5 text-[11px] text-text-subtle tabular-nums">
+                <span className="ml-1.5 text-[12px] text-text-subtle tabular-nums">
                   {notasLista.length}
                 </span>
               )}
               {a === "emitir" && aguardandoNota > 0 && (
-                <span className="ml-1.5 text-[11px] text-text-subtle tabular-nums">
+                <span className="ml-1.5 text-[12px] text-text-subtle tabular-nums">
                   {aguardandoNota}
                 </span>
               )}

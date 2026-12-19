@@ -143,7 +143,7 @@ export function SkillsClient({ initialState }: Props) {
                     <span className="font-medium">{skill.name}</span>
                     <Badge
                       variant={skill.source === "catalog" ? "info" : "neutral"}
-                      className="text-[10px]"
+                      className="text-[12px]"
                     >
                       {skill.source === "catalog" ? t("do catálogo") : t("manual")}
                     </Badge>

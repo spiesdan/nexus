@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NexusConfirmDialog } from "@/components/nexus-ui/forms/NexusConfirmDialog";
 import { useDeleteContact } from "@/hooks/contacts/useDeleteContact";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
@@ -85,10 +86,12 @@ function SortableHead({
       // a ordenação. Medido em 17/11/2026 em `/app/contacts` (4 colunas).
       aria-sort={active ? (orderDir === "asc" ? "ascending" : "descending") : "none"}
     >
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() => onSort(column)}
-        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+        className="h-auto min-h-11 items-center gap-1 px-0 py-1 font-medium tracking-normal text-muted-foreground hover:bg-transparent hover:text-foreground lg:min-h-8"
       >
         {label}
         <span className="inline-flex flex-col -space-y-1" aria-hidden>
@@ -103,7 +106,7 @@ function SortableHead({
             className={active && orderDir === "desc" ? emphasis : muted}
           />
         </span>
-      </button>
+      </Button>
     </TableHead>
   );
 }
@@ -179,14 +182,10 @@ export function ContactsTable({
       <TableHeader>
         <TableRow>
           {comSelecao ? (
-            <TableHead className="w-[40px]">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-current"
+            <TableHead className="w-[48px]">
+              <Checkbox
                 checked={Boolean(todosMarcados)}
-                ref={(el) => {
-                  if (el) el.indeterminate = Boolean(algunsMarcados);
-                }}
+                indeterminate={Boolean(algunsMarcados)}
                 onChange={(e) => alternarTodos(e.target.checked)}
                 aria-label={t("Selecionar todos")}
               />
@@ -235,9 +234,7 @@ export function ContactsTable({
           <TableRow key={c.id} className="cursor-pointer">
             {comSelecao ? (
               <TableCell onClick={(e) => e.stopPropagation()}>
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-current"
+                <Checkbox
                   checked={(selecionados ?? []).includes(c.id)}
                   onChange={(e) => alternarUm(c.id, e.target.checked)}
                   aria-label={`${t("Selecionar")} ${displayName(c, t)}`}
@@ -294,7 +291,7 @@ export function ContactsTable({
             <TableCell>
               <div className="flex items-center justify-end gap-0.5">
                 {c.conversa ? (
-                  <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                  <Button variant="ghost" size="icon" className="h-11 w-11 lg:h-8 lg:w-8" asChild>
                     <Link
                       href={`/app/inbox?id=${c.conversa.id}`}
                       title={t("Abrir conversa no Inbox")}
@@ -310,7 +307,7 @@ export function ContactsTable({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
+                    className="h-11 w-11 lg:h-8 lg:w-8"
                     title={t("Iniciar conversa no Inbox")}
                     aria-label={`${t("Iniciar conversa com")} ${displayName(c, t)} ${t("no Inbox")}`}
                     disabled={abrindo === c.id}
@@ -322,7 +319,7 @@ export function ContactsTable({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-error-fg"
+                  className="h-11 w-11 text-muted-foreground hover:text-error-fg lg:h-8 lg:w-8"
                   title={t("Excluir cliente")}
                   aria-label={`${t("Excluir cliente")} ${displayName(c, t)}`}
                   onClick={() => setAlvo(c)}

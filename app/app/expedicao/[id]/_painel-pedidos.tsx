@@ -214,11 +214,11 @@ export function PainelDePedidosDisponiveis({
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-stage-2/60 px-3.5 py-2.5">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             {t("Etapa 1")}
           </p>
           <h2 className="text-sm font-medium text-text">{t("Pedidos disponíveis")}</h2>
-          <p className="text-[11px] text-text-subtle">
+          <p className="text-[12px] text-text-subtle">
             {t("Só entram os que você selecionar. Pedido em outra rota não pode entrar.")}
           </p>
         </div>
@@ -306,7 +306,7 @@ export function PainelDePedidosDisponiveis({
                 {t("Limpar seleção")}
               </Button>
               <span
-                className="text-[11px] text-text-subtle tabular-nums"
+                className="text-[12px] text-text-subtle tabular-nums"
                 role="status"
                 data-testid="painel-pedidos-total"
               >
@@ -365,8 +365,8 @@ export function PainelDePedidosDisponiveis({
                         <span className="block truncate text-xs text-muted-foreground">
                           {p.endereco_entrega ?? p.cidade ?? t("Sem endereço no cadastro")}
                         </span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-text-subtle">
-                          <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                        <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-text-subtle">
+                          <Badge variant="outline" className="h-4 px-1.5 text-[12px]">
                             {p.status}
                           </Badge>
                           <span className={p.endereco_entrega ? undefined : "text-warning-fg"}>
@@ -432,7 +432,7 @@ export function PainelDePedidosDisponiveis({
                         <NumeroDoPedido numero={p.numero} numeroMercos={p.numero_mercos} /> ·{" "}
                         {p.cliente_nome}
                       </span>
-                      <span className="block text-[11px] text-warning-fg">
+                      <span className="block text-[12px] text-warning-fg">
                         {t("Já em outra rota")}
                       </span>
                     </span>
@@ -467,7 +467,7 @@ export function PainelDePedidosDisponiveis({
                     {t("Próxima")}
                   </Button>
                 </div>
-                <span className="text-[11px] text-text-subtle" data-testid="painel-pedidos-pagina">
+                <span className="text-[12px] text-text-subtle" data-testid="painel-pedidos-pagina">
                   {t("Página")} {resumo.pagina} {t("de")} {resumo.totalPaginas}
                 </span>
               </div>

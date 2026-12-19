@@ -1041,7 +1041,7 @@ export function OrderEditor({
             <p className="text-[13px] font-medium">
               <span className="text-muted-foreground">#</span> {t("novo")}
             </p>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[12px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               {ROTULO_DO_STATUS.rascunho}
             </span>
           </Card>
@@ -1488,7 +1488,7 @@ export function OrderEditor({
         }}
         data-testid="barra-acoes-pedido"
       >
-        <p className="min-w-0 truncate text-[11px] text-muted-foreground sm:text-sm">
+        <p className="min-w-0 truncate text-[12px] text-muted-foreground sm:text-sm">
           {rotuloItensEUnidades(linhas.length, qtdUnidades, t)}{" "}
           <span className="font-semibold text-text tabular-nums">
             {comoMoeda(total, "BRL")}
@@ -1760,7 +1760,7 @@ export function OrderEditor({
 function TituloDaSecao({ numero, children }: { numero: number; children: React.ReactNode }) {
   return (
     <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground">
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] text-foreground">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[12px] text-foreground">
         {numero}
       </span>
       {children}

@@ -76,7 +76,7 @@ const CLASSE_RISCO: Record<ToolRisk, string> = {
 function BadgeRisco({ risco }: { risco: ToolRisk }) {
   const meta = riscoMeta(risco);
   return (
-    <Badge variant="outline" className={`text-[11px] ${CLASSE_RISCO[risco]}`} title={meta.explicacao}>
+    <Badge variant="outline" className={`text-[12px] ${CLASSE_RISCO[risco]}`} title={meta.explicacao}>
       {meta.rotulo}
     </Badge>
   );
@@ -123,7 +123,7 @@ function FichaCapacidade({
         </span>
         <span className="block text-xs text-muted-foreground">{capacidade.explicacao}</span>
         {mostrarNomeTecnico ? (
-          <code className="block font-mono text-[11px] text-muted-foreground">
+          <code className="block font-mono text-[12px] text-muted-foreground">
             {capacidade.name}
           </code>
         ) : null}
@@ -290,7 +290,7 @@ export function ToolPicker({ value, onChange, disabled }: Props) {
                       {pacote.rotulo}
                     </label>
                     {estado === "parcial" ? (
-                      <Badge variant="outline" className="text-[11px]">
+                      <Badge variant="outline" className="text-[12px]">
                         {t("parcial")}
                       </Badge>
                     ) : null}

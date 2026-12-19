@@ -100,7 +100,7 @@ export function CartaoDaConexaoGoogle({
               <div className="mt-1.5 space-y-1 text-xs leading-4 text-text-muted">
                 <p>
                   {t("Credenciais:")}{" "}
-                  <span data-testid="o-que-falta" className="font-mono text-[11px]">
+                  <span data-testid="o-que-falta" className="font-mono text-[12px]">
                     {falta.length > 0 ? falta.join(` ${t("e")} `) : t("as credenciais")}
                   </span>
                 </p>
@@ -116,7 +116,7 @@ export function CartaoDaConexaoGoogle({
                     <span className="font-medium">{t("exatamente assim")}</span>:{" "}
                     <code
                       data-testid="endereco-de-retorno"
-                      className="select-all break-all font-mono text-[11px] text-text"
+                      className="select-all break-all font-mono text-[12px] text-text"
                     >
                       {enderecoDeRetorno}
                     </code>

@@ -19,8 +19,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api/client";
 import { useConfirmar } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
@@ -292,6 +296,17 @@ export function EmitirNota({
   const [carregandoProdutos, setCarregandoProdutos] = React.useState(false);
   const buscaProdutoRef = React.useRef<HTMLInputElement | null>(null);
   const [erroEmissao, setErroEmissao] = React.useState<string | null>(null);
+  /** D1-11: erro do campo "pedido" associado ao controle (aria-describedby) e focado. */
+  const [erroPedido, setErroPedido] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!erroPedido) return;
+    const el = document.getElementById("pedido-nota");
+    el?.focus();
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [erroPedido]);
 
   /** RASCUNHO DA AVULSA — estado persistido no servidor, separado da emissão. */
   const [rascunhos, setRascunhos] = React.useState<RascunhoFiscal[]>([]);
@@ -629,6 +644,7 @@ export function EmitirNota({
    */
   function escolherPedido(id: string) {
     setPedidoId(id);
+    setErroPedido(null);
     setAgrupados([]);
     setPendencias(null);
     const pedido = faturados.find((p) => p.id === id);
@@ -822,7 +838,9 @@ export function EmitirNota({
       return;
     }
     if (!pedidoId) {
-      toast.error(t("Escolha o pedido aprovado, concluído, faturado ou expedido."));
+      const mensagem = t("Escolha o pedido aprovado, concluído, faturado ou expedido.");
+      setErroPedido(mensagem);
+      toast.error(mensagem);
       return;
     }
     // Os extras são conferidos aqui e não na rota: quem aciona o botão precisa
@@ -946,25 +964,19 @@ export function EmitirNota({
         </p>
       )}
 
-      <div className="flex gap-2">
-        <Button
-          variant={modo === "pedido" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setModo("pedido")}
-        >
-          {t("NF-e de pedido")}
-        </Button>
-        <Button
-          variant={modo === "avulsa" ? "default" : "outline"}
-          size="sm"
-          onClick={() => {
-            setModo("avulsa");
-            void carregarRascunhos();
-          }}
-        >
-          {t("NF-e de venda avulsa")}
-        </Button>
-      </div>
+      <SegmentedControl
+        ariaLabel={t("Tipo de emissão")}
+        value={modo}
+        onValueChange={(valor) => {
+          const novo = valor as "pedido" | "avulsa";
+          setModo(novo);
+          if (novo === "avulsa") void carregarRascunhos();
+        }}
+        options={[
+          { value: "pedido", label: t("NF-e de pedido") },
+          { value: "avulsa", label: t("NF-e de venda avulsa") },
+        ]}
+      />
 
       {modo === "pedido" ? (
         faturados.length === 0 ? (
@@ -973,23 +985,28 @@ export function EmitirNota({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="max-w-xl space-y-1.5">
-              <Label htmlFor="pedido-nota">{textos.escolherPedido}</Label>
-              <select
-                id="pedido-nota"
-                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
-                value={pedidoId}
-                onChange={(e) => escolherPedido(e.target.value)}
-              >
-                <option value="">{textos.selecione}</option>
-                {faturados.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {numeroDoPedido(p.numero)} · {p.cliente_nome} ·{" "}
-                    {comoMoeda(p.total_cents, p.moeda)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Field
+              id="pedido-nota"
+              label={textos.escolherPedido}
+              error={erroPedido ?? undefined}
+              className="max-w-xl"
+            >
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  value={pedidoId}
+                  onChange={(e) => escolherPedido(e.target.value)}
+                >
+                  <option value="">{textos.selecione}</option>
+                  {faturados.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {numeroDoPedido(p.numero)} · {p.cliente_nome} ·{" "}
+                      {comoMoeda(p.total_cents, p.moeda)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
 
             {doMesmoCliente.length > 0 && (
               <div className="max-w-xl space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
@@ -1002,10 +1019,9 @@ export function EmitirNota({
                 <ul className="mt-1 space-y-1">
                   {doMesmoCliente.map((p) => (
                     <li key={p.id}>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/40">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded-md border-border"
+                      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/40 lg:min-h-9">
+                        <Checkbox
+                          aria-label={`${t("Juntar pedido")} ${numeroDoPedido(p.numero)}`}
                           checked={agrupados.includes(p.id)}
                           onChange={(e) =>
                             setAgrupados((atual) =>
@@ -1063,7 +1079,7 @@ export function EmitirNota({
 
             {escolhido && (
               <details className="max-w-xl rounded-lg border border-border bg-muted/30 p-3">
-                <summary className="cursor-pointer text-sm font-medium text-text">
+                <summary className="inline-flex min-h-11 cursor-pointer items-center py-1 text-sm font-medium text-text">
                   {t("Conferir a nota campo por campo")}
                 </summary>
                 <div className="mt-3 space-y-4 text-sm">
@@ -1129,7 +1145,7 @@ export function EmitirNota({
             )}
 
             <details className="max-w-xl rounded-lg border border-border bg-muted/30 p-3">
-              <summary className="cursor-pointer text-sm font-medium text-text">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center py-1 text-sm font-medium text-text">
                 {t("Dados adicionais da emissão (opcional)")}
               </summary>
               <div className="mt-3 space-y-4">
@@ -1186,10 +1202,9 @@ export function EmitirNota({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5 sm:col-span-3">
                       <Label htmlFor="ex-modalidade">{t("Modalidade do frete")}</Label>
-                      <select
+                      <NativeSelect
                         id="ex-modalidade"
                         aria-label={t("Modalidade do frete")}
-                        className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
                         value={extras.modalidade}
                         onChange={alterar("modalidade")}
                       >
@@ -1198,7 +1213,7 @@ export function EmitirNota({
                             {ROTULO_DA_MODALIDADE_DE_FRETE[m]}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </div>
                     <div className="space-y-1.5 sm:col-span-3">
                       <Label htmlFor="ex-transp-nome">
@@ -1273,10 +1288,9 @@ export function EmitirNota({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="ex-forma">{t("Forma de pagamento")}</Label>
-                      <select
+                      <NativeSelect
                         id="ex-forma"
                         aria-label={t("Forma de pagamento")}
-                        className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
                         value={extras.formaPagamento}
                         onChange={alterar("formaPagamento")}
                       >
@@ -1286,7 +1300,7 @@ export function EmitirNota({
                             {ROTULO_DA_FORMA_DE_PAGAMENTO[f]}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </div>
 
                     {extras.formaPagamento !== "" && (
@@ -1610,19 +1624,30 @@ export function EmitirNota({
                       <span data-testid="nfe-item-ncm">{item.ncm || t("sem NCM")}</span>
                     </p>
                     {!item.ncm && (
-                      <p data-testid="nfe-item-sem-ncm" className="text-xs text-error-fg">
+                      <p
+                        id={`nfe-item-sem-ncm-${idx}`}
+                        role="alert"
+                        data-testid="nfe-item-sem-ncm"
+                        className="text-xs text-error-fg"
+                      >
                         {t("Sem NCM no cadastro — esta nota não emite. Corrija o produto antes.")}
                       </p>
                     )}
                     {!(Number(item.preco_cents) > 0) && (
-                      <p data-testid="nfe-item-sem-preco" className="text-xs text-error-fg">
+                      <p
+                        id={`nfe-item-sem-preco-${idx}`}
+                        role="alert"
+                        data-testid="nfe-item-sem-preco"
+                        className="text-xs text-error-fg"
+                      >
                         {t("Informe o preço de venda — a nota não emite sem ele.")}
                       </p>
                     )}
                   </div>
                   <div className="space-y-1.5">
-                    <Label>{t("Qtd.")}</Label>
+                    <Label htmlFor={`nfe-item-qtd-${idx}`}>{t("Qtd.")}</Label>
                     <Input
+                      id={`nfe-item-qtd-${idx}`}
                       aria-label={t("Qtd.")}
                       type="number"
                       min={1}
@@ -1638,9 +1663,20 @@ export function EmitirNota({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>{t("Preço unitário (R$)")}</Label>
+                    <Label htmlFor={`nfe-item-preco-${idx}`}>{t("Preço unitário (R$)")}</Label>
                     <Input
+                      id={`nfe-item-preco-${idx}`}
                       aria-label={t("Preço unitário (R$)")}
+                      aria-invalid={
+                        item.descricao.trim() !== "" && !(Number(item.preco_cents) > 0)
+                          ? true
+                          : undefined
+                      }
+                      aria-describedby={
+                        item.descricao.trim() !== "" && !(Number(item.preco_cents) > 0)
+                          ? `nfe-item-sem-preco-${idx}`
+                          : undefined
+                      }
                       type="number"
                       min={0}
                       value={item.preco_cents}
@@ -1655,8 +1691,9 @@ export function EmitirNota({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>{t("Desconto (%)")}</Label>
+                    <Label htmlFor={`nfe-item-desconto-${idx}`}>{t("Desconto (%)")}</Label>
                     <Input
+                      id={`nfe-item-desconto-${idx}`}
                       aria-label={t("Desconto (%)")}
                       type="number"
                       min={0}
@@ -1674,6 +1711,7 @@ export function EmitirNota({
                   </div>
                   <div className="flex items-end">
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={() =>

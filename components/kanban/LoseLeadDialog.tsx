@@ -98,7 +98,7 @@ export function LoseLeadDialog({ open, onOpenChange, leadId, pipelineId }: LoseL
                 maxLength={MAX_LEN}
                 rows={3}
               />
-              <div className="text-right text-[11px] text-muted-foreground tabular-nums">
+              <div className="text-right text-[12px] text-muted-foreground tabular-nums">
                 {otherText.length}/{MAX_LEN}
               </div>
             </div>

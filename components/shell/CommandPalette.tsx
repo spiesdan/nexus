@@ -192,7 +192,7 @@ function Resultados({ aoEscolher }: { aoEscolher: () => void }) {
               aria-label={bloco.rotulo ? t(bloco.rotulo) : undefined}
             >
               {bloco.rotulo ? (
-                <p className="px-3 pt-2 pb-1 text-[11px] tracking-wider text-muted-foreground uppercase">
+                <p className="px-3 pt-2 pb-1 text-[12px] tracking-wider text-muted-foreground uppercase">
                   {t(bloco.rotulo)}
                 </p>
               ) : null}
@@ -274,7 +274,7 @@ function TelaLinha({
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-medium">{t(destino.label)}</span>
-          <span className="truncate text-[11px] tracking-wider text-muted-foreground uppercase">
+          <span className="truncate text-[12px] tracking-wider text-muted-foreground uppercase">
             {rotuloGrupo}
           </span>
         </div>

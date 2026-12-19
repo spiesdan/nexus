@@ -42,7 +42,7 @@ export function NoteCard({ note, onDelete }: Props) {
           )}
         </div>
         <p className="mt-1 whitespace-pre-wrap break-words leading-snug">{note.body}</p>
-        <div className="mt-1 text-right text-[11px] opacity-70">{time}</div>
+        <div className="mt-1 text-right text-[12px] opacity-70">{time}</div>
       </div>
     </div>
   );

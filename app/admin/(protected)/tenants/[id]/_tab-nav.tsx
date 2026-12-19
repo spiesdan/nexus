@@ -66,7 +66,7 @@ export function TabNav({ basePath, tabs }: TabNavProps) {
           >
             {t(tab.label)}
             {tab.disabled && (
-              <span className="ml-1.5 text-[10px] font-normal text-text-subtle">
+              <span className="ml-1.5 text-[12px] font-normal text-text-subtle">
                 {t("em breve")}
               </span>
             )}

@@ -145,7 +145,7 @@ export default async function OrcamentoPublicoPage({
         />
       </div>
 
-      <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-6 text-center text-[12px] leading-relaxed text-muted-foreground">
         Ao aprovar, você confirma os itens, os valores e a condição de pagamento acima.
       </p>
     </main>

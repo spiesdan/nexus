@@ -376,7 +376,7 @@ function TabelaDeContatos({
                   <UltimaTentativaDaCarteira contato={contato} locale={locale} t={t} />
                   {compacta ? (
                     <div className="mt-2 min-w-0">
-                      <p className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                      <p className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                         {t("Próxima ação")}
                       </p>
                       <ProximaAcaoDaCarteira contato={contato} locale={locale} t={t} />
@@ -473,7 +473,7 @@ function CartoesDeContatos({
               </p>
               <dl className="grid grid-cols-1 gap-2 border-t pt-2">
                 <div className="min-w-0">
-                  <dt className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  <dt className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                     {t("Última tentativa")}
                   </dt>
                   <dd className="mt-0.5">
@@ -481,7 +481,7 @@ function CartoesDeContatos({
                   </dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  <dt className="text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                     {t("Próxima ação")}
                   </dt>
                   <dd className="mt-0.5">

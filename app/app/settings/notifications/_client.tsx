@@ -61,7 +61,7 @@ export function NotificationPrefsClient() {
     <Card className="hover-raise p-0">
       {/* última tabela crua do produto (medição §100): a primitiva canônica
           de `ui/table` já traz a mesma assinatura de cabeçalho — caixa alta,
-          tracking largo, `text-[10px]` — então a troca é de moldura, não de
+          tracking largo, `text-[12px]` — então a troca é de moldura, não de
           visual; copy, `aria-label` e testids intactos */}
       <Table>
         <TableHeader>

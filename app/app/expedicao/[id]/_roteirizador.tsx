@@ -1471,10 +1471,10 @@ export function Roteirizador({
           <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
             <p>{t("A ordem da lista é a ordem da rua.")}</p>
             <details className="inline-block">
-              <summary className="cursor-pointer text-[11px] text-text-muted hover:text-text">
+              <summary className="cursor-pointer text-[12px] text-text-muted hover:text-text">
                 {t("Detalhes do cálculo")}
               </summary>
-              <p className="mt-1 text-[11px] text-text-muted">
+              <p className="mt-1 text-[12px] text-text-muted">
                 {provedorRota
                   ? provedorRota.ruas
                     ? t("O trajeto segue as ruas (OSRM).")
@@ -1587,19 +1587,19 @@ export function Roteirizador({
           quando há número: "Distância —" não informa nada. */}
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xs sm:grid-cols-3 xl:grid-cols-5">
         <div className="border-r border-b border-border px-3.5 py-3 sm:border-b-0">
-          <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Entregas")}
           </p>
           <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
             {paradasOrdenadas.length}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+          <p className="mt-1 truncate text-[12px] text-muted-foreground">
             {totalClientes} {totalClientes === 1 ? t("cliente") : t("clientes")}
           </p>
         </div>
 
         <div className="border-b border-border px-3.5 py-3 sm:border-r sm:border-b-0">
-          <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("No mapa")}
           </p>
           <p
@@ -1610,7 +1610,7 @@ export function Roteirizador({
           >
             {comCoord.length}/{paradasOrdenadas.length}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+          <p className="mt-1 truncate text-[12px] text-muted-foreground">
             {semCoord.length > 0
               ? semCoord.length === 1
                 ? t("1 fora do mapa")
@@ -1620,13 +1620,13 @@ export function Roteirizador({
         </div>
 
         <div className="border-r border-border px-3.5 py-3">
-          <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Distância")}
           </p>
           <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
             {distanciaM != null ? formatarDistancia(distanciaM) : "—"}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+          <p className="mt-1 truncate text-[12px] text-muted-foreground">
             {provedorRota?.ruas
               ? t("pelas ruas")
               : provedorRota
@@ -1636,13 +1636,13 @@ export function Roteirizador({
         </div>
 
         <div className="border-b border-border px-3.5 py-3 sm:border-r sm:border-b-0 2xl:border-b-0">
-          <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Tempo")}
           </p>
           <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
             {duracaoTotalS != null ? formatarDuracao(duracaoTotalS) : "—"}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+          <p className="mt-1 truncate text-[12px] text-muted-foreground">
             {rota.carga.tempo_parada_min > 0
               ? `${rota.carga.tempo_parada_min} ${t("min por parada")}`
               : t("sem parada prevista")}
@@ -1650,13 +1650,13 @@ export function Roteirizador({
         </div>
 
         <div className="col-span-2 px-3.5 py-3 sm:col-span-1">
-          <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+          <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
             {t("Mercadorias")}
           </p>
           <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
             {comoMoeda(valorTotal, "BRL")}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+          <p className="mt-1 truncate text-[12px] text-muted-foreground">
             {t("para entregar nesta rota")}
           </p>
         </div>
@@ -1760,7 +1760,7 @@ export function Roteirizador({
             Sem rota calculada a linha não aparece: o selo do cabeçalho já diz
             "Sem rota calculada" e dizia a mesma coisa duas vezes. */}
             {(provedorRota || realizado) && (
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-[11px] text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-[12px] text-muted-foreground">
                 {provedorRota && (
                   <span className="inline-flex items-center gap-1.5">
                     <span
@@ -1810,7 +1810,7 @@ export function Roteirizador({
         acoes={
           <div className="flex flex-wrap items-center gap-2" data-testid="acoes-da-parada">
             {paradaDaVez ? (
-              <p className="w-full text-[11px] text-text-subtle">
+              <p className="w-full text-[12px] text-text-subtle">
                 {paradaDaVez.pedidos.map((x) => numeroDoPedido(x.numero)).join(" · ")}
                 {paradaDaVez.geo_status
                   ? ` · ${ROTULO_GEO[paradaDaVez.geo_status] ?? paradaDaVez.geo_status}`
@@ -1903,7 +1903,7 @@ export function Roteirizador({
                   </Link>
                 ) : null}
                 {entradaMarcada(paradaDaVez) ? (
-                  <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-success-fg">
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[12px] text-success-fg">
                     <MapPin className="h-3 w-3 shrink-0" aria-hidden />
                     <span className="font-medium">{t("Entrada marcada")}</span>
                     {paradaDaVez.entrada?.referencia ? (
@@ -1914,7 +1914,7 @@ export function Roteirizador({
                   </span>
                 ) : null}
                 {paradaDaVez.geo_fonte === "cnefe" ? (
-                  <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-success-fg">
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[12px] text-success-fg">
                     <MapPin className="h-3 w-3 shrink-0" aria-hidden />
                     <span className="font-medium">{t("Porta")}</span>
                     {paradaDaVez.geo_precisao_m != null ? (
@@ -2014,7 +2014,7 @@ export function Roteirizador({
             <Card className="min-w-0 overflow-hidden p-0">
               <header className="flex items-center justify-between gap-2 border-b border-border bg-stage-2/60 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                     {t("Planejamento")}
                   </p>
                   <p className="text-sm font-medium text-text">{t("Planejar rota")}</p>
@@ -2044,13 +2044,13 @@ export function Roteirizador({
               <div className="space-y-2 border-b border-border px-3.5 py-3 text-xs">
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Rota")}
                     </dt>
                     <dd className="text-text">{numeroDaCarga(rota.carga.numero)}</dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Motorista e veículo")}
                     </dt>
                     <dd className="truncate text-text">
@@ -2059,7 +2059,7 @@ export function Roteirizador({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Pedidos e paradas")}
                     </dt>
                     <dd className="text-text tabular-nums">
@@ -2068,7 +2068,7 @@ export function Roteirizador({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Sequência")}
                     </dt>
                     <dd className="text-text">
@@ -2076,7 +2076,7 @@ export function Roteirizador({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Distância e tempo")}
                     </dt>
                     <dd className="text-text tabular-nums">
@@ -2085,7 +2085,7 @@ export function Roteirizador({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                       {t("Fonte do cálculo")}
                     </dt>
                     <dd className="text-text">
@@ -2098,13 +2098,13 @@ export function Roteirizador({
 
                 {propostaMulti &&
                   veiculosAtivos.some((v) => v.capacidade_kg > 0 || v.capacidade_m3 > 0) && (
-                    <p className="text-[11px] text-text-subtle">
+                    <p className="text-[12px] text-text-subtle">
                       {t("Capacidade usada")}: {propostaMulti.total_kg} kg ·{" "}
                       {propostaMulti.total_m3} m³
                     </p>
                   )}
 
-                <details className="text-[11px]">
+                <details className="text-[12px]">
                   <summary className="cursor-pointer text-text-muted hover:text-text">
                     {t("Revisar avisos")}
                   </summary>
@@ -2184,7 +2184,7 @@ export function Roteirizador({
                         {t("Minha posição")}
                       </Button>
                     </div>
-                    <p className="text-[11px] text-text-subtle">
+                    <p className="text-[12px] text-text-subtle">
                       {rota.carga.origem_endereco
                         ? t("Padrão: a sede da empresa. Pode digitar outro endereço.")
                         : t("Vazio começa na primeira entrega.")}
@@ -2213,7 +2213,7 @@ export function Roteirizador({
                           : t("Otimizar rota")}
                     </Button>
                     <details className="text-xs">
-                      <summary className="cursor-pointer text-[11px] text-text-muted hover:text-text">
+                      <summary className="cursor-pointer text-[12px] text-text-muted hover:text-text">
                         {t("Outras formas de calcular")}
                       </summary>
                       <div className="mt-1.5 grid gap-1.5">
@@ -2237,22 +2237,22 @@ export function Roteirizador({
                       </div>
                     </details>
                     {comCoord.length === 0 && paradasOrdenadas.length > 0 && (
-                      <p className="text-[11px] text-text-subtle">
+                      <p className="text-[12px] text-text-subtle">
                         {t(
                           "Ainda sem parada no mapa: ao calcular, localizamos os endereços primeiro.",
                         )}
                       </p>
                     )}
                     {comCoord.length > 0 && semCoord.length > 0 && (
-                      <p className="text-[11px] text-warning-fg">
+                      <p className="text-[12px] text-warning-fg">
                         {`${semCoord.length} ${t("parada(s) sem mapa ficam no fim da lista.")}`}
                       </p>
                     )}
                     {progressoGeo && (
-                      <p className="text-[11px] text-muted-foreground">{progressoGeo}</p>
+                      <p className="text-[12px] text-muted-foreground">{progressoGeo}</p>
                     )}
                     {proposta && !proposta.ruas && (
-                      <p className="text-[11px] text-warning-fg">
+                      <p className="text-[12px] text-warning-fg">
                         {t("Sem ruas no momento: ordem aproximada. Tente de novo mais tarde.")}
                       </p>
                     )}
@@ -2295,7 +2295,7 @@ export function Roteirizador({
                     >
                       {trabalhando === "salvar" ? t("Salvando…") : t("Salvar ordem")}
                     </Button>
-                    <p className="text-[11px] text-text-subtle">
+                    <p className="text-[12px] text-text-subtle">
                       {proposta || ordemMudou || configMudou
                         ? t("A ordem e os ajustes serão gravados na carga.")
                         : t("Nada mudou desde a última gravação.")}
@@ -2318,7 +2318,7 @@ export function Roteirizador({
               <Card className="min-w-0 overflow-hidden p-0">
                 <header className="flex items-center justify-between gap-2 border-b border-border bg-stage-2/60 px-3.5 py-2.5">
                   <div className="min-w-0">
-                    <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                       {t("Frota")}
                     </p>
                     <p className="text-sm font-medium text-text">{t("Distribuição por veículo")}</p>
@@ -2376,7 +2376,7 @@ export function Roteirizador({
                                 <span className="min-w-0 flex-1 truncate font-medium text-text">
                                   {v.placa}
                                 </span>
-                                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                                <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
                                   {paradasDoVeiculo.length}{" "}
                                   {paradasDoVeiculo.length === 1 ? t("parada") : t("paradas")}
                                 </span>
@@ -2386,7 +2386,7 @@ export function Roteirizador({
                                 <div className="mt-1.5 flex items-center gap-2 pl-6">
                                   <select
                                     aria-label={t("Motorista do veículo")}
-                                    className="h-7 min-w-0 flex-1 rounded-md border border-border bg-surface px-1.5 text-[11px] text-text"
+                                    className="h-7 min-w-0 flex-1 rounded-md border border-border bg-surface px-1.5 text-[12px] text-text"
                                     value={motoristaPorVeiculo[v.id] ?? ""}
                                     onChange={(e) =>
                                       setMotoristaPorVeiculo((atual) => ({
@@ -2402,7 +2402,7 @@ export function Roteirizador({
                                       </option>
                                     ))}
                                   </select>
-                                  <span className="shrink-0 text-[10px] text-text-subtle tabular-nums">
+                                  <span className="shrink-0 text-[12px] text-text-subtle tabular-nums">
                                     {v.capacidade_kg > 0 ? `${v.capacidade_kg} kg` : t("peso ?")}
                                     {" · "}
                                     {v.capacidade_m3 > 0 ? `${v.capacidade_m3} m³` : t("volume ?")}
@@ -2411,7 +2411,7 @@ export function Roteirizador({
                               )}
 
                               {marcado && paradasDoVeiculo.length > 0 && (
-                                <ol className="mt-1.5 space-y-0.5 border-t border-border/60 pt-1.5 pl-6 text-[11px]">
+                                <ol className="mt-1.5 space-y-0.5 border-t border-border/60 pt-1.5 pl-6 text-[12px]">
                                   {paradasDoVeiculo.map((chave, i) => {
                                     const parada = rota.paradas.find((x) => x.chave === chave);
                                     const chegada = horaDeChegada(chave);
@@ -2447,7 +2447,7 @@ export function Roteirizador({
                           className="h-8 rounded-md border border-border bg-surface px-2 text-xs text-text tabular-nums"
                         />
                       </label>
-                      <p className="text-[11px] text-text-subtle">
+                      <p className="text-[12px] text-text-subtle">
                         {saida
                           ? t("É a hora que transforma a janela do cliente e o ETA em horário.")
                           : t(
@@ -2482,7 +2482,7 @@ export function Roteirizador({
                       </div>
 
                       {!coberturaCompleta && (
-                        <p className="text-[11px] text-warning-fg">
+                        <p className="text-[12px] text-warning-fg">
                           {`${rota.paradas.length - atribuicoesValidas.length} ${t(
                             "parada(s) sem veículo — toda parada precisa de um veículo selecionado.",
                           )}`}
@@ -2491,10 +2491,10 @@ export function Roteirizador({
 
                       {propostaMulti && propostaMulti.restricoes_nao_aplicadas.length > 0 && (
                         <div className="rounded-lg border border-warning/40 bg-warning-bg p-2">
-                          <p className="text-[11px] font-medium text-warning-fg">
+                          <p className="text-[12px] font-medium text-warning-fg">
                             {t("Restrições que não foram aplicadas")}
                           </p>
-                          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-warning-fg">
+                          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-warning-fg">
                             {propostaMulti.restricoes_nao_aplicadas.map((codigo) => (
                               <li key={codigo}>{t(ROTULO_RESTRICAO[codigo] ?? codigo)}</li>
                             ))}
@@ -2503,7 +2503,7 @@ export function Roteirizador({
                       )}
 
                       {propostaMulti && propostaMulti.entregas_nao_alocadas.length > 0 && (
-                        <p className="text-[11px] text-warning-fg">
+                        <p className="text-[12px] text-warning-fg">
                           {`${propostaMulti.entregas_nao_alocadas.length} ${t(
                             "entrega(s) não couberam na frota escolhida.",
                           )}`}
@@ -2511,7 +2511,7 @@ export function Roteirizador({
                       )}
 
                       {(rota.historico_rotas?.length ?? 0) > 0 && (
-                        <details className="text-[11px] text-muted-foreground">
+                        <details className="text-[12px] text-muted-foreground">
                           <summary className="cursor-pointer select-none">
                             {t("Histórico de rotas")} ({rota.historico_rotas?.length})
                           </summary>
@@ -2553,7 +2553,7 @@ function Passo({ numero }: { numero: number }) {
   return (
     <span
       aria-hidden
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums"
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[12px] font-semibold text-muted-foreground tabular-nums"
     >
       {numero}
     </span>

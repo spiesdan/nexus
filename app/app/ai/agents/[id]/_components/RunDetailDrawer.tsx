@@ -134,7 +134,7 @@ export function RunDetailDrawer({ run, open, onOpenChange }: Props) {
 function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="rounded-2xl border border-border/60 px-2 py-1">
-      <dt className="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</dt>
+      <dt className="text-[12px] tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className="font-mono">{children}</dd>
     </div>
   );

@@ -60,7 +60,7 @@ export function RecorteDaLista<T extends string>({
         >
           {o.rotulo}
           {typeof o.contagem === "number" && o.contagem > 0 && (
-            <span className="text-[11px] font-semibold text-text-muted tabular-nums">
+            <span className="text-[12px] font-semibold text-text-muted tabular-nums">
               {o.contagem}
             </span>
           )}

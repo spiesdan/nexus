@@ -606,7 +606,7 @@ export function CorrigirNota({
                       {consultando ? t("Buscando…") : t("Buscar pelo CNPJ")}
                     </Button>
                   </div>
-                  <p id="ajuste-ie-ajuda" className="text-[11px] text-muted-foreground">
+                  <p id="ajuste-ie-ajuda" className="text-[12px] text-muted-foreground">
                     {ieVeioDoCnpj
                       ? t(
                           "Preenchida pelo cadastro público a partir do CNPJ — confira antes de reenviar.",
@@ -616,7 +616,7 @@ export function CorrigirNota({
                         )}
                   </p>
                   {avisoDaBusca ? (
-                    <p role="status" className="text-[11px] text-warning-fg">
+                    <p role="status" className="text-[12px] text-warning-fg">
                       {avisoDaBusca}
                     </p>
                   ) : null}
@@ -728,7 +728,7 @@ export function CorrigirNota({
                           {form.codigo} · {original.quantidade} un
                         </span>
                         {original.ajustado && (
-                          <Badge variant="info" className="text-[10px]">
+                          <Badge variant="info" className="text-[12px]">
                             {t("corrigido nesta nota")}
                           </Badge>
                         )}
@@ -806,7 +806,7 @@ export function CorrigirNota({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[12px] text-muted-foreground">
                 {t(
                   "A correção vale para esta nota. Para valer nas próximas, ajuste o cadastro do produto.",
                 )}

@@ -238,7 +238,7 @@ export function VisaoGeralDoRadar() {
           <ul className="space-y-2">
             {top.map((l, i) => (
               <li key={l.contact_id} className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-medium text-accent-foreground">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-medium text-accent-foreground">
                   {i + 1}
                 </span>
                 <Link
