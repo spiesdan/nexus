@@ -968,9 +968,6 @@ export function ExpedicaoClient({
               icon={Truck}
               headline={textos.vazias}
               subcopy={t("Escolha os pedidos em Nova carga e informe o veículo.")}
-              primary={
-                podeCriar ? { label: textos.nova, href: "/app/expedicao/nova" } : undefined
-              }
             />
           ) : (
             <Card

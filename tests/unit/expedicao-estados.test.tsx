@@ -103,14 +103,15 @@ describe("Expedição — erro, vazio, offline e carregando", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("vazio real (online e sem erro) mostra o CTA Nova carga", () => {
+  it("vazio real (online e sem erro) mostra o CTA Nova carga uma única vez (cabeçalho)", () => {
     renderizar();
 
     expect(screen.getByText("Nenhuma carga ainda")).toBeTruthy();
-    // Cabeçalho + CTA do estado vazio apontam para Nova carga.
+    // O CTA já vive no cabeçalho; o estado vazio não duplica o link (os e2e
+    // localizam "Nova carga" por role=link em modo estrito).
     const links = screen.getAllByRole("link", { name: "Nova carga" });
-    expect(links).toHaveLength(2);
-    for (const link of links) expect(link.getAttribute("href")).toBe("/app/expedicao/nova");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("/app/expedicao/nova");
   });
 
   it("sem permissão de criar, o vazio não oferece CTA de Nova carga", () => {
