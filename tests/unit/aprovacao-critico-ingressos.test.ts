@@ -38,6 +38,8 @@ function toolDef(name: string, handler: ReturnType<typeof vi.fn>, critical = tru
     inputSchema: {
       codigo: z.string(),
       telefone: z.string().optional(),
+      legenda: z.string().optional(),
+      observacoes: z.string().optional(),
     },
     category: critical ? "write" : "read",
     requiresRole: critical ? "ai_operator" : "agent",
@@ -169,6 +171,62 @@ describe("B-7 — ingresso runtime/engine (wrapMcpTool)", () => {
       resourceId: "aprovacao-1",
     });
     expect(JSON.stringify(evento)).not.toContain(TELEFONE_SENTINELA);
+  });
+
+  it("F1: legenda e observacoes (campos livres reais) não vazam no JSON de nenhum audit", async () => {
+    const handler = vi.fn(async () => ({ enviado: true }));
+    const defFoto = toolDef("crm_send_product_photo", handler, true);
+    getToolByNameMock.mockReturnValue(defFoto);
+    const { admin, inserts } = fakeAdmin();
+    const ctx = ctxAI();
+    ctx.supabase = admin;
+    const legenda = "Oi Joana Sintética, segue a foto no endereço Rua das Flores, CEP 12345-678";
+    const tools = pickToolsFromMcp({
+      supabase: admin,
+      ctx,
+      auth: authAI(),
+      toolIds: [defFoto.name],
+      handoffToolEnabled: false,
+      handoffSignal: { triggered: false },
+      pipelineIds: [],
+    });
+    await (tools[defFoto.name] as unknown as { execute: (a: unknown) => Promise<unknown> }).execute({
+      codigo: "SKU-1",
+      legenda,
+    });
+    expect(handler).not.toHaveBeenCalled();
+    // args originais ficam na linha pending para execução após aprovação.
+    expect(inserts[0]?.args).toMatchObject({ codigo: "SKU-1", legenda });
+    const bruto = JSON.stringify(auditMock.mock.calls);
+    for (const proibido of ["Joana Sintética", "Rua das Flores", "12345-678", legenda]) {
+      expect(bruto, proibido).not.toContain(proibido);
+    }
+
+    const defPedido = toolDef("commercial_create_order", handler, true);
+    getToolByNameMock.mockReturnValue(defPedido);
+    const { admin: admin2, inserts: inserts2 } = fakeAdmin();
+    const ctx2 = ctxAI();
+    ctx2.supabase = admin2;
+    const observacoes = "entregar no endereço de Joana Sintética, CEP 12345-678";
+    const tools2 = pickToolsFromMcp({
+      supabase: admin2,
+      ctx: ctx2,
+      auth: authAI(),
+      toolIds: [defPedido.name],
+      handoffToolEnabled: false,
+      handoffSignal: { triggered: false },
+      pipelineIds: [],
+    });
+    await (tools2[defPedido.name] as unknown as { execute: (a: unknown) => Promise<unknown> }).execute({
+      codigo: "SKU-2",
+      observacoes,
+    });
+    expect(handler).not.toHaveBeenCalled();
+    expect(inserts2[0]?.args).toMatchObject({ codigo: "SKU-2", observacoes });
+    const bruto2 = JSON.stringify(auditMock.mock.calls);
+    for (const proibido of ["Joana Sintética", "Rua das Flores", "12345-678", observacoes]) {
+      expect(bruto2, proibido).not.toContain(proibido);
+    }
   });
 
   it("não-crítico continua executando direto, sem criar pedido", async () => {

@@ -62,12 +62,24 @@ export async function executarToolMcp(input: {
     (rawArgs ?? {}) as Record<string, unknown>,
   );
   const args = higiene.limpos;
+  // B-7/F2: run real só quando o token traz `agent_run:<uuid>`; o fallback
+  // para o id do token não é run e não deve virar run_id da aprovação.
+  const runScope = auth.scopes.find((s) => s.startsWith("agent_run:"));
+  const runIdDaAuth =
+    runScope &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      runScope.slice("agent_run:".length),
+    )
+      ? runScope.slice("agent_run:".length)
+      : null;
   const ctx: McpContext = {
     organizationId: auth.organizationId,
     role: auth.role,
     actor: auth.actor,
     apiTokenId: auth.apiTokenId,
     requestId,
+    runId: runIdDaAuth,
+    jobId: null,
     supabase,
   };
 

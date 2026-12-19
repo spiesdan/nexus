@@ -27,8 +27,6 @@ export const RESUMO_APROVACAO_SEM_PII =
 
 const CNPJ_RX = /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g;
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CHAVE_SENSIVEL =
-  /(secret|senha|password|passwd|token|authorization|bearer|cookie|credential|private[_-]?key|api[_-]?key|apikey|email|e-?mail|phone|telefone|whatsapp|celular|nome|name|full_name|display_name|body|mensagem|message|texto|text|reason|motivo|endereco|address|cep|cpf|cnpj|documento|birth|nascimento|notes?|note|headline|content|conteudo|trecho|subject|assunto)/i;
 
 export function ehAgenteDeIA(
   ator: { type?: string } | null | undefined,
@@ -53,52 +51,188 @@ function ordenar(valor: unknown): unknown {
   return valor;
 }
 
+/**
+ * Redator de auditoria (B-7) com a MESMA régua do B-1 (`lib/mcp/audit.ts`):
+ * por chave (segredos + PII + campos livres reais das tools, inclusive
+ * `legenda`), por valor em qualquer string (e-mail, Bearer, CNPJ, CPF,
+ * telefone BR, CEP), chave dinâmica com PII neutralizada, sem mutação e com
+ * limites de profundidade/itens. Enquanto o B-1 não estiver mergeado, este
+ * bloco é a cópia fiel (com `legenda`); ao mergear o #1331, trocar por
+ * `redactArgs` importado de `@/lib/mcp/audit`.
+ */
+const MAX_DEPTH_REDACT = 6;
+const MAX_ITEMS_REDACT = 50;
+const MAX_STRING_CHARS = 500;
+
 function normalizarChave(chave: string): string {
   return chave
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+const SENSITIVE_KEY_TOKENS = new Set([
+  "authorization",
+  "token",
+  "password",
+  "senha",
+  "passwd",
+  "secret",
+  "client",
+  "bearer",
+  "cookie",
+  "credential",
+  "private",
+  "apikey",
+  "email",
+  "mail",
+  "phone",
+  "telefone",
+  "whatsapp",
+  "celular",
+  "cpf",
+  "cnpj",
+  "documento",
+  "nome",
+  "name",
+  "body",
+  "mensagem",
+  "message",
+  "text",
+  "texto",
+  "reason",
+  "motivo",
+  "endereco",
+  "address",
+  "cep",
+  "birthdate",
+  "data_nascimento",
+  "nascimento",
+  "notes",
+  "note",
+  "headline",
+  "content",
+  "conteudo",
+  "trecho",
+  "subject",
+  "assunto",
+  "observacao",
+  "observacoes",
+  "corpo",
+  "titulo",
+  "title",
+  "description",
+  "descricao",
+  "promise",
+  "promessa",
+  "context",
+  "contexto",
+  "pergunta",
+  // F1 B-7: legenda de foto (crm_send_product_photo, até 300 chars)
+  "legenda",
+]);
+
+const SENSITIVE_KEY_COMPACT = new Set([
+  "authorization",
+  "accesstoken",
+  "refreshtoken",
+  "apikey",
+  "clientsecret",
+  "privatekey",
+  "phonenumber",
+  "fullname",
+  "displayname",
+  "datanascimento",
+  "email",
+  "telefone",
+  "legenda",
+]);
+
+const CHAVES_PROIBIDAS = new Set(["__proto__", "constructor", "prototype"]);
+
+function chaveSensivel(chave: string): boolean {
+  if (CHAVES_PROIBIDAS.has(chave)) return true;
+  const normal = normalizarChave(chave);
+  if (normal === "") return false;
+  if (normal === "valor") return true;
+  const compact = normal.replace(/_/g, "");
+  if (SENSITIVE_KEY_COMPACT.has(compact)) return true;
+  return normal
+    .split("_")
+    .filter(Boolean)
+    .some((token) => SENSITIVE_KEY_TOKENS.has(token));
+}
+
+function redigirPiiEmString(texto: string): string {
+  let out = texto;
+  out = out.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email]");
+  out = out.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "[redacted]");
+  out = out.replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[cnpj]");
+  out = out.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[cpf]");
+  out = out.replace(
+    /(?<!\d)(?:\+?55[\s.-]*)?\(?\d{2}\)?[\s.-]*9?\d{4,5}[\s.-]?\d{4}(?!\d)/g,
+    "[telefone]",
+  );
+  out = out.replace(/(?<![\d-])\d{5}-?\d{3}(?![\d-])/g, "[cep]");
+  return out;
+}
+
+function redigirString(texto: string, limite: number, marcarTruncamento: boolean): string {
+  if (UUID_RX.test(texto.trim())) return texto;
+  const redigido = redigirPiiEmString(texto);
+  if (redigido.length <= limite) return redigido;
+  const cortado = redigido.slice(0, limite);
+  return marcarTruncamento ? `${cortado}...[truncated]` : cortado;
 }
 
 export function redigirTextoParaAuditoria(texto: string): string {
-  // Identificadores operacionais (UUID) permanecem: não são PII e o padrão de
-  // CEP/telefone poderia morder pedaços de um id. O nome da chave já foi
-  // avaliado antes (chave sensível nunca chega aqui).
   if (UUID_RX.test(texto.trim())) return texto;
   const semCnpj = texto.replace(CNPJ_RX, "[CNPJ]");
-  const redigido = anonymize(semCnpj).anonymized;
-  return redigido.length > 500 ? `${redigido.slice(0, 500)}...[truncated]` : redigido;
+  const redigido = redigirPiiEmString(anonymize(semCnpj).anonymized);
+  return redigido.length > MAX_STRING_CHARS
+    ? `${redigido.slice(0, MAX_STRING_CHARS)}...[truncated]`
+    : redigido;
 }
 
 function redigirValor(valor: unknown, profundidade: number, vistos: WeakSet<object>): unknown {
-  if (profundidade > 6) return "[truncated]";
-  if (typeof valor === "string") return redigirTextoParaAuditoria(valor);
+  if (typeof valor === "string") return redigirString(valor, MAX_STRING_CHARS, true);
   if (valor === null || typeof valor !== "object") return valor;
+  if (valor instanceof Date) return valor;
+  if (profundidade > MAX_DEPTH_REDACT) return "[truncated]";
   if (vistos.has(valor)) return "[truncated]";
   vistos.add(valor);
-  if (Array.isArray(valor)) {
-    if (valor.length > 50) return "[truncated]";
-    return valor.map((v) => redigirValor(v, profundidade + 1, vistos));
+  try {
+    if (Array.isArray(valor)) {
+      const saida = valor
+        .slice(0, MAX_ITEMS_REDACT)
+        .map((item) => redigirValor(item, profundidade + 1, vistos));
+      if (valor.length > MAX_ITEMS_REDACT) saida.push("[truncated]");
+      return saida;
+    }
+    const entradas = Object.entries(valor as Record<string, unknown>);
+    const saida: Record<string, unknown> = {};
+    for (const [chave, item] of entradas.slice(0, MAX_ITEMS_REDACT)) {
+      if (CHAVES_PROIBIDAS.has(chave)) continue;
+      const chaveSaida = redigirPiiEmString(chave) !== chave ? "[redacted]" : chave;
+      if (chaveSaida in saida) continue;
+      saida[chaveSaida] = chaveSensivel(chave)
+        ? "[redacted]"
+        : redigirValor(item, profundidade + 1, vistos);
+    }
+    if (entradas.length > MAX_ITEMS_REDACT) saida.__truncated__ = "[truncated]";
+    return saida;
+  } finally {
+    vistos.delete(valor);
   }
-  const registros = Object.entries(valor as Record<string, unknown>);
-  if (registros.length > 50) return "[truncated]";
-  const out: Record<string, unknown> = {};
-  for (const [chave, valorDaChave] of registros) {
-    // Neutraliza chaves perigosas de protótipo (mesmo cuidado do B-1).
-    if (chave === "__proto__" || chave === "constructor" || chave === "prototype") continue;
-    out[chave] = CHAVE_SENSIVEL.test(normalizarChave(chave))
-      ? "[redacted]"
-      : redigirValor(valorDaChave, profundidade + 1, vistos);
-  }
-  return out;
 }
 
 /** Versão recursiva e sem mutação dos args para metadata de auditoria/log. */
 export function redigirArgsParaAuditoria(args: Record<string, unknown>): Record<string, unknown> {
-  const resultado = redigirValor(args, 0, new WeakSet());
-  return resultado && typeof resultado === "object" && !Array.isArray(resultado)
-    ? (resultado as Record<string, unknown>)
-    : { valor: resultado };
+  if (args === null || typeof args !== "object" || Array.isArray(args)) return {};
+  return redigirValor(args, 0, new WeakSet<object>()) as Record<string, unknown>;
 }
 
 export function sanitizarErroParaAuditoria(erro: unknown): string {

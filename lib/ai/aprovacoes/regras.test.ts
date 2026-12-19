@@ -52,8 +52,8 @@ describe("B-7 — regras puras", () => {
     expect(saida.nome_cliente).toBe("[redacted]");
     expect(saida.duracao_ms).toBe(120);
     expect(saida.status).toBe("ok");
-    expect(saida.query).toContain("[CPF]");
-    expect(saida.query).toContain("[EMAIL]");
+    expect(saida.query).toContain("[cpf]");
+    expect(saida.query).toContain("[email]");
   });
 
   it("neutraliza chaves de protótipo e respeita o limite de profundidade/itens", () => {
@@ -66,7 +66,9 @@ describe("B-7 — regras puras", () => {
     for (let i = 0; i < 10; i += 1) fundo = { filho: fundo };
     expect(JSON.stringify(redigirArgsParaAuditoria(fundo))).toContain("[truncated]");
     const muitos = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`k${i}`, i]));
-    expect(redigirArgsParaAuditoria(muitos)).toEqual({ valor: "[truncated]" });
+    const saidaMuitos = redigirArgsParaAuditoria(muitos);
+    expect(saidaMuitos.__truncated__).toBe("[truncated]");
+    expect(Object.keys(saidaMuitos)).toHaveLength(51);
   });
 
   it("trunca texto >500 depois de redigir e sanitiza erro sem PII", () => {
@@ -78,6 +80,97 @@ describe("B-7 — regras puras", () => {
     const erro = sanitizarErroParaAuditoria(new Error("falha com 123.456.789-00"));
     expect(erro).not.toContain("123.456.789-00");
     expect(erro).toContain("[CPF]");
+  });
+
+  it("F1: cobre legenda, observacoes e demais campos livres reais (valor exato, valor_cents preservado)", () => {
+    const args = {
+      codigo: "SKU-1",
+      legenda: "Oi Joana, segue a foto no endereço Rua das Flores, 12345-678",
+      observacoes: "entregar no endereço de Joana Sintética, CEP 12345-678",
+      observacao: "texto livre",
+      titulo: "Preferência da cliente",
+      title: "Negócio",
+      corpo: "corpo do texto",
+      description: "descrição",
+      descricao: "descrição sem acento",
+      promise: "ligar amanhã",
+      promessa: "ligar amanhã",
+      context: "contexto livre",
+      contexto: "contexto",
+      pergunta: "qual o endereço?",
+      valor: "Joana Sintética",
+      valor_cents: 125000,
+      value_cents: 125000,
+      itens: [{ codigo: "P-720", quantidade: 2 }],
+    };
+    const saida = redigirArgsParaAuditoria(args);
+    const bruto = JSON.stringify(saida);
+    for (const proibido of [
+      "Joana",
+      "Rua das Flores",
+      "12345-678",
+      "Sintética",
+      "Preferência",
+      "Negócio",
+      "corpo do texto",
+      "descrição",
+      "ligar amanhã",
+      "contexto livre",
+      "qual o endereço",
+    ]) {
+      expect(bruto, proibido).not.toContain(proibido);
+    }
+    for (const chave of [
+      "legenda",
+      "observacoes",
+      "observacao",
+      "titulo",
+      "title",
+      "corpo",
+      "description",
+      "descricao",
+      "promise",
+      "promessa",
+      "context",
+      "contexto",
+      "pergunta",
+      "valor",
+    ] as const) {
+      expect(saida[chave], chave).toBe("[redacted]");
+    }
+    expect(saida.codigo).toBe("SKU-1");
+    expect(saida.valor_cents).toBe(125000);
+    expect(saida.value_cents).toBe(125000);
+    expect(saida.itens).toEqual([{ codigo: "P-720", quantidade: 2 }]);
+  });
+
+  it("F1: normaliza camelCase/acento/caixa e neutraliza chave dinâmica com PII", () => {
+    const saida = redigirArgsParaAuditoria({
+      LEGENDA_FOTO: "texto",
+      Observação_Interna: "texto",
+      dados: { "joana@example.test": "valor", "cidade": "Curitiba" },
+      detalhe: "fone (11) 99999-8888 e CEP 12345-678",
+    });
+    expect(saida.LEGENDA_FOTO).toBe("[redacted]");
+    expect((saida as Record<string, unknown>).Observação_Interna).toBe("[redacted]");
+    const dados = saida.dados as Record<string, unknown>;
+    expect(dados["[redacted]"]).toBe("valor");
+    expect(JSON.stringify(saida)).not.toContain("joana@example.test");
+    expect(JSON.stringify(saida)).not.toContain("99999-8888");
+    expect(JSON.stringify(saida)).not.toContain("12345-678");
+  });
+
+  it("F1: sanitizarErroParaAuditoria aplica o mesmo redator (PII/segredo/legenda) no error_message", () => {
+    const erro = sanitizarErroParaAuditoria(
+      new Error(
+        "falhou legenda para joana@example.test CPF 529.982.247-25, CEP 12345-678, Bearer sk-segredo",
+      ),
+    );
+    for (const proibido of ["joana@example.test", "529.982.247-25", "12345-678", "sk-segredo"]) {
+      expect(erro, proibido).not.toContain(proibido);
+    }
+    expect(erro).toContain("[CPF]");
+    expect(erro).toContain("[EMAIL]");
   });
 
   it("ator de IA é ai_agent ou papel ai_operator", () => {

@@ -269,10 +269,10 @@ export interface LeadNoteRow {
 /**
  * Pedido de aprovação humana de passo crítico de agente (B-7, 0393).
  *
- * O export entrega o registro de operação: qual tool foi pedida, status,
- * datas e o resultado da decisão. `args` guarda os argumentos originais
- * enquanto pendente, mas é zerado pelo fluxo (decisão/expiração/LGPD B-2);
- * `args_hash` é controle interno e não vai para o titular.
+ * F3: o export entrega só o registro resumido de operação (id, tool, status e
+ * datas/ids sem PII). NUNCA exporta `args` (argumentos originais podem ter
+ * PII de terceiros enquanto pending), `error_message` (texto livre) nem
+ * `args_hash` (controle interno).
  */
 export interface AgentStepApprovalRow {
   id: string;
@@ -280,14 +280,12 @@ export interface AgentStepApprovalRow {
   job_id: string | null;
   conversation_id: string | null;
   tool_name: string;
-  args: unknown;
   status: string;
   requested_at: string;
   expires_at: string;
   decided_at: string | null;
   decision_request_id: string | null;
   executed_at: string | null;
-  error_message: string | null;
 }
 
 export interface ExportPayload {
@@ -871,7 +869,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     const { data, error } = await admin
       .from("agent_step_approvals")
       .select(
-        "id, run_id, job_id, conversation_id, tool_name, args, status, requested_at, expires_at, decided_at, decision_request_id, executed_at, error_message",
+        "id, run_id, job_id, conversation_id, tool_name, status, requested_at, expires_at, decided_at, decision_request_id, executed_at",
       )
       .eq("organization_id", organizationId)
       .eq("contact_id", contactId)
@@ -889,14 +887,12 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
         job_id: a.job_id ?? null,
         conversation_id: a.conversation_id ?? null,
         tool_name: a.tool_name,
-        args: a.args,
         status: a.status,
         requested_at: a.requested_at,
         expires_at: a.expires_at,
         decided_at: a.decided_at ?? null,
         decision_request_id: a.decision_request_id ?? null,
         executed_at: a.executed_at ?? null,
-        error_message: a.error_message ?? null,
       }));
     }
   }

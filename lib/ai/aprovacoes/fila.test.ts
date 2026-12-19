@@ -14,6 +14,9 @@ const RUN = "22222222-2222-4222-8222-222222222222";
 const AGENT = "33333333-3333-4333-8333-333333333333";
 const CONV = "44444444-4444-4444-8444-444444444444";
 const CONTACT = "55555555-5555-4555-8555-555555555555";
+const CONTACT2 = "66666666-6666-4666-8666-666666666666";
+const JOB = "77777777-7777-4777-8777-777777777777";
+const CONV2 = "88888888-8888-4888-8888-888888888888";
 
 function ctx(): McpContext {
   return {
@@ -54,6 +57,7 @@ function fakeAdmin(estado: Estado) {
       };
       chain.maybeSingle = async () => {
         if (tabela === "conversations") return { data: { contact_id: CONTACT }, error: null };
+        if (tabela === "contacts") return { data: { id: CONTACT }, error: null };
         return { data: estado.existente, error: null };
       };
       chain.single = async () => {
@@ -169,6 +173,134 @@ describe("B-7 — criação do pedido de aprovação", () => {
     expect(r).toMatchObject({ ok: true, id: "aprovacao-1", status: "pending" });
     expect(estado.updates[0]).toMatchObject({ status: "expired", args: {} });
     expect(estado.inserts).toHaveLength(1);
+  });
+
+  it("F2: engine/operador sem conversa grava job_id real, run_id null e contact_id dos args", async () => {
+    const estado: Estado = { existente: null, inserts: [], updates: [] };
+    const ctxEngine: McpContext = {
+      ...ctx(),
+      actor: { type: "ai_agent", id: AGENT, agent_id: AGENT, role: "ai_operator", api_token_id: "tok" },
+      conversationId: null,
+      runId: null,
+      jobId: JOB,
+    };
+    const ARGS_OPERADOR = { contact_id: CONTACT, observacoes: "texto livre com PII" };
+    const r = await criarPedidoDeAprovacao(fakeAdmin(estado), {
+      ctx: ctxEngine,
+      toolName: "commercial_create_order",
+      args: ARGS_OPERADOR,
+    });
+    expect(r).toMatchObject({ ok: true, status: "pending" });
+    expect(estado.inserts[0]).toMatchObject({
+      organization_id: ORG,
+      agent_id: AGENT,
+      run_id: null,
+      job_id: JOB,
+      contact_id: CONTACT,
+      conversation_id: null,
+      tool_name: "commercial_create_order",
+      args: ARGS_OPERADOR,
+    });
+    const evento = auditMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    const metadata = evento.metadata as Record<string, unknown>;
+    expect(metadata).toMatchObject({ papel: "ai_operator", status: "pending" });
+    expect(metadata.agent).toMatchObject({ agent_id: AGENT, run_id: null, job_id: JOB });
+    expect(JSON.stringify(metadata)).not.toContain("texto livre com PII");
+    expect((metadata.args as Record<string, unknown>).observacoes).toBe("[redacted]");
+  });
+
+  it("F2: dois runs/conversas com os mesmos args criam DOIS itens; mesma conversa deduplica", async () => {
+    const linhas: Array<Record<string, unknown>> = [];
+    const db = {
+      from: (tabela: string) => {
+        let op = "select";
+        let payload: Record<string, unknown> = {};
+        const filtros: Array<[string, unknown]> = [];
+        const embutidos: string[] = [];
+        const chain: Record<string, unknown> = {};
+        for (const m of ["order", "limit"]) chain[m] = () => chain;
+        chain.select = (cols: string) => {
+          if (cols.includes("contact_id")) embutidos.push("contact_id");
+          return chain;
+        };
+        chain.eq = (c: string, v: unknown) => {
+          filtros.push([c, v]);
+          return chain;
+        };
+        chain.is = (c: string, v: unknown) => {
+          filtros.push([c, v]);
+          return chain;
+        };
+        chain.update = (v: Record<string, unknown>) => {
+          op = "update";
+          payload = v;
+          return chain;
+        };
+        chain.insert = (v: Record<string, unknown>) => {
+          op = "insert";
+          payload = v;
+          return chain;
+        };
+        chain.maybeSingle = async () => {
+          if (tabela === "conversations") {
+            const id = filtros.find(([c]) => c === "id")?.[1];
+            return {
+              data: { contact_id: id === CONV2 ? CONTACT2 : CONTACT },
+              error: null,
+            };
+          }
+          if (tabela === "contacts") return { data: null, error: null };
+          const achado = linhas.find((l) =>
+            filtros.every(([c, v]) => (l[c] ?? null) === v),
+          );
+          return { data: achado ?? null, error: null };
+        };
+        chain.single = async () => {
+          if (op === "insert") {
+            const id = `ap-${linhas.length + 1}`;
+            linhas.push({ ...payload, id });
+            return { data: { id }, error: null };
+          }
+          return { data: null, error: null };
+        };
+        chain.then = (resolve: (v: unknown) => unknown) => {
+          if (op === "update") {
+            for (const l of linhas) {
+              if (filtros.every(([c, v]) => (l[c] ?? null) === v)) Object.assign(l, payload);
+            }
+          }
+          return Promise.resolve({ data: null, error: null }).then(resolve);
+        };
+        return chain;
+      },
+    } as never;
+
+    const ARGS_COMUNS = { telefone: "(11) 99999-8888", codigo: "SKU-1" };
+    const ctx1: McpContext = { ...ctx(), conversationId: CONV, runId: RUN };
+    const ctx2: McpContext = { ...ctx(), conversationId: CONV2, runId: null };
+    const r1 = await criarPedidoDeAprovacao(db, {
+      ctx: ctx1,
+      toolName: "crm_send_product_photo",
+      args: ARGS_COMUNS,
+    });
+    const r2 = await criarPedidoDeAprovacao(db, {
+      ctx: ctx2,
+      toolName: "crm_send_product_photo",
+      args: ARGS_COMUNS,
+    });
+    expect(r1.ok && r2.ok).toBe(true);
+    if (r1.ok && r2.ok) expect(r1.id).not.toBe(r2.id);
+    expect(linhas).toHaveLength(2);
+    expect(linhas[0]).toMatchObject({ conversation_id: CONV, contact_id: CONTACT, run_id: RUN });
+    expect(linhas[1]).toMatchObject({ conversation_id: CONV2, contact_id: CONTACT2, run_id: null });
+    // Mesma conversa/run com mesmos args continua deduplicando.
+    const r3 = await criarPedidoDeAprovacao(db, {
+      ctx: ctx1,
+      toolName: "crm_send_product_photo",
+      args: ARGS_COMUNS,
+    });
+    expect(r3).toMatchObject({ ok: true, id: r1.ok ? r1.id : "", jaDecidido: false });
+    expect(linhas).toHaveLength(2);
   });
 
   it("falha do banco devolve ok:false sem lançar (chamador falha fechado)", async () => {

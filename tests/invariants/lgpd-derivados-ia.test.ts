@@ -59,6 +59,8 @@ const APROV_PENDENTE = "b2bccccc-0000-4000-8000-000000000001";
 const APROV_PENDENTE_JOB = "b2bccccc-0000-4000-8000-000000000002";
 const APROV_EXECUTADA = "b2bccccc-0000-4000-8000-000000000003";
 const APROV_CTRL = "b2bccccc-0000-4000-8000-000000000004";
+const APROV_ARGS = "b2bccccc-0000-4000-8000-000000000005";
+const APROV_ARGS_CONV = "b2bccccc-0000-4000-8000-000000000006";
 const RUN_ID = "b2bbbbbb-0000-4000-8000-000000000001";
 
 const S = {
@@ -170,7 +172,13 @@ beforeAll(() => {
        'hash-executada', 'executed', '2026-03-10 10:00:00+00', '2026-03-10 10:05:00+00', '2026-03-10 10:06:00+00'),
       ('${APROV_CTRL}', '${ORG}', null, null, null, '${CTRL}', null, 'crm_send_product_photo',
        jsonb_build_object('telefone', '${S.ctrl}-APROV'),
-       'hash-ctrl', 'pending', '2030-01-01 00:00:00+00', null, null)
+       'hash-ctrl', 'pending', '2030-01-01 00:00:00+00', null, null),
+      ('${APROV_ARGS}', '${ORG}', null, null, null, null, null, 'commercial_create_order',
+       jsonb_build_object('contact_id', '${ALVO}', 'observacoes', '${S.aprovacao}-ARGS-CONTATO'),
+       'hash-args-contato', 'pending', '2030-01-01 00:00:00+00', null, null),
+      ('${APROV_ARGS_CONV}', '${ORG}', null, null, null, null, null, 'crm_send_whatsapp_message',
+       jsonb_build_object('conversation_id', '${CONV}', 'body', '${S.aprovacao}-ARGS-CONVERSA'),
+       'hash-args-conversa', 'pending', '2030-01-01 00:00:00+00', null, null)
       on conflict (id) do nothing;
   `);
   seqCheckpointAntes = sql(`select seq::text from public.lead_checkpoints where id = '${CHECKPOINT}';`);
@@ -277,7 +285,13 @@ describe("B-2 — derivados de IA redigidos na anonimização", () => {
   });
 
   it("agent_step_approvals (B-7): args apagados, pendente vira expired e decidida preserva status/datas", () => {
-    for (const id of [APROV_PENDENTE, APROV_PENDENTE_JOB, APROV_EXECUTADA]) {
+    for (const id of [
+      APROV_PENDENTE,
+      APROV_PENDENTE_JOB,
+      APROV_EXECUTADA,
+      APROV_ARGS,
+      APROV_ARGS_CONV,
+    ]) {
       expect(texto(`select args::text from public.agent_step_approvals where id = '${id}';`)).toBe("{}");
       expect(
         texto(`select count(*) from public.agent_step_approvals a where a.id = '${id}' and to_jsonb(a)::text like '%${S.aprovacao}%';`),
@@ -289,6 +303,13 @@ describe("B-2 — derivados de IA redigidos na anonimização", () => {
     expect(
       texto(`select status || '|' || (decided_at is not null)::text from public.agent_step_approvals where id = '${APROV_PENDENTE_JOB}';`),
     ).toBe("expired|true");
+    // F2: sem conversa/contato na linha, o fallback por args também limpa/expira.
+    for (const id of [APROV_ARGS, APROV_ARGS_CONV]) {
+      expect(
+        texto(`select status || '|' || (decided_at is not null)::text from public.agent_step_approvals where id = '${id}';`),
+        id,
+      ).toBe("expired|true");
+    }
     expect(
       bool(`select status = 'executed' and decided_at = '2026-03-10 10:05:00+00'::timestamptz
                    and executed_at = '2026-03-10 10:06:00+00'::timestamptz

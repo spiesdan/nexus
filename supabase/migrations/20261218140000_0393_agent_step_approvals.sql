@@ -15,7 +15,8 @@
 --   - `args` é apagado (`{}`) em toda decisão (reject/expire) e após execução
 --     (approved -> executed/failed);
 --   - a anonimização LGPD do contato (B-2) zera `args` e expira pendentes
---     ligados ao contato (contact_id/conversation_id/run_id/job_id).
+--     ligados ao contato (contact_id/conversation_id/run_id/job_id e, por
+--     fallback, args.contact_id/args.conversation_id).
 --
 -- Retenção (P-1): pendente expira em 24h; linha resumida (args já apagados)
 -- fica 30 dias e é podada pelo cron data-retention. A decisão em si permanece
@@ -66,12 +67,17 @@ create index if not exists idx_agent_step_approvals_org_status_expira
 create index if not exists idx_agent_step_approvals_org_run
   on public.agent_step_approvals (organization_id, run_id, tool_name);
 
--- Dedup de pedido pendente por (org, run, tool, hash) enquanto pending; um
--- retry depois de expirado/rejeitado cria novo item (o índice não o alcança).
+-- Dedup de pedido pendente por (org, run/job reais, conversa/contato, tool,
+-- hash) enquanto pending. F2: dois runs/conversas diferentes com os mesmos
+-- args são DOIS itens (não podem colapsar no primeiro). Um retry depois de
+-- expirado/rejeitado cria novo item (o índice não o alcança).
 create unique index if not exists uq_agent_step_approvals_pendente
   on public.agent_step_approvals (
     organization_id,
     coalesce(run_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    coalesce(job_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    coalesce(conversation_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    coalesce(contact_id, '00000000-0000-0000-0000-000000000000'::uuid),
     tool_name,
     args_hash
   )
@@ -202,6 +208,15 @@ begin
            from public.job_queue jq
           where jq.organization_id = new.organization_id
             and jq.contact_id = new.id
+       )
+       -- F2: passo criado sem conversa (ex.: operador) ainda pode carregar
+       -- contact_id/conversation_id nos args; casa por esses campos também.
+       or a.args->>'contact_id' = new.id::text
+       or a.args->>'conversation_id' in (
+         select c.id::text
+           from public.conversations c
+          where c.organization_id = new.organization_id
+            and c.contact_id = new.id
        )
      );
 

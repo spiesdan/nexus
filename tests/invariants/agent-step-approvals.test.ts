@@ -63,6 +63,15 @@ describe("B-7 — agent_step_approvals no Postgres", () => {
     expect(idx).toContain("idx_agent_step_approvals_org_status_expira");
     expect(idx).toContain("idx_agent_step_approvals_org_run");
     expect(idx).toContain("uq_agent_step_approvals_pendente");
+    // F2: a chave de dedup inclui job_id, conversa e contato (não só run).
+    const dedup = sql(`
+      select indexdef from pg_indexes
+       where schemaname = 'public' and tablename = 'agent_step_approvals'
+         and indexname = 'uq_agent_step_approvals_pendente';
+    `);
+    expect(dedup).toContain("job_id");
+    expect(dedup).toContain("conversation_id");
+    expect(dedup).toContain("contact_id");
   });
 
   it("RLS ligada, ZERO policies e authenticated/anon sem nenhum privilégio (só service_role)", () => {
@@ -94,5 +103,8 @@ describe("B-7 — agent_step_approvals no Postgres", () => {
     expect(corpo).toMatch(/update public\.agent_step_approvals a/);
     expect(corpo).toMatch(/set args = '\{\}'::jsonb/);
     expect(corpo).toMatch(/status = case when a\.status = 'pending' then 'expired' else a\.status end/);
+    // F2: também alcança o passo operador sem linha de contato via args.
+    expect(corpo).toMatch(/a\.args->>'contact_id' = new\.id::text/);
+    expect(corpo).toMatch(/a\.args->>'conversation_id'/);
   });
 });

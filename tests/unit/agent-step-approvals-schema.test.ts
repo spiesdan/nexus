@@ -45,6 +45,14 @@ describe("B-7 — schema de agent_step_approvals", () => {
     }
     expect(MIGRATION).toMatch(/idx_agent_step_approvals_org_status_expira/);
     expect(MIGRATION).toMatch(/uq_agent_step_approvals_pendente/);
+    // F2: chave de dedup com job_id, conversa e contato.
+    const idxBlock = MIGRATION.slice(
+      MIGRATION.indexOf("create unique index if not exists uq_agent_step_approvals_pendente"),
+      MIGRATION.indexOf("where status = 'pending';", MIGRATION.indexOf("uq_agent_step_approvals_pendente")),
+    );
+    for (const col of ["run_id", "job_id", "conversation_id", "contact_id", "tool_name", "args_hash"]) {
+      expect(idxBlock, col).toContain(col);
+    }
   });
 
   it("RLS ligada, sem NENHUMA policy, grants revogados de public/anon/authenticated e service_role explícito", () => {
@@ -65,6 +73,9 @@ describe("B-7 — schema de agent_step_approvals", () => {
     expect(MIGRATION).toMatch(/update public\.agent_step_approvals a/);
     expect(MIGRATION).toMatch(/set args = '\{\}'::jsonb/);
     expect(MIGRATION).toMatch(/when a\.status = 'pending' then 'expired' else a\.status end/);
+    // F2: fallback por args.contact_id/args.conversation_id na anonimização.
+    expect(MIGRATION).toMatch(/a\.args->>'contact_id' = new\.id::text/);
+    expect(MIGRATION).toMatch(/a\.args->>'conversation_id'/);
     expect(MIGRATION).toMatch(/revoke execute on function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\) from public, anon, authenticated;/);
     expect(MIGRATION).toMatch(/grant execute on function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\) to service_role;/);
   });
@@ -80,6 +91,22 @@ describe("B-7 — schema de agent_step_approvals", () => {
     expect(trecho).toContain("create table if not exists public.agent_step_approvals");
     expect(trecho).toContain("update public.agent_step_approvals a");
     expect(MANIFEST).toMatch(/`20261218140000`\s*\|\s*`0393_agent_step_approvals`/);
+  });
+
+  it("F3: export LGPD de agent_step_approvals não seleciona/exporta args, error_message nem args_hash", () => {
+    const COLETOR = readFileSync(join(RAIZ, "lib", "lgpd", "export-collector.ts"), "utf8");
+    const inicio = COLETOR.indexOf('.from("agent_step_approvals")');
+    expect(inicio).toBeGreaterThan(0);
+    const bloco = COLETOR.slice(inicio, COLETOR.indexOf(".order(", inicio));
+    expect(bloco).not.toMatch(/\bargs\b/);
+    expect(bloco).not.toContain("error_message");
+    expect(bloco).not.toContain("args_hash");
+    const inicioInterface = COLETOR.indexOf("export interface AgentStepApprovalRow");
+    const fimInterface = COLETOR.indexOf("}", inicioInterface);
+    const tipo = COLETOR.slice(inicioInterface, fimInterface);
+    expect(tipo).not.toMatch(/\bargs\b/);
+    expect(tipo).not.toContain("error_message");
+    expect(tipo).not.toContain("args_hash");
   });
 
   it("ações de auditoria novas estão no fim de AUDIT_ACTIONS", () => {

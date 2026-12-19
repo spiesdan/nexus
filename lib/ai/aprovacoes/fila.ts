@@ -3,8 +3,9 @@
  *
  * Chamado pelos dois ingressos de tool (runtime/engine via wrapMcpTool e MCP
  * externo via server) quando a capability é `critico` e o ator é de IA. Nunca
- * chama o handler: apenas garante a linha `pending` (dedup por run+tool+hash),
- * audita com args redigidos e devolve a mensagem clara ao modelo.
+ * chama o handler: apenas garante a linha `pending` (dedup por
+ * org+run/job+conversa/contato+tool+hash — dois runs/conversas com mesmos args
+ * são DOIS itens), audita com args redigidos e devolve a mensagem clara.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -46,24 +47,72 @@ export async function criarPedidoDeAprovacao(
   const argsHash = hashCanonicoDeArgs(args);
 
   try {
-    const runId = ctx.actor.type === "ai_agent" && UUID_RX.test(ctx.actor.id) ? ctx.actor.id : null;
+    // F2: run/job reais vêm dos campos explícitos do McpContext. Fallback ao
+    // actor.id só quando o ingresso não preencheu (ex.: token externo legado
+    // com agente), nunca no engine (que seta runId: null).
+    const runId =
+      ctx.runId !== undefined
+        ? ctx.runId && UUID_RX.test(ctx.runId)
+          ? ctx.runId
+          : null
+        : ctx.actor.type === "ai_agent" && UUID_RX.test(ctx.actor.id)
+          ? ctx.actor.id
+          : null;
+    const jobId = ctx.jobId && UUID_RX.test(ctx.jobId) ? ctx.jobId : null;
     const agentId =
       ctx.actor.type === "ai_agent" && ctx.actor.agent_id && UUID_RX.test(ctx.actor.agent_id)
         ? ctx.actor.agent_id
         : null;
-    const conversationId =
+    const conversationIdCtx =
       ctx.conversationId && UUID_RX.test(ctx.conversationId) ? ctx.conversationId : null;
 
+    // F2: contact_id/conversation_id podem vir do contexto da conversa OU dos
+    // args (org-scoped, nunca confiando no payload sem checar a linha no banco).
+    let conversationId: string | null = null;
     let contactId: string | null = null;
-    if (conversationId) {
+    const consultarConversa = async (
+      id: string,
+    ): Promise<{ id: string; contactId: string | null } | null> => {
       const { data: conv } = await admin
         .from("conversations")
         .select("contact_id")
-        .eq("id", conversationId)
+        .eq("id", id)
         .eq("organization_id", orgId)
         .maybeSingle();
-      const contato = (conv as { contact_id?: string | null } | null)?.contact_id ?? null;
-      contactId = contato && UUID_RX.test(contato) ? contato : null;
+      if (!conv) return null;
+      const contato = (conv as { contact_id?: string | null }).contact_id ?? null;
+      return { id, contactId: contato && UUID_RX.test(contato) ? contato : null };
+    };
+    if (conversationIdCtx) {
+      const conv = await consultarConversa(conversationIdCtx);
+      if (conv) {
+        conversationId = conv.id;
+        contactId = conv.contactId;
+      }
+    }
+    const convArgs =
+      typeof args.conversation_id === "string" && UUID_RX.test(args.conversation_id)
+        ? args.conversation_id
+        : null;
+    if (!conversationId && convArgs) {
+      const conv = await consultarConversa(convArgs);
+      if (conv) {
+        conversationId = conv.id;
+        contactId = conv.contactId;
+      }
+    }
+    if (!contactId) {
+      const contactArgs =
+        typeof args.contact_id === "string" && UUID_RX.test(args.contact_id) ? args.contact_id : null;
+      if (contactArgs) {
+        const { data: contatoArgs } = await admin
+          .from("contacts")
+          .select("id")
+          .eq("id", contactArgs)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        contactId = contatoArgs ? contactArgs : null;
+      }
     }
 
     const buscarExistente = async (): Promise<
@@ -76,6 +125,11 @@ export async function criarPedidoDeAprovacao(
         .eq("tool_name", toolName)
         .eq("args_hash", argsHash);
       consulta = runId ? consulta.eq("run_id", runId) : consulta.is("run_id", null);
+      consulta = jobId ? consulta.eq("job_id", jobId) : consulta.is("job_id", null);
+      consulta = conversationId
+        ? consulta.eq("conversation_id", conversationId)
+        : consulta.is("conversation_id", null);
+      consulta = contactId ? consulta.eq("contact_id", contactId) : consulta.is("contact_id", null);
       const { data, error } = await consulta
         .order("requested_at", { ascending: false })
         .limit(1)
@@ -127,7 +181,7 @@ export async function criarPedidoDeAprovacao(
         organization_id: orgId,
         agent_id: agentId,
         run_id: runId,
-        job_id: null,
+        job_id: jobId,
         contact_id: contactId,
         conversation_id: conversationId,
         tool_name: toolName,
@@ -166,12 +220,13 @@ export async function criarPedidoDeAprovacao(
       resourceId: id,
       requestId: ctx.requestId,
       metadata: {
+        papel: ctx.role,
         status: "pending",
         expires_at: expiresAt,
         agent: {
           agent_id: agentId,
           run_id: runId,
-          job_id: null,
+          job_id: jobId,
           tool_name: toolName,
         },
         args: redigirArgsParaAuditoria(args),

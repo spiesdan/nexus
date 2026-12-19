@@ -47,6 +47,10 @@ const APROVACAO = "33333333-3333-4333-8333-333333333333";
 const AGENTE = "44444444-4444-4444-8444-444444444444";
 const RUN = "55555555-5555-4555-8555-555555555555";
 const TELEFONE = "(11) 99999-8888";
+const LEGENDA_SENTINELA = "Oi Joana Sintética, segue a foto no endereço Rua das Flores, CEP 12345-678";
+const OBSERVACAO_SENTINELA = "entregar para Joana Sintética no endereço Rua das Flores, CEP 12345-678";
+const CONV1 = "66666666-6666-4666-8666-666666666666";
+const CONV2 = "88888888-8888-4888-8888-888888888888";
 const TOOL_CRITICA = "crm_send_product_photo";
 
 type Linha = Record<string, unknown>;
@@ -68,7 +72,13 @@ function linha(over: Partial<Linha> = {}): Linha {
     contact_id: null,
     conversation_id: null,
     tool_name: TOOL_CRITICA,
-    args: { codigo: "SKU-1", telefone: TELEFONE, mensagem: "SENHA-SECRETA-123" },
+    args: {
+      codigo: "SKU-1",
+      telefone: TELEFONE,
+      mensagem: "SENHA-SECRETA-123",
+      legenda: LEGENDA_SENTINELA,
+      observacoes: OBSERVACAO_SENTINELA,
+    },
     args_hash: "a".repeat(64),
     status: "pending",
     requested_at: "2026-12-19T10:00:00.000Z",
@@ -168,7 +178,13 @@ beforeEach(() => {
   mocks.getToolByName.mockReturnValue({
     name: TOOL_CRITICA,
     description: "envia foto",
-    inputSchema: { codigo: z.string(), telefone: z.string().optional(), mensagem: z.string().optional() },
+    inputSchema: {
+      codigo: z.string(),
+      telefone: z.string().optional(),
+      mensagem: z.string().optional(),
+      legenda: z.string().optional(),
+      observacoes: z.string().optional(),
+    },
     category: "write",
     requiresRole: "ai_operator",
     requiresScope: "mcp:write",
@@ -178,8 +194,14 @@ beforeEach(() => {
 });
 
 function auditSemPii() {
-  return JSON.stringify(mocks.audit.mock.calls).includes("99999-8888") === false &&
-    JSON.stringify(mocks.audit.mock.calls).includes("SENHA-SECRETA-123") === false;
+  const bruto = JSON.stringify(mocks.audit.mock.calls);
+  return (
+    !bruto.includes("99999-8888") &&
+    !bruto.includes("SENHA-SECRETA-123") &&
+    !bruto.includes("Joana Sintética") &&
+    !bruto.includes("Rua das Flores") &&
+    !bruto.includes("12345-678")
+  );
 }
 
 describe("GET /api/v1/ai/approvals", () => {
@@ -317,6 +339,33 @@ describe("POST /api/v1/ai/approvals/:id/approve", () => {
     expect(estado.aprovacoes[1]!.status).toBe("executed");
   });
 
+  it("F2: dois runs/conversas com os mesmos args = dois itens; cada approve executa na própria conversa", async () => {
+    const SEGUNDA = "99999999-9999-4999-8999-999999999998";
+    estado.aprovacoes[0] = linha({ conversation_id: CONV1 });
+    estado.aprovacoes.push(
+      linha({
+        id: SEGUNDA,
+        conversation_id: CONV2,
+        args: linha().args,
+      }),
+    );
+    const r1 = await APROVAR(req(`/api/v1/ai/approvals/${APROVACAO}/approve`, "POST"), {
+      params: Promise.resolve({ id: APROVACAO }),
+    });
+    expect(r1.status).toBe(200);
+    expect(mocks.handler).toHaveBeenCalledTimes(1);
+    expect((mocks.handler.mock.calls[0]?.[1] as { conversationId?: string | null }).conversationId).toBe(CONV1);
+    const r2 = await APROVAR(req(`/api/v1/ai/approvals/${SEGUNDA}/approve`, "POST"), {
+      params: Promise.resolve({ id: SEGUNDA }),
+    });
+    expect(r2.status).toBe(200);
+    expect(mocks.handler).toHaveBeenCalledTimes(2);
+    expect((mocks.handler.mock.calls[1]?.[1] as { conversationId?: string | null }).conversationId).toBe(CONV2);
+    expect(estado.aprovacoes[0]!.status).toBe("executed");
+    expect(estado.aprovacoes[1]!.status).toBe("executed");
+    expect(auditSemPii()).toBe(true);
+  });
+
   it("segunda aprovação no mesmo item é 409 e NÃO reexecuta o handler", async () => {
     const ctx = { params: Promise.resolve({ id: APROVACAO }) };
     await APROVAR(req(`/api/v1/ai/approvals/${APROVACAO}/approve`, "POST"), ctx);
@@ -408,7 +457,11 @@ describe("POST /api/v1/ai/approvals/:id/approve", () => {
   });
 
   it("falha do handler registra failed com erro sanitizado, limpa args e não vaza PII", async () => {
-    mocks.handler.mockRejectedValueOnce(new Error("falhou para 123.456.789-00 e pessoa@example.test"));
+    mocks.handler.mockRejectedValueOnce(
+      new Error(
+        "falhou para 123.456.789-00 e pessoa@example.test com legenda Oi Joana Sintética CEP 12345-678",
+      ),
+    );
     const res = await APROVAR(req(`/api/v1/ai/approvals/${APROVACAO}/approve`, "POST"), {
       params: Promise.resolve({ id: APROVACAO }),
     });
@@ -416,7 +469,11 @@ describe("POST /api/v1/ai/approvals/:id/approve", () => {
     const body = (await res.json()) as { data: { id: string; status: string; error_message?: string } };
     expect(body.data).toMatchObject({ id: APROVACAO, status: "failed" });
     expect(body.data.error_message).not.toContain("123.456.789-00");
+    expect(body.data.error_message).not.toContain("pessoa@example.test");
+    expect(body.data.error_message).not.toContain("12345-678");
     expect(JSON.stringify(body)).not.toContain("99999-8888");
+    expect(String(estado.aprovacoes[0]!.error_message)).not.toContain("12345-678");
+    expect(String(estado.aprovacoes[0]!.error_message)).not.toContain("pessoa@example.test");
     expect(estado.aprovacoes[0]!.status).toBe("failed");
     expect(estado.aprovacoes[0]!.args).toEqual({});
     const ultimo = mocks.audit.mock.calls.at(-1)?.[0] as { action: string };
