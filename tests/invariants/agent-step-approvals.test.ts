@@ -5,9 +5,48 @@
  * policy nem grant para authenticated/anon: leitura/escrita só pelo servidor
  * (service role) com requireRole manager e filtro de organization_id.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { sql } from "./gov-helpers";
+
+const ORG_A = "d0393aaa-0000-4000-8000-000000000001";
+const ORG_B = "d0393bbb-0000-4000-8000-000000000002";
+const USER_A = "d0393aaa-1111-4000-8000-000000000001";
+const APPROVAL_A = "d0393aaa-5555-4000-8000-000000000001";
+const APPROVAL_B = "d0393bbb-5555-4000-8000-000000000002";
+
+/** Roda um script que DEVE ser recusado; devolve a mensagem do erro. */
+function sqlRecusado(script: string): string {
+  try {
+    sql(script);
+  } catch (erro) {
+    return String(erro);
+  }
+  throw new Error("o banco aceitou uma operação que deveria ser negada");
+}
+
+beforeAll(() => {
+  sql(`
+    insert into auth.users (id, email)
+      values ('${USER_A}', 'b7-rls-a@invariant.test')
+      on conflict (id) do nothing;
+    insert into public.organizations (id, slug, legal_name, display_name)
+      values
+        ('${ORG_A}', 'b7-rls-a', 'B7 RLS A', 'B7 RLS A'),
+        ('${ORG_B}', 'b7-rls-b', 'B7 RLS B', 'B7 RLS B')
+      on conflict (id) do nothing;
+    insert into public.user_organizations (user_id, organization_id, role, accepted_at)
+      values ('${USER_A}', '${ORG_A}', 'manager', now())
+      on conflict do nothing;
+    insert into public.agent_step_approvals (id, organization_id, tool_name, args, args_hash, status)
+      values
+        ('${APPROVAL_A}', '${ORG_A}', 'crm_send_product_photo',
+         '{"telefone":"sintetico"}'::jsonb, 'hash-rls-a', 'pending'),
+        ('${APPROVAL_B}', '${ORG_B}', 'crm_send_product_photo',
+         '{"telefone":"sintetico"}'::jsonb, 'hash-rls-b', 'pending')
+      on conflict (id) do nothing;
+  `);
+});
 
 describe("B-7 — agent_step_approvals no Postgres", () => {
   it("tabela existe com as colunas mínimas, defaults e CHECK de status", () => {
@@ -96,6 +135,70 @@ describe("B-7 — agent_step_approvals no Postgres", () => {
         `service_role ${priv}`,
       ).toBe("true");
     }
+  });
+
+  it("F4: a cascata fn_lgpd_cascade_redact_contact também alcança agent_step_approvals (args={}, pending->expired)", () => {
+    const corpo = sql(
+      `select pg_get_functiondef('public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid)'::regprocedure);`,
+    );
+    expect(corpo).toMatch(/update public\.agent_step_approvals a/);
+    expect(corpo).toMatch(/set args = '\{\}'::jsonb/);
+    expect(corpo).toMatch(/status = case when a\.status = 'pending' then 'expired' else a\.status end/);
+    expect(corpo).toMatch(/decided_at = case when a\.status = 'pending' then now\(\) else a\.decided_at end/);
+    expect(corpo).toMatch(/a\.organization_id = p_organization_id/);
+    expect(corpo).toMatch(/a\.contact_id = p_contact_id/);
+    expect(corpo).toMatch(/a\.args->>'contact_id' = p_contact_id::text/);
+    expect(corpo).toMatch(/a\.args->>'conversation_id'/);
+  });
+
+  it("F4: set role authenticated + JWT da org A não lê nem escreve (permission denied por grant); service_role lê as duas orgs", () => {
+    const tentativas: Array<[string, string]> = [
+      [
+        "select",
+        `select count(*) from public.agent_step_approvals where organization_id = '${ORG_B}'`,
+      ],
+      [
+        "insert",
+        `insert into public.agent_step_approvals (organization_id, tool_name, args_hash)
+           values ('${ORG_A}', 'probe', 'hash-probe')`,
+      ],
+      [
+        "update",
+        `update public.agent_step_approvals set status = 'rejected' where id = '${APPROVAL_B}'`,
+      ],
+      ["delete", `delete from public.agent_step_approvals where id = '${APPROVAL_B}'`],
+    ];
+    for (const [op, comando] of tentativas) {
+      const erro = sqlRecusado(`
+        set role authenticated;
+        select set_config('request.jwt.claims', '{"sub":"${USER_A}"}', false);
+        ${comando};
+      `);
+      expect(erro, op).toContain("permission denied");
+    }
+    // As tentativas negadas não alteraram nem criaram linhas.
+    expect(
+      sql(
+        `select count(*) from public.agent_step_approvals
+          where id in ('${APPROVAL_A}', '${APPROVAL_B}');`,
+      ).trim(),
+    ).toBe("2");
+    expect(
+      sql(
+        `select count(*) from public.agent_step_approvals
+          where organization_id = '${ORG_A}' and tool_name = 'probe';`,
+      ).trim(),
+    ).toBe("0");
+    // service_role (admin client do servidor) enxerga as duas organizações.
+    const porOrg = sql(`
+      set role service_role;
+      select organization_id::text || '|' || status from public.agent_step_approvals
+       where id in ('${APPROVAL_A}', '${APPROVAL_B}')
+       order by organization_id;
+    `)
+      .trim()
+      .split("\n");
+    expect(porOrg).toEqual([`${ORG_A}|pending`, `${ORG_B}|pending`]);
   });
 
   it("trigger LGPD redefinido cobre agent_step_approvals com args={} e pending->expired", () => {

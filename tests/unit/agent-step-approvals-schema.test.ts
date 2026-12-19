@@ -80,6 +80,28 @@ describe("B-7 — schema de agent_step_approvals", () => {
     expect(MIGRATION).toMatch(/grant execute on function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\) to service_role;/);
   });
 
+  it("F4: redefine a cascata fn_lgpd_cascade_redact_contact incluindo agent_step_approvals (args {}, pending->expired) e grants só service_role", () => {
+    const inicio = MIGRATION.indexOf(
+      'CREATE OR REPLACE FUNCTION "public"."fn_lgpd_cascade_redact_contact"',
+    );
+    expect(inicio).toBeGreaterThan(0);
+    const fim = MIGRATION.indexOf("\n$$;", inicio);
+    expect(fim).toBeGreaterThan(inicio);
+    const cascata = MIGRATION.slice(inicio, fim);
+    expect(cascata).toMatch(/update public\.agent_step_approvals a/);
+    expect(cascata).toMatch(/set args = '\{\}'::jsonb/);
+    expect(cascata).toMatch(/status = case when a\.status = 'pending' then 'expired' else a\.status end/);
+    expect(cascata).toMatch(/decided_at = case when a\.status = 'pending' then now\(\) else a\.decided_at end/);
+    expect(cascata).toMatch(/a\.organization_id = p_organization_id/);
+    expect(cascata).toMatch(/a\.contact_id = p_contact_id/);
+    expect(cascata).toMatch(/a\.args->>'contact_id' = p_contact_id::text/);
+    expect(cascata).toMatch(/a\.args->>'conversation_id'/);
+    // A limpeza via trigger B-2 continua no mesmo arquivo (defesa em profundidade).
+    expect(MIGRATION).toMatch(/create or replace function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\)/);
+    expect(MIGRATION).toMatch(/revoke execute on function public\.fn_lgpd_cascade_redact_contact\(uuid, uuid, uuid\) from public, anon, authenticated;/);
+    expect(MIGRATION).toMatch(/grant execute on function public\.fn_lgpd_cascade_redact_contact\(uuid, uuid, uuid\) to service_role;/);
+  });
+
   it("baseline traz o bloco 0393 antes da varredura anon e MANIFEST registra a migração", () => {
     const posBloco = BASELINE.indexOf("B-7: fila de aprovacao por passo para capability critico (migration 0393)");
     const posVarredura = BASELINE.indexOf(
@@ -90,6 +112,7 @@ describe("B-7 — schema de agent_step_approvals", () => {
     const trecho = BASELINE.slice(posBloco, posVarredura);
     expect(trecho).toContain("create table if not exists public.agent_step_approvals");
     expect(trecho).toContain("update public.agent_step_approvals a");
+    expect(trecho).toContain("fn_lgpd_cascade_redact_contact");
     expect(MANIFEST).toMatch(/`20261218140000`\s*\|\s*`0393_agent_step_approvals`/);
   });
 
