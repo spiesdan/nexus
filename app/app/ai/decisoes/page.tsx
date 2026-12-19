@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { AprovacoesDoOperador } from "./_components/AprovacoesDoOperador";
 import { DecisoesList } from "./_components/DecisoesList";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
 
@@ -28,10 +29,11 @@ export default async function DecisoesPage() {
       <NexusPageHeader
         title={traduzir("Decisões da IA", idioma)}
         subtitle={traduzir(
-            "Ações que o vendedor autônomo propôs, com motivo, dados e impacto. Aprovar não executa sozinho — execução vive atrás de política explícita.",
+            "Ações da IA que esperam a sua decisão. Passos críticos do Operador executam só o passo aprovado, uma vez; propostas do vendedor autônomo não executam sozinhas.",
             idioma,
           )}
       />
+      <AprovacoesDoOperador />
       <DecisoesList />
     </div>
   );
