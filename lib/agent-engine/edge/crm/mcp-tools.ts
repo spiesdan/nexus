@@ -18,7 +18,13 @@
 import type { Tool } from 'ai';
 
 import { pickToolsFromMcp, type RuntimeHandoffSignal } from '@/lib/ai/runtime/tools';
-import { mintEphemeralToken, revokeEphemeralToken } from '@/lib/ai/runtime/mcp_token';
+import {
+  mintEphemeralToken,
+  PERFIL_TOKEN_MCP_PADRAO,
+  perfilDoTokenMcp,
+  revokeEphemeralToken,
+  type PerfilTokenMcp,
+} from '@/lib/ai/runtime/mcp_token';
 import type { McpAuthResult } from '@/lib/mcp/auth';
 import type { McpContext } from '@/lib/mcp/types';
 
@@ -50,11 +56,20 @@ export interface McpTurnTools {
   cleanup: () => Promise<void>;
 }
 
+/**
+ * `perfilMcp` é EXPLÍCITO (B-4): default `operador` mantém o contrato atual;
+ * `somente_leitura` monta o token e o `auth`/`ctx` com `mcp:read` apenas, sem
+ * `mcp:write` e sem `role:ai_operator` (papel `agent`). Nunca é inferido da
+ * lista de tools. No perfil somente_leitura, a proposta é devolvida ao
+ * servidor/worker, que grava com `organization_id` do contexto (service role
+ * com filtro explícito); não há tool MCP genérica de escrita nesse perfil.
+ */
 export async function buildMcpTurnTools(
   cfg: CrmEdgeConfig,
   ids: { organizationId: string; jobId: string; conversationId?: string | null },
   agentConfig: PublishedAgentConfig,
   log: Logger,
+  perfilMcp: PerfilTokenMcp = PERFIL_TOKEN_MCP_PADRAO,
 ): Promise<McpTurnTools | null> {
   const allowed = agentConfig.toolIds.filter((id) => !BLOCKED_TOOL_IDS.has(id));
   const blocked = agentConfig.toolIds.filter((id) => BLOCKED_TOOL_IDS.has(id));
@@ -68,25 +83,28 @@ export async function buildMcpTurnTools(
     return null;
   }
 
+  const { role, scopes } = perfilDoTokenMcp(perfilMcp, ids.jobId);
   const ephemeral = await mintEphemeralToken({
     organizationId: ids.organizationId,
     runId: ids.jobId,
     versionCreatedBy: agentConfig.versionCreatedBy ?? undefined,
     agentCreatedBy: agentConfig.agentCreatedBy ?? undefined,
+    perfil: perfilMcp,
   });
 
-  const ctx: McpContext = {
-    organizationId: ids.organizationId,
-    role: 'ai_operator',
+  const actor = {
+    type: 'ai_agent' as const,
     // `agent_id` explícito porque é ele que vai para colunas com FK (atividade
     // da timeline); `id` continua sendo a identidade de correlação do audit.
-    actor: {
-      type: 'ai_agent',
-      id: agentConfig.agentId,
-      agent_id: agentConfig.agentId,
-      role: 'ai_operator',
-      api_token_id: ephemeral.id,
-    },
+    id: agentConfig.agentId,
+    agent_id: agentConfig.agentId,
+    role,
+    api_token_id: ephemeral.id,
+  };
+  const ctx: McpContext = {
+    organizationId: ids.organizationId,
+    role,
+    actor,
     apiTokenId: ephemeral.id,
     requestId: ids.jobId,
     // Conversa do turno (inbound a tem; operador não — e lá a tool que precisa
@@ -96,10 +114,10 @@ export async function buildMcpTurnTools(
   };
   const auth: McpAuthResult = {
     organizationId: ids.organizationId,
-    role: 'ai_operator',
+    role,
     actor: ctx.actor,
     apiTokenId: ephemeral.id,
-    scopes: ['mcp:read', 'mcp:write', 'actor:ai_agent'],
+    scopes,
   };
   // O engine não usa o sinal de handoff da ponte (a tool está bloqueada) — dummy.
   const handoffSignal: RuntimeHandoffSignal = { triggered: false };
