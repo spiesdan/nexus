@@ -150,6 +150,7 @@ describe("Aprovações do Operador — estados da seção", () => {
     const { container } = renderizar();
 
     const card = (await screen.findByTestId("aprovacao-apr-1")) as HTMLElement;
+    expect(within(card).getByText("Ação")).toBeInTheDocument();
     expect(within(card).getByText("Enviar mensagem no WhatsApp")).toBeInTheDocument();
     expect(within(card).getByText("crm_send_whatsapp_message")).toBeInTheDocument();
     expect(

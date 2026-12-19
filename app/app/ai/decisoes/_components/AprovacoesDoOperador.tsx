@@ -203,6 +203,7 @@ export function AprovacoesDoOperador() {
                 <Card className="space-y-3 p-4" data-testid={`aprovacao-${item.id}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{t("Ação")}</p>
                       <h3 className="text-base font-semibold text-text">{rotulo}</h3>
                       <code className="text-xs text-muted-foreground">{item.tool_name}</code>
                     </div>
