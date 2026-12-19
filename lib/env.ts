@@ -480,6 +480,17 @@ const schema = z.object({
    */
   MERCOS_PAUSADO: z.string().optional().default("true"),
 
+  /**
+   * Kill switch global do roteamento automático (Plano 04 / B-6).
+   *
+   * Default `"false"` = NÃO acionado (o default do produto já é `mode: manual`;
+   * round_robin é opt-in de manager+). `true`/`1`/`on` acionam e o worker não
+   * reivindica/atribui/consome eventos. Como `MERCOS_PAUSADO`, é string: valor
+   * inválido é interpretado em `lib/routing/kill-switch.ts`, que avisa e mantém
+   * o default sem derrubar o boot.
+   */
+  ROUTING_AUTO_KILL_SWITCH: z.string().optional().default("false"),
+
   // LGPD export (S-08.04)
   LGPD_SIGNING_KEY: z.string().optional().default(""),
   /**
