@@ -36,7 +36,9 @@ export interface TemposConversas {
   serializacao_ms: number;
 }
 
-export interface TemposConversasLogados extends TemposConversas {
+export interface TemposConversasLogados
+  extends TemposConversas,
+    Record<string, unknown> {
   request_id: string;
   rota: typeof ROTA_TEMPOS_CONVERSAS;
   total_ms: number;
