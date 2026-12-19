@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { NexusEmptyState } from "@/components/nexus-ui/feedback/NexusEmptyState";
+import { NexusErrorState } from "@/components/nexus-ui/feedback/NexusErrorState";
 import { nexusToast } from "@/components/nexus-ui/feedback/nexus-toast";
 import { useConfirmar } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
@@ -107,6 +108,26 @@ function diaCompleto(chave: string): string {
 }
 
 /**
+ * TEM SINAL? — o mesmo padrão canônico de `pedidos/_client.tsx` (F-28).
+ *
+ * `useSyncExternalStore` evita divergência de hidratação: o servidor renderiza
+ * online e o cliente corrige quando `navigator.onLine` é falso. Os eventos
+ * `online`/`offline` do navegador são a fonte; ao voltar, a tela revalida.
+ */
+function assinarRede(aoMudar: () => void): () => void {
+  window.addEventListener("online", aoMudar);
+  window.addEventListener("offline", aoMudar);
+  return () => {
+    window.removeEventListener("online", aoMudar);
+    window.removeEventListener("offline", aoMudar);
+  };
+}
+
+function lerRede(): boolean {
+  return typeof navigator === "undefined" ? true : navigator.onLine !== false;
+}
+
+/**
  * A BARRA DE PARADAS — o desfecho de cada uma em um traço.
  *
  * Entregue e devolvido são desfechos diferentes e a barra não pode pintar os
@@ -157,6 +178,8 @@ export function ExpedicaoClient({
   podeCriar,
   motorista = false,
   avisosNaFila = 0,
+  erroInicial = false,
+  causaSegura,
   textos,
 }: {
   inicial: Carga[];
@@ -184,11 +207,27 @@ export function ExpedicaoClient({
    * despachante não pode achar que o cliente foi avisado quando não foi.
    */
   avisosNaFila?: number;
+  /**
+   * A leitura do servidor falhou (D1-05): `inicial` vazio nesse caso é ausência
+   * de dado, não ausência de cargas. A tela mostra erro com retry, nunca o
+   * estado vazio ("Nenhuma carga ainda").
+   */
+  erroInicial?: boolean;
+  /** Código técnico seguro (sem PII) para dar suporte ao erro, quando houver. */
+  causaSegura?: string;
   textos: Textos;
 }) {
   const t = useT();
   const router = useRouter();
   const confirmar = useConfirmar();
+  const online = React.useSyncExternalStore(assinarRede, lerRede, () => true);
+  const redeAnterior = React.useRef(online);
+  // Ao voltar a rede, revalida sozinho: o banner some e o último dado velho do
+  // cache/service worker é substituído pelo do servidor.
+  React.useEffect(() => {
+    if (online && !redeAnterior.current) router.refresh();
+    redeAnterior.current = online;
+  }, [online, router]);
 
   // ── Fila de cargas ────────────────────────────────────────────────────────
   const [filtroCargas, setFiltroCargas] = React.useState<FiltroDeCargas>("todas");
@@ -346,11 +385,37 @@ export function ExpedicaoClient({
     { chave: "montando", rotulo: t("Montando"), contagem: contagem.montando },
     { chave: "concluidas", rotulo: t("Concluídas"), contagem: contagem.concluidas },
   ];
+  const descricaoDoErro = causaSegura
+    ? `${t("Falha ao consultar os dados da tela.")} (${causaSegura})`
+    : t("Falha ao consultar os dados da tela. Tente novamente.");
 
   /* ENTREGADOR (0292): a lista dele é a rua. Sem faixa de indicadores, sem
      filtros, sem doca — cada número que não é a carga dele é ruído no celular
      em movimento. O cartão abre a cabine (mapa), não a ficha da carga. */
   if (motorista) {
+    // D1-05: falha de consulta é erro, nunca "Nada na rua agora.".
+    if (erroInicial) {
+      return (
+        <div
+          className="min-h-full space-y-4 p-4"
+          style={{ background: "var(--driver-bg)", color: "var(--driver-text)" }}
+          data-testid="minhas-entregas-erro"
+        >
+          <p
+            className="text-[12px] font-semibold tracking-[0.16em] uppercase"
+            style={{ color: "var(--driver-muted)" }}
+          >
+            {t("Expedição")}
+          </p>
+          <NexusErrorState
+            title={t("Não foi possível carregar as entregas")}
+            description={descricaoDoErro}
+            onRetry={() => router.refresh()}
+            retryLabel={t("Tentar novamente")}
+          />
+        </div>
+      );
+    }
     // ── O ENTREGADOR ESCOLHE A CARGA (T0 do redesenho) ────────────────────
     const disponiveis = [
       ...[...porStatus.emRota].sort((a, b) => b.numero - a.numero),
@@ -592,6 +657,33 @@ export function ExpedicaoClient({
         }
       />
 
+      {!online && (
+        <div
+          role="alert"
+          data-testid="expedicao-offline"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/40 bg-warning-bg px-3.5 py-2.5"
+        >
+          <Warning size={16} className="shrink-0 text-warning-fg" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm text-warning-fg">
+            {t(
+              "Sem conexão. A lista pode estar desatualizada; as cargas voltam quando a rede voltar.",
+            )}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => router.refresh()}>
+            {t("Tentar novamente")}
+          </Button>
+        </div>
+      )}
+
+      {erroInicial ? (
+        <NexusErrorState
+          title={t("Não foi possível carregar a expedição")}
+          description={descricaoDoErro}
+          onRetry={() => router.refresh()}
+          retryLabel={t("Tentar novamente")}
+        />
+      ) : (
+        <>
       {/* ── Avisos esperando o número de expedição (migration 0299) ─────────
           O aviso "saiu para entrega" NUNCA sai pelo comercial. Se o número de
           expedição está fora do ar, o fato fica na fila e o cron entrega
@@ -871,11 +963,24 @@ export function ExpedicaoClient({
         )}
 
         {inicial.length === 0 ? (
-          <NexusEmptyState
-            icon={Truck}
-            headline={textos.vazias}
-            subcopy={t("Escolha os pedidos em Nova carga e informe o veículo.")}
-          />
+          online ? (
+            <NexusEmptyState
+              icon={Truck}
+              headline={textos.vazias}
+              subcopy={t("Escolha os pedidos em Nova carga e informe o veículo.")}
+              primary={
+                podeCriar ? { label: textos.nova, href: "/app/expedicao/nova" } : undefined
+              }
+            />
+          ) : (
+            <Card
+              data-testid="expedicao-offline-sem-dados"
+              role="status"
+              className="p-4 text-sm text-muted-foreground"
+            >
+              {t("Sem conexão. Não foi possível confirmar se há cargas agora.")}
+            </Card>
+          )
         ) : cargasFiltradas.length === 0 ? (
           <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
             <p className="text-muted-foreground">
@@ -1003,6 +1108,8 @@ export function ExpedicaoClient({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }
