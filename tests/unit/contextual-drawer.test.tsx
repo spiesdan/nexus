@@ -48,7 +48,7 @@ describe("Drawer contextual do shell", () => {
 
   it("o X embutido fecha pelo mesmo canal", () => {
     const onFechar = abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(onFechar).toHaveBeenCalledTimes(1);
   });
 
