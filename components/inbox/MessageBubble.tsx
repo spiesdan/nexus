@@ -1,7 +1,7 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-import { format } from "date-fns";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { formatarHora } from "@/lib/inbox/datas";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowBendUpLeft, Check, Checks, Clock, WarningOctagon } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -64,10 +64,10 @@ function AckIndicator({
 }
 
 export function MessageBubble({ message, debugCitations, onResponder, citada }: Props) {
-  const localeDaData = useLocaleDeData();
+  const tagDaData = useTagDeIdioma();
   const t = useT();
   const isOutbound = message.direction === "outbound";
-  const time = format(new Date(message.sent_at), "HH:mm", { locale: localeDaData });
+  const time = formatarHora(message.sent_at, tagDaData);
   const isFailed = message.status === "failed";
   // Template com cabeçalho de mídia: a referência não está nas colunas de
   // anexo (é da campanha, não da mensagem), e sim em `metadata.template_media`.
