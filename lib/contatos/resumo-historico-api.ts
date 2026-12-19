@@ -4,6 +4,17 @@ import type { ResumoHistorico } from "./resumo-historico";
 
 export type MotivoResumoIncorreto = "dado_errado" | "faltou_informacao" | "confuso" | "outro";
 
+/** Motivos fechados de "Resumo incorreto" (sem texto livre), com rótulo de tela. */
+export const MOTIVOS_RESUMO_INCORRETO: ReadonlyArray<{
+  id: MotivoResumoIncorreto;
+  rotulo: string;
+}> = [
+  { id: "dado_errado", rotulo: "Dado errado" },
+  { id: "faltou_informacao", rotulo: "Faltou informação" },
+  { id: "confuso", rotulo: "Confuso" },
+  { id: "outro", rotulo: "Outro motivo" },
+];
+
 /** Busca o resumo efêmero — nada é salvo no servidor. */
 export async function buscarResumoHistorico(contactId: string): Promise<ResumoHistorico> {
   const r = await apiClient.get<{ data: ResumoHistorico }>(

@@ -40,7 +40,7 @@ export interface ContextoDoCatalogo {
   nomesDosVendedores?: Map<string, string | null>;
 }
 
-const FONTE = "Indicadores — agregadosDoMes (lib/comercial/contexto-indicadores.ts)";
+const FONTE = "Indicadores — agregados do mês";
 type IdDoCatalogo =
   | "vendido_mes"
   | "pedidos_mes"
@@ -167,7 +167,7 @@ export function responderPerguntaDoCatalogo(
         metrica: metrica(
           "vendido_mes",
           "Vendido no mês",
-          "Soma dos pedidos que contam como venda no mês selecionado (exclui rascunho e cancelado), pela regra contaComoVenda.",
+          "Soma dos pedidos que contam como venda no mês selecionado (exclui rascunho e cancelado).",
         ),
         periodo,
         status: "respondida",
@@ -194,7 +194,7 @@ export function responderPerguntaDoCatalogo(
         metrica: metrica(
           "ticket_medio",
           "Ticket médio",
-          "Vendido no mês dividido pela quantidade de pedidos que contam como venda; zero quando não há pedido válido, com a mesma regra de resumoDoPeriodo.",
+          "Vendido no mês dividido pela quantidade de pedidos que contam como venda; zero quando não há pedido válido.",
         ),
         periodo,
         status: "respondida",
@@ -263,7 +263,7 @@ export function responderPerguntaDoCatalogo(
           metrica: metrica(
             "meta",
             "Meta do mês",
-            "Meta da loja cadastrada em commercial_goals para o mês selecionado.",
+            "Meta da loja cadastrada para o mês selecionado.",
           ),
           periodo,
           status: "sem_dado",
@@ -279,7 +279,7 @@ export function responderPerguntaDoCatalogo(
         metrica: metrica(
           "meta",
           "Meta do mês",
-          "Meta da loja cadastrada em commercial_goals para o mês selecionado.",
+          "Meta da loja cadastrada para o mês selecionado.",
         ),
         periodo,
         status: "respondida",
@@ -328,12 +328,12 @@ export function responderPerguntaDoCatalogo(
     case "carteira": {
       const c = ag.carteira;
       return {
-        resposta: `Carteira no período ${periodo.rotulo}: ${c.ativos} ativo(s), ${c.inativosRecentes} inativo(s) recente(s), ${c.inativosAntigos} inativo(s) antigo(s) e ${c.prospects} prospect(s). O ciclo médio de compra usado é de ${c.cicloDias} dias.`,
+        resposta: `Carteira atual (retrato de hoje, independente do mês selecionado): ${c.ativos} ativo(s), ${c.inativosRecentes} inativo(s) recente(s), ${c.inativosAntigos} inativo(s) antigo(s) e ${c.prospects} prospect(s). O ciclo médio de compra usado é de ${c.cicloDias} dias.`,
         grafico: null,
         metrica: metrica(
           "carteira",
           "Situação da carteira",
-          "Ativo: comprou há menos de dois ciclos médios; inativo recente: entre dois e três ciclos; inativo antigo: três ciclos ou mais; prospect: contato sem compra na base observada.",
+          "Retrato de hoje, não do mês selecionado. Ativo: comprou há menos de dois ciclos médios; inativo recente: entre dois e três ciclos; inativo antigo: três ciclos ou mais; prospect: contato sem compra na base observada.",
         ),
         periodo,
         status: "respondida",
@@ -356,30 +356,30 @@ export function responderPerguntaDoCatalogo(
     case "curva_abc": {
       if (ag.abc.length === 0) {
         return {
-          resposta: `Não há faturamento suficiente para a curva ABC no período ${periodo.rotulo}.`,
+          resposta: `Não há faturamento suficiente para a curva ABC na janela dos últimos 14 meses até ${periodo.rotulo}.`,
           grafico: null,
           metrica: metrica(
             "curva_abc",
             "Curva ABC de clientes",
-            "Distribuição do faturamento do mês por faixa de cliente (mesmo cálculo do painel).",
+            "Distribuição do faturamento da janela dos últimos 14 meses até o mês selecionado por faixa de cliente (mesmo cálculo do painel).",
           ),
           periodo,
           status: "sem_dado",
         };
       }
       return {
-        resposta: `Curva ABC em ${periodo.rotulo}: ${ag.abc
+        resposta: `Curva ABC (janela dos últimos 14 meses até ${periodo.rotulo}): ${ag.abc
           .map((f) => `${f.faixa} — ${f.clientes} cliente(s), ${comoMoeda(f.cents, "BRL")}`)
           .join("; ")}.`,
         grafico: {
           tipo: "barras",
-          titulo: `Curva ABC — ${periodo.rotulo}`,
+          titulo: `Curva ABC — últimos 14 meses até ${periodo.rotulo}`,
           dados: ag.abc.map((f) => ({ rotulo: f.faixa, valor_cents: f.cents })),
         },
         metrica: metrica(
           "curva_abc",
           "Curva ABC de clientes",
-          "Distribuição do faturamento do mês por faixa de cliente (mesmo cálculo do painel).",
+          "Distribuição do faturamento da janela dos últimos 14 meses até o mês selecionado por faixa de cliente (mesmo cálculo do painel).",
         ),
         periodo,
         status: "respondida",

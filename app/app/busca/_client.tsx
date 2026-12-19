@@ -34,11 +34,38 @@ import { cn } from "@/lib/utils";
 
 const ROTULO_GRUPO = new Map(NAV_GROUPS.map((g) => [g.id, g.label]));
 
-/** Status válidos por entidade (os mesmos CHECKs do banco); vazio = não filtrável. */
-const STATUS_POR_ENTIDADE: Partial<Record<SecaoId, readonly string[]>> = {
-  conversas: ["open", "pending", "resolved", "claimed", "ai_handling", "closed", "archived"],
-  pedidos: ["rascunho", "em_analise", "aprovado", "faturado", "concluido", "expedido", "entregue", "cancelado"],
-  leads: ["open", "won", "lost"],
+/**
+ * Status válidos por entidade (os mesmos CHECKs do banco), com RÓTULO legível
+ * para a tela. `valor` cru é o que vai na query; o usuário nunca lê `snake_case`
+ * ou token em inglês.
+ */
+const STATUS_POR_ENTIDADE: Partial<
+  Record<SecaoId, ReadonlyArray<{ valor: string; rotulo: string }>>
+> = {
+  conversas: [
+    { valor: "open", rotulo: "Aberta" },
+    { valor: "pending", rotulo: "Pendente" },
+    { valor: "resolved", rotulo: "Resolvida" },
+    { valor: "claimed", rotulo: "Atendida" },
+    { valor: "ai_handling", rotulo: "Com a IA" },
+    { valor: "closed", rotulo: "Fechada" },
+    { valor: "archived", rotulo: "Arquivada" },
+  ],
+  pedidos: [
+    { valor: "rascunho", rotulo: "Em orçamento" },
+    { valor: "em_analise", rotulo: "Em análise" },
+    { valor: "aprovado", rotulo: "Aprovado" },
+    { valor: "faturado", rotulo: "Faturado" },
+    { valor: "concluido", rotulo: "Em aberto" },
+    { valor: "expedido", rotulo: "Expedido" },
+    { valor: "entregue", rotulo: "Entregue" },
+    { valor: "cancelado", rotulo: "Cancelado" },
+  ],
+  leads: [
+    { valor: "open", rotulo: "Aberto" },
+    { valor: "won", rotulo: "Ganho" },
+    { valor: "lost", rotulo: "Perdido" },
+  ],
 };
 
 interface Bloco {
@@ -228,9 +255,9 @@ export function BuscaClient({ q }: { q: string }) {
           >
             <option value="">{t("Qualquer")}</option>
             {(entidade && STATUS_POR_ENTIDADE[entidade] ? STATUS_POR_ENTIDADE[entidade]! : []).map(
-              (s) => (
-                <option key={s} value={s}>
-                  {s}
+              (opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {t(opcao.rotulo)}
                 </option>
               ),
             )}

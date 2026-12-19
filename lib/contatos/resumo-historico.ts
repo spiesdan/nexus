@@ -7,6 +7,7 @@ import {
   type PedidoParaRadar,
 } from "@/lib/comercial/radar-compras";
 import { recomendar } from "@/lib/ai/sales-brain/recommend";
+import { ROTULO_DO_STATUS, type StatusDoPedido } from "@/lib/schemas/pedidos";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 
@@ -46,6 +47,8 @@ export interface ResumoHistorico {
   contact_id: string;
   nome: string;
   gerado_em: string;
+  /** Data/hora já formatada no fuso/idioma do turno (sem código ISO na tela). */
+  gerado_em_texto: string;
   efemero: true;
   aviso: string;
   blocos: BlocoDoResumo[];
@@ -123,6 +126,68 @@ function quando(iso: string, fuso: string, tagIdioma: string): string {
   }
 }
 
+const ROTULOS_CANAL: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  facebook: "Facebook",
+  messenger: "Messenger",
+  webchat: "Chat do site",
+  email: "E-mail",
+  sms: "SMS",
+};
+
+function rotuloDoCanal(canal: string): string {
+  return ROTULOS_CANAL[canal.toLowerCase()] ?? "Canal de mensagem";
+}
+
+const ROTULOS_ATIVIDADE: Record<string, string> = {
+  message_inbound: "mensagem recebida",
+  message_outbound: "mensagem enviada",
+  stage_changed: "mudança de etapa",
+  lead_created: "negócio criado",
+  handoff_triggered: "transferência para atendimento humano",
+  send_vetoed: "envio vetado",
+};
+
+function rotuloDaAtividade(tipo: string): string {
+  return ROTULOS_ATIVIDADE[tipo.toLowerCase()] ?? "atividade registrada";
+}
+
+const ROTULOS_DEMANDA: Record<string, string> = {
+  aberta: "Aberta",
+  em_atendimento: "Em atendimento",
+  aguardando_cliente: "Aguardando cliente",
+  resolvida: "Resolvida",
+  encerrada: "Encerrada",
+};
+
+function rotuloDaDemanda(estado: string): string {
+  return ROTULOS_DEMANDA[estado.toLowerCase()] ?? "Em andamento";
+}
+
+function rotuloDoStatusDoPedido(status: string): string {
+  return ROTULO_DO_STATUS[status as StatusDoPedido] ?? "Pedido registrado";
+}
+
+/** `DD/MM/AAAA HH:mm` no fuso/idioma do turno, sem vírgula nem ISO. */
+function dataHoraCurta(iso: string, fuso: string, tagIdioma: string): string {
+  try {
+    const partes = new Intl.DateTimeFormat(tagIdioma, {
+      timeZone: fuso,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(iso));
+    const p = Object.fromEntries(partes.map((x) => [x.type, x.value]));
+    return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+  } catch {
+    return iso;
+  }
+}
+
 function semInfo(id: BlocoId, href: string, referencia: string, texto: string): BlocoDoResumo {
   return {
     id,
@@ -155,7 +220,7 @@ function blocoDeComprou(
       referencia: "historicoDeCompra",
     },
     ...validos.slice(0, 3).map((p) => ({
-      texto: `${numeroDoPedido(p.numero)} em ${diaCurto(p.created_at.slice(0, 10))} — ${comoMoeda(p.total_cents, "BRL")} (${p.status})`,
+      texto: `${numeroDoPedido(p.numero)} em ${diaCurto(p.created_at.slice(0, 10))} — ${comoMoeda(p.total_cents, "BRL")} (${rotuloDoStatusDoPedido(p.status)})`,
       href: `/app/pedidos/${p.id}`,
       referencia: `commercial_orders:${p.id}`,
     })),
@@ -178,7 +243,7 @@ function blocoUltimaInteracao(
     eventos.push({
       at: d.ultimaConversa.last_message_at,
       linha: {
-        texto: `Última mensagem em ${quando(d.ultimaConversa.last_message_at, d.fuso, tagIdioma)} (${d.ultimaConversa.channel}).`,
+        texto: `Última mensagem em ${quando(d.ultimaConversa.last_message_at, d.fuso, tagIdioma)} (${rotuloDoCanal(d.ultimaConversa.channel)}).`,
         href: `/app/inbox/${d.ultimaConversa.id}`,
         referencia: `conversations:${d.ultimaConversa.id}`,
       },
@@ -188,7 +253,7 @@ function blocoUltimaInteracao(
     eventos.push({
       at: d.ultimaAtividade.performed_at,
       linha: {
-        texto: `Última atividade registrada em ${quando(d.ultimaAtividade.performed_at, d.fuso, tagIdioma)} (${d.ultimaAtividade.type}).`,
+        texto: `Última atividade registrada em ${quando(d.ultimaAtividade.performed_at, d.fuso, tagIdioma)} (${rotuloDaAtividade(d.ultimaAtividade.type)}).`,
         href: hrefContato,
         referencia: `crm_lead_activities:${d.ultimaAtividade.id}`,
       },
@@ -221,7 +286,11 @@ function blocoUltimaInteracao(
   };
 }
 
-function blocoPromessas(d: DadosDoResumo, hrefContato: string): BlocoDoResumo {
+function blocoPromessas(
+  d: DadosDoResumo,
+  hrefContato: string,
+  tagIdioma: string,
+): BlocoDoResumo {
   const cp = d.checkpoint;
   if (!cp) {
     return semInfo(
@@ -248,7 +317,7 @@ function blocoPromessas(d: DadosDoResumo, hrefContato: string): BlocoDoResumo {
     id: "promessas_em_aberto",
     titulo: TITULOS_DOS_BLOCOS.promessas_em_aberto,
     linhas: promessas.map((p) => ({
-      texto: p.prazo ? `${p.o_que} (prazo ${p.prazo})` : p.o_que,
+      texto: p.prazo ? `${p.o_que} (prazo ${quando(p.prazo, d.fuso, tagIdioma)})` : p.o_que,
       href: hrefContato,
       referencia: `lead_checkpoints:${cp.id}`,
     })),
@@ -269,7 +338,7 @@ function blocoTravado(d: DadosDoResumo, hrefContato: string): BlocoDoResumo {
     id: "o_que_esta_travado",
     titulo: TITULOS_DOS_BLOCOS.o_que_esta_travado,
     linhas: d.demandas.map((dem) => ({
-      texto: `${dem.assunto?.trim() || "Demanda aberta"} · ${dem.estado}${dem.proximo_passo ? ` · próximo passo: ${dem.proximo_passo}` : " · sem próximo passo"}`,
+      texto: `${dem.assunto?.trim() || "Demanda aberta"} · ${rotuloDaDemanda(dem.estado)}${dem.proximo_passo ? ` · próximo passo: ${dem.proximo_passo}` : " · sem próximo passo"}`,
       href: hrefContato,
       referencia: `demandas:${dem.id}`,
     })),
@@ -352,26 +421,25 @@ export function montarResumoHistorico(
     contact_id: d.contact.id,
     nome: d.contact.display_name ?? d.contact.name ?? "Cliente",
     gerado_em: d.geradoEm,
+    gerado_em_texto: dataHoraCurta(d.geradoEm, d.fuso, tagIdioma),
     efemero: true,
     aviso:
       "Resumo montado localmente a partir dos dados do sistema — confira. Nada foi salvo.",
     blocos: [
       blocoDeComprou(d, h, hrefContato),
       blocoUltimaInteracao(d, hrefContato, tagIdioma),
-      blocoPromessas(d, hrefContato),
+      blocoPromessas(d, hrefContato, tagIdioma),
       blocoTravado(d, hrefContato),
       blocoProximoPasso(d, h, hrefContato),
     ],
   };
 }
 
-/** Texto para o painel do assistente (mesmos blocos, com as mesmas referências). */
+/** Texto para o painel do assistente (mesmos blocos, sem códigos internos). */
 export function resumoEmTexto(r: ResumoHistorico): string {
   return [
-    `Resumo de ${r.nome} (montado localmente; nada foi salvo):`,
-    ...r.blocos.flatMap((b) => [
-      `${b.titulo}:`,
-      ...b.linhas.map((l) => `• ${l.texto} [${l.referencia}]`),
-    ]),
+    `Resumo de ${r.nome}`,
+    `Montado em ${r.gerado_em_texto} — confira. Nada foi salvo.`,
+    ...r.blocos.flatMap((b) => [`${b.titulo}:`, ...b.linhas.map((l) => `• ${l.texto}`)]),
   ].join("\n");
 }

@@ -66,7 +66,7 @@ describe("responderPerguntaDoCatalogo", () => {
     expect(r.periodo).toEqual({
       ano_mes: "2026-11",
       rotulo: "11/2026",
-      fonte: expect.stringContaining("agregadosDoMes"),
+      fonte: "Indicadores — agregados do mês",
     });
     expect(r.resposta).toContain("Vendedora Um");
     expect(r.grafico?.dados).toEqual([
@@ -92,6 +92,54 @@ describe("responderPerguntaDoCatalogo", () => {
     expect(r.metrica).toBeNull();
     expect(r.grafico).toBeNull();
     expect(r.resposta).toMatch(/^Não sei responder/);
+  });
+
+  it("D1: carteira é retrato de hoje e curva ABC é a janela de 14 meses — não fingem o mês selecionado", () => {
+    const carteira = responderPerguntaDoCatalogo("Como está a carteira de clientes?", {
+      agregados: AG,
+    });
+    expect(carteira.metrica?.id).toBe("carteira");
+    expect(carteira.resposta).toContain("Carteira atual");
+    expect(carteira.resposta).toContain("retrato de hoje");
+    expect(carteira.resposta).not.toContain("no período");
+    expect(carteira.metrica?.definicao).toContain("não do mês selecionado");
+
+    const abc = responderPerguntaDoCatalogo("Qual a curva ABC?", { agregados: AG });
+    expect(abc.metrica?.id).toBe("curva_abc");
+    expect(abc.resposta).toContain("janela dos últimos 14 meses até 11/2026");
+    expect(abc.grafico?.titulo).toContain("últimos 14 meses até 11/2026");
+    expect(abc.metrica?.definicao).toContain(
+      "janela dos últimos 14 meses até o mês selecionado",
+    );
+  });
+
+  it("D3: fonte e definições não expõem caminho nem nome interno", () => {
+    const perguntas = [
+      "Quanto vendi no mês?",
+      "Quantos pedidos no mês?",
+      "Qual o ticket médio?",
+      "Qual o faturado?",
+      "Qual o não faturado?",
+      "Quem vendeu mais este mês?",
+      "Como está a carteira de clientes?",
+      "Qual a positivação?",
+      "Qual a meta do mês?",
+      "Qual a curva ABC?",
+    ];
+    const textos = perguntas
+      .map((q) => responderPerguntaDoCatalogo(q, { agregados: AG, nomesDosVendedores: NOMES }))
+      .flatMap((r) => [r.periodo.fonte, r.metrica?.definicao ?? ""])
+      .join("\n");
+    for (const interno of [
+      "agregadosDoMes",
+      "lib/comercial",
+      "contaComoVenda",
+      "resumoDoPeriodo",
+      "commercial_goals",
+    ]) {
+      expect(textos).not.toContain(interno);
+    }
+    expect(textos).toContain("Indicadores — agregados do mês");
   });
 
   it("meta ausente diz que não há meta em vez de inventar", () => {

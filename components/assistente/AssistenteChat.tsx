@@ -8,7 +8,12 @@ import { rolarDentroDe } from "@/lib/ui/movimento";
 import { cn } from "@/lib/utils";
 import { IconeAssistente } from "./IconeAssistente";
 import { responder, SUGESTOES_INICIAIS, type LinkDeAjuda, type RespostaDeAjuda } from "./respostas";
-import { buscarResumoHistorico } from "@/lib/contatos/resumo-historico-api";
+import {
+  buscarResumoHistorico,
+  enviarResumoIncorreto,
+  MOTIVOS_RESUMO_INCORRETO,
+  type MotivoResumoIncorreto,
+} from "@/lib/contatos/resumo-historico-api";
 import { resumoEmTexto } from "@/lib/contatos/resumo-historico";
 import { buscarFlagsIaFase1 } from "@/lib/ia-fase1/flags-cliente";
 import type { FlagsIaFase1 } from "@/lib/ia-fase1/flags";
@@ -32,6 +37,10 @@ interface Mensagem extends RespostaDeAjuda {
   de: "user" | "bot";
   atividade?: AtividadeUI[];
   propostas?: PropostaUI[];
+  resumoIncorreto?: {
+    contactId: string;
+    estado: "inicial" | "motivos" | "enviando" | "ok" | "erro";
+  };
 }
 
 let proximoId = 1;
@@ -209,6 +218,7 @@ export function AssistenteChat({
           de: "bot",
           texto: resumoEmTexto(resumo),
           links: [{ href: `/app/contacts/${contactId}`, rotulo: t("Abrir cliente") }],
+          resumoIncorreto: { contactId, estado: "inicial" },
         },
       ]);
     } catch {
@@ -223,6 +233,33 @@ export function AssistenteChat({
       ]);
     } finally {
       setResumindo(false);
+    }
+  };
+
+  const definirResumoIncorreto = (
+    msgId: number,
+    estado: NonNullable<Mensagem["resumoIncorreto"]>["estado"],
+  ) => {
+    setMensagens((atual) =>
+      atual.map((m) =>
+        m.id === msgId && m.resumoIncorreto
+          ? { ...m, resumoIncorreto: { ...m.resumoIncorreto, estado } }
+          : m,
+      ),
+    );
+  };
+
+  const enviarFeedbackResumo = async (
+    msgId: number,
+    contactId: string,
+    motivo: MotivoResumoIncorreto,
+  ) => {
+    definirResumoIncorreto(msgId, "enviando");
+    try {
+      await enviarResumoIncorreto(contactId, motivo);
+      definirResumoIncorreto(msgId, "ok");
+    } catch {
+      definirResumoIncorreto(msgId, "erro");
     }
   };
 
@@ -383,6 +420,49 @@ export function AssistenteChat({
                   ))}
                 </div>
               )}
+              {m.resumoIncorreto ? (
+                <div className="mt-2 border-t border-border pt-1.5 text-xs text-text-muted">
+                  {m.resumoIncorreto.estado === "inicial" ? (
+                    <button
+                      type="button"
+                      onClick={() => definirResumoIncorreto(m.id, "motivos")}
+                      className="underline underline-offset-2 hover:text-text"
+                    >
+                      {t("Resumo incorreto")}
+                    </button>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "motivos" || m.resumoIncorreto.estado === "erro" ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{t("O que houve?")}</span>
+                      {MOTIVOS_RESUMO_INCORRETO.map((motivo) => (
+                        <button
+                          key={motivo.id}
+                          type="button"
+                          onClick={() =>
+                            void enviarFeedbackResumo(
+                              m.id,
+                              m.resumoIncorreto!.contactId,
+                              motivo.id,
+                            )
+                          }
+                          className="rounded-full border border-border px-2 py-0.5 text-[11px] hover:border-accent"
+                        >
+                          {t(motivo.rotulo)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "enviando" ? <span>{t("Enviando…")}</span> : null}
+                  {m.resumoIncorreto.estado === "ok" ? (
+                    <span>{t("Registro enviado. O resumo não foi salvo.")}</span>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "erro" ? (
+                    <p className="mt-1 text-error-fg">
+                      {t("Não consegui enviar o registro agora. Toque em uma opção para tentar de novo.")}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}
@@ -419,7 +499,9 @@ export function AssistenteChat({
           >
             {resumindo ? t("Montando resumo…") : t("Resumir histórico do cliente")}
           </button>
-          <span className="text-[11px] text-text-muted">{t("efêmero — nada é salvo")}</span>
+          <span className="text-[11px] text-text-muted">
+            {t("Nada é salvo: o resumo fica só nesta tela.")}
+          </span>
         </div>
       ) : null}
 

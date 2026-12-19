@@ -71,6 +71,30 @@ describe("montarResumoHistorico (O-02 efêmero)", () => {
     expect(r.blocos[3]?.linhas[0]?.texto).toContain("Confirmar entrega");
     expect(r.blocos[4]?.sem_informacao_suficiente).toBe(false);
     expect(r.aviso).toContain("Nada foi salvo");
+    expect(r.gerado_em_texto).toBe("18/12/2026 09:00");
+  });
+
+  it("D4: textos usam rótulos/data legíveis e não expõem códigos internos", () => {
+    const r = montarResumoHistorico(BASE);
+    const textos = r.blocos.flatMap((b) => b.linhas.map((l) => l.texto)).join("\n");
+    expect(textos).toContain("Faturado");
+    expect(textos).toContain("mensagem recebida");
+    expect(textos).toContain("Aberta");
+    expect(textos).toMatch(/prazo 18\/12\/2026/);
+    expect(textos).not.toContain("(faturado)");
+    expect(textos).not.toContain("whatsapp");
+    expect(textos).not.toContain("message_inbound");
+    expect(textos).not.toContain("2026-12-18T15:00:00Z");
+    expect(textos).not.toContain("lib/ai");
+    expect(textos).not.toContain("lead_checkpoints:");
+
+    // Sem atividade mais recente, a linha da conversa aparece com o canal legível.
+    const comConversa = montarResumoHistorico({ ...BASE, ultimaAtividade: null });
+    const textoConversa = comConversa.blocos
+      .flatMap((b) => b.linhas.map((l) => l.texto))
+      .join("\n");
+    expect(textoConversa).toContain("WhatsApp");
+    expect(textoConversa).not.toContain("whatsapp");
   });
 
   it("sem dados, cada bloco diz 'sem informação suficiente' e não inventa registro", () => {
@@ -101,10 +125,15 @@ describe("montarResumoHistorico (O-02 efêmero)", () => {
     expect(promessas?.linhas[0]?.texto).toMatch(/Sem informação suficiente/);
   });
 
-  it("resumoEmTexto preserva referências e não grava nada", () => {
+  it("resumoEmTexto traz data/hora + confira e não expõe referências internas", () => {
     const texto = resumoEmTexto(montarResumoHistorico(BASE));
     expect(texto).toContain("O que comprou:");
-    expect(texto).toContain("[lead_checkpoints:77777777-7777-4777-8777-777777777777]");
-    expect(texto).toContain("nada foi salvo");
+    expect(texto).toContain("Montado em 18/12/2026 09:00 — confira. Nada foi salvo.");
+    expect(texto).not.toContain("[lead_checkpoints:");
+    expect(texto).not.toContain("[commercial_orders:");
+    expect(texto).not.toContain("lib/ai");
+    expect(texto).not.toContain("lead_checkpoints");
+    expect(texto).toContain("Faturado");
+    expect(texto).not.toContain("whatsapp");
   });
 });

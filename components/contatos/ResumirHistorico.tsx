@@ -11,16 +11,10 @@ import type { ResumoHistorico } from "@/lib/contatos/resumo-historico";
 import {
   buscarResumoHistorico,
   enviarResumoIncorreto,
+  MOTIVOS_RESUMO_INCORRETO,
   type MotivoResumoIncorreto,
 } from "@/lib/contatos/resumo-historico-api";
 import { buscarFlagsIaFase1 } from "@/lib/ia-fase1/flags-cliente";
-
-const MOTIVOS: Array<{ id: MotivoResumoIncorreto; rotulo: string }> = [
-  { id: "dado_errado", rotulo: "Dado errado" },
-  { id: "faltou_informacao", rotulo: "Faltou informação" },
-  { id: "confuso", rotulo: "Confuso" },
-  { id: "outro", rotulo: "Outro motivo" },
-];
 
 /**
  * Botão + cartão do resumo efêmero (O-02 / Plano 05).
@@ -91,7 +85,7 @@ export function ResumirHistorico({
           {carregando ? t("Montando resumo…") : t("Resumir histórico")}
         </Button>
         <span className="text-xs text-muted-foreground">
-          {t("Resumo efêmero: nada é salvo.")}
+          {t("Nada é salvo: o resumo fica só nesta tela.")}
         </span>
       </div>
 
@@ -126,7 +120,6 @@ export function ResumirHistorico({
                     ) : (
                       <span className="text-text">{linha.texto}</span>
                     )}
-                    <span className="text-[11px] text-muted-foreground">[{linha.referencia}]</span>
                   </li>
                 ))}
               </ul>
@@ -145,7 +138,7 @@ export function ResumirHistorico({
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted-foreground">{t("O que houve?")}</span>
-                {MOTIVOS.map((m) => (
+                {MOTIVOS_RESUMO_INCORRETO.map((m) => (
                   <Button
                     key={m.id}
                     type="button"
@@ -168,12 +161,12 @@ export function ResumirHistorico({
             )}
             {feedback === "ok" ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                {t("Feedback registrado sem salvar o resumo nem texto livre.")}
+                {t("Registro enviado. O resumo não foi salvo.")}
               </p>
             ) : null}
             {feedback === "erro" ? (
               <p className="mt-1 text-xs text-error-fg">
-                {t("Não consegui registrar o feedback agora.")}
+                {t("Não consegui enviar o registro agora.")}
               </p>
             ) : null}
           </div>
