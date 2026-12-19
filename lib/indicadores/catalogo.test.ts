@@ -49,6 +49,13 @@ describe("identificarMetrica", () => {
     expect(identificarMetrica("Qual o ticket médio?")).toBe("ticket_medio");
     expect(identificarMetrica("Qual produto mais vendeu?" )).toBeNull();
   });
+
+  it("exige fronteira de palavra: metalúrgica não casa com meta", () => {
+    expect(identificarMetrica("Qual o faturamento da metalúrgica?")).toBe("vendido_mes");
+    const r = responderPerguntaDoCatalogo("Qual o faturamento da metalúrgica?", { agregados: AG });
+    expect(r.metrica?.id).not.toBe("meta");
+    expect(identificarMetrica("Qual a meta do mês?")).toBe("meta");
+  });
 });
 
 describe("responderPerguntaDoCatalogo", () => {

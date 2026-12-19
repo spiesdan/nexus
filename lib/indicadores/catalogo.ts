@@ -95,35 +95,45 @@ function respostaDoPeriodo(ag: AgregadosIndicadores) {
  * Classifica a pergunta contra o catálogo fechado. A ordem das regras resolve
  * colisões ("quanto vendi" × "quem vendeu mais"; "faturado" × "não faturado").
  */
+function contemTermo(texto: string, termo: string): boolean {
+  const alvo = normalizar(termo).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!alvo) return false;
+  return new RegExp(`(?<![a-z0-9])${alvo}(?![a-z0-9])`).test(texto);
+}
+
 export function identificarMetrica(pergunta: string): IdDoCatalogo | null {
   const q = normalizar(pergunta).replace(/[?!.,;:]/g, " ");
-  const tem = (...termos: string[]) => termos.some((t) => q.includes(t));
+  // Fronteira de palavra: "metalurgica" não pode casar com "meta".
+  const tem = (...termos: string[]) => termos.some((t) => contemTermo(q, t));
 
   // Fora do catálogo: produto/nota fiscal não têm métrica aqui; nunca virar
   // ranking por colisão com "mais vendeu".
   if (tem("produto", "produtos", "nota fiscal", "notas", "nfe")) return null;
-  if (tem("faturado") && (tem("nao faturado") || tem("compar") || tem(" x "))) {
+  if (
+    tem("faturado") &&
+    (tem("nao faturado") || tem("comparar", "compare", "compara", "comparacao", "comparando") || tem("x"))
+  ) {
     return "comparar_faturado";
   }
   if (tem("quem vendeu", "ranking", "vendedor", "vendedores", "mais vendeu")) {
     return "ranking_vendedores";
   }
-  if (tem("carteira")) return "carteira";
+  if (tem("carteira", "carteiras")) return "carteira";
   if (tem("positivacao", "positivaram") || (tem("clientes") && tem("compraram", "compras", "base"))) {
     return "positivacao";
   }
   if (tem("curva abc", "abc")) return "curva_abc";
-  if (tem("meta")) return "meta";
+  if (tem("meta", "metas")) return "meta";
   if (tem("ticket", "medio por pedido", "media por pedido")) return "ticket_medio";
   if (tem("nao faturado", "nao-faturado")) return "nao_faturado";
   if (tem("faturado")) return "faturado";
   if (tem("quantos pedidos", "qtd pedidos", "quantidade de pedidos", "numero de pedidos", "pedidos no mes")) {
     return "pedidos_mes";
   }
-  if (tem("vendi", "vendido", "vendas", "vendeu", "faturamento", "total vendido")) {
+  if (tem("vendi", "vendido", "vendidos", "vendas", "vendeu", "faturamento", "total vendido")) {
     return "vendido_mes";
   }
-  if (tem("pedido")) return "pedidos_mes";
+  if (tem("pedido", "pedidos")) return "pedidos_mes";
   return null;
 }
 

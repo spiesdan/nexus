@@ -126,4 +126,22 @@ describe("GET /api/v1/busca", () => {
     expect(res.status).toBe(403);
     expect(buscarTextual).not.toHaveBeenCalled();
   });
+
+  it("erro na consulta loga só nome fixo do erro, nunca a mensagem/termo (P-3)", async () => {
+    buscarTextual.mockRejectedValueOnce(
+      new Error("falha ao interpretar filtro: Joana joana@example.com CPF 529.982.247-25"),
+    );
+    const { GET } = await import("./route");
+    const res = await GET(pedido("q=joana%40example.com"));
+    expect(res.status).toBe(500);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+    const [msg, ctx] = logWarn.mock.calls[0] as [string, Record<string, unknown>];
+    expect(msg).toBe("[busca.textual] falha");
+    expect(ctx.organization_id).toBe(ORG_ID);
+    expect(ctx.motivo).toBe("Error");
+    const bruto = JSON.stringify(logWarn.mock.calls);
+    for (const sentinela of ["Joana", "joana@example.com", "529.982.247-25", "interpretar filtro"]) {
+      expect(bruto).not.toContain(sentinela);
+    }
+  });
 });

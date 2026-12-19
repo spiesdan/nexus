@@ -392,6 +392,14 @@ async function buscarTitulos(
   orgId: string,
   c: ConsultaDeBusca,
 ): Promise<ItemDeBusca[]> {
+  // Títulos só existem para pedidos em status de título; status pedido fora
+  // desse conjunto não pode devolver outra coisa nem ignorar o filtro.
+  const statusDeTitulo = c.status
+    ? (STATUS_TITULOS as readonly string[]).includes(c.status)
+      ? [c.status]
+      : []
+    : [...STATUS_TITULOS];
+  if (statusDeTitulo.length === 0) return [];
   interface TituloPedido {
     id: string;
     numero: number;
@@ -404,7 +412,7 @@ async function buscarTitulos(
       .from("commercial_orders")
       .select("id, numero, cliente_nome, total_cents, condicao_pagamento")
       .eq("organization_id", orgId)
-      .in("status", STATUS_TITULOS);
+      .in("status", statusDeTitulo);
     if (c.de) q = q.gte("created_at", inicioDoDia(c.de));
     if (c.ate) q = q.lte("created_at", fimDoDia(c.ate));
     return q;

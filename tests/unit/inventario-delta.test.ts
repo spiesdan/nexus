@@ -44,13 +44,13 @@ describe("recontagem de rotas da API", () => {
     // consultar-rfb, prontidão e cron).
 
     // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A).
-    expect(agora.length - baseline.length).toBe(70);
+    expect(agora.length - baseline.length).toBe(73);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
     // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A (57 + 8 + 3 + 1 + 2 + 4 = 75).
-    expect(novas).toHaveLength(75);
+    expect(novas).toHaveLength(78);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -76,6 +76,9 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("Prospecção — gastos da campanha");
     expect(secao).toContain("Configuração — formas de pagamento");
     expect(secao).toContain("/api/v1/payment-methods");
+    expect(secao).toContain("/api/v1/busca");
+    expect(secao).toContain("/api/v1/contacts/:id/resumo-historico");
+    expect(secao).toContain("/api/v1/settings/ia-fase1");
     expect(secao).toContain("Nenhuma rota removida");
   });
 });

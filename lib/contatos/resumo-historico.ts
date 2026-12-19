@@ -7,6 +7,8 @@ import {
   type PedidoParaRadar,
 } from "@/lib/comercial/radar-compras";
 import { recomendar } from "@/lib/ai/sales-brain/recommend";
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 
 /**
  * RESUMO EFÊMERO DE HISTÓRICO (O-02 / Plano 05).
@@ -105,9 +107,9 @@ function diaCurto(dia: string): string {
   return a && m && d ? `${d}/${m}/${a}` : dia;
 }
 
-function quando(iso: string, fuso: string): string {
+function quando(iso: string, fuso: string, tagIdioma: string): string {
   try {
-    return new Intl.DateTimeFormat("pt-BR", {
+    return new Intl.DateTimeFormat(tagIdioma, {
       timeZone: fuso,
       day: "2-digit",
       month: "2-digit",
@@ -166,13 +168,17 @@ function blocoDeComprou(
   };
 }
 
-function blocoUltimaInteracao(d: DadosDoResumo, hrefContato: string): BlocoDoResumo {
+function blocoUltimaInteracao(
+  d: DadosDoResumo,
+  hrefContato: string,
+  tagIdioma: string,
+): BlocoDoResumo {
   const eventos: Array<{ at: string; linha: LinhaDoResumo }> = [];
   if (d.ultimaConversa?.last_message_at) {
     eventos.push({
       at: d.ultimaConversa.last_message_at,
       linha: {
-        texto: `Última mensagem em ${quando(d.ultimaConversa.last_message_at, d.fuso)} (${d.ultimaConversa.channel}).`,
+        texto: `Última mensagem em ${quando(d.ultimaConversa.last_message_at, d.fuso, tagIdioma)} (${d.ultimaConversa.channel}).`,
         href: `/app/inbox/${d.ultimaConversa.id}`,
         referencia: `conversations:${d.ultimaConversa.id}`,
       },
@@ -182,7 +188,7 @@ function blocoUltimaInteracao(d: DadosDoResumo, hrefContato: string): BlocoDoRes
     eventos.push({
       at: d.ultimaAtividade.performed_at,
       linha: {
-        texto: `Última atividade registrada em ${quando(d.ultimaAtividade.performed_at, d.fuso)} (${d.ultimaAtividade.type}).`,
+        texto: `Última atividade registrada em ${quando(d.ultimaAtividade.performed_at, d.fuso, tagIdioma)} (${d.ultimaAtividade.type}).`,
         href: hrefContato,
         referencia: `crm_lead_activities:${d.ultimaAtividade.id}`,
       },
@@ -192,7 +198,7 @@ function blocoUltimaInteracao(d: DadosDoResumo, hrefContato: string): BlocoDoRes
     eventos.push({
       at: d.contact.last_activity_at,
       linha: {
-        texto: `Última atividade do contato em ${quando(d.contact.last_activity_at, d.fuso)}.`,
+        texto: `Última atividade do contato em ${quando(d.contact.last_activity_at, d.fuso, tagIdioma)}.`,
         href: hrefContato,
         referencia: `contacts:${d.contact.id}`,
       },
@@ -330,6 +336,7 @@ function blocoProximoPasso(
 
 export function montarResumoHistorico(
   d: DadosDoResumo,
+  tagIdioma: string = tagDeIdioma(IDIOMA_PADRAO),
 ): ResumoHistorico {
   const hrefContato = `/app/contacts/${d.contact.id}`;
   const pedidosParaRadar: PedidoParaRadar[] = d.pedidos.map((p) => ({
@@ -347,10 +354,10 @@ export function montarResumoHistorico(
     gerado_em: d.geradoEm,
     efemero: true,
     aviso:
-      "Resumo montado localmente a partir dos dados do sistema — confira. Nada foi salvo. A versão com IA generativa aguarda a pendência P-4 (base legal/DPA).",
+      "Resumo montado localmente a partir dos dados do sistema — confira. Nada foi salvo.",
     blocos: [
       blocoDeComprou(d, h, hrefContato),
-      blocoUltimaInteracao(d, hrefContato),
+      blocoUltimaInteracao(d, hrefContato, tagIdioma),
       blocoPromessas(d, hrefContato),
       blocoTravado(d, hrefContato),
       blocoProximoPasso(d, h, hrefContato),

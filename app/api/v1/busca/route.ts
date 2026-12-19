@@ -95,9 +95,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
     return ok(resultado, { requestId });
   } catch (err) {
+    // P-3: mensagem de erro do Postgres/PostgREST pode ecoar termo/filtro —
+    // o log leva só o nome fixo do erro, nunca `err.message`.
     logger.warn("[busca.textual] falha", {
       organization_id: authz.org.orgId,
-      motivo: err instanceof Error ? err.message.slice(0, 200) : "desconhecido",
+      motivo: err instanceof Error ? err.name.slice(0, 80) : "desconhecido",
     });
     return fail("internal_error", "Não consegui buscar agora. Tente de novo em instantes.", 500, {
       requestId,

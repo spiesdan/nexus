@@ -182,4 +182,38 @@ describe("buscarTextual", () => {
     expect(r.secoes).toEqual([]);
     expect(r.falharam).toEqual([]);
   });
+
+  it("títulos respeitam o filtro de status e status fora de título não consulta", async () => {
+    const { client, chamadas } = stub(LINHAS);
+    await buscarTextual(client, ORG_ID, {
+      q: "estopa",
+      limite: 5,
+      entidade: "titulos",
+      status: "entregue",
+    });
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "commercial_orders" &&
+          c.metodos.some(
+            ([m, args]) =>
+              m === "in" &&
+              args[0] === "status" &&
+              Array.isArray(args[1]) &&
+              args[1].length === 1 &&
+              args[1][0] === "entregue",
+          ),
+      ),
+    ).toBe(true);
+
+    const { client: c2, chamadas: ch2 } = stub(LINHAS);
+    const r = await buscarTextual(c2, ORG_ID, {
+      q: "estopa",
+      limite: 5,
+      entidade: "titulos",
+      status: "rascunho",
+    });
+    expect(r.secoes).toEqual([]);
+    expect(ch2).toHaveLength(0);
+  });
 });

@@ -21,6 +21,8 @@ import {
   type ResumoHistorico,
 } from "@/lib/contatos/resumo-historico";
 import { hashDaConsulta, registrarConsultaIA } from "@/lib/ai/log-de-consulta";
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { carregarFlagsIaFase1 } from "@/lib/ia-fase1/flags";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -152,7 +154,10 @@ export async function GET(
     geradoEm: agora.toISOString(),
   };
 
-  const resumo: ResumoHistorico = montarResumoHistorico(dados);
+  const resumo: ResumoHistorico = montarResumoHistorico(
+    dados,
+    tagDeIdioma(authz.user.idioma ?? IDIOMA_PADRAO),
+  );
   registrarConsultaIA({
     texto: contactId,
     organizationId: authz.org.orgId,
