@@ -37397,6 +37397,31 @@ comment on column public.fiscal_invoice_drafts.version is
 notify pgrst, 'reload schema';
 
 
+-- ---- knowledge_searches: hash + metadata whitelisted (migration 0391 / P-3a) ----
+--
+-- Aditiva sobre a tabela da 0086/0181, que NUNCA guarda o texto da pergunta:
+--   - `query_hash`: HMAC-SHA256 hex (64 chars) do texto normalizado com o pepper
+--     do log de consultas (AI_QUERY_LOG_PEPPER ou HKDF de INTERNAL_SECRET).
+--     Anulável para linhas existentes/chamadores antigos.
+--   - `metadata`: whitelist de metadados não PII (feature, papel, filtros
+--     estruturais, contagens, modelo). Nunca pergunta/PII.
+-- Sem policy nova/afrouxada (RLS existente por fn_user_org_ids inclui as
+-- colunas) e `revoke all ... from anon` da 0086 permanece.
+
+alter table public.knowledge_searches
+  add column if not exists query_hash text;
+
+alter table public.knowledge_searches
+  add column if not exists metadata jsonb not null default '{}'::jsonb;
+
+comment on column public.knowledge_searches.query_hash is
+  'HMAC-SHA256 hex (64 chars) do texto normalizado da consulta, com o pepper do log de consultas (P-3). Nunca o texto cru da pergunta.';
+
+comment on column public.knowledge_searches.metadata is
+  'Metadados da consulta em whitelist (feature, papel, filtros estruturais, contagens, modelo). Nunca pergunta, mensagem, corpo ou PII.';
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES
