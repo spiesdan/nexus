@@ -52,7 +52,13 @@ import { extrairItensDoTurnoLegado, FALLBACK_IDENTIDADE_LEGADO } from "./extrair
 import { sendFinalResponse } from "./finalize";
 import { finalizeHandoff } from "./handoff";
 import { loadHistoryWithBudget } from "./history";
-import { mintEphemeralToken, revokeEphemeralToken } from "./mcp_token";
+import {
+  mintEphemeralToken,
+  PERFIL_TOKEN_MCP_PADRAO,
+  perfilDoTokenMcp,
+  revokeEphemeralToken,
+  type PerfilTokenMcp,
+} from "./mcp_token";
 import { pickToolsFromMcp, type RuntimeHandoffSignal } from "./tools";
 import { serializeSteps } from "./serialize";
 import {
@@ -78,6 +84,12 @@ export interface RunAgentInput {
      */
     historico?: { papel: "user" | "assistente"; texto: string }[];
   };
+  /**
+   * Perfil EXPLÍCITO do token efêmero MCP (B-4). Default `operador` mantém o
+   * Operador atual; um turno só-leitura passa `"somente_leitura"` e recebe
+   * escopos sem `mcp:write` e sem `role:ai_operator` (papel `agent`).
+   */
+  perfilMcp?: PerfilTokenMcp;
 }
 
 /**
@@ -93,6 +105,55 @@ export function mapearHistoricoDeEnsaio(
     role: t.papel === "assistente" ? "assistant" : "user",
     content: t.texto,
   }));
+}
+
+/**
+ * Monta `auth`/`ctx` em memória do runtime a partir do MESMO perfil que o mint
+ * grava no token (B-4): `somente_leitura` → role `agent` e escopos
+ * `mcp:read` + `actor:ai_agent` + `agent_run:<runId>` (sem `mcp:write` nem
+ * `role:ai_operator`); `operador` mantém os escopos atuais.
+ */
+export function construirAuthEContextoMcp(input: {
+  perfil: PerfilTokenMcp;
+  organizationId: string;
+  runId: string;
+  agentId: string;
+  tokenId: string;
+  conversationId: string | null;
+  supabase: McpContext["supabase"];
+}): { auth: McpAuthResult; ctx: McpContext } {
+  const { role, scopes } = perfilDoTokenMcp(input.perfil, input.runId);
+  const actor = {
+    type: "ai_agent" as const,
+    id: input.runId,
+    agent_id: input.agentId,
+    role,
+    api_token_id: input.tokenId,
+  };
+  return {
+    auth: {
+      organizationId: input.organizationId,
+      role,
+      actor,
+      apiTokenId: input.tokenId,
+      scopes,
+    },
+    ctx: {
+      organizationId: input.organizationId,
+      role,
+      actor,
+      apiTokenId: input.tokenId,
+      requestId: input.runId,
+      // B-7/F2: run real (id de ai_agent_runs) e sem job_id (a tabela de runs
+      // não tem essa coluna); nunca derivar runId de actor.id no engine.
+      runId: input.runId,
+      jobId: null,
+      // Alvo de envios do turno (ex.: foto do produto): vem da row do run,
+      // nunca do payload do modelo.
+      conversationId: input.conversationId,
+      supabase: input.supabase,
+    },
+  };
 }
 
 export interface RunAgentResult {
@@ -455,55 +516,30 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       };
     }
 
-    // 7) Mint ephemeral token + build MCP context.
+    // 7) Mint ephemeral token + build MCP context (perfil explícito, default operador).
+    const perfilMcp = input.perfilMcp ?? PERFIL_TOKEN_MCP_PADRAO;
     const ephemeral = await mintEphemeralToken({
       organizationId: run.organization_id,
       runId: run.id,
       versionCreatedBy: version.created_by,
       agentCreatedBy: agent?.created_by,
+      perfil: perfilMcp,
     });
     ephemeralTokenId = ephemeral.id;
 
-    const auth: McpAuthResult = {
+    // `id` é o RUN — é o que correlaciona a chamada de tool com o turno no
+    // audit. `agent_id` é a linha em `ai_agents`, e é a única que pode ir para
+    // `crm_lead_activities.actor_agent_id` (FK). A tabela de relação vive em
+    // `construirAuthEContextoMcp`, que aplica o mesmo perfil do mint.
+    const { auth, ctx } = construirAuthEContextoMcp({
+      perfil: perfilMcp,
       organizationId: run.organization_id,
-      role: "ai_operator",
-      actor: {
-        type: "ai_agent",
-        // `id` é o RUN — é o que correlaciona a chamada de tool com o turno no
-        // audit. `agent_id` é a linha em `ai_agents`, e é a única que pode ir
-        // para `crm_lead_activities.actor_agent_id` (FK). Enquanto só existia
-        // `id`, toda tool de escrita chamada por este runtime perdia a atividade
-        // na FK: o lead mudava e a timeline não registrava. Ver `Actor` em
-        // lib/api/handlers/types.ts.
-        id: run.id,
-        agent_id: run.agent_id,
-        role: "ai_operator",
-        api_token_id: ephemeral.id,
-      },
-      apiTokenId: ephemeral.id,
-      scopes: [
-        "mcp:read",
-        "mcp:write",
-        "actor:ai_agent",
-        `agent_run:${run.id}`,
-        "role:ai_operator",
-      ],
-    };
-    const ctx: McpContext = {
-      organizationId: run.organization_id,
-      role: "ai_operator",
-      actor: auth.actor,
-      apiTokenId: ephemeral.id,
-      requestId: run.id,
-      // B-7/F2: run real (id de ai_agent_runs) e sem job_id (a tabela de runs
-      // não tem essa coluna); nunca derivar runId de actor.id no engine.
       runId: run.id,
-      jobId: null,
-      // Alvo de envios do turno (ex.: foto do produto): vem da row do run,
-      // nunca do payload do modelo.
+      agentId: run.agent_id,
+      tokenId: ephemeral.id,
       conversationId: run.conversation_id,
       supabase: admin,
-    };
+    });
     const handoffSignal: RuntimeHandoffSignal = { triggered: false };
     const tools = pickToolsFromMcp({
       supabase: admin,

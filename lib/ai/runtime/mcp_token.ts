@@ -15,9 +15,51 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 
+import type { Role } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const EPHEMERAL_TOKEN_TTL_SEC = 300;
+
+/**
+ * Perfil EXPLÍCITO do token efêmero MCP (B-4 / R-4). Nunca é inferido da lista
+ * de tools: quem monta o turno escolhe o perfil; o default mantém o Operador.
+ *
+ * `somente_leitura` nasce sem `mcp:write` e sem `role:ai_operator`: o papel
+ * derivado fica `agent` (rank 2). Contrato de proposta (A-04..A-07 futuros):
+ * um agente só-leitura NÃO grava pela tool MCP; devolve a proposta e o
+ * servidor/worker grava usando o `organization_id` do contexto do token
+ * (service role com filtro explícito de organização). Nunca existe tool MCP
+ * genérica de escrita no perfil somente_leitura.
+ */
+export type PerfilTokenMcp = "operador" | "somente_leitura";
+export const PERFIL_TOKEN_MCP_PADRAO: PerfilTokenMcp = "operador";
+
+/** Fonte única de escopos + papel por perfil, usada pelo mint e pelos 2 caminhos. */
+export function perfilDoTokenMcp(
+  perfil: PerfilTokenMcp,
+  runId: string,
+): { role: Role; scopes: string[] } {
+  if (perfil === "somente_leitura") {
+    return {
+      role: "agent",
+      scopes: ["mcp:read", "actor:ai_agent", `agent_run:${runId}`],
+    };
+  }
+  if (perfil !== "operador") {
+    // Valor inválido não pode cair no perfil mais privilegiado por acidente.
+    throw new Error("perfil_de_token_mcp_invalido");
+  }
+  return {
+    role: "ai_operator",
+    scopes: [
+      "mcp:read",
+      "mcp:write",
+      "actor:ai_agent",
+      `agent_run:${runId}`,
+      "role:ai_operator",
+    ],
+  };
+}
 
 export interface MintEphemeralTokenInput {
   organizationId: string;
@@ -25,6 +67,8 @@ export interface MintEphemeralTokenInput {
   versionCreatedBy?: string | null;
   agentCreatedBy?: string | null;
   ttlSec?: number;
+  /** Perfil explícito (default `operador`, sem regressão). */
+  perfil?: PerfilTokenMcp;
 }
 
 export interface EphemeralToken {
@@ -101,6 +145,9 @@ export async function mintEphemeralToken(
   const tokenHash = createHash("sha256").update(plaintext).digest();
   const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
 
+  const perfil = input.perfil ?? PERFIL_TOKEN_MCP_PADRAO;
+  const { scopes } = perfilDoTokenMcp(perfil, input.runId);
+
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("api_tokens")
@@ -110,13 +157,7 @@ export async function mintEphemeralToken(
       name: `agent-run:${input.runId}`,
       prefix,
       token_hash: `\\x${tokenHash.toString("hex")}`,
-      scopes: [
-        "mcp:read",
-        "mcp:write",
-        "actor:ai_agent",
-        `agent_run:${input.runId}`,
-        "role:ai_operator",
-      ],
+      scopes,
       expires_at: expiresAt,
     })
     .select("id, expires_at")
