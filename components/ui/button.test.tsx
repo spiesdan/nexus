@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 
 afterEach(cleanup);
 
+const noop = () => undefined;
+
 describe("Button (F1) — alvo, raio, loading e variantes", () => {
   it("usa raio 8 e piso de toque 44 px abaixo de lg, compacto em lg+", () => {
-    render(<Button>Salvar</Button>);
+    render(<Button onClick={noop}>Salvar</Button>);
     const b = screen.getByRole("button", { name: "Salvar" });
     expect(b.className).toContain("rounded-md");
     expect(b.className).not.toContain("rounded-full");
@@ -21,10 +23,10 @@ describe("Button (F1) — alvo, raio, loading e variantes", () => {
   it("tamanhos 32/36/44: sm=32 em lg, default=36 em lg, lg=44", () => {
     render(
       <>
-        <Button size="sm">P</Button>
-        <Button>M</Button>
-        <Button size="lg">G</Button>
-        <Button size="icon" aria-label="Ícone">
+        <Button size="sm" onClick={noop}>P</Button>
+        <Button onClick={noop}>M</Button>
+        <Button size="lg" onClick={noop}>G</Button>
+        <Button size="icon" aria-label="Ícone" onClick={noop}>
           i
         </Button>
       </>,
@@ -58,11 +60,11 @@ describe("Button (F1) — alvo, raio, loading e variantes", () => {
   it("variantes primária e destrutiva usam os pares canônicos de token", () => {
     render(
       <>
-        <Button>Primária</Button>
-        <Button variant="destructive">Destrutiva</Button>
-        <Button variant="secondary">Secundária</Button>
-        <Button variant="ghost">Ghost</Button>
-        <Button variant="link">Link</Button>
+        <Button onClick={noop}>Primária</Button>
+        <Button variant="destructive" onClick={noop}>Destrutiva</Button>
+        <Button variant="secondary" onClick={noop}>Secundária</Button>
+        <Button variant="ghost" onClick={noop}>Ghost</Button>
+        <Button variant="link" onClick={noop}>Link</Button>
       </>,
     );
     const primaria = screen.getByRole("button", { name: "Primária" });
