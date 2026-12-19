@@ -17,10 +17,14 @@ function pickMime(): string | undefined {
 interface Props {
   conversationId: string;
   disabled?: boolean;
+  /** P2: montado sob demanda após o clique no microfone estático → inicia já. */
+  autoStart?: boolean;
+  /** P2: devolve o composer ao gatilho estático ao cancelar sem enviar. */
+  onClose?: () => void;
 }
 
 /** Gravação de voz estilo WhatsApp: mic → timer + cancelar/enviar → PTT. */
-export function AudioRecorder({ conversationId, disabled }: Props) {
+export function AudioRecorder({ conversationId, disabled, autoStart, onClose }: Props) {
   const t = useT();
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -52,6 +56,13 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
     },
     [],
   );
+
+  // O chunk só é carregado quando o usuário pede para gravar (dynamic no
+  // Composer); nesse primeiro mount o autoStart preserva o clique único.
+  useEffect(() => {
+    if (autoStart) void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function start() {
     if (startingRef.current || recording) return;
@@ -136,6 +147,7 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
         onClick={() => {
           discardRef.current = true;
           stopIfRecording();
+          onClose?.();
         }}
       >
         <Trash size={16} weight="regular" aria-hidden />

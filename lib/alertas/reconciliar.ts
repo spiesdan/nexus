@@ -29,6 +29,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { porFatias } from "@/lib/db/por-fatias";
 import { logger } from "@/lib/logger";
 
 /** As origens que o sistema sabe produzir. Espelha o CHECK da migration 0261. */
@@ -269,6 +270,24 @@ export async function reconciliarAlertas(
  *
  * Devolve um mapa, não um array: o chamador pergunta por chave.
  */
+function mensagemDoErro(erro: unknown): string {
+  if (erro && typeof erro === "object" && "message" in erro) {
+    return String((erro as { message?: unknown }).message ?? "");
+  }
+  return erro instanceof Error ? erro.message : String(erro ?? "");
+}
+
+/**
+ * Lê as resolvidas em fatias de 100: `.in("chave", ...)` com todas as chaves
+ * candidatas estourava a URL do PostgREST em produção (414 URI too long,
+ * medido em 18/12/2026 no cron do Meu Dia — 24 erros em ~3h50). Cada fatia
+ * preserva organização, `neq status aberto`, ordem `updated_at desc` e o
+ * limite do tamanho da fatia; a primeira ocorrência de cada chave (a mais
+ * recente) vai para o mapa, sem duplicar.
+ *
+ * Falha de uma fatia é registrada com a causa original e NÃO apaga as demais:
+ * o que voltou das outras continua valendo, e a falha nunca vira silêncio.
+ */
 async function alertasResolvidosRecentes(
   admin: SupabaseClient,
   organizationId: string,
@@ -277,27 +296,33 @@ async function alertasResolvidosRecentes(
   const saida = new Map<string, AlertaAberto>();
   if (chaves.length === 0) return saida;
 
-  const { data, error } = await admin
-    .from("operational_alerts")
-    .select("id, chave, status, repeticoes, reaberturas")
-    .eq("organization_id", organizationId)
-    .in("chave", chaves)
-    .neq("status", "aberto")
-    .order("updated_at", { ascending: false })
-    .limit(chaves.length);
+  const { linhas, falhas, primeiroErro } = await porFatias(chaves, async (fatia) => {
+    const { data, error } = await admin
+      .from("operational_alerts")
+      .select("id, chave, status, repeticoes, reaberturas")
+      .eq("organization_id", organizationId)
+      .in("chave", fatia)
+      .neq("status", "aberto")
+      .order("updated_at", { ascending: false })
+      .limit(fatia.length);
+    return {
+      linhas: (data ?? []) as unknown as AlertaAberto[],
+      erro: error ?? undefined,
+    };
+  });
 
-  if (error) {
+  if (falhas > 0) {
     // Não derruba a reconciliação. Sem esta consulta o motor ainda insere
     // alerts novos; o que se perde é a reabertura, que é uma melhoria — e uma
-    // falha de leitura到此 nunca pode virar "não há nada a fazer".
+    // falha de leitura nunca pode virar "não há nada a fazer".
     logger.error("[alertas.reconciliar] leitura das resolvidas falhou", {
-      error: error.message,
+      error: mensagemDoErro(primeiroErro),
       organizationId,
+      fatias_com_falha: falhas,
     });
-    return saida;
   }
 
-  for (const a of (data ?? []) as unknown as AlertaAberto[]) {
+  for (const a of linhas) {
     // A ordem é por `updated_at desc`, então a PRIMEIRA ocorrência da chave é a
     // mais recente. As demais são linhas antigas do mesmo evento e não importam.
     if (!saida.has(a.chave)) saida.set(a.chave, a);
@@ -312,23 +337,35 @@ async function resolverTudo(
   motivo: string,
 ): Promise<number> {
   if (linhas.length === 0) return 0;
-  const { error } = await admin
-    .from("operational_alerts")
-    .update({
-      status: "resolvido",
-      resolvido_em: new Date().toISOString(),
-      motivo_resolucao: motivo,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("organization_id", organizationId)
-    .in(
-      "id",
-      linhas.map((l) => l.id),
-    )
-    .eq("status", "aberto");
-  if (error) {
-    logger.error("[alertas.resolver] update falhou", { error: error.message, organizationId });
-    return 0;
+  const ids = linhas.map((l) => l.id);
+  const { linhas: resolvidas, falhas, primeiroErro } = await porFatias(
+    ids,
+    async (fatia) => {
+      const { error } = await admin
+        .from("operational_alerts")
+        .update({
+          status: "resolvido",
+          resolvido_em: new Date().toISOString(),
+          motivo_resolucao: motivo,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("organization_id", organizationId)
+        .in("id", fatia)
+        .eq("status", "aberto");
+      return {
+        linhas: error ? [] : fatia,
+        erro: error ?? undefined,
+      };
+    },
+  );
+  if (falhas > 0) {
+    logger.error("[alertas.resolver] update falhou", {
+      error: mensagemDoErro(primeiroErro),
+      organizationId,
+      fatias_com_falha: falhas,
+    });
   }
-  return linhas.length;
+  // Conta só o que as fatias bem-sucedidas resolveram: falha parcial não vira
+  // "0" silencioso nem sucesso total inventado.
+  return resolvidas.length;
 }
