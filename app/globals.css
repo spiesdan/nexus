@@ -665,6 +665,13 @@
    cobre subárvores claras sob página escura; `[data-theme="dark"]` vence por
    vir depois. Teste: `tests/unit/design-tokens-papeis.test.ts`.
 
+   `--ink` é papel de texto (hex via `--color-text`). O canal RGB do
+   `app/uimaxxing.css` foi renomeado para `--raise-tint`: manter os dois como
+   `--ink` fazia o papel sobrescrever os canais e quebrar as declarações de
+   canal do uimaxxing no tema escuro (valor hex inválido). O teste de papéis
+   audita TODOS os CSS do app, resolve o CSS composto e confere que canais em
+   `var(--x) / α` seguem canais nos dois temas.
+
    Deliberadamente FORA do F0 (só nascem na fase que os aplicar, com captura):
    `--surface-3`, `--focus-ring`, `--selected-bg`, `--selected-border` — o
    valor-alvo deles difere do pintado hoje e não existe token único que sirva

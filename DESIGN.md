@@ -64,7 +64,7 @@ Aliases declarados em `app/globals.css` em `:root`, `[data-theme="light"]` e `[d
 | `--surface-0` | `--color-bg` | `#f6f7f9` / `#151515` | canvas |
 | `--surface-1` | `--color-surface` | `#ffffff` / `#1c1c1c` | cartão, tabela, painel |
 | `--surface-2` | `--color-surface-elevated` | `#fafafa` / `#262626` | poço, toolbar, somente leitura |
-| `--ink` | `--color-text` | `#181925` / `#f4f4f4` | texto principal — 17,43 / 15,49 sobre `surface-1` |
+| `--ink` | `--color-text` | `#181925` / `#f4f4f4` | texto principal — 17,43 / 15,49 sobre `surface-1` (o canal RGB do `uimaxxing.css` é `--raise-tint`) |
 | `--ink-muted` | `--color-text-muted` | `#666666` / `#909090` | secundário — 5,74 / 5,34 (AA; não AAA) |
 | `--ink-subtle` | `--color-text-subtle` | `#6f6f6f` / `#8d8d8d` | legenda/ajuda — 5,02 / 5,13 (AA; não AAA) |
 | `--line-hairline` | `--color-border` | `#e7e9ee` / `#313131` | divisor — 1,21 / 1,31; **nunca** borda de campo |
@@ -215,7 +215,7 @@ Anatomia: eyebrow opcional (12 px, caixa alta, tracking +0,06em), H1 24 px/650, 
 | D7 | 18/12/2026 | **AA como piso, AAA como meta**; “modo leitura AAA” opcional e declarado; sem afirmar conformidade global | Dono + Produto | **Aberto:** alcance do modo AAA; não entra em F1 |
 | D8 | 18/12/2026 | **Pagamento parcial na aba Títulos fora** até decisão do dono; diálogo de consequência com valor cheio, observação opcional e estorno confirmado entram sem ela | Dono (com Produto) | Financeiro 0233 já tem parcial; Títulos 0227 não muda por suposição |
 | D9 | 18/12/2026 | **“Nexus Mesa” é nome de trabalho** da direção visual, não renomeação de produto | Dono | Não vai para tela/material externo sem decisão de marca |
-| F0-1 | 18/12/2026 | Aliases de papel só para valor já pintado (`--accent*`, `--surface-*`, `--ink*`, `--line-*`, `--status-*-fg/bg`); `--surface-3`/`--focus-ring`/`--selected-*` ficam fora de F0 | Design UX (Plano 02, direção Dr. Eggbot) | Reverter = remover blocos de papel; canônico intacto; zero diff visual |
+| F0-1 | 18/12/2026 | Aliases de papel só para valor já pintado (`--accent*`, `--surface-*`, `--ink*`, `--line-*`, `--status-*-fg/bg`); `--surface-3`/`--focus-ring`/`--selected-*` ficam fora de F0 | Design UX (Plano 02, direção Dr. Eggbot) | Reverter = remover blocos de papel; canônico intacto; zero diff visual. O canal RGB `--ink` do `app/uimaxxing.css` virou `--raise-tint` (mesmos valores) para não colidir com o papel `--ink` (achado QA) |
 | F1-1 | 18/12/2026 | F1 aplica nos primitivos: Button raio 8 e `loading`; Input/Select/NativeSelect `bg-bg`+`border-border-control`; Dialog/Sheet fechar 44/24 + “Fechar”; `Field` com erro programático e foco; `Checkbox` 44/24; `Tabs`/`SegmentedControl` ARIA e alvo 44; `EmptyState`/`ErrorState`/`ChartCard`/`ChartTable`/`PageHeader` | Design UX / Dr. Eggbot | Cada PR é revertível; telas fora dos quick wins seguem na família |
 
 **Decisões ainda abertas:** tema padrão futuro (D3); alcance do modo leitura AAA (D7); edição em célula (D4); pagamento parcial na Títulos (D8); fonte canônica de “Recebido” (Títulos 0227 × Indicadores 0233/I-02); reservas/inventário/estoque mínimo (roadmap do dono); mobile como canal principal de Clientes/Financeiro; escopo da tela self-service (só horários já basta para fechar o beco atual). Nenhuma é implementada por suposição.
