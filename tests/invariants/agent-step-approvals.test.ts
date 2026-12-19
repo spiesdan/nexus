@@ -78,14 +78,14 @@ describe("B-7 — agent_step_approvals no Postgres", () => {
         expect(
           sql(`select has_table_privilege('${role}', 'public.agent_step_approvals', '${priv}')::text;`),
           `${role} ${priv}`,
-        ).toBe("f");
+        ).toBe("false");
       }
     }
     for (const priv of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
       expect(
         sql(`select has_table_privilege('service_role', 'public.agent_step_approvals', '${priv}')::text;`),
         `service_role ${priv}`,
-      ).toBe("t");
+      ).toBe("true");
     }
   });
 
