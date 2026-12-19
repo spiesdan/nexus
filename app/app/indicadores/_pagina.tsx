@@ -9,6 +9,7 @@ import { acumuladoDiario, agregadosDoMes } from "@/lib/comercial/contexto-indica
 import { vendasPorCidade } from "@/lib/comercial/por-cidade";
 import { diasNoMes } from "@/lib/comercial/inteligencia";
 import { deslocarMes, fusoValido, mesAtualNoFuso, montarGradeDoMes } from "@/lib/comercial/visao-do-mes";
+import { lerFlagsIaFase1 } from "@/lib/ia-fase1/flags";
 
 import { IndicadoresClient, type DadosIndicadores } from "./_indicadores";
 
@@ -42,12 +43,13 @@ export async function IndicadoresPainel({
 
   const { data: org } = await supabase
     .from("organizations")
-    .select("timezone")
+    .select("timezone, settings")
     .eq("id", activeOrg.orgId)
     .maybeSingle();
   const fuso = fusoValido(
     (org as unknown as { timezone?: string | null } | null)?.timezone ?? null,
   );
+  const iaFase1 = lerFlagsIaFase1((org as unknown as { settings?: unknown } | null)?.settings);
 
   const mesAtual = mesAtualNoFuso(fuso, agoraMs);
   const mes = ANO_MES.test(params.mes ?? "") ? (params.mes as string) : mesAtual;
@@ -205,6 +207,7 @@ export async function IndicadoresPainel({
     filtroVendedor,
     vendedores: vendedoresFiltro,
     cortado,
+    iaFase1,
   };
 
   const hora = Number(

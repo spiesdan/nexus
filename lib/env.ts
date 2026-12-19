@@ -501,6 +501,13 @@ const schema = z.object({
    * vence e nunca é sobrescrito.
    */
   ORCAMENTO_CODE_PEPPER: z.string().optional().default(""),
+  /**
+   * Pepper do log de consultas de IA (P-3). 32+ bytes quando definido.
+   * Ausente/vazio, deriva via HKDF-SHA256 do INTERNAL_SECRET em
+   * `lib/ai/log-de-consulta.ts` (salt/info próprios). Curto é inválido e o
+   * registro da consulta é omitido (fail-closed): nunca cai para texto cru.
+   */
+  AI_QUERY_LOG_PEPPER: z.string().optional().default(""),
   LGPD_EXPORT_EXPIRES_HOURS: z.string().optional().default("72"),
   LGPD_DPO_EMAIL: z.string().optional().default(""),
 
