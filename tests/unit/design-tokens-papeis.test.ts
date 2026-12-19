@@ -295,3 +295,131 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
     expect(composto).toBe("#323240");
   });
 });
+
+describe("CSS composto — colisão com uimaxxing.css e canais RGB", () => {
+  const UIMAXXING = fs.readFileSync(path.join(RAIZ, "app", "uimaxxing.css"), "utf8");
+
+  type BlocoCss = { seletor: string; corpo: string; indice: number };
+  const SELETOR_ALVO =
+    /(:root\[data-theme="light"\]|\[data-theme="light"\]|\[data-theme="dark"\]|:root)\s*\{/g;
+
+  function blocosCompostos(css: string): BlocoCss[] {
+    const out: BlocoCss[] = [];
+    for (const m of css.matchAll(SELETOR_ALVO)) {
+      const inicio = m.index ?? 0;
+      const fim = css.indexOf("\n}", inicio);
+      out.push({
+        seletor: m[1]!,
+        corpo: css.slice(inicio, fim < 0 ? css.length : fim),
+        indice: inicio,
+      });
+    }
+    return out;
+  }
+
+  const especificidade = (sel: string) => (sel === ':root[data-theme="light"]' ? 20 : 10);
+
+  /** Cascata aproximada dos seletores de tema: uimaxxing.css é importado antes de globals.css. */
+  function mapaComposto(tema: Tema): Map<string, string> {
+    const escolhas = new Map<string, { valor: string; esp: number; ordem: number }>();
+    let ordem = 0;
+    for (const css of [UIMAXXING, CSS]) {
+      for (const bloco of blocosCompostos(css).sort((a, b) => a.indice - b.indice)) {
+        const aplica =
+          bloco.seletor === ":root" ||
+          (tema === "dark" && bloco.seletor === '[data-theme="dark"]') ||
+          (tema === "light" &&
+            (bloco.seletor === '[data-theme="light"]' ||
+              bloco.seletor === ':root[data-theme="light"]'));
+        if (!aplica) continue;
+        for (const m of bloco.corpo.matchAll(/^\s*(--[a-z0-9-]+)\s*:\s*([^;]+);/gim)) {
+          const nome = m[1]!;
+          const valor = m[2]!.trim();
+          const candidato = { valor, esp: especificidade(bloco.seletor), ordem: ordem++ };
+          const atual = escolhas.get(nome);
+          if (
+            !atual ||
+            candidato.esp > atual.esp ||
+            (candidato.esp === atual.esp && candidato.ordem > atual.ordem)
+          ) {
+            escolhas.set(nome, candidato);
+          }
+        }
+      }
+    }
+    return new Map([...escolhas].map(([k, v]) => [k, v.valor]));
+  }
+
+  function resolverComposto(mapa: Map<string, string>, nome: string, passos = 0): string {
+    const valor = mapa.get(nome);
+    if (valor === undefined) throw new Error(`token composto ausente: ${nome}`);
+    const ref = /^var\((--[a-z0-9-]+)\)$/i.exec(valor);
+    if (ref) {
+      if (passos > 10) throw new Error(`ciclo de var() em ${nome}`);
+      return resolverComposto(mapa, ref[1]!, passos + 1);
+    }
+    return valor;
+  }
+
+  for (const t of ["light", "dark"] as const) {
+    it(`cada papel resolve para o canônico no CSS composto (${t})`, () => {
+      const mapa = mapaComposto(t);
+      for (const [papel, canonico] of Object.entries(ESPERADO[t])) {
+        expect(resolverComposto(mapa, papel), `${t}: ${papel} ≠ ${canonico}`).toBe(
+          resolverComposto(mapa, canonico),
+        );
+      }
+    });
+  }
+
+  it("nenhum papel de globals.css reusa variável já declarada em outro CSS do app", () => {
+    const papeis = new Set(Object.keys(ESPERADO.light));
+    const arquivos: string[] = [];
+    for (const base of ["app", "components"]) {
+      for (const rel of fs.readdirSync(path.join(RAIZ, base), { recursive: true }) as string[]) {
+        if (!rel.endsWith(".css")) continue;
+        const completo = path.join(base, rel);
+        if (completo === path.join("app", "globals.css")) continue;
+        arquivos.push(completo);
+      }
+    }
+    expect(arquivos.length).toBeGreaterThan(0);
+    const colisoes: string[] = [];
+    for (const rel of arquivos) {
+      const texto = fs.readFileSync(path.join(RAIZ, rel), "utf8");
+      for (const m of texto.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gim)) {
+        if (papeis.has(m[1]!)) colisoes.push(`${rel}: ${m[1]}`);
+      }
+    }
+    expect(colisoes, `colisão de nome de papel: ${colisoes.join(", ")}`).toEqual([]);
+    expect(papeis.has("--ink")).toBe(true);
+  });
+
+  it("variáveis usadas em rgb(var(--x) / α) no uimaxxing.css seguem canais nos dois temas", () => {
+    const usados = [
+      ...new Set(
+        [...UIMAXXING.matchAll(/rgb\(\s*var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]!),
+      ),
+    ];
+    expect(usados).toContain("--raise-tint");
+    expect(usados).not.toContain("--ink");
+    for (const t of ["light", "dark"] as const) {
+      const mapa = mapaComposto(t);
+      for (const nome of usados) {
+        const valor = resolverComposto(mapa, nome);
+        expect(valor, `${t}: ${nome} deveria ser canais RGB, veio "${valor}"`).toMatch(
+          /^\d{1,3}\s+\d{1,3}\s+\d{1,3}$/,
+        );
+      }
+    }
+  });
+
+  it("--ink é texto (#181925/#f4f4f4) e --raise-tint preserva os canais originais (17 17 24 / 255 255 255)", () => {
+    const claro = mapaComposto("light");
+    const escuro = mapaComposto("dark");
+    expect(resolverComposto(claro, "--ink")).toBe("#181925");
+    expect(resolverComposto(escuro, "--ink")).toBe("#f4f4f4");
+    expect(resolverComposto(claro, "--raise-tint")).toBe("17 17 24");
+    expect(resolverComposto(escuro, "--raise-tint")).toBe("255 255 255");
+  });
+});
