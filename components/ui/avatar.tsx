@@ -66,7 +66,7 @@ const AvatarFallback = React.forwardRef<
     ref={ref}
     className={cn(
       // Iniciais legíveis: text-text sobre bg-muted passa 4.5:1 nos dois
-      // temas (claro #181925/#fafafa, dark #f4f4f4/#262626). O herdado
+      // temas (claro #0a0a0a/#f5f5f5, dark #fafafa/#262626). O herdado
       // text-muted-foreground dava 4,44 no dark e quebrava o a11y do e2e.
       "flex h-full w-full items-center justify-center rounded-full bg-muted text-text",
       className

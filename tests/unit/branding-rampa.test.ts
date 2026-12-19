@@ -110,15 +110,22 @@ describe("rampaDeSemente — catraca de calibração contra o design system", ()
     // por não ter o que comparar — instrumento morto tem cara de teste verde.
     expect(esperados).toHaveLength(11);
     expect(new Set(esperados).size).toBe(11);
-    expect(esperados[K]).toBe("#7e77f0");
+    expect(esperados[K]).toBe("#525252");
   });
 
-  it("reproduz os 11 stops do produto a partir de #7e77f0 com Δ ≤ 2/255 por canal", () => {
+  it("mantém a calibração: #7e77f0 reproduz a rampa lavanda histórica da D2 (Δ ≤ 2/255 por canal)", () => {
+    // O produto agora pinta a rampa neutral do shadcn (19/12/2026), mas o
+    // algoritmo de derivação de marca é o mesmo: uma semente lavanda #7e77f0
+    // ainda gera os 11 stops que a D2 media. A referência fica fixada aqui.
+    const lavanda = [
+      "#f3f4ff", "#e9eaff", "#d5d7ff", "#bcbeff", "#a4a5ff", "#918dff",
+      "#7e77f0", "#625db8", "#4d4b90", "#403e74", "#191837",
+    ];
     const derivada = rampaDeSemente("#7e77f0");
-    const distancias = esperados.map((esperado, i) => distanciaPorCanal(esperado, derivada[i]!));
+    const distancias = lavanda.map((esperado, i) => distanciaPorCanal(esperado, derivada[i]!));
     expect(
       Math.max(...distancias),
-      `derivada: ${derivada.join(" ")}\nesperada: ${esperados.join(" ")}\nΔ: ${distancias.join(",")}`,
+      `derivada: ${derivada.join(" ")}\nesperada: ${lavanda.join(" ")}\nΔ: ${distancias.join(",")}`,
     ).toBeLessThanOrEqual(2);
   });
 

@@ -183,34 +183,53 @@ describe("papéis semânticos F0 — aliases fiéis ao token canônico", () => {
     expect(bloco).not.toMatch(/rgba?\(/i);
   });
 
-  it("os tokens canônicos do baseline continuam com os mesmos valores (0 diff visual)", () => {
+  it("os tokens canônicos são a paleta shadcn/ui neutral (direção de 19/12/2026)", () => {
     const light = {
-      "--color-bg": "#f6f7f9",
+      "--color-bg": "#ffffff",
       "--color-surface": "#ffffff",
-      "--color-surface-elevated": "#fafafa",
-      "--color-text": "#181925",
-      "--color-text-muted": "#666666",
-      "--color-text-subtle": "#6f6f6f",
-      "--color-border": "#e7e9ee",
-      "--color-border-strong": "#d6dae2",
-      "--color-border-control": "#848c98",
-      "--color-accent-600": "#7e77f0",
-      "--color-accent-fg": "#181925",
-      "--color-accent-ink": "var(--color-accent-700)",
+      "--color-surface-elevated": "#f5f5f5",
+      "--color-text": "#0a0a0a",
+      "--color-text-muted": "#525252",
+      "--color-text-subtle": "#525252",
+      "--color-border": "#e5e5e5",
+      "--color-border-strong": "#d4d4d4",
+      "--color-border-control": "#737373",
+      "--color-accent-50": "#fafafa",
+      "--color-accent-100": "#f5f5f5",
+      "--color-accent-200": "#e5e5e5",
+      "--color-accent-300": "#d4d4d4",
+      "--color-accent-400": "#a1a1a1",
+      "--color-accent-500": "#737373",
+      "--color-accent-600": "#525252",
+      "--color-accent-700": "#404040",
+      "--color-accent-800": "#262626",
+      "--color-accent-900": "#171717",
+      "--color-accent-950": "#0a0a0a",
+      "--color-accent": "var(--color-accent-900)",
+      "--color-accent-fg": "var(--color-accent-50)",
+      "--color-accent-soft": "var(--color-accent-100)",
+      "--color-accent-hover": "var(--color-accent-800)",
+      "--color-accent-ink": "var(--color-accent-900)",
+      "--color-destructive": "#e7000b",
+      "--color-destructive-fg": "#fafafa",
     };
     const dark = {
-      "--color-bg": "#151515",
-      "--color-surface": "#1c1c1c",
+      "--color-bg": "#0a0a0a",
+      "--color-surface": "#171717",
       "--color-surface-elevated": "#262626",
-      "--color-text": "#f4f4f4",
-      "--color-text-muted": "#909090",
-      "--color-text-subtle": "#8d8d8d",
-      "--color-border": "#313131",
-      "--color-border-strong": "#424242",
-      "--color-border-control": "#747a82",
-      "--color-accent-400": "#a4a5ff",
-      "--color-accent-fg": "#151515",
-      "--color-accent-ink": "var(--color-accent-400)",
+      "--color-text": "#fafafa",
+      "--color-text-muted": "#a1a1a1",
+      "--color-text-subtle": "#a1a1a1",
+      "--color-border": "rgba(255, 255, 255, 0.10)",
+      "--color-border-strong": "rgba(255, 255, 255, 0.20)",
+      "--color-border-control": "#737373",
+      "--color-accent": "var(--color-accent-200)",
+      "--color-accent-fg": "var(--color-accent-900)",
+      "--color-accent-soft": "var(--color-accent-800)",
+      "--color-accent-hover": "var(--color-accent-300)",
+      "--color-accent-ink": "var(--color-accent-200)",
+      "--color-destructive": "#ff6467",
+      "--color-destructive-fg": "#171717",
     };
     for (const [k, v] of Object.entries(light)) expect(LIGHT.get(k), `light ${k}`).toBe(v);
     for (const [k, v] of Object.entries(dark)) expect(DARK.get(k), `dark ${k}`).toBe(v);
@@ -219,22 +238,28 @@ describe("papéis semânticos F0 — aliases fiéis ao token canônico", () => {
 
 describe("contrastes dos papéis — calculados dos hex, não medidos em tela", () => {
   const pares: Array<{ nome: string; t: Tema; fg: string; bg: string; esperado: number }> = [
-    { nome: "ink/surface-1", t: "light", fg: "--ink", bg: "--surface-1", esperado: 17.43 },
-    { nome: "ink/surface-1", t: "dark", fg: "--ink", bg: "--surface-1", esperado: 15.49 },
-    { nome: "ink-muted/surface-1", t: "light", fg: "--ink-muted", bg: "--surface-1", esperado: 5.74 },
-    { nome: "ink-muted/surface-1", t: "dark", fg: "--ink-muted", bg: "--surface-1", esperado: 5.34 },
-    { nome: "ink-subtle/surface-1", t: "light", fg: "--ink-subtle", bg: "--surface-1", esperado: 5.02 },
-    { nome: "ink-subtle/surface-1", t: "dark", fg: "--ink-subtle", bg: "--surface-1", esperado: 5.13 },
-    { nome: "line-hairline/surface-1", t: "light", fg: "--line-hairline", bg: "--surface-1", esperado: 1.21 },
-    { nome: "line-hairline/surface-1", t: "dark", fg: "--line-hairline", bg: "--surface-1", esperado: 1.31 },
-    { nome: "line-control/surface-1", t: "light", fg: "--line-control", bg: "--surface-1", esperado: 3.39 },
-    { nome: "line-control/surface-1", t: "dark", fg: "--line-control", bg: "--surface-1", esperado: 3.93 },
-    { nome: "line-control/surface-0 (Input)", t: "light", fg: "--line-control", bg: "--surface-0", esperado: 3.17 },
-    { nome: "line-control/surface-0 (Input)", t: "dark", fg: "--line-control", bg: "--surface-0", esperado: 4.22 },
-    { nome: "accent-fg/accent", t: "light", fg: "--accent-fg", bg: "--accent", esperado: 4.8 },
-    { nome: "accent-fg/accent", t: "dark", fg: "--accent-fg", bg: "--accent", esperado: 8.18 },
-    { nome: "accent-ink/surface-1", t: "light", fg: "--accent-ink", bg: "--surface-1", esperado: 5.56 },
-    { nome: "accent-ink/surface-1", t: "dark", fg: "--accent-ink", bg: "--surface-1", esperado: 7.63 },
+    { nome: "ink/surface-1", t: "light", fg: "--ink", bg: "--surface-1", esperado: 19.8 },
+    { nome: "ink/surface-1", t: "dark", fg: "--ink", bg: "--surface-1", esperado: 17.18 },
+    { nome: "ink-muted/surface-1", t: "light", fg: "--ink-muted", bg: "--surface-1", esperado: 7.81 },
+    { nome: "ink-muted/surface-1", t: "dark", fg: "--ink-muted", bg: "--surface-1", esperado: 6.94 },
+    { nome: "ink-muted/surface-2", t: "light", fg: "--ink-muted", bg: "--surface-2", esperado: 7.17 },
+    { nome: "ink-muted/surface-2", t: "dark", fg: "--ink-muted", bg: "--surface-2", esperado: 5.86 },
+    { nome: "ink-subtle/surface-1", t: "light", fg: "--ink-subtle", bg: "--surface-1", esperado: 7.81 },
+    { nome: "ink-subtle/surface-1", t: "dark", fg: "--ink-subtle", bg: "--surface-1", esperado: 6.94 },
+    { nome: "line-hairline/surface-1", t: "light", fg: "--line-hairline", bg: "--surface-1", esperado: 1.26 },
+    { nome: "line-hairline/surface-1", t: "dark", fg: "--line-hairline", bg: "--surface-1", esperado: 1.32 },
+    { nome: "line-control/surface-1", t: "light", fg: "--line-control", bg: "--surface-1", esperado: 4.74 },
+    { nome: "line-control/surface-1", t: "dark", fg: "--line-control", bg: "--surface-1", esperado: 3.78 },
+    { nome: "line-control/surface-0 (Input)", t: "light", fg: "--line-control", bg: "--surface-0", esperado: 4.74 },
+    { nome: "line-control/surface-0 (Input)", t: "dark", fg: "--line-control", bg: "--surface-0", esperado: 4.18 },
+    { nome: "line-control/surface-2 (muted)", t: "light", fg: "--line-control", bg: "--surface-2", esperado: 4.35 },
+    { nome: "line-control/surface-2 (muted)", t: "dark", fg: "--line-control", bg: "--surface-2", esperado: 3.19 },
+    { nome: "accent-fg/accent", t: "light", fg: "--accent-fg", bg: "--accent", esperado: 17.18 },
+    { nome: "accent-fg/accent", t: "dark", fg: "--accent-fg", bg: "--accent", esperado: 14.23 },
+    { nome: "accent-ink/surface-1", t: "light", fg: "--accent-ink", bg: "--surface-1", esperado: 17.93 },
+    { nome: "accent-ink/surface-1", t: "dark", fg: "--accent-ink", bg: "--surface-1", esperado: 14.23 },
+    { nome: "accent-ink/accent-soft", t: "light", fg: "--accent-ink", bg: "--accent-soft", esperado: 16.44 },
+    { nome: "accent-ink/accent-soft", t: "dark", fg: "--accent-ink", bg: "--accent-soft", esperado: 12.01 },
   ];
 
   it.each(pares)("$nome ($t) = $esperado:1", ({ t, fg, bg, esperado }) => {
@@ -244,13 +269,13 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
 
   const status: Array<{ nome: string; t: Tema; esperado: number }> = [
     { nome: "success", t: "light", esperado: 5.66 },
-    { nome: "warning", t: "light", esperado: 5.25 },
+    { nome: "warning", t: "light", esperado: 5.24 },
     { nome: "error", t: "light", esperado: 6.5 },
-    { nome: "info", t: "light", esperado: 6.11 },
-    { nome: "success", t: "dark", esperado: 6.13 },
-    { nome: "warning", t: "dark", esperado: 6.21 },
-    { nome: "error", t: "dark", esperado: 5.32 },
-    { nome: "info", t: "dark", esperado: 6.42 },
+    { nome: "info", t: "light", esperado: 6.12 },
+    { nome: "success", t: "dark", esperado: 6.51 },
+    { nome: "warning", t: "dark", esperado: 6.61 },
+    { nome: "error", t: "dark", esperado: 5.61 },
+    { nome: "info", t: "dark", esperado: 6.77 },
   ];
 
   it.each(status)("status $nome ($t): tinta sobre lavagem composta = $esperado:1", ({ nome, t, esperado }) => {
@@ -275,10 +300,13 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
     }
   });
 
-  it("accent-fg/accent no claro passa AA e NÃO chega a AAA (decisão D7, sem selo)", () => {
-    const claro = contraste(resolver(LIGHT, "--accent-fg"), resolver(LIGHT, "--accent"));
-    expect(claro).toBeGreaterThanOrEqual(4.5);
-    expect(claro).toBeLessThan(7);
+  it("accent-fg/accent atinge AAA nos dois temas com o primary neutro do shadcn", () => {
+    // 17,18 no claro e 14,23 no escuro (calculado dos hex). Não é selo de
+    // conformidade global: é só este par.
+    for (const mapa of [LIGHT, DARK]) {
+      const r = contraste(resolver(mapa, "--accent-fg"), resolver(mapa, "--accent"));
+      expect(r).toBeGreaterThanOrEqual(7);
+    }
   });
   it("alvos que a direção adiou NÃO existem como alias em F0", () => {
     for (const proibido of ["--surface-3", "--focus-ring", "--selected-bg", "--selected-border"]) {
@@ -287,12 +315,9 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
     }
   });
 
-  it("--accent-soft escuro compõe #323240 sobre surface-1", () => {
-    const [r, g, b, a = 1] = rgb(resolver(DARK, "--accent-soft"));
-    const [sr, sg, sb] = rgb(resolver(DARK, "--surface-1"));
-    const hex = (c: number) => Math.round(c).toString(16).padStart(2, "0");
-    const composto = "#" + hex(r * a + sr * (1 - a)) + hex(g * a + sg * (1 - a)) + hex(b * a + sb * (1 - a));
-    expect(composto).toBe("#323240");
+  it("--accent-soft é opaco: #f5f5f5 no claro e #262626 no escuro (shadcn neutral)", () => {
+    expect(resolver(LIGHT, "--accent-soft")).toBe("#f5f5f5");
+    expect(resolver(DARK, "--accent-soft")).toBe("#262626");
   });
 });
 
@@ -414,11 +439,11 @@ describe("CSS composto — colisão com uimaxxing.css e canais RGB", () => {
     }
   });
 
-  it("--ink é texto (#181925/#f4f4f4) e --raise-tint preserva os canais originais (17 17 24 / 255 255 255)", () => {
+  it("--ink é texto (#0a0a0a/#fafafa) e --raise-tint preserva os canais originais (17 17 24 / 255 255 255)", () => {
     const claro = mapaComposto("light");
     const escuro = mapaComposto("dark");
-    expect(resolverComposto(claro, "--ink")).toBe("#181925");
-    expect(resolverComposto(escuro, "--ink")).toBe("#f4f4f4");
+    expect(resolverComposto(claro, "--ink")).toBe("#0a0a0a");
+    expect(resolverComposto(escuro, "--ink")).toBe("#fafafa");
     expect(resolverComposto(claro, "--raise-tint")).toBe("17 17 24");
     expect(resolverComposto(escuro, "--raise-tint")).toBe("255 255 255");
   });

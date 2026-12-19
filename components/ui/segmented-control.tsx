@@ -53,7 +53,7 @@ export function SegmentedControl({
             onClick={() => onValueChange(o.value)}
             className={cn(
               "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md px-3 font-medium transition-colors duration-fast ease-out",
-              "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+              "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
               "disabled:pointer-events-none disabled:opacity-50",
               size === "sm" ? "text-xs lg:min-h-8" : "text-sm lg:min-h-9",
               ativo

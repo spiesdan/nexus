@@ -262,7 +262,7 @@ function CamadaDeMarcacao({
             onClick={livre ? () => interacao.onMarcarEm(livre.instante) : undefined}
             className={cn(
               "absolute inset-x-0 z-0 transition-colors duration-fast ease-out",
-              "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-500",
+              "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               livre
                 ? "cursor-pointer hover:bg-accent-soft"
                 : // Sem cor de bloqueio: pintar o vazio indisponível encheria a
