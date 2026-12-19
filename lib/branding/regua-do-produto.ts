@@ -25,24 +25,24 @@ import type { Regua } from "./contraste";
 
 export const REGUA_DO_PRODUTO: Regua = {
   "rampaDoProduto": [
-    "#f3f4ff",
-    "#e9eaff",
-    "#d5d7ff",
-    "#bcbeff",
-    "#a4a5ff",
-    "#918dff",
-    "#7e77f0",
-    "#625db8",
-    "#4d4b90",
-    "#403e74",
-    "#191837"
+    "#fafafa",
+    "#f5f5f5",
+    "#e5e5e5",
+    "#d4d4d4",
+    "#a1a1a1",
+    "#737373",
+    "#525252",
+    "#404040",
+    "#262626",
+    "#171717",
+    "#0a0a0a"
   ],
   "claro": {
     "nome": "claro",
     "base": [
       {
         "chave": "--color-bg",
-        "hex": "#f6f7f9"
+        "hex": "#ffffff"
       },
       {
         "chave": "--color-surface",
@@ -50,7 +50,7 @@ export const REGUA_DO_PRODUTO: Regua = {
       },
       {
         "chave": "--color-surface-elevated",
-        "hex": "#fafafa"
+        "hex": "#f5f5f5"
       }
     ],
     "tingidas": [
@@ -69,7 +69,7 @@ export const REGUA_DO_PRODUTO: Regua = {
         "tipo": "componente",
         "fonte": {
           "tipo": "grau",
-          "indice": 6,
+          "indice": 9,
           "alfa": 1
         },
         "contra": null
@@ -81,14 +81,14 @@ export const REGUA_DO_PRODUTO: Regua = {
           "tipo": "frenteCalculada",
           "sobre": {
             "tipo": "grau",
-            "indice": 6,
+            "indice": 9,
             "alfa": 1
           }
         },
         "contra": [
           {
             "tipo": "grau",
-            "indice": 6,
+            "indice": 9,
             "alfa": 1
           }
         ]
@@ -98,7 +98,7 @@ export const REGUA_DO_PRODUTO: Regua = {
         "tipo": "componente",
         "fonte": {
           "tipo": "grau",
-          "indice": 7,
+          "indice": 8,
           "alfa": 1
         },
         "contra": null
@@ -108,17 +108,7 @@ export const REGUA_DO_PRODUTO: Regua = {
         "tipo": "componente",
         "fonte": {
           "tipo": "grau",
-          "indice": 7,
-          "alfa": 1
-        },
-        "contra": null
-      },
-      {
-        "token": "--ring",
-        "tipo": "componente",
-        "fonte": {
-          "tipo": "grau",
-          "indice": 6,
+          "indice": 9,
           "alfa": 1
         },
         "contra": null
@@ -138,16 +128,6 @@ export const REGUA_DO_PRODUTO: Regua = {
             "alfa": 1
           }
         ]
-      },
-      {
-        "token": ":focus-visible/outline",
-        "tipo": "componente",
-        "fonte": {
-          "tipo": "grau",
-          "indice": 6,
-          "alfa": 1
-        },
-        "contra": null
       }
     ],
     "semanticas": [
@@ -171,19 +151,19 @@ export const REGUA_DO_PRODUTO: Regua = {
     "neutros": [
       "#fafafa",
       "#f5f5f5",
-      "#e8e8e8",
+      "#e5e5e5",
       "#d4d4d4",
-      "#a3a3a3",
+      "#a1a1a1",
       "#737373",
       "#525252",
-      "#3f3f3f",
+      "#404040",
       "#262626",
-      "#181925",
-      "#0a0a0c"
+      "#171717",
+      "#0a0a0a"
     ],
     "indices": {
-      "accent": 6,
-      "hover": 7,
+      "accent": 9,
+      "hover": 8,
       "soft": 1
     },
     "alfaDoSoft": 1
@@ -193,11 +173,11 @@ export const REGUA_DO_PRODUTO: Regua = {
     "base": [
       {
         "chave": "--color-bg",
-        "hex": "#151515"
+        "hex": "#0a0a0a"
       },
       {
         "chave": "--color-surface",
-        "hex": "#1c1c1c"
+        "hex": "#171717"
       },
       {
         "chave": "--color-surface-elevated",
@@ -208,9 +188,9 @@ export const REGUA_DO_PRODUTO: Regua = {
       {
         "chave": "--color-accent-soft",
         "fonte": {
-          "tipo": "literal",
-          "hex": "#a4a5ff",
-          "alfa": 0.16
+          "tipo": "grau",
+          "indice": 8,
+          "alfa": 1
         }
       }
     ],
@@ -220,7 +200,7 @@ export const REGUA_DO_PRODUTO: Regua = {
         "tipo": "componente",
         "fonte": {
           "tipo": "grau",
-          "indice": 4,
+          "indice": 2,
           "alfa": 1
         },
         "contra": null
@@ -232,14 +212,14 @@ export const REGUA_DO_PRODUTO: Regua = {
           "tipo": "frenteCalculada",
           "sobre": {
             "tipo": "grau",
-            "indice": 4,
+            "indice": 2,
             "alfa": 1
           }
         },
         "contra": [
           {
             "tipo": "grau",
-            "indice": 4,
+            "indice": 2,
             "alfa": 1
           }
         ]
@@ -259,17 +239,7 @@ export const REGUA_DO_PRODUTO: Regua = {
         "tipo": "componente",
         "fonte": {
           "tipo": "grau",
-          "indice": 4,
-          "alfa": 1
-        },
-        "contra": null
-      },
-      {
-        "token": "--ring",
-        "tipo": "componente",
-        "fonte": {
-          "tipo": "grau",
-          "indice": 4,
+          "indice": 2,
           "alfa": 1
         },
         "contra": null
@@ -289,16 +259,6 @@ export const REGUA_DO_PRODUTO: Regua = {
             "alfa": 1
           }
         ]
-      },
-      {
-        "token": "[data-theme=\"dark\"] :focus-visible/outline-color",
-        "tipo": "componente",
-        "fonte": {
-          "tipo": "grau",
-          "indice": 4,
-          "alfa": 1
-        },
-        "contra": null
       }
     ],
     "semanticas": [
@@ -320,23 +280,23 @@ export const REGUA_DO_PRODUTO: Regua = {
       }
     ],
     "neutros": [
-      "#f4f4f4",
-      "#e4e4e4",
-      "#b8b8b8",
-      "#8b8b8b",
-      "#5e5e5e",
-      "#424242",
-      "#313131",
+      "#fafafa",
+      "#f5f5f5",
+      "#e5e5e5",
+      "#d4d4d4",
+      "#a1a1a1",
+      "#737373",
+      "#525252",
+      "#404040",
       "#262626",
-      "#1c1c1c",
-      "#151515",
-      "#0b0b0b"
+      "#171717",
+      "#0a0a0a"
     ],
     "indices": {
-      "accent": 4,
+      "accent": 2,
       "hover": 3,
-      "soft": null
+      "soft": 8
     },
-    "alfaDoSoft": 0.16
+    "alfaDoSoft": 1
   }
 };

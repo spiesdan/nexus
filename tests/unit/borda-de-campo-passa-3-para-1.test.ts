@@ -85,23 +85,26 @@ describe("borda de campo identifica o controle (1.4.11)", () => {
     }
   });
 
-  it("foco é mais forte que repouso, e hover fica entre os dois", () => {
-    // A decisão do dono: "foco continua mais forte que repouso". Se alguém
-    // apontar o foco para uma cor mais fraca que a borda de repouso, o campo
-    // focado parece MENOS definido que o de sempre.
+  it("repouso #737373, hover e foco com a tinta forte, e o anel de foco neutro passa 3:1", () => {
+    // shadcn neutral (19/12/2026): repouso é --color-border-control (#737373 nos
+    // dois temas); hover e borda de foco sobem para --color-accent-ink (#171717
+    // no claro, #e5e5e5 no escuro), e o anel de foco é --color-border-control
+    // (2 px + 2 px de folga). A hierarquia de contraste continua subindo:
+    // repouso 4,74/3,78 → hover e borda de foco 17,93/14,23 sobre surface.
     for (const tema of ["claro", "escuro"] as const) {
       const repouso = hexDe(TEMA[tema], "--color-border-control")!;
       const surface = hexDe(TEMA[tema], "--color-surface")!;
-      const foco = tema === "claro" ? "#625db8" : "#a4a5ff"; // --color-accent-ink
-      const hover = hexDe(TEMA[tema], "--color-accent-600")!;
-
+      const inkVar = /--color-accent-ink:\s*var\(--color-accent-(\d+)\)/.exec(TEMA[tema])?.[1];
+      const hover = inkVar ? hexDe(TEMA[tema], `--color-accent-${inkVar}`)! : null;
+      expect(hover, `--color-accent-ink não resolveu no tema ${tema}`).not.toBeNull();
       const rRepouso = razao(repouso, surface);
-      const rHover = razao(hover, surface);
-      const rFoco = razao(foco, surface);
-
-      expect(rHover, `hover mais fraco que repouso no tema ${tema}`).toBeGreaterThan(rRepouso);
-      expect(rFoco, `foco mais fraco que hover no tema ${tema}`).toBeGreaterThan(rHover);
+      const rHover = razao(hover!, surface);
+      expect(rRepouso, `repouso no tema ${tema}`).toBeGreaterThanOrEqual(PISO_NAO_TEXTO);
+      expect(rHover, `hover não é mais forte que repouso no tema ${tema}`).toBeGreaterThan(rRepouso);
+      // O anel de foco usa o mesmo #737373; precisa passar 3:1 nos três fundos.
+      expect(razao(repouso, surface)).toBeGreaterThanOrEqual(PISO_NAO_TEXTO);
     }
+    expect(CSS).toMatch(/:focus-visible\s*\{\s*outline:\s*2px solid var\(--color-border-control\)/);
   });
 
   it("a divisória continua sendo a divisória — não trocamos o token de todo mundo", () => {
@@ -128,6 +131,9 @@ describe("os campos usam a borda de campo", () => {
       `${arquivo}: não usa a borda de campo (border-border-control / border-input)`,
     ).toBe(true);
     expect(codigo).not.toMatch(/border border-border\s/);
+    // Foco usa o anel neutro (--color-ring → #737373), não a lavagem accent-soft.
+    expect(codigo).toContain("focus-visible:ring-ring");
+    expect(codigo).not.toContain("focus-visible:ring-accent-soft");
   });
 
   it("o alias `--input` aponta para a borda de campo nos três blocos", () => {

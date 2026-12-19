@@ -109,8 +109,10 @@ describe("marcaDaSaida — o piso", () => {
     // Controle positivo do item 2 do cabeçalho: se alguém trocar o índice em
     // `saida.ts` por outro grau, a igualdade abaixo continua valendo pelo lado
     // errado — por isso a asserção seguinte prende o ÍNDICE, que é a decisão.
-    expect(REGUA_DO_PRODUTO.claro.indices.accent).toBe(6);
-    expect(ACCENT_DO_PRODUTO).toBe(REGUA_DO_PRODUTO.rampaDoProduto[6]);
+    // Paleta shadcn neutral (19/12/2026): o accent claro é o grau 900 (#171717).
+    expect(REGUA_DO_PRODUTO.claro.indices.accent).toBe(9);
+    expect(ACCENT_DO_PRODUTO).toBe(REGUA_DO_PRODUTO.rampaDoProduto[9]);
+    expect(ACCENT_DO_PRODUTO).toBe("#171717");
   });
 
   it("a frente do accent é CALCULADA, nunca branco fixo", async () => {

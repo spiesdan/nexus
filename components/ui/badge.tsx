@@ -16,7 +16,7 @@ const badgeVariants = cva(
     "inline-flex items-center gap-1 rounded-full border px-3 py-0.5",
     "text-xs font-medium leading-5 tracking-[-0.02em]",
     "transition-colors duration-fast ease-out",
-    "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2",
+    "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
   ].join(" "),
   {
     variants: {

@@ -139,7 +139,7 @@ export function NexusConfirmDialog({
               danger
                 ? // Branco fixo reprovava no escuro (3,48:1 sobre #c87263); o token
                   // escolhe o lado certo por tema.
-                  "bg-error text-destructive-foreground hover:brightness-95"
+                  "bg-destructive text-destructive-foreground hover:brightness-95"
                 : undefined
             }
           >

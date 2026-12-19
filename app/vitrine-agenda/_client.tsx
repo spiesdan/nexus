@@ -136,7 +136,7 @@ export function VitrineDaAgenda() {
                   onClick={() => setVisao(v.id)}
                   className={cn(
                     "rounded-sm px-2.5 py-1 text-xs transition-colors duration-fast ease-out",
-                    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500",
+                    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     visao === v.id
                       ? "bg-accent font-semibold text-accent-fg"
                       : "text-text-muted hover:bg-surface-elevated hover:text-text",

@@ -19,15 +19,15 @@
      into it. */
   /* `--color-bg`/`surface`/`border`/`border-strong` vivem no `globals.css`
      (fonte única) — aqui ficariam como terceira declaração do mesmo nome. */
-  --color-stage: #0c0c0c; /* surface/stage */
-  --color-stage-2: #101010;
+  --color-stage: #0a0a0a; /* surface/stage — shadcn neutral dark */
+  --color-stage-2: #0f0f0f;
   /* Dropped from #151515 once the page went to true black: a 21-point slab on
      a black ground read as a light grey rectangle rather than as a card. At 15
      points it still separates from the page, and the preview inside it still
      has room to sink below it. Light keeps pure white — a card there is
      *nearer* the reader, and that direction did not change. */
-  --color-frame: #0f0f0f; /* borderless card chrome */
-  --color-well: #0e0e0e; /* inset preview well inside a frame */
+  --color-frame: #171717; /* borderless card chrome */
+  --color-well: #0a0a0a; /* inset preview well inside a frame */
 
   /* Neutral steps components used to hardcode. Named by role rather than by
      luminance, because the whole ramp reverses direction in light mode:
@@ -37,16 +37,16 @@
      page ground rather than below it costs nothing now that the ground is
      true black. */
   --color-sunk: #0a0a0a; /* deepest surface inside a card */
-  --color-sunk-2: #0b0b0c;
-  --color-raised: #141414; /* one step toward the reader from a panel */
-  --color-raised-2: #191919;
-  --color-chip: #212121; /* small inset control bodies */
-  --color-hairline: #2e2e2e; /* visible dividers, avatar rings */
+  --color-sunk-2: #0f0f0f;
+  --color-raised: #171717; /* one step toward the reader from a panel */
+  --color-raised-2: #1f1f1f;
+  --color-chip: #262626; /* small inset control bodies */
+  --color-hairline: #262626; /* visible dividers, avatar rings */
 
   /* Text — mapped from Figma variables */
   --color-fg: var(--color-text); /* text/primary = o token do produto */
   --color-fg-secondary: #a1a1a1; /* text/secondary */
-  --color-fg-muted: #737373; /* text/muted */
+  --color-fg-muted: #a1a1a1; /* text/muted — AA on dark neutral surfaces */
 
   /* Accents */
   --color-accent-indigo: #6d7cff;
@@ -191,22 +191,22 @@
    * (`stage`, `frame`, `well`, `sunk`, `raised`, `chip`, `hairline`, `fg*`)
    * seguem aqui.
    */
-  --color-stage: #fafafb;
-  --color-stage-2: #f4f4f6;
+  --color-stage: #ffffff;
+  --color-stage-2: #fafafa;
   --color-frame: #ffffff;
-  --color-well: #f5f5f8;
+  --color-well: #f5f5f5;
 
-  --color-sunk: #e8e8ed;
-  --color-sunk-2: #ededf1;
-  --color-raised: #fafafc;
+  --color-sunk: #f5f5f5;
+  --color-sunk-2: #f0f0f0;
+  --color-raised: #fafafa;
   --color-raised-2: #ffffff;
-  --color-chip: #ececf1;
-  --color-hairline: #dcdce3;
+  --color-chip: #f5f5f5;
+  --color-hairline: #e5e5e5;
 
   /* Text, mirrored. */
   --color-fg: var(--color-text);
-  --color-fg-secondary: #4a4a55;
-  --color-fg-muted: #696977;
+  --color-fg-secondary: #525252;
+  --color-fg-muted: #525252;
 
   /* Accents keep their hue and lose a little lightness, because the same
      chroma that reads as glowing on near-black reads as washed on white. */

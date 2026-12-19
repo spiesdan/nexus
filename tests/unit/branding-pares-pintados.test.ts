@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { PISOS, extrairRegua, melhorFrenteSobre, razaoDeContraste } from "@/lib/branding/contraste";
+import { INDICES_DA_MARCA, PISOS, extrairRegua, melhorFrenteSobre, razaoDeContraste } from "@/lib/branding/contraste";
 import type { Fonte, TemaDaRegua } from "@/lib/branding/contraste";
 import { cssDaMarca } from "@/lib/branding/css";
 import { GRAUS, compor, normalizarHex, rgbParaHex } from "@/lib/branding/rampa";
@@ -48,13 +48,13 @@ const SEMENTES = [
 
 /** Quantos pares cada tema tem no globals.css de hoje — o piso da vacuidade.
  *
- * 18/26 → 22/32 quando o produto ganhou `--color-accent-ink` (o accent como
- * TINTA, distinto do accent como preenchimento). O papel novo é um
- * `var(--color-accent-700)`/`400` e entra na conta como COMPONENTE: 4 pares no
- * claro (3 superfícies + o soft) e 6 no escuro (o soft translúcido compõe sobre
- * cada base). Número que sobe aqui é papel novo entrando na régua, não teste
- * afrouxado. */
-const PARES_DE_HOJE = { claro: 22, escuro: 32 } as const;
+ * Paleta shadcn/ui neutral (19/12/2026): o anel de foco (`--ring`) e o
+ * `:focus-visible` saíram da rampa accent e viraram o neutro fixo #737373
+ * (`--color-border-control`), então a régua de marca mede 5 papéis e 14 pares
+ * por tema: accent, accent-fg, accent-hover e accent-ink (3×4 superfícies
+ * opacas + o alvo do fg + selection). O `-soft` escuro agora é opaco (#262626),
+ * então não compõe mais sobre cada base. */
+const PARES_DE_HOJE = { claro: 14, escuro: 14 } as const;
 
 const TEMAS = [
   { nome: "claro" as const, seletor: ":root:root" },
@@ -220,9 +220,6 @@ function pintadosDaSemente(hex: string): Record<"claro" | "escuro", ParPintado[]
   return saida;
 }
 
-const foco = (pares: readonly ParPintado[], superficie: string): number =>
-  pares.find((p) => p.papel.includes(":focus-visible") && p.superficie === superficie)?.razao ?? 0;
-
 // ── Os testes ────────────────────────────────────────────────────────────────
 
 describe("o que o produto pinta — todo par, toda semente", () => {
@@ -249,18 +246,18 @@ describe("o que o produto pinta — todo par, toda semente", () => {
     },
   );
 
-  it("a instrumentação vê os papéis frágeis — inclusive o de stop fixo por tema", () => {
-    // O anel de foco usa stop FIXO por tema (600 no claro, 400 no escuro) e não
-    // passa por token nenhum — é exatamente a categoria que a régua alcança e
-    // que a emissão deixava para trás. Se ele sumir do conjunto medido, os
-    // pares acima ficam verdes sem cobri-lo. (Na Sage o claro era 500; na rampa
-    // violeta o 500 dá 2,3 contra o branco e o anel subiu para o 600.)
+  it("a instrumentação vê os papéis frágeis da marca — e o foco neutro fica fora da rampa", () => {
+    // A régua de marca mede os 5 papéis do accent (incluindo a tinta e o fg
+    // calculado). O anel de foco não depende mais da rampa: é #737373 fixo,
+    // cobrado por borda-de-campo-passa-3-para-1.test.ts.
     const pintados = pintadosDaSemente("#506d48");
     for (const { nome } of TEMAS) {
       const papeis = new Set(pintados[nome].map((p) => p.papel));
-      expect([...papeis].some((p) => p.includes(":focus-visible")), nome).toBe(true);
-      expect([...papeis], nome).toContain("--ring");
+      expect([...papeis].some((p) => p.includes(":focus-visible")), nome).toBe(false);
+      expect([...papeis], nome).toContain("--color-accent-fg");
+      expect([...papeis], nome).toContain("--color-accent-ink");
       expect(papeis.size, nome).toBe(REGUA[nome].papeis.length);
+      expect(papeis.size, nome).toBe(5);
     }
     expect(pintados.claro).toHaveLength(PARES_DE_HOJE.claro);
     expect(pintados.escuro).toHaveLength(PARES_DE_HOJE.escuro);
@@ -293,11 +290,15 @@ describe("o bloco emitido não pode contradizer o globals.css", () => {
     // `:focus-visible`, `focus-visible:ring-accent-500` nos componentes) ficava
     // com a de antes da caminhada.
     for (const hex of SEMENTES) {
-      const { css } = cssDaMarca(corDe(hex));
+      const resolvida = corDe(hex);
+      const { css } = cssDaMarca(resolvida);
       const blocos = lerBlocos(css ?? "");
+      const daSemente = resolvida.derivada?.origemDaRampa === "semente";
       for (const { nome, seletor } of TEMAS) {
         const bloco = blocos[seletor] ?? {};
-        const { indices } = REGUA[nome];
+        const indices = daSemente
+          ? { ...REGUA[nome].indices, ...INDICES_DA_MARCA[nome] }
+          : REGUA[nome].indices;
         const rotulo = `${hex}/${nome}`;
         expect(bloco["--color-accent"], `${rotulo}: --color-accent`).toBe(
           bloco[`--color-accent-${GRAUS[indices.accent]}`],
@@ -340,32 +341,27 @@ describe("o bloco emitido não pode contradizer o globals.css", () => {
         );
       }
     }
-    expect(andaram).toBe(11);
+    // 10 combos (semente × tema) andam com a paleta neutra: o mesmo número que
+    // `branding-contraste.test.ts` mede na derivação.
+    expect(andaram).toBe(10);
   });
 });
 
-describe("controle positivo — o produto sem marca não pode se mexer", () => {
-  it("o violeta do produto reproduz, pintado, os números do design system", () => {
-    // `#7e77f0` é a semente do próprio produto: ela não desloca nada, e os pares
-    // pintados têm que dar o que o `globals.css` sempre deu. Se estes números
-    // mudarem, o conserto vazou para quem não pediu.
-    const cor = corDe("#7e77f0");
-    expect(cor.derivada?.claro.deslocamento).toBe(0);
-    expect(cor.derivada?.escuro.deslocamento).toBe(0);
-
+describe("controle positivo — marca cromática pinta a própria cor; sem marca o produto fica no neutro shadcn", () => {
+  it("a semente #7e77f0 pinta a própria cor e a instalação sem marca pinta o primary neutro", () => {
+    const resolvida = corDe("#7e77f0");
+    expect(resolvida.derivada?.claro.deslocamento).toBe(0);
+    expect(resolvida.derivada?.escuro.deslocamento).toBe(0);
+    expect(resolvida.derivada?.claro.accent).toBe("#7e77f0");
     const p = pintadosDaSemente("#7e77f0");
-    // Claro: o anel sai do 600, então estes são os mesmos 3,387/3,48 da régua
-    // (o primeiro caiu de 3,63 quando o canvas deixou de ser branco puro).
-    expect(foco(p.claro, "--color-bg")).toBeCloseTo(3.387, 2);
-    expect(foco(p.claro, "--color-surface-elevated")).toBeCloseTo(3.48, 2);
-    // Escuro: rampa violeta emitida com d=0 sobre bases escuras. (Na Sage eram
-    // 6,30/5,22 porque a rampa derivada coincidia com os literais do dark.)
-    expect(foco(p.escuro, "--color-bg")).toBeCloseTo(8.178, 2);
-    expect(foco(p.escuro, "--color-surface-elevated")).toBeCloseTo(6.777, 2);
-    // No escuro o anel NÃO fica apertado contra as bases: quem aperta é o
-    // `-soft` COMPOSTO. 5,645/4,999 aqui (na Sage, 4,58/4,03).
-    expect(foco(p.escuro, "--color-accent-soft@--color-surface")).toBeCloseTo(5.645, 2);
-    expect(foco(p.escuro, "--color-accent-soft@--color-surface-elevated")).toBeCloseTo(4.999, 2);
+    for (const { nome } of TEMAS) expect(p[nome].filter((x) => !x.passa), nome).toEqual([]);
+
+    // Marca acromática não pinta: o accent permanece o primary do shadcn neutral.
+    const cinza = corDe("#808080");
+    expect(cinza.derivada?.claro.accent).toBe("#171717");
+    expect(cinza.derivada?.escuro.accent).toBe("#e5e5e5");
+    const pCinza = pintadosDaSemente("#808080");
+    for (const { nome } of TEMAS) expect(pCinza[nome].filter((x) => !x.passa), nome).toEqual([]);
   });
 
   it("sem marca configurada nada é injetado, e a tela fica como está", () => {
@@ -376,21 +372,13 @@ describe("controle positivo — o produto sem marca não pode se mexer", () => {
 });
 
 describe("a navy #0f172a — o defeito que a prova em tela achou", () => {
-  it("os quatro números do anel de foco, agora acima do piso", () => {
-    // ANTES (medido no browser, servidor de dev na 3111): claro 10,77 e 10,22;
-    // escuro 2,86 e 2,37 — os dois de baixo abaixo do piso 3,0, porque o anel
-    // pintava `--color-accent-400`, o stop CRU. O defeito em si (rampa crua ×
-    // papéis deslocados) continua guardado aqui como história; os números de
-    // HOJE saem do anel no 600: claro 16,655/17,10, escuro 5,28/4,38 (o escuro
-    // anda -1 como antes; o claro × bg caiu de 17,85 por causa do canvas
-    // cinza-frio, e o × elevated nem se mexeram).
+  it("a semente pinta a própria navy no claro e nenhum par emitido cai abaixo do piso", () => {
+    const resolvida = corDe("#0f172a");
+    expect(resolvida.derivada?.claro.accent).toBe("#0f172a");
     const p = pintadosDaSemente("#0f172a");
-    expect(foco(p.claro, "--color-bg")).toBeCloseTo(16.655, 2);
-    expect(foco(p.claro, "--color-surface-elevated")).toBeCloseTo(17.1, 2);
-    expect(foco(p.escuro, "--color-bg")).toBeCloseTo(5.28, 2);
-    expect(foco(p.escuro, "--color-surface-elevated")).toBeCloseTo(4.375, 2);
-    for (const superficie of ["--color-bg", "--color-surface-elevated"] as const) {
-      expect(foco(p.escuro, superficie), superficie).toBeGreaterThanOrEqual(PISOS.componente);
+    for (const { nome } of TEMAS) {
+      expect(p[nome].filter((x) => !x.passa), nome).toEqual([]);
+      expect(p[nome].length, nome).toBe(PARES_DE_HOJE[nome]);
     }
   });
 });
