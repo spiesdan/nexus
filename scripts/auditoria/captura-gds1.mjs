@@ -477,6 +477,49 @@ async function capturarExpedicao(storage) {
             rota: rotaCarga,
             logs,
           });
+          // Selo h-4 com texto de 12 px (risco de corte): mede cada selo e
+          // fotografa a lista de paradas com o selo visível (inclusive em 390).
+          const selos = await page.evaluate(() =>
+            [...document.querySelectorAll(".h-4")]
+              .filter((el) => {
+                const t = (el.textContent ?? "").trim();
+                return t.length > 0 && t.length < 40;
+              })
+              .map((el) => {
+                const r = el.getBoundingClientRect();
+                const cs = getComputedStyle(el);
+                return {
+                  texto: (el.textContent ?? "").trim().slice(0, 30),
+                  w: Math.round(r.width),
+                  h: Math.round(r.height),
+                  fontSize: cs.fontSize,
+                  lineHeight: cs.lineHeight,
+                  scrollHeight: el.scrollHeight,
+                  clientHeight: el.clientHeight,
+                };
+              }),
+          );
+          if (selos.length > 0) {
+            await page.evaluate(() => {
+              const alvo =
+                [...document.querySelectorAll(".h-4")].find(
+                  (el) => (el.textContent ?? "").trim() === "Na carga",
+                ) ??
+                [...document.querySelectorAll(".h-4")].find(
+                  (el) => (el.textContent ?? "").trim().length > 0,
+                );
+              alvo?.scrollIntoView({ block: "center", inline: "nearest" });
+            });
+            await page.waitForTimeout(350);
+            await capturar(page, {
+              nome: "expedicao-painel-selos",
+              tema,
+              vp,
+              rota: rotaCarga,
+              logs,
+              extra: { selosHz4: selos },
+            });
+          }
         }
       });
     }
