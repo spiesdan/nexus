@@ -116,7 +116,9 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
       .getByText("Carteira de clientes", { exact: true })
       .locator("xpath=ancestor::div[contains(@class,'rounded-xl')][1]");
     await cardCarteira.getByRole("button", { name: "Remover" }).click();
-    await dialogoWidgets.getByRole("button", { name: "Fechar" }).click();
+    // O Dialog tem o botão de ação "Fechar" no rodapé e o X com aria-label
+    // "Fechar" (D1-06); o primeiro é o do rodapé.
+    await dialogoWidgets.getByRole("button", { name: "Fechar", exact: true }).first().click();
     await expect(carteira).toHaveCount(0);
 
     // Recarregar devolve o painel PADRÃO: nada foi persistido.
@@ -148,7 +150,7 @@ test.describe("painel de indicadores — sessão, comparar e 390", () => {
     await expect(dialogoComparar.locator("tbody tr")).toHaveCount(3);
     const tabela = await dialogoComparar.locator("table").innerText();
     expect((tabela.match(/%/g) ?? []).length).toBeLessThanOrEqual(1);
-    await dialogoComparar.getByRole("button", { name: "Fechar" }).click();
+    await dialogoComparar.getByRole("button", { name: "Fechar", exact: true }).first().click();
 
     // 390: sem overflow horizontal no painel.
     await page.setViewportSize({ width: 390, height: 844 });
