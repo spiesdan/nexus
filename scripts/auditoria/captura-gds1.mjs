@@ -477,10 +477,21 @@ async function capturarExpedicao(storage) {
             rota: rotaCarga,
             logs,
           });
-          // Selo h-4 com texto de 12 px (risco de corte): mede cada selo e
-          // fotografa a lista de paradas com o selo visível (inclusive em 390).
-          const selos = await page.evaluate(() =>
-            [...document.querySelectorAll(".h-4")]
+          // Selo h-4 com texto de 12 px (risco de corte): o bloco "Adicionar
+          // pedidos" é um <details> que nasce recolhido. Abre, espera a fila
+          // carregar, mede cada selo visível e fotografa com o selo em foco.
+          const resumoAdicionar = page.locator("#bloco-adicionar summary");
+          if ((await resumoAdicionar.count()) > 0) {
+            await resumoAdicionar.click();
+            await page
+              .waitForSelector('[data-testid="painel-pedidos-disponiveis"] .h-4', { timeout: 10000 })
+              .catch(() => undefined);
+            await page.waitForTimeout(600);
+          }
+          const selos = await page.evaluate(() => {
+            const painel =
+              document.querySelector('[data-testid="painel-pedidos-disponiveis"]') ?? document;
+            return [...painel.querySelectorAll(".h-4")]
               .filter((el) => {
                 const t = (el.textContent ?? "").trim();
                 return t.length > 0 && t.length < 40;
@@ -497,20 +508,15 @@ async function capturarExpedicao(storage) {
                   scrollHeight: el.scrollHeight,
                   clientHeight: el.clientHeight,
                 };
-              }),
-          );
+              });
+          });
           if (selos.length > 0) {
             await page.evaluate(() => {
-              const alvo =
-                [...document.querySelectorAll(".h-4")].find(
-                  (el) => (el.textContent ?? "").trim() === "Na carga",
-                ) ??
-                [...document.querySelectorAll(".h-4")].find(
-                  (el) => (el.textContent ?? "").trim().length > 0,
-                );
+              const painel = document.querySelector('[data-testid="painel-pedidos-disponiveis"]');
+              const alvo = painel?.querySelector(".h-4");
               alvo?.scrollIntoView({ block: "center", inline: "nearest" });
             });
-            await page.waitForTimeout(350);
+            await page.waitForTimeout(400);
             await capturar(page, {
               nome: "expedicao-painel-selos",
               tema,
