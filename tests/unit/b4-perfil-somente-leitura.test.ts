@@ -38,6 +38,8 @@ describe("B-4 — runtime/agent.ts monta auth/ctx pelo perfil", () => {
     const { auth, ctx } = authCtx("somente_leitura");
     expect(auth.role).toBe("agent");
     expect(ctx.role).toBe("agent");
+    expect(auth.actor.type).toBe("ai_agent");
+    if (auth.actor.type !== "ai_agent") throw new Error("actor deveria ser ai_agent");
     expect(auth.actor.role).toBe("agent");
     expect(auth.scopes).toEqual(["mcp:read", "actor:ai_agent", `agent_run:${RUN}`]);
     expect(auth.scopes).not.toContain("mcp:write");
