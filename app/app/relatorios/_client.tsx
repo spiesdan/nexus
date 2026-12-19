@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { RecorteDaLista } from "@/components/fiscal/RecorteDaLista";
 import { FilterActions, FilterBar } from "@/components/filters/FilterBar";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
 import { paraCSV, reais, type LinhaABC, type LinhaAgregada } from "@/lib/comercial/relatorios";
@@ -32,6 +33,24 @@ interface Textos {
   ticket: string;
   exportar: string;
   vazio: string;
+  recortePedidos: string;
+  recorteItens: string;
+}
+
+/**
+ * Teto real do bloco “Por produto / Curva ABC”, calculado no servidor:
+ * - pedidosMostrados: pedidos válidos cujos itens entraram na consulta (até 1.000);
+ * - totalPedidos: contagem exata de pedidos reportáveis no período (null = não medido);
+ * - itensMostrados: itens efetivamente carregados (até 10.000);
+ * - totalItens: contagem exata de itens desses pedidos válidos (null = não medido).
+ * `RecorteDaLista` só aparece quando o total real supera o mostrado.
+ */
+export interface RecorteDosProdutos {
+  pedidosMostrados: number;
+  totalPedidos: number | null;
+  idsValidos: number;
+  itensMostrados: number;
+  totalItens: number | null;
 }
 
 function baixar(nome: string, conteudo: string) {
@@ -112,12 +131,14 @@ export function RelatoriosClient({
   porVendedor,
   abcClientes,
   abcProdutos,
+  recorteProdutos,
   textos,
 }: {
   dias: number;
   porVendedor: LinhaAgregada[];
   abcClientes: LinhaABC[];
   abcProdutos: LinhaABC[];
+  recorteProdutos: RecorteDosProdutos;
   textos: Textos;
 }) {
   return (
@@ -153,6 +174,18 @@ export function RelatoriosClient({
         <h2 className="mb-3 text-base font-medium text-text">
           {textos.porProduto} · {textos.curvaAbc}
         </h2>
+        <RecorteDaLista
+          mostrados={recorteProdutos.pedidosMostrados}
+          total={recorteProdutos.totalPedidos}
+          descricao={textos.recortePedidos}
+          className="mb-3"
+        />
+        <RecorteDaLista
+          mostrados={recorteProdutos.itensMostrados}
+          total={recorteProdutos.totalItens}
+          descricao={textos.recorteItens}
+          className="mb-3"
+        />
         <Tabela linhas={abcProdutos} textos={textos} nomeArquivo={`abc-produtos-${dias}d.csv`} comClasse />
       </Card>
     </div>
