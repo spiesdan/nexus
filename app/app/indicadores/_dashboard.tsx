@@ -1381,7 +1381,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
       <Dialog open={iaAberta} onOpenChange={setIaAberta}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{t("Indicador por IA")}</DialogTitle>
+            <DialogTitle>{t("Indicador pelo catálogo")}</DialogTitle>
             <DialogDescription>{t("Descreva o indicador que deseja criar")}</DialogDescription>
           </DialogHeader>
           <label className="block text-xs font-medium" htmlFor="ia-nome">

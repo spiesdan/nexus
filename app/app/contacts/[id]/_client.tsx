@@ -22,6 +22,7 @@ import { CarteiraDoContato } from "@/components/contacts/CarteiraDoContato";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
 import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
+import { ResumirHistorico } from "@/components/contatos/ResumirHistorico";
 import { ConversaNoDossie } from "@/components/kanban/ConversaNoDossie";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { enderecoEmLinha } from "@/components/contacts/EnderecoFields";
@@ -105,6 +106,8 @@ export function ContactDetailClient({ contactId, visaoComercial, voltarHref }: P
         contato={contact}
         aoMudar={() => void q.refetch()}
       />
+
+      {!contact.is_anonymized && <ResumirHistorico contactId={contactId} />}
 
       <ConversaNoDossie conversa={contact.conversa} />
 

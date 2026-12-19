@@ -182,7 +182,11 @@ function brl(cents: number): string {
  */
 const CORES_CARTEIRA = ["#16a34a", "#eab308", "#dc2626", "#9ca3af"];
 
-/** O "Indicador IA": pergunta livre respondida com os agregados do mês + gráfico. */
+/**
+ * Perguntas sobre indicadores — catálogo fechado (O-08 / Plano 05).
+ * A rota NÃO usa modelo/provedor: devolve resposta calculada no servidor a
+ * partir de `agregadosDoMes`, com fonte, período e definição da métrica.
+ */
 function PerguntarIA({ mes }: { mes: string }) {
   const t = useT();
   const sugestoes = [
@@ -193,6 +197,11 @@ function PerguntarIA({ mes }: { mes: string }) {
   const [pergunta, setPergunta] = React.useState("");
   const [carregando, setCarregando] = React.useState(false);
   const [resposta, setResposta] = React.useState<string | null>(null);
+  const [meta, setMeta] = React.useState<{
+    metrica?: { rotulo: string; definicao: string } | null;
+    periodo?: { rotulo: string; fonte: string } | null;
+    status?: string;
+  } | null>(null);
   const [grafico, setGrafico] = React.useState<{
     tipo: "barras" | "pizza" | "linha";
     titulo: string;
@@ -204,6 +213,7 @@ function PerguntarIA({ mes }: { mes: string }) {
     if (q.length < 2 || carregando) return;
     setCarregando(true);
     setResposta(null);
+    setMeta(null);
     setGrafico(null);
     try {
       const corpo = await apiClient.post<{
@@ -214,10 +224,18 @@ function PerguntarIA({ mes }: { mes: string }) {
             titulo: string;
             dados: { rotulo: string; valor_cents: number }[];
           } | null;
+          metrica?: { rotulo: string; definicao: string } | null;
+          periodo?: { rotulo: string; fonte: string } | null;
+          status?: string;
         };
       }>("/api/v1/indicadores/perguntar", { pergunta: q, ano_mes: mes });
       setResposta(corpo.data.resposta);
       setGrafico(corpo.data.grafico);
+      setMeta({
+        metrica: corpo.data.metrica ?? null,
+        periodo: corpo.data.periodo ?? null,
+        status: corpo.data.status,
+      });
     } catch (e) {
       showApiError(e);
     } finally {
@@ -227,7 +245,7 @@ function PerguntarIA({ mes }: { mes: string }) {
 
   return (
     <Card className="hover-raise space-y-3 p-4">
-      <p className="text-sm font-semibold tracking-wide">{t("INDICADOR IA")}</p>
+      <p className="text-sm font-semibold tracking-wide">{t("PERGUNTAS SOBRE INDICADORES")}</p>
       <div className="flex gap-2">
         <input
           value={pergunta}
@@ -244,7 +262,7 @@ function PerguntarIA({ mes }: { mes: string }) {
           onClick={() => void perguntar(pergunta)}
           className="h-9 rounded-lg border bg-background px-3 text-sm underline underline-offset-4 disabled:opacity-50"
         >
-          {carregando ? t("Pensando…") : t("Perguntar")}
+          {carregando ? t("Calculando…") : t("Perguntar")}
         </button>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -263,6 +281,18 @@ function PerguntarIA({ mes }: { mes: string }) {
         ))}
       </div>
       {resposta && <p className="text-sm">{resposta}</p>}
+      {resposta && meta?.periodo ? (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>
+            {t("Período")}: {meta.periodo.rotulo} · {t("Fonte")}: {meta.periodo.fonte}
+          </p>
+          {meta.metrica ? (
+            <p>
+              {t("Métrica")}: {meta.metrica.rotulo} — {meta.metrica.definicao}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {grafico && grafico.dados.length > 0 && (
         <div>
           <p className="mb-2 text-sm font-medium">{grafico.titulo}</p>

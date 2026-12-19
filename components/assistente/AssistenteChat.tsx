@@ -8,6 +8,10 @@ import { rolarDentroDe } from "@/lib/ui/movimento";
 import { cn } from "@/lib/utils";
 import { IconeAssistente } from "./IconeAssistente";
 import { responder, SUGESTOES_INICIAIS, type LinkDeAjuda, type RespostaDeAjuda } from "./respostas";
+import { buscarResumoHistorico } from "@/lib/contatos/resumo-historico-api";
+import { resumoEmTexto } from "@/lib/contatos/resumo-historico";
+import { buscarFlagsIaFase1 } from "@/lib/ia-fase1/flags-cliente";
+import type { FlagsIaFase1 } from "@/lib/ia-fase1/flags";
 
 interface PropostaUI {
   id: string;
@@ -95,6 +99,8 @@ export function AssistenteChat({
   ]);
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [resumindo, setResumindo] = useState(false);
+  const [flags, setFlags] = useState<FlagsIaFase1 | null>(null);
   const [avisoDado, setAvisoDado] = useState(false);
   const listaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,6 +113,17 @@ export function AssistenteChat({
   useEffect(() => {
     if (aberto) setTimeout(() => inputRef.current?.focus(), 80);
   }, [aberto]);
+
+  useEffect(() => {
+    if (!aberto || flags !== null) return;
+    let vivo = true;
+    void buscarFlagsIaFase1().then((f) => {
+      if (vivo) setFlags(f);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [aberto, flags]);
 
   if (!aberto) return null;
 
@@ -176,6 +193,36 @@ export function AssistenteChat({
       setAvisoDado(true);
     } finally {
       setOcupado(false);
+    }
+  };
+
+  const resumirHistorico = async () => {
+    const contactId = contexto?.contact_id;
+    if (!contactId || resumindo) return;
+    setResumindo(true);
+    try {
+      const resumo = await buscarResumoHistorico(contactId);
+      setMensagens((atual) => [
+        ...atual,
+        {
+          id: novaId(),
+          de: "bot",
+          texto: resumoEmTexto(resumo),
+          links: [{ href: `/app/contacts/${contactId}`, rotulo: t("Abrir cliente") }],
+        },
+      ]);
+    } catch {
+      setMensagens((atual) => [
+        ...atual,
+        {
+          id: novaId(),
+          de: "bot",
+          texto: t("Não consegui montar o resumo agora. Nada foi salvo."),
+          links: [],
+        },
+      ]);
+    } finally {
+      setResumindo(false);
     }
   };
 
@@ -361,6 +408,20 @@ export function AssistenteChat({
           </div>
         )}
       </div>
+
+      {contexto?.contact_id && flags?.o02 ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-2.5 pt-2">
+          <button
+            type="button"
+            onClick={() => void resumirHistorico()}
+            disabled={resumindo || ocupado}
+            className="rounded-full border border-border bg-background px-2.5 py-1 text-xs text-text-muted transition hover:border-accent hover:text-text disabled:opacity-50"
+          >
+            {resumindo ? t("Montando resumo…") : t("Resumir histórico do cliente")}
+          </button>
+          <span className="text-[11px] text-text-muted">{t("efêmero — nada é salvo")}</span>
+        </div>
+      ) : null}
 
       <form
         className="flex items-center gap-2 border-t border-border p-2.5"

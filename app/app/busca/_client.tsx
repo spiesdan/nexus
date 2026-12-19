@@ -10,9 +10,14 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import {
   buscarEntidadesComFalhas,
   MINIMO_DE_LETRAS,
+  ROTULOS,
+  SECAO_IDS,
+  sugestoesDeRefino,
   telasQueCasam,
+  type FiltrosDeBusca,
   type ItemDeBusca,
   type SecaoDeBusca,
+  type SecaoId,
 } from "@/lib/busca/global";
 import { MagnifyingGlass } from "@/lib/ui/icons";
 import { NAV_GROUPS, searchable, type NavDestination } from "@/lib/navigation/registry";
@@ -29,6 +34,13 @@ import { cn } from "@/lib/utils";
 
 const ROTULO_GRUPO = new Map(NAV_GROUPS.map((g) => [g.id, g.label]));
 
+/** Status válidos por entidade (os mesmos CHECKs do banco); vazio = não filtrável. */
+const STATUS_POR_ENTIDADE: Partial<Record<SecaoId, readonly string[]>> = {
+  conversas: ["open", "pending", "resolved", "claimed", "ai_handling", "closed", "archived"],
+  pedidos: ["rascunho", "em_analise", "aprovado", "faturado", "concluido", "expedido", "entregue", "cancelado"],
+  leads: ["open", "won", "lost"],
+};
+
 interface Bloco {
   rotulo: string;
   itens: ItemDeBusca[];
@@ -40,6 +52,10 @@ export function BuscaClient({ q }: { q: string }) {
   const { user, activeOrg } = useAuth();
   const [busca, setBusca] = useState(q);
   const [secoes, setSecoes] = useState<SecaoDeBusca[]>([]);
+  const [entidade, setEntidade] = useState<SecaoId | "">("");
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const [status, setStatus] = useState("");
   /**
    * A busca é assíncrona e a tela mostrava "Nada encontrado" ANTES da resposta:
    * o `blocos.length === 0` do primeiro render era lido como ausência de
@@ -61,16 +77,27 @@ export function BuscaClient({ q }: { q: string }) {
 
   const telas = useMemo(() => telasQueCasam(visiveis, busca), [busca, visiveis]);
 
+  const intervaloInvalido = de !== "" && ate !== "" && de > ate;
+  const filtros = useMemo<FiltrosDeBusca>(
+    () => ({
+      ...(entidade ? { entidade } : {}),
+      ...(de ? { de } : {}),
+      ...(ate ? { ate } : {}),
+      ...(status ? { status } : {}),
+    }),
+    [entidade, de, ate, status],
+  );
+
   const buscar = useDebouncedCallback((termo: string) => {
     const seq = ++consultaAtual.current;
-    if (termo.trim().length < MINIMO_DE_LETRAS) {
+    if (termo.trim().length < MINIMO_DE_LETRAS || intervaloInvalido) {
       setSecoes([]);
       setFalharam([]);
       setCarregando(false);
       return;
     }
     setCarregando(true);
-    void buscarEntidadesComFalhas(termo, 10)
+    void buscarEntidadesComFalhas(termo, 10, filtros)
       .then((r) => {
         // Resposta de um termo antigo não sobrescreve a do termo atual.
         if (seq !== consultaAtual.current) return;
@@ -84,7 +111,7 @@ export function BuscaClient({ q }: { q: string }) {
 
   useEffect(() => {
     buscar(busca);
-  }, [busca, buscar]);
+  }, [busca, entidade, de, ate, status, intervaloInvalido, buscar]);
 
   const blocos = useMemo<Bloco[]>(() => {
     const saida: Bloco[] = [];
@@ -147,6 +174,74 @@ export function BuscaClient({ q }: { q: string }) {
         />
       </div>
 
+      <div className="grid gap-3 rounded-card border border-border bg-card p-3 sm:grid-cols-4">
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("Tipo")}</span>
+          <select
+            value={entidade}
+            onChange={(e) => {
+              const proxima = e.target.value as SecaoId | "";
+              setEntidade(proxima);
+              if (!proxima || !STATUS_POR_ENTIDADE[proxima]) setStatus("");
+            }}
+            className="h-9 rounded-lg border border-border-control bg-background px-2 text-sm text-text"
+            aria-label={t("Filtrar por tipo")}
+          >
+            <option value="">{t("Todos")}</option>
+            {SECAO_IDS.map((id) => (
+              <option key={id} value={id}>
+                {t(ROTULOS[id])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("De")}</span>
+          <input
+            type="date"
+            value={de}
+            onChange={(e) => setDe(e.target.value)}
+            max={ate || undefined}
+            className="h-9 rounded-lg border border-border-control bg-background px-2 text-sm text-text"
+            aria-label={t("Data inicial")}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("Até")}</span>
+          <input
+            type="date"
+            value={ate}
+            onChange={(e) => setAte(e.target.value)}
+            min={de || undefined}
+            className="h-9 rounded-lg border border-border-control bg-background px-2 text-sm text-text"
+            aria-label={t("Data final")}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("Status")}</span>
+          <select
+            value={status}
+            disabled={!entidade || !STATUS_POR_ENTIDADE[entidade]}
+            onChange={(e) => setStatus(e.target.value)}
+            className="h-9 rounded-lg border border-border-control bg-background px-2 text-sm text-text disabled:opacity-50"
+            aria-label={t("Filtrar por status")}
+          >
+            <option value="">{t("Qualquer")}</option>
+            {(entidade && STATUS_POR_ENTIDADE[entidade] ? STATUS_POR_ENTIDADE[entidade]! : []).map(
+              (s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+      </div>
+
+      {intervaloInvalido ? (
+        <p className="text-sm text-error-fg">{t("A data inicial não pode ser posterior à final.")}</p>
+      ) : null}
+
       {busca.trim() === "" || curta ? (
         <p className="text-sm text-muted-foreground">
           {t("Digite ao menos 2 letras para varrer o sistema inteiro.")}
@@ -166,10 +261,15 @@ export function BuscaClient({ q }: { q: string }) {
         </p>
       ) : null}
 
-      {vazia ? (
-        <p className="text-sm text-muted-foreground">
-          {t("Nada encontrado para")} “{busca.trim()}”.
-        </p>
+      {vazia && !intervaloInvalido ? (
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <p className="text-text">{t("Não encontrei com esses termos.")}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {sugestoesDeRefino(filtros).map((dica) => (
+              <li key={dica}>{t(dica)}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       <div className="flex flex-col gap-4">
