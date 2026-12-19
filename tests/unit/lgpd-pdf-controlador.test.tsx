@@ -71,6 +71,7 @@ function payload(patch: Partial<ExportPayload> = {}): ExportPayload {
     contact_field_proposals: [],
     lead_checkpoints: [],
     lead_notes: [],
+    agent_step_approvals: [],
     audit_log_extract: [],
     ...patch,
   };
