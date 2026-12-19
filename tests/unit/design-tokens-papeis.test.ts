@@ -9,8 +9,9 @@ import { describe, expect, it } from "vitest";
  * O bloco de papéis em app/globals.css só pode conter `var(--color-*)`: nenhum
  * hex novo, nenhum valor alterado. Os testes abaixo resolvem a cadeia de
  * `var()` nos dois temas, comparam cada papel ao token canônico que ele
- * espelha e recalculam os contrastes que a decisão de design usa (incluindo
- * `accent-fg/accent` claro = 4,80:1 — passa AA, NÃO chega a AAA).
+ * espelha e recalculam os contrastes que a decisão de design usa (na paleta
+ * shadcn/ui neutral de 19/12/2026, `accent-fg/accent` claro = 17,18:1 e
+ * escuro = 14,23:1; passa AA e chega a AAA).
  */
 const RAIZ = process.cwd();
 const CSS = fs.readFileSync(path.join(RAIZ, "app", "globals.css"), "utf8");
@@ -121,6 +122,7 @@ const ESPERADO: Record<Tema, Record<string, string>> = {
     "--line-hairline": "--color-border",
     "--line-strong": "--color-border-strong",
     "--line-control": "--color-border-control",
+    "--focus-ring": "--color-border-control",
     "--accent": "--color-accent",
     "--accent-fg": "--color-accent-fg",
     "--accent-hover": "--color-accent-hover",
@@ -145,6 +147,7 @@ const ESPERADO: Record<Tema, Record<string, string>> = {
     "--line-hairline": "--color-border",
     "--line-strong": "--color-border-strong",
     "--line-control": "--color-border-control",
+    "--focus-ring": "--color-border-control",
     "--accent": "--color-accent",
     "--accent-fg": "--color-accent-fg",
     "--accent-hover": "--color-accent-hover",
@@ -309,9 +312,78 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
     }
   });
   it("alvos que a direção adiou NÃO existem como alias em F0", () => {
-    for (const proibido of ["--surface-3", "--focus-ring", "--selected-bg", "--selected-border"]) {
+    for (const proibido of ["--surface-3", "--selected-bg", "--selected-border"]) {
       expect(LIGHT.has(proibido), proibido).toBe(false);
       expect(DARK.has(proibido), proibido).toBe(false);
+    }
+  });
+
+  it("--focus-ring é o neutro fixo #737373 nos dois temas (direção §3)", () => {
+    for (const mapa of [LIGHT, DARK]) {
+      expect(resolver(mapa, "--focus-ring")).toBe("#737373");
+      expect(resolver(mapa, "--focus-ring")).toBe(resolver(mapa, "--line-control"));
+    }
+  });
+
+  it("tokens oficiais de sidebar (shadcn/ui neutral) existem nos dois temas", () => {
+    const claro = {
+      "--sidebar": "#fafafa",
+      "--sidebar-foreground": "#0a0a0a",
+      "--sidebar-primary": "#171717",
+      "--sidebar-primary-foreground": "#fafafa",
+      "--sidebar-accent": "#f5f5f5",
+      "--sidebar-accent-foreground": "#171717",
+      "--sidebar-border": "#e5e5e5",
+      // Exceção AA da direção §3: o bruto #a1a1a1 mede 2,48 sobre #fafafa
+      // (2,58 sobre branco), abaixo de 3:1 para anel de foco.
+      "--sidebar-ring": "#737373",
+    };
+    const escuro = {
+      "--sidebar": "#171717",
+      "--sidebar-foreground": "#fafafa",
+      "--sidebar-primary": "#1447e6",
+      "--sidebar-primary-foreground": "#fafafa",
+      "--sidebar-accent": "#262626",
+      "--sidebar-accent-foreground": "#fafafa",
+      "--sidebar-border": "rgba(255, 255, 255, 0.10)",
+      "--sidebar-ring": "#737373",
+    };
+    for (const [k, v] of Object.entries(claro)) expect(resolver(LIGHT, k), `light ${k}`).toBe(v);
+    for (const [k, v] of Object.entries(escuro)) expect(resolver(DARK, k), `dark ${k}`).toBe(v);
+  });
+
+  it("pares de texto e anel do sidebar passam o piso AA nos dois temas", () => {
+    for (const t of ["light", "dark"] as const) {
+      const mapa = t === "light" ? LIGHT : DARK;
+      const c = (fg: string, bg: string) => contraste(resolver(mapa, fg), resolver(mapa, bg));
+      expect(c("--sidebar-foreground", "--sidebar"), `${t} sidebar fg`).toBeGreaterThanOrEqual(4.5);
+      expect(
+        c("--sidebar-primary-foreground", "--sidebar-primary"),
+        `${t} sidebar primary`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        c("--sidebar-accent-foreground", "--sidebar-accent"),
+        `${t} sidebar accent`,
+      ).toBeGreaterThanOrEqual(4.5);
+      // Anel de foco sobre o fundo do sidebar e sobre o hover (accent).
+      expect(c("--sidebar-ring", "--sidebar"), `${t} sidebar ring`).toBeGreaterThanOrEqual(3);
+      expect(c("--sidebar-ring", "--sidebar-accent"), `${t} sidebar ring/accent`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("sidebar ganha ponte em @theme inline para os utilitários", () => {
+    const tema = CSS.slice(CSS.indexOf("@theme inline"));
+    for (const nome of [
+      "sidebar",
+      "sidebar-foreground",
+      "sidebar-primary",
+      "sidebar-primary-foreground",
+      "sidebar-accent",
+      "sidebar-accent-foreground",
+      "sidebar-border",
+      "sidebar-ring",
+    ]) {
+      expect(tema, nome).toContain(`--color-${nome}: var(--${nome});`);
     }
   });
 
