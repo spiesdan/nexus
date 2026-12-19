@@ -39,9 +39,9 @@ const sheetVariants = cva(
         top: "inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
           "inset-x-0 bottom-0 border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        left: "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+        left: "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-md sm:rounded-r-2xl",
         right:
-          "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+          "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-md sm:rounded-l-2xl",
       },
     },
     defaultVariants: {
@@ -52,12 +52,15 @@ const sheetVariants = cva(
 
 interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
-    VariantProps<typeof sheetVariants> {}
+    VariantProps<typeof sheetVariants> {
+  /** Enquanto grava, o sheet não fecha por Esc/clique fora/botão fechar. */
+  busy?: boolean
+}
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => {
+>(({ side = "right", className, children, busy = false, onEscapeKeyDown, onPointerDownOutside, ...props }, ref) => {
   const t = useT()
   return (
     <SheetPortal>
@@ -65,11 +68,23 @@ const SheetContent = React.forwardRef<
       <SheetPrimitive.Content
         ref={ref}
         className={cn(sheetVariants({ side }), className)}
+        onEscapeKeyDown={(e) => {
+          if (busy) e.preventDefault()
+          onEscapeKeyDown?.(e)
+        }}
+        onPointerDownOutside={(e) => {
+          if (busy) e.preventDefault()
+          onPointerDownOutside?.(e)
+        }}
         {...props}
       >
-        <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">
-          <X className="h-4 w-4" />
-          <span className="sr-only">{t("Close")}</span>
+        <SheetPrimitive.Close
+          aria-label={t("Fechar")}
+          disabled={busy}
+          className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none lg:h-6 lg:w-6 data-[state=open]:bg-secondary"
+        >
+          <X className="h-[18px] w-[18px]" aria-hidden="true" />
+          <span className="sr-only">{t("Fechar")}</span>
         </SheetPrimitive.Close>
         {children}
       </SheetPrimitive.Content>

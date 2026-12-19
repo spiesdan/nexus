@@ -70,16 +70,28 @@ TabsList.displayName = TabsPrimitive.List.displayName
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm font-medium tracking-[-0.02em] ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-accent data-[state=active]:text-text",
-      className
-    )}
-    {...props}
-  />
-))
+>(({ className, ...props }, ref) => {
+  const interno = React.useRef<HTMLButtonElement>(null);
+  React.useImperativeHandle(ref, () => interno.current as HTMLButtonElement);
+  // D1-10: ao entrar por link/estado, a aba ativa não pode ficar fora da vista
+  // na faixa com overflow horizontal.
+  React.useEffect(() => {
+    const el = interno.current;
+    if (el && el.getAttribute("data-state") === "active" && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  });
+  return (
+    <TabsPrimitive.Trigger
+      ref={interno}
+      className={cn(
+        "inline-flex min-h-11 items-center justify-center whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm font-medium tracking-[-0.02em] ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 lg:min-h-9 data-[state=active]:border-accent data-[state=active]:text-text",
+        className
+      )}
+      {...props}
+    />
+  );
+});
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName
 
 const TabsContent = React.forwardRef<
@@ -131,9 +143,10 @@ function ShowcaseTabs({
             key={item}
             type="button"
             onClick={() => select(i)}
+            aria-pressed={i === active}
             className={cn(
-              "rounded-pill interactive font-medium",
-              size === "sm" ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-sm",
+              "inline-flex min-h-11 items-center rounded-pill interactive font-medium lg:min-h-8",
+              size === "sm" ? "px-3 text-xs" : "px-3.5 text-sm",
               i === active
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -153,8 +166,9 @@ function ShowcaseTabs({
           key={item}
           type="button"
           onClick={() => select(i)}
+          aria-pressed={i === active}
           className={cn(
-            "-mb-px border-b-2 border-transparent pb-2 font-medium interactive",
+            "-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent pb-2 font-medium interactive lg:min-h-9",
             size === "sm" ? "text-xs" : "text-sm",
             i === active
               ? "border-accent text-foreground"

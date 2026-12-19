@@ -1,29 +1,30 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 /**
- * Button — Visitors design system (DESIGN.md).
+ * Button — primitivo canônico (DESIGN.md §3.1, F1).
  *
- * Pill em tudo (9999px é a assinatura), Inter 14px/500 com tracking apertado.
- * O fill primário é o accent funcional (600) com texto Carbon — a lavanda da
- * referência (#918df6) com texto branco reprova o piso de texto (4,5), medido
- * na Fase 1; o 500 da rampa derivada é a lavanda da referência.
+ * Raio 8 (ferramenta, não pílula), Inter 14px/500 com tracking apertado.
+ * O fill primário é o accent funcional (600) com texto Carbon — 4,80:1 no
+ * claro (AA; não AAA) e 8,18:1 no escuro.
  * Variants:
- *   - primary (default): accent fill, CTA de conversão
- *   - secondary: surface com border Fog, ação neutra
+ *   - primary (default): accent fill, ação principal
+ *   - secondary: surface com border, ação neutra
  *   - ghost: transparente, texto Graphite (toolbar/inline)
  *   - destructive: error fill (delete/cancel destrutivo)
  *   - outline: alias de secondary com background transparente (compat shadcn)
  *   - link: text-only Carbon com underline no hover
  *   - default: alias de primary (compat shadcn)
+ * `loading` mantém largura e rótulo, liga `aria-busy` e bloqueia duplo envio.
  */
 const buttonVariants = cva(
   [
     "inline-flex items-center justify-center gap-2 whitespace-nowrap",
-    "rounded-full font-medium tracking-[-0.02em]",
+    "rounded-md font-medium tracking-[-0.02em]",
     "transition-[background-color,border-color,color,box-shadow,transform]",
     "duration-fast ease-out",
     "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
@@ -78,17 +79,29 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Ação em andamento: mantém largura/rótulo, liga aria-busy e bloqueia novo clique. */
+  loading?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-      />
+        {...(asChild ? {} : { disabled: disabled || loading, "aria-busy": loading || undefined })}
+      >
+        {asChild ? (
+          children
+        ) : (
+          <>
+            {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : null}
+            {children}
+          </>
+        )}
+      </Comp>
     );
   },
 );
