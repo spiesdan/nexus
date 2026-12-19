@@ -84,14 +84,34 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      loading = false,
+      disabled,
+      "aria-busy": ariaBusy,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : "button";
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-        {...(asChild ? {} : { disabled: disabled || loading, "aria-busy": loading || undefined })}
+        {...(asChild
+          ? {}
+          : {
+              disabled: disabled || loading,
+              // Preserva `aria-busy` de quem já sinaliza o próprio estado
+              // (ex.: DraftReplyButton); `loading` só liga quando ninguém passou.
+              "aria-busy": loading ? true : ariaBusy,
+            })}
       >
         {asChild ? (
           children

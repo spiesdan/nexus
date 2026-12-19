@@ -3,6 +3,15 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 /**
  * ChartCard + ChartTable — todo gráfico tem resumo textual e tabela numérica
@@ -25,29 +34,29 @@ export interface ChartTableProps {
 
 export function ChartTable({ caption, columns, rows, className }: ChartTableProps) {
   return (
-    <table className={cn("w-full border-collapse text-sm", className)}>
-      <caption className="sr-only">{caption}</caption>
-      <thead>
-        <tr className="border-b border-border text-xs text-muted-foreground">
+    <Table className={cn("border-collapse text-sm", className)}>
+      <TableCaption className="sr-only">{caption}</TableCaption>
+      <TableHeader>
+        <TableRow className="border-b border-border text-xs text-muted-foreground hover:bg-transparent">
           {columns.map((c) => (
-            <th
+            <TableHead
               key={c.key}
               scope="col"
               className={cn(
-                "py-1.5 pr-2 font-medium",
+                "h-auto py-1.5 pr-2 text-[12px] font-medium tracking-normal normal-case",
                 c.align === "right" ? "text-right" : "text-left",
               )}
             >
               {c.label}
-            </th>
+            </TableHead>
           ))}
-        </tr>
-      </thead>
-      <tbody>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((row, i) => (
-          <tr key={i} className="border-b border-border/60 last:border-0">
+          <TableRow key={i} className="border-b border-border/60 last:border-0 hover:bg-transparent">
             {columns.map((c) => (
-              <td
+              <TableCell
                 key={c.key}
                 className={cn(
                   "py-1 pr-2 text-text tabular-nums",
@@ -55,12 +64,12 @@ export function ChartTable({ caption, columns, rows, className }: ChartTableProp
                 )}
               >
                 {row[c.key] ?? "—"}
-              </td>
+              </TableCell>
             ))}
-          </tr>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
