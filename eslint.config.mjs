@@ -46,6 +46,28 @@ export default defineConfig([
     },
   },
   {
+    // Plano 02 (F0/F1) — regras de código novo. O piso de 12 px também é
+    // bloqueado pelo teste `tests/unit/design-system-guardas.test.ts`; aqui o
+    // controle cru fora de components/ui fica como aviso até F7 fechar a
+    // migração (os fluxos P1 migrados já têm zero).
+    files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
+    ignores: ["components/ui/**", "**/*.test.tsx", "**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "warn",
+        {
+          selector: "JSXOpeningElement[name.name=/^(button|input|select|textarea)$/]",
+          message:
+            "Use o primitivo canônico de components/ui (F1/D1-09). O aviso vira bloqueante em F7.",
+        },
+        {
+          selector: "Literal[value=/text-\\[(?:[0-9]|1[01])px\\]/]",
+          message: "Piso de 12 px (D1-14): use text-[12px] ou maior.",
+        },
+      ],
+    },
+  },
+  {
     // Script CLI do gov-loop (roda via tsx, fora do bundle) — require() ok.
     files: ["loop/**/*.ts"],
     rules: { "@typescript-eslint/no-require-imports": "off" },

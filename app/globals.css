@@ -649,6 +649,103 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
+   Papéis semânticos — aliases de leitura (Plano 02, F0, 18/12/2026).
+
+   Cada papel aponta para o token canônico `--color-*` que já existia; NENHUM
+   hex novo entra aqui e nenhum valor pintado muda. Quem escreve componente
+   novo usa o papel (`var(--line-control)`, `var(--ink-muted)`), e a marca do
+   revendedor continua resolvendo pela rampa de `--color-accent-*`.
+
+   Não são `--color-*` de propósito: o namespace `--color-*` é a ponte do
+   Tailwind (`@theme inline`) e misturar os dois criaria utilitários pela
+   metade. Papel sem ponte é lido via `var(--papel)` em CSS ou em classes
+   arbitrárias (`border-[var(--line-control)]`).
+
+   Regra de precedência: `:root` = tema padrão (claro); `[data-theme="light"]`
+   cobre subárvores claras sob página escura; `[data-theme="dark"]` vence por
+   vir depois. Teste: `tests/unit/design-tokens-papeis.test.ts`.
+
+   Deliberadamente FORA do F0 (só nascem na fase que os aplicar, com captura):
+   `--surface-3`, `--focus-ring`, `--selected-bg`, `--selected-border` — o
+   valor-alvo deles difere do pintado hoje e não existe token único que sirva
+   aos dois temas. Também sem alias de categoria (decisão de F1+/F6).
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
+}
+
+[data-theme="light"] {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
+}
+
+[data-theme="dark"] {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
    Ponte token → utilitário (o que era `theme.extend` no `tailwind.config.ts`).
 
    `@theme inline` e não `@theme`: com `inline`, o utilitário recebe o
