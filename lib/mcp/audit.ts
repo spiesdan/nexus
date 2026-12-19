@@ -8,8 +8,12 @@
  * Fire-and-forget: falha de write nunca bloqueia retorno da tool.
  *
  * B-1 (Plano 04 / G-SEG1): `api_audit_log.metadata.args` não pode guardar PII
- * em claro. A redação é por chave (segredos + PII, inclusive chaves compostas) e
- * por valor em qualquer string (CPF, CNPJ, telefone BR, e-mail e CEP). A
+ * em claro. A redação é por chave (segredos + PII, inclusive chaves compostas e
+ * os campos livres/operacionais das tools MCP — errata F1: `valor` exato,
+ * `observacao/observacoes`, `corpo`, `titulo/title`, `descricao/description`,
+ * `promise/promessa`, `context/contexto`, `pergunta`) e por valor em qualquer
+ * string (CPF, CNPJ, telefone BR, e-mail e CEP). Chaves de objeto que elas
+ * mesmas carregam PII (mapas dinâmicos) são neutralizadas para `[redacted]`. A
  * recursão limita profundidade e itens/chaves, não muta o objeto de entrada e
  * neutraliza `__proto__`/`constructor`/`prototype`. O mesmo redator vale para
  * `errorMessage` e `resultSummary`, antes dos cortes de tamanho existentes.
@@ -97,6 +101,19 @@ const SENSITIVE_KEY_TOKENS = new Set([
   "trecho",
   "subject",
   "assunto",
+  // errata F1: campos livres/operacionais reais das tools MCP
+  "observacao",
+  "observacoes",
+  "corpo",
+  "titulo",
+  "title",
+  "description",
+  "descricao",
+  "promise",
+  "promessa",
+  "context",
+  "contexto",
+  "pergunta",
 ]);
 
 /** Chaves concatenadas (sem `_`) que também são sensíveis. */
@@ -121,6 +138,10 @@ function chaveSensivel(chave: string): boolean {
   if (CHAVES_PROIBIDAS.has(chave)) return true;
   const normal = normalizarChave(chave);
   if (normal === "") return false;
+  // F1: `valor` é o campo livre de `crm_propose_contact_field` (nome/e-mail/CPF
+  // etc.). Igualdade EXATA de propósito: `valor_cents`/`value_cents` são
+  // operacionais e precisam continuar visíveis na trilha.
+  if (normal === "valor") return true;
   const compact = normal.replace(/_/g, "");
   if (SENSITIVE_KEY_COMPACT.has(compact)) return true;
   return normal
@@ -148,8 +169,9 @@ function redigirPiiEmString(texto: string): string {
     /(?<!\d)(?:\+?55[\s.-]*)?\(?\d{2}\)?[\s.-]*9?\d{4,5}[\s.-]?\d{4}(?!\d)/g,
     "[telefone]",
   );
-  // CEP formatado ou 8 dígitos
-  out = out.replace(/\b\d{5}-?\d{3}\b/g, "[cep]");
+  // CEP formatado (12345-678) ou 8 dígitos corridos. As bordas negam dígito ou
+  // hífen adjacente para não mutilar UUID (`33333333-3333-...` virava `[cep]-...`).
+  out = out.replace(/(?<![\d-])\d{5}-?\d{3}(?![\d-])/g, "[cep]");
   return out;
 }
 
@@ -183,7 +205,11 @@ function redigirValor(valor: unknown, profundidade: number, vistos: WeakSet<obje
     const saida: Record<string, unknown> = {};
     for (const [chave, item] of entradas.slice(0, MAX_ITEMS_REDACT)) {
       if (CHAVES_PROIBIDAS.has(chave)) continue;
-      saida[chave] = chaveSensivel(chave)
+      // F1 (observação): mapa de chave dinâmica pode carregar PII na própria
+      // chave (`{"joana@example.com": ...}`). Neutraliza a chave na mesma passada.
+      const chaveSaida = redigirPiiEmString(chave) !== chave ? "[redacted]" : chave;
+      if (chaveSaida in saida) continue;
+      saida[chaveSaida] = chaveSensivel(chave)
         ? "[redacted]"
         : redigirValor(item, profundidade + 1, vistos);
     }

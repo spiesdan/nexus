@@ -77,11 +77,13 @@ describe("redactArgs — por chave", () => {
 
 describe("redactArgs — por valor", () => {
   it("mascara PII embutida em qualquer string", () => {
+    // Chave neutra de propósito: `observacao` já é redigida por chave (F1);
+    // aqui o que se mede é o redator por valor em string.
     const out = redactArgs({
-      observacao:
+      detalhe:
         "Cliente Joana, CPF 529.982.247-25 e 52998224725, CNPJ 12.345.678/0001-95, e-mail joana@example.com, telefone (11) 99999-9999 / 11999999999 / +55 11 99999-9999, CEP 12345-678 e 12345678.",
     });
-    const texto = String(out.observacao);
+    const texto = String(out.detalhe);
     expect(texto).not.toMatch(/529\.?982\.?247/i);
     expect(texto).not.toContain("12.345.678/0001-95");
     expect(texto).not.toContain("joana@example.com");
@@ -261,5 +263,168 @@ describe("auditMcpToolCall", () => {
     const tools = readFileSync(resolve(process.cwd(), "lib/ai/runtime/tools.ts"), "utf8");
     expect(server).toContain("auditMcpToolCall(");
     expect(tools).toContain("auditMcpToolCall(");
+  });
+});
+
+describe("F1 (errata B-1) — campos reais das tools MCP", () => {
+  beforeEach(() => auditSpy.mockClear());
+
+  it("redige 'valor' exato e preserva valor_cents/value_cents", () => {
+    const out = redactArgs({
+      campo: "name",
+      valor: "Joana Sintética",
+      trecho: "a pessoa disse que se chama Joana Sintética",
+      valor_cents: 125000,
+      value_cents: 125000,
+    });
+    expect(out.campo).toBe("name");
+    expect(out.valor).toBe("[redacted]");
+    expect(out.trecho).toBe("[redacted]");
+    expect(out.valor_cents).toBe(125000);
+    expect(out.value_cents).toBe(125000);
+  });
+
+  it("redige os tokens novos em caixa alta, com acento, sem acento e compostos", () => {
+    const out = redactArgs({
+      Observação: "texto",
+      OBSERVACOES: "texto",
+      Título: "texto",
+      CORPO: "texto",
+      descrição: "texto",
+      DESCRIPTION: "texto",
+      Promise: "texto",
+      promessa_extra: "texto",
+      Contexto: "texto",
+      CONTEXT: "texto",
+      Pergunta: "texto",
+      observacao_interna: "texto",
+    });
+    for (const [k, v] of Object.entries(out)) {
+      expect(v, `chave não redigida: ${k}`).toBe("[redacted]");
+    }
+  });
+
+  it("crm_propose_contact_field: nome em 'valor' não vaza para o metadata", async () => {
+    const args = {
+      contact_id: "11111111-1111-4111-8111-111111111111",
+      campo: "name",
+      valor: "Joana Sintética",
+      trecho: "a pessoa disse que se chama Joana Sintética",
+    };
+    await auditMcpToolCall({ ctx, toolName: "crm_propose_contact_field", args, durationMs: 4, success: true });
+    const e = auditSpy.mock.calls[0]![0];
+    expect(JSON.stringify(e.metadata)).not.toContain("Joana Sintética");
+    expect(e.metadata.args.valor).toBe("[redacted]");
+    expect(e.metadata.args.trecho).toBe("[redacted]");
+    expect(e.metadata.args.campo).toBe("name");
+    expect(e.metadata.args.contact_id).toBe(args.contact_id);
+    expect(e.metadata.tool_name).toBe("crm_propose_contact_field");
+  });
+
+  it("commercial_create_order: 'observacoes' redigido e itens/ids preservados", async () => {
+    const args = {
+      contact_id: "11111111-1111-4111-8111-111111111111",
+      cliente_nome: "Joana Sintética",
+      itens: [{ codigo: "P-720", quantidade: 2 }],
+      observacoes: "entregar no endereço de Joana Sintética, CEP 12345-678",
+    };
+    await auditMcpToolCall({ ctx, toolName: "commercial_create_order", args, durationMs: 6, success: true });
+    const e = auditSpy.mock.calls[0]![0];
+    expect(JSON.stringify(e.metadata)).not.toContain("Joana Sintética");
+    expect(e.metadata.args.observacoes).toBe("[redacted]");
+    expect(e.metadata.args.cliente_nome).toBe("[redacted]");
+    expect(e.metadata.args.itens).toEqual([{ codigo: "P-720", quantidade: 2 }]);
+    expect(e.metadata.args.contact_id).toBe(args.contact_id);
+  });
+
+  it("crm_save_org_memory: 'titulo' e 'corpo' redigidos", async () => {
+    const args = {
+      titulo: "Preferência da cliente Joana Sintética",
+      corpo: "Joana Sintética prefere entrega pela manhã; telefone (11) 99999-9999.",
+    };
+    await auditMcpToolCall({ ctx, toolName: "crm_save_org_memory", args, durationMs: 3, success: true });
+    const e = auditSpy.mock.calls[0]![0];
+    const bruto = JSON.stringify(e.metadata);
+    expect(bruto).not.toContain("Joana Sintética");
+    expect(bruto).not.toContain("99999-9999");
+    expect(e.metadata.args.titulo).toBe("[redacted]");
+    expect(e.metadata.args.corpo).toBe("[redacted]");
+  });
+
+  it("crm_schedule_followup: 'promise' e 'context' redigidos, prazo/id preservados", async () => {
+    const args = {
+      lead_id: "33333333-3333-4333-8333-333333333333",
+      in_hours: 24,
+      reason: "a cliente Joana Sintética pediu retorno",
+      promise: "ligar para Joana Sintética para confirmar o pedido",
+      context: "Joana Sintética disse que decide amanhã",
+    };
+    await auditMcpToolCall({ ctx, toolName: "crm_schedule_followup", args, durationMs: 2, success: true });
+    const e = auditSpy.mock.calls[0]![0];
+    expect(JSON.stringify(e.metadata)).not.toContain("Joana Sintética");
+    expect(e.metadata.args.promise).toBe("[redacted]");
+    expect(e.metadata.args.context).toBe("[redacted]");
+    expect(e.metadata.args.reason).toBe("[redacted]");
+    expect(e.metadata.args.in_hours).toBe(24);
+    expect(e.metadata.args.lead_id).toBe(args.lead_id);
+  });
+
+  it("crm_create_lead e crm_update_lead: title/description redigidos e value_cents/etapa preservados", async () => {
+    const createArgs = {
+      pipeline_id: "44444444-4444-4444-8444-444444444444",
+      stage_id: "55555555-5555-4555-8555-555555555555",
+      title: "Negócio da Joana Sintética",
+      description: "Cliente Joana Sintética quer 10 caixas",
+      value_cents: 125000,
+      currency: "BRL",
+      status: "open",
+      etapa: "negociacao",
+    };
+    await auditMcpToolCall({ ctx, toolName: "crm_create_lead", args: createArgs, durationMs: 2, success: true });
+    const e1 = auditSpy.mock.calls[0]![0];
+    expect(JSON.stringify(e1.metadata)).not.toContain("Joana Sintética");
+    expect(e1.metadata.args.title).toBe("[redacted]");
+    expect(e1.metadata.args.description).toBe("[redacted]");
+    expect(e1.metadata.args.value_cents).toBe(125000);
+    expect(e1.metadata.args.status).toBe("open");
+    expect(e1.metadata.args.etapa).toBe("negociacao");
+    expect(e1.metadata.args.pipeline_id).toBe(createArgs.pipeline_id);
+
+    const updateArgs = {
+      lead_id: "66666666-6666-4666-8666-666666666666",
+      title: "Joana Sintética — retorno",
+      description: "conversar com Joana Sintética amanhã",
+      value_cents: 250000,
+      currency: "BRL",
+    };
+    await auditMcpToolCall({ ctx, toolName: "crm_update_lead", args: updateArgs, durationMs: 2, success: true });
+    const e2 = auditSpy.mock.calls[1]![0];
+    expect(JSON.stringify(e2.metadata)).not.toContain("Joana Sintética");
+    expect(e2.metadata.args.title).toBe("[redacted]");
+    expect(e2.metadata.args.description).toBe("[redacted]");
+    expect(e2.metadata.args.value_cents).toBe(250000);
+    expect(e2.metadata.args.lead_id).toBe(updateArgs.lead_id);
+  });
+
+  it("crm_search_knowledge: 'pergunta' redigida e quantidade preservada", async () => {
+    await auditMcpToolCall({
+      ctx,
+      toolName: "crm_search_knowledge",
+      args: { pergunta: "qual o prazo para a cliente Joana Sintética?", quantidade: 5 },
+      durationMs: 1,
+      success: true,
+    });
+    const e = auditSpy.mock.calls[0]![0];
+    expect(JSON.stringify(e.metadata)).not.toContain("Joana Sintética");
+    expect(e.metadata.args.pergunta).toBe("[redacted]");
+    expect(e.metadata.args.quantidade).toBe(5);
+  });
+
+  it("chave dinâmica com PII em objeto/mapa é neutralizada", () => {
+    const out = redactArgs({ metadata: { "joana@example.com": "ok", normal: "ok" } });
+    const bruto = JSON.stringify(out);
+    expect(bruto).not.toContain("joana@example.com");
+    expect((out.metadata as Record<string, unknown>)["[redacted]"]).toBe("ok");
+    expect((out.metadata as Record<string, unknown>).normal).toBe("ok");
   });
 });
