@@ -1,7 +1,7 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-import { formatDistanceToNowStrict } from "date-fns";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { distanciaDeTempo } from "@/lib/inbox/datas";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowsClockwise, Scales, ShieldCheck } from "@/lib/ui/icons";
 import { retentionCopy, type RetentionKind } from "@/lib/inbox/retention-copy";
@@ -26,7 +26,7 @@ const KIND_CLASS: Record<RetentionKind, string> = {
  * traduzido em pt-br leigo acima do composer. Sem veto recente → não renderiza.
  */
 export function RetentionNotice({ conversationId }: { conversationId: string }) {
-  const localeDaData = useLocaleDeData();
+  const tagDaData = useTagDeIdioma();
   const t = useT();
   const { data } = useRetention(conversationId);
   const latest = data?.retentions[0];
@@ -34,10 +34,7 @@ export function RetentionNotice({ conversationId }: { conversationId: string }) 
 
   const copy = retentionCopy(latest.vetoed_code, data.context, t);
   const Icon = KIND_ICON[copy.kind];
-  const when = formatDistanceToNowStrict(new Date(latest.created_at), {
-    addSuffix: true,
-    locale: localeDaData,
-  });
+  const when = distanciaDeTempo(latest.created_at, { tag: tagDaData, addSuffix: true });
 
   return (
     <div
