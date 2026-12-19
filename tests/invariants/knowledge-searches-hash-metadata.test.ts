@@ -54,6 +54,6 @@ describe("P-3a — knowledge_searches.query_hash/metadata no Postgres", () => {
     expect(policies).toBe("tenant_isolation_knowledge_searches_all|ALL");
     expect(
       sql(`select has_table_privilege('anon', 'public.knowledge_searches', 'SELECT')::text;`),
-    ).toBe("f");
+    ).toBe("false");
   });
 });
