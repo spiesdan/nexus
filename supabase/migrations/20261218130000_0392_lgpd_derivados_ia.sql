@@ -6,7 +6,10 @@
 --   messages.media_derived_text, lead_checkpoints, lead_notes,
 --   contact_field_proposals, flywheel_judge_verdicts e
 --   flywheel_distiller_proposals. A anonimização devolvia sucesso com a PII
---   ainda legível nesses lugares.
+--   ainda legível nesses lugares. (Observação: `contact_field_proposals` já é
+--   APAGADA pelo trigger `trg_contacts_anonimizado_limpa_propostas` da 0123,
+--   que roda antes deste; o UPDATE de redação abaixo nessa tabela fica como
+--   defesa em profundidade caso a 0123 deixe de apagar.)
 --
 -- MESMO MECANISMO das migrations 0174/0184/0238: trigger AFTER UPDATE OF
 -- is_anonymized em contacts, disparando na transição false -> true, sem copiar
@@ -64,8 +67,10 @@ begin
    where organization_id = new.organization_id
      and contact_id = new.id;
 
-  -- Propostas de campo: redige valor/trecho; pending vira expired com
-  -- decided_at (CHECK de decisão datada), decididas mantêm status/decided_at.
+  -- Propostas de campo: DEFESA EM PROFUNDIDADE — o trigger da 0123 já apaga
+  -- estas linhas antes deste trigger. Se a 0123 deixar de apagar, este UPDATE
+  -- redige valor/trecho e expira pending com decided_at (CHECK de decisão
+  -- datada), preservando decididas.
   update public.contact_field_proposals
      set valor_proposto = '[anonimizado]',
          valor_anterior = null,

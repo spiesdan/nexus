@@ -194,24 +194,22 @@ describe("B-2 — derivados de IA redigidos na anonimização", () => {
     expect(bool(`select created_at = '2026-03-10 10:00:00+00'::timestamptz from public.lead_notes where id = '${NOTA}';`)).toBe(true);
   });
 
-  it("contact_field_proposals: pending vira expired com decided_at; decidida preserva status/decided_at; textos redigidos", () => {
+  it("contact_field_proposals: trigger 0123 apaga as propostas do contato alvo (count(*)=0) e controle intacto", () => {
+    // O trigger trg_contacts_anonimizado_limpa_propostas (migration 0123) roda
+    // antes do trigger novo e apaga TODAS as propostas do contato anonimizado;
+    // o UPDATE de redação na função da 0392 fica como defesa em profundidade
+    // caso a 0123 deixe de apagar. Por isso o resultado efetivo é count(*)=0.
     expect(
-      texto(`select status || '|' || (decided_at is not null)::text || '|' || coalesce(decided_by_user_id::text, '<null>') || '|' ||
-                    valor_proposto || '|' || coalesce(valor_anterior, '<null>') || '|' || coalesce(trecho, '<null>') || '|' ||
-                    coalesce(motivo_recusa, '<null>')
-               from public.contact_field_proposals where id = '${PROP_PENDENTE}';`),
-    ).toBe("expired|true|<null>|[anonimizado]|<null>|<null>|<null>");
-    expect(
-      texto(`select status || '|' || (decided_at = '2026-03-11 10:00:00+00'::timestamptz)::text || '|' || valor_proposto || '|' ||
-                    coalesce(trecho, '<null>')
-               from public.contact_field_proposals where id = '${PROP_DECIDIDA}';`),
-    ).toBe("accepted|true|[anonimizado]|<null>");
-    expect(
-      texto(`select count(*) from public.contact_field_proposals p
-              where p.id in ('${PROP_PENDENTE}', '${PROP_DECIDIDA}')
-                and (to_jsonb(p)::text like '%SENTINELA-PROPOSTA-ALVO%'
-                     or to_jsonb(p)::text like '%SENTINELA-DECIDIDA-ALVO%');`),
+      texto(`select count(*) from public.contact_field_proposals where contact_id = '${ALVO}';`),
     ).toBe("0");
+    expect(
+      texto(`select count(*) from public.contact_field_proposals where id in ('${PROP_PENDENTE}', '${PROP_DECIDIDA}');`),
+    ).toBe("0");
+    // Controle de outro contato da mesma org permanece intocado (com sentinela).
+    expect(
+      texto(`select status || '|' || valor_proposto || '|' || trecho
+               from public.contact_field_proposals where id = '${PROP_CTRL}';`),
+    ).toBe(`pending|${S.ctrl}@exemplo.test|${S.ctrl}-TRECHO`);
   });
 
   it("flywheel_judge_verdicts: provenance={} por contact_id e por trace_id de job; julgamento preservado", () => {

@@ -37439,6 +37439,8 @@ begin
    where organization_id = new.organization_id
      and contact_id = new.id;
 
+  -- DEFESA EM PROFUNDIDADE: o trigger da 0123 ja apaga propostas do contato
+  -- antes deste trigger; este UPDATE so age se a 0123 deixar de apagar.
   update public.contact_field_proposals
      set valor_proposto = '[anonimizado]',
          valor_anterior = null,
