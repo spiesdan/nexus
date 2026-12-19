@@ -218,6 +218,76 @@ export interface FinancialPagavelRow {
   created_at: string;
 }
 
+/**
+ * Proposta de preenchimento de campo formulada por IA sobre o titular.
+ *
+ * A redação B-2 (0392) alcança esta tabela (quando a 0123 ainda não apagou a
+ * proposta) e o Art. 18 II entrega o que se sabe: valor proposto, trecho de
+ * origem, status e decisão.
+ */
+export interface ContactFieldProposalRow {
+  id: string;
+  campo: string;
+  valor_proposto: string;
+  valor_anterior: string | null;
+  trecho: string | null;
+  status: string;
+  proposed_at: string;
+  decided_at: string | null;
+  motivo_recusa: string | null;
+}
+
+/**
+ * Checkpoint de memória de lead (resumo rolante, objeções, compromissos).
+ * A redação B-2 zera os textos; o export entrega o que restou do registro
+ * mais os campos operacionais preservados (seq, created_at).
+ */
+export interface LeadCheckpointRow {
+  id: string;
+  seq: number;
+  rolling_summary: string;
+  commitments: unknown;
+  objections: unknown;
+  next_action: string | null;
+  declaracao: unknown;
+  foco_produto: unknown;
+  created_at: string;
+}
+
+/**
+ * Nota gerada sobre o lead. A redação B-2 limpa `headline`/`body` e zera o
+ * `embedding`; o export entrega o texto (ou o marcador de anonimizado).
+ */
+export interface LeadNoteRow {
+  id: string;
+  headline: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Pedido de aprovação humana de passo crítico de agente (B-7, 0393).
+ *
+ * F3: o export entrega só o registro resumido de operação (id, tool, status e
+ * datas/ids sem PII). NUNCA exporta `args` (argumentos originais podem ter
+ * PII de terceiros enquanto pending), `error_message` (texto livre) nem
+ * `args_hash` (controle interno).
+ */
+export interface AgentStepApprovalRow {
+  id: string;
+  run_id: string | null;
+  job_id: string | null;
+  conversation_id: string | null;
+  tool_name: string;
+  status: string;
+  requested_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decision_request_id: string | null;
+  executed_at: string | null;
+}
+
 export interface ExportPayload {
   request_id: string;
   organization_id: string;
@@ -246,6 +316,10 @@ export interface ExportPayload {
   business_prospects: BusinessProspectRow[];
   fiscal_entradas: FiscalEntradaRow[];
   financial_pagaveis: FinancialPagavelRow[];
+  contact_field_proposals: ContactFieldProposalRow[];
+  lead_checkpoints: LeadCheckpointRow[];
+  lead_notes: LeadNoteRow[];
+  agent_step_approvals: AgentStepApprovalRow[];
   audit_log_extract: AuditRow[];
 }
 
@@ -697,6 +771,132 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     }
   }
 
+  // Derivados de IA do contato (B-2, 0392) — o mesmo conjunto que a redação
+  // LGPD alcança. O gate `lgpd-exporta-o-que-redige` exige que o export visite
+  // toda tabela redigida (Art. 18 II).
+  let contact_field_proposals: ContactFieldProposalRow[] = [];
+  if (contactId) {
+    const { data, error } = await admin
+      .from("contact_field_proposals")
+      .select(
+        "id, campo, valor_proposto, valor_anterior, trecho, status, proposed_at, decided_at, motivo_recusa",
+      )
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .order("proposed_at", { ascending: false })
+      .limit(500);
+    if (error) {
+      logger.warn("[lgpd-export-worker] contact field proposals load failed", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else if (data) {
+      contact_field_proposals = data.map((p) => ({
+        id: p.id,
+        campo: p.campo,
+        valor_proposto: p.valor_proposto,
+        valor_anterior: p.valor_anterior ?? null,
+        trecho: p.trecho ?? null,
+        status: p.status,
+        proposed_at: p.proposed_at,
+        decided_at: p.decided_at ?? null,
+        motivo_recusa: p.motivo_recusa ?? null,
+      }));
+    }
+  }
+
+  let lead_checkpoints: LeadCheckpointRow[] = [];
+  if (contactId) {
+    const { data, error } = await admin
+      .from("lead_checkpoints")
+      .select(
+        "id, seq, rolling_summary, commitments, objections, next_action, declaracao, foco_produto, created_at",
+      )
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (error) {
+      logger.warn("[lgpd-export-worker] lead checkpoints load failed", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else if (data) {
+      lead_checkpoints = data.map((c) => ({
+        id: c.id,
+        seq: c.seq,
+        rolling_summary: c.rolling_summary,
+        commitments: c.commitments,
+        objections: c.objections,
+        next_action: c.next_action ?? null,
+        declaracao: c.declaracao ?? null,
+        foco_produto: c.foco_produto ?? null,
+        created_at: c.created_at,
+      }));
+    }
+  }
+
+  let lead_notes: LeadNoteRow[] = [];
+  if (contactId) {
+    const { data, error } = await admin
+      .from("lead_notes")
+      .select("id, headline, body, created_at, updated_at")
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (error) {
+      logger.warn("[lgpd-export-worker] lead notes load failed", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else if (data) {
+      lead_notes = data.map((n) => ({
+        id: n.id,
+        headline: n.headline,
+        body: n.body,
+        created_at: n.created_at,
+        updated_at: n.updated_at,
+      }));
+    }
+  }
+
+  // Aprovações de passos críticos de agente ligadas ao contato (B-7, 0393).
+  // O gate `lgpd-exporta-o-que-redige` exige visita a toda tabela que a
+  // redação LGPD alcança (Art. 18 II).
+  let agent_step_approvals: AgentStepApprovalRow[] = [];
+  if (contactId) {
+    const { data, error } = await admin
+      .from("agent_step_approvals")
+      .select(
+        "id, run_id, job_id, conversation_id, tool_name, status, requested_at, expires_at, decided_at, decision_request_id, executed_at",
+      )
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .order("requested_at", { ascending: false })
+      .limit(500);
+    if (error) {
+      logger.warn("[lgpd-export-worker] agent step approvals load failed", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else if (data) {
+      agent_step_approvals = data.map((a) => ({
+        id: a.id,
+        run_id: a.run_id ?? null,
+        job_id: a.job_id ?? null,
+        conversation_id: a.conversation_id ?? null,
+        tool_name: a.tool_name,
+        status: a.status,
+        requested_at: a.requested_at,
+        expires_at: a.expires_at,
+        decided_at: a.decided_at ?? null,
+        decision_request_id: a.decision_request_id ?? null,
+        executed_at: a.executed_at ?? null,
+      }));
+    }
+  }
+
   // Audit log extract (best-effort: rows where metadata.contact_id matches).
   let audit_log_extract: AuditRow[] = [];
   if (contactId) {
@@ -744,6 +944,10 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     business_prospects,
     fiscal_entradas,
     financial_pagaveis,
+    contact_field_proposals,
+    lead_checkpoints,
+    lead_notes,
+    agent_step_approvals,
     audit_log_extract,
   };
 }
@@ -774,6 +978,10 @@ function emptyPayload(
     business_prospects: [],
     fiscal_entradas: [],
     financial_pagaveis: [],
+    contact_field_proposals: [],
+    lead_checkpoints: [],
+    lead_notes: [],
+    agent_step_approvals: [],
     audit_log_extract: [],
   };
 }

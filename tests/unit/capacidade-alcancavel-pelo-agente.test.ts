@@ -35,6 +35,7 @@ import { describe, expect, it } from "vitest";
 
 import { allTools } from "@/lib/mcp/tools";
 import { catalogEntry } from "@/lib/mcp/tools/catalog";
+import { perfilDoTokenMcp } from "@/lib/ai/runtime/mcp_token";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
 
 const RAIZ = join(__dirname, "..", "..");
@@ -194,8 +195,17 @@ describe("catálogo de tools — papel exigido e alcance real do agente", () => 
     const fonte = readFileSync(join(RAIZ, "lib/ai/runtime/mcp_token.ts"), "utf8");
     expect(fonte).toContain(`"role:${PAPEL_DO_AGENTE_PUBLICADO}"`);
 
+    // B-4: o perfil padrão (operador) mantém o papel; somente_leitura fica em agent.
+    const operador = perfilDoTokenMcp("operador", "run-x");
+    expect(operador.role).toBe(PAPEL_DO_AGENTE_PUBLICADO);
+    expect(operador.scopes).toContain(`role:${PAPEL_DO_AGENTE_PUBLICADO}`);
+    const leitura = perfilDoTokenMcp("somente_leitura", "run-x");
+    expect(leitura.role).toBe("agent");
+    expect(leitura.scopes).not.toContain("mcp:write");
+    expect(leitura.scopes.some((s) => s.startsWith("role:"))).toBe(false);
+
     const runtime = readFileSync(join(RAIZ, "lib/ai/runtime/agent.ts"), "utf8");
-    expect(runtime).toContain(`\`agent_run:\${run.id}\``);
-    expect(runtime).toContain(`"role:${PAPEL_DO_AGENTE_PUBLICADO}"`);
+    expect(runtime).toContain("perfilDoTokenMcp");
+    expect(runtime).toContain("construirAuthEContextoMcp");
   });
 });

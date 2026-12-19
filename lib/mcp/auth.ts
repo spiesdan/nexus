@@ -46,7 +46,12 @@ function parseScopes(raw: unknown): string[] {
   return raw.filter((s): s is string => typeof s === "string");
 }
 
-function scopesRole(scopes: string[]): Role {
+/**
+ * Papel derivado dos escopos. Ausência de `role:*` → `agent` (rank 2); um
+ * token só-leitura (`mcp:read` + `actor:ai_agent`, sem `role:*`) nunca eleva
+ * papel por causa de `actor:ai_agent` (B-4).
+ */
+export function scopesRole(scopes: string[]): Role {
   for (const s of scopes) {
     if (s.startsWith("role:")) {
       const r = s.slice("role:".length) as Role;

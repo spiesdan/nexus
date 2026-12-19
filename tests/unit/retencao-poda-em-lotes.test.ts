@@ -36,7 +36,21 @@ let respostaRpc: { data: number | null; error: { message: string } | null } = {
   error: null,
 };
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc: async () => respostaRpc }),
+  createAdminClient: () => ({
+    rpc: async () => respostaRpc,
+    // P-1: o handler também drena as podas novas por idade via admin.from;
+    // neste dublê elas não apagam nada (a regra delas é medida em
+    // retencao-pii-p1.test.ts e retencao-poda-em-lotes.test.ts unit).
+    from: () => {
+      const q: Record<string, unknown> = {};
+      for (const m of ["select", "delete", "update", "eq", "lt", "in", "limit"]) {
+        q[m] = () => q;
+      }
+      q.then = (resolve: (v: unknown) => unknown) =>
+        Promise.resolve({ data: [], error: null }).then(resolve);
+      return q;
+    },
+  }),
 }));
 
 /**
@@ -75,6 +89,12 @@ function bancoQueDevolve(sequencias: {
             ? restante.auditoria
             : { shift: () => 0 };
       return { data: balde.shift() ?? 0, error: null };
+    },
+    async apagarLotes() {
+      return { apagadas: 0, error: null };
+    },
+    async expirarAprovacoesVencidas() {
+      return { expiradas: 0, error: null };
     },
   };
   return { db, chamadas };
@@ -173,6 +193,12 @@ describe("podarHistorico — o laço de lotes", () => {
       async rpc() {
         return { data: null, error: { message: "permission denied for table api_audit_log" } };
       },
+      async apagarLotes() {
+        return { apagadas: 0, error: null };
+      },
+      async expirarAprovacoesVencidas() {
+        return { expiradas: 0, error: null };
+      },
     };
     await expect(podarHistorico(db, {})).rejects.toThrow(/permission denied/);
   });
@@ -192,9 +218,24 @@ describe("houveEfeito — as duas direções", () => {
     metricas_apagadas: 0,
     lotes_espelho: 0,
     espelho_tem_resto: false,
+    knowledge_searches_apagadas: 0,
+    lotes_knowledge_searches: 0,
+    knowledge_searches_tem_resto: false,
+    flywheel_apagados: 0,
+    lotes_flywheel: 0,
+    flywheel_tem_resto: false,
+    idempotency_keys_apagadas: 0,
+    lotes_idempotency_keys: 0,
+    idempotency_keys_tem_resto: false,
+    aprovacoes_expiradas: 0,
+    aprovacoes_apagadas: 0,
+    lotes_aprovacoes: 0,
+    aprovacoes_tem_resto: false,
     retencao_fila_dias: RETENCAO_FILA_DIAS_PADRAO,
     retencao_auditoria_dias: RETENCAO_AUDITORIA_DIAS_PADRAO,
     retencao_espelho_dias: RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
+    retencao_telemetria_ia_dias: 180,
+    retencao_aprovacoes_ia_dias: 30,
     avisos: [] as string[],
   };
 

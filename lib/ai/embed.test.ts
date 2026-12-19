@@ -27,6 +27,18 @@ vi.mock("ai", () => ({
   embed: (args: unknown) => embedSpy(args),
 }));
 
+// `detectResidualPii` real por padrão; o caso de falha fechada o substitui por
+// um retorno "cpf" para provar que o provedor não é chamado.
+const anonMock = vi.hoisted(() => ({
+  detect: vi.fn(),
+  realDetect: null as null | ((text: string) => string | null),
+}));
+vi.mock("@/lib/ai/anonymize", async () => {
+  const real = await vi.importActual<typeof import("@/lib/ai/anonymize")>("@/lib/ai/anonymize");
+  anonMock.realDetect = real.detectResidualPii;
+  return { ...real, detectResidualPii: (text: string) => anonMock.detect(text) };
+});
+
 let chaveMock: () => unknown;
 vi.mock("@/lib/ai/embeddings/chave", async () => {
   const real =
@@ -40,10 +52,16 @@ vi.mock("@/lib/ai/embeddings/chave", async () => {
   };
 });
 
-import { embedText, SemChaveDeEmbeddingError } from "@/lib/ai/embed";
+import {
+  embedText,
+  PiiResidualNoEmbeddingError,
+  SemChaveDeEmbeddingError,
+} from "@/lib/ai/embed";
 
 beforeEach(() => {
   embedSpy.mockReset();
+  anonMock.detect.mockReset();
+  anonMock.detect.mockImplementation((text: string) => anonMock.realDetect!(text));
   embedSpy.mockResolvedValue({
     // 1536 dimensões: `embedText` assere a dimensão a cada chamada, porque
     // divergir de modelo quebra o recall em SILÊNCIO.
@@ -141,5 +159,58 @@ describe("embedText", () => {
     embedSpy.mockResolvedValue({ embedding: [0.1, 0.2], usage: { tokens: 1 } });
 
     await expect(embedText("oi", { organizationId: "org-1" })).rejects.toThrow(/1536/);
+  });
+});
+
+describe("embedText — B-3 / P-2: redação antes do provedor", () => {
+  it("redige CPF, CNPJ, telefone, e-mail, CEP e nome antes de chamar o provedor", async () => {
+    const sentinelas = [
+      "529.982.247-25",
+      "52998224725",
+      "12.345.678/0001-95",
+      "12345678000195",
+      "(11) 99999-9999",
+      "joana@example.com",
+      "12345-678",
+      "Joana",
+    ];
+    const bruto =
+      "Cliente Joana, CPF 529.982.247-25 (52998224725), CNPJ 12.345.678/0001-95 " +
+      "(12345678000195), telefone (11) 99999-9999, e-mail joana@example.com, CEP 12345-678.";
+
+    await embedText(bruto, { organizationId: "org-1" });
+
+    expect(embedSpy).toHaveBeenCalledTimes(1);
+    const arg = embedSpy.mock.calls[0]?.[0] as { value: string };
+    for (const sentinela of sentinelas) {
+      expect(arg.value, `sentinela vazou para o provedor: ${sentinela}`).not.toContain(sentinela);
+    }
+    expect(arg.value).toContain("[NOME]");
+    expect(arg.value).toContain("[CPF]");
+    expect(arg.value).toContain("[CNPJ]");
+    expect(arg.value).toContain("[TELEFONE]");
+    expect(arg.value).toContain("[EMAIL]");
+    expect(arg.value).toContain("[CEP]");
+  });
+
+  it("falha fechada: resíduo detectado não chama o provedor nem resolve chave", async () => {
+    anonMock.detect.mockImplementation(() => "cpf");
+
+    await expect(
+      embedText("CPF 529.982.247-25", { organizationId: "org-1" }),
+    ).rejects.toBeInstanceOf(PiiResidualNoEmbeddingError);
+    expect(embedSpy).not.toHaveBeenCalled();
+  });
+
+  it("mensagem do erro de resíduo não carrega o texto original", async () => {
+    anonMock.detect.mockImplementation(() => "cpf");
+    try {
+      await embedText("segredo 529.982.247-25", { organizationId: "org-1" });
+      throw new Error("deveria ter falhado");
+    } catch (err) {
+      expect(err).toBeInstanceOf(PiiResidualNoEmbeddingError);
+      expect((err as Error).message).not.toContain("529.982.247-25");
+      expect((err as Error).message).not.toContain("segredo");
+    }
   });
 });

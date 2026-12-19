@@ -16,6 +16,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 import { decideRouting } from "@/lib/routing/decide";
 import { loadEligibleAttendants } from "@/lib/routing/eligibles";
+import { routingKillSwitchAtivo } from "@/lib/routing/kill-switch";
 import { routingConfigSchema } from "@/lib/schemas/routing";
 
 export const ROUTING_WORKER_KEY = "worker.routing.v1";
@@ -39,6 +40,10 @@ export interface RoutingSummary {
   batch_size: number;
   outcomes: Record<RoutingOutcome, number>;
   errors: string[];
+  /** Kill switch global acionado nesta execução (nada foi reivindicado/atribuído). */
+  kill_switch_ativo: boolean;
+  /** Eventos pendentes (e vencidos) que ficaram intocados porque o switch está ativo. */
+  pendentes_ignorados: number;
 }
 
 interface EventRow {
@@ -67,13 +72,22 @@ export interface RoutingWorkerOptions {
   batchSize?: number;
   /** Relógio injetável (testes) — usado na elegibilidade (horário) e no backoff. */
   now?: Date;
+  /** Override injetável do kill switch (testes); ausente = lê a env no momento da execução. */
+  killSwitchAtivo?: boolean;
 }
 
 export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise<RoutingSummary> {
   const admin = createAdminClient();
   const now = opts.now ?? new Date();
   const batchSize = Math.min(Math.max(opts.batchSize ?? DEFAULT_BATCH_SIZE, 1), 500);
-  const summary: RoutingSummary = { batch_size: 0, outcomes: EMPTY_OUTCOMES(), errors: [] };
+  const summary: RoutingSummary = {
+    batch_size: 0,
+    outcomes: EMPTY_OUTCOMES(),
+    errors: [],
+    kill_switch_ativo: false,
+    pendentes_ignorados: 0,
+  };
+  const killSwitchAtivo = opts.killSwitchAtivo ?? routingKillSwitchAtivo();
 
   const { data: rawEvents, error: pullErr } = await admin
     .from("event_log")
@@ -92,6 +106,19 @@ export async function runRoutingWorker(opts: RoutingWorkerOptions = {}): Promise
   const events = (rawEvents ?? []).filter(
     (e) => !(Array.isArray(e.consumed_by) && e.consumed_by.includes(ROUTING_WORKER_KEY)),
   ) as EventRow[];
+
+  if (killSwitchAtivo) {
+    // Fail-safe: só LEITURA. Nenhum claim, nenhum update, nenhum assign — os
+    // eventos continuam `pending` para quando o operador religar o roteamento.
+    summary.kill_switch_ativo = true;
+    summary.pendentes_ignorados = events.length;
+    if (events.length > 0) {
+      logger.warn("[routing-worker] kill switch ativo — eventos pendentes ignorados", {
+        pendentes_ignorados: events.length,
+      });
+    }
+    return summary;
+  }
 
   for (const event of events) {
     const claimed = await claimEvent(event.id);
