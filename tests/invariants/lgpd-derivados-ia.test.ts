@@ -55,6 +55,10 @@ const VERDITO_TRACE = "b2b29999-0000-4000-8000-000000000002";
 const VERDITO_CTRL = "b2b29999-0000-4000-8000-000000000003";
 const PROPOSTA = "b2baaaaa-0000-4000-8000-000000000001";
 const PROPOSTA_CTRL = "b2baaaaa-0000-4000-8000-000000000002";
+const APROV_PENDENTE = "b2bccccc-0000-4000-8000-000000000001";
+const APROV_PENDENTE_JOB = "b2bccccc-0000-4000-8000-000000000002";
+const APROV_EXECUTADA = "b2bccccc-0000-4000-8000-000000000003";
+const APROV_CTRL = "b2bccccc-0000-4000-8000-000000000004";
 const RUN_ID = "b2bbbbbb-0000-4000-8000-000000000001";
 
 const S = {
@@ -65,6 +69,7 @@ const S = {
   propDecidida: "SENTINELA-DECIDIDA-ALVO",
   verdict: "SENTINELA-VERDICT-ALVO",
   distiller: "SENTINELA-DISTILLER-ALVO",
+  aprovacao: "SENTINELA-APROVACAO-ALVO",
   ctrl: "SENTINELA-CONTROLE-NAO-REDIGIR",
   outraOrg: "SENTINELA-OUTRA-ORG-NAO-REDIGIR",
 };
@@ -150,6 +155,22 @@ beforeAll(() => {
        jsonb_build_object('trace_ids', jsonb_build_array('${JOB}'), 'marca', '${S.distiller}-EVIDENCIA'), '2026-03-12 11:00:00+00'),
       ('${PROPOSTA_CTRL}', '${ORG}', '${RUN_ID}', 'ds-lgpd-ia', 'playbook_bullet', 'controle-target', '${S.ctrl}-DISTILLER',
        jsonb_build_object('trace_ids', jsonb_build_array('${JOB_CTRL}')), '2026-03-12 11:00:00+00')
+      on conflict (id) do nothing;
+    insert into public.agent_step_approvals
+      (id, organization_id, agent_id, run_id, job_id, contact_id, conversation_id, tool_name, args, args_hash, status, expires_at, decided_at, executed_at)
+    values
+      ('${APROV_PENDENTE}', '${ORG}', null, null, null, '${ALVO}', '${CONV}', 'crm_send_product_photo',
+       jsonb_build_object('telefone', '${S.aprovacao}-PENDENTE', 'mensagem', '${S.aprovacao}-MSG'),
+       'hash-pendente', 'pending', '2030-01-01 00:00:00+00', null, null),
+      ('${APROV_PENDENTE_JOB}', '${ORG}', null, null, '${JOB}', null, null, 'crm_send_product_photo',
+       jsonb_build_object('telefone', '${S.aprovacao}-JOB'),
+       'hash-pendente-job', 'pending', '2030-01-01 00:00:00+00', null, null),
+      ('${APROV_EXECUTADA}', '${ORG}', null, null, null, '${ALVO}', null, 'crm_send_product_photo',
+       jsonb_build_object('telefone', '${S.aprovacao}-EXEC'),
+       'hash-executada', 'executed', '2026-03-10 10:00:00+00', '2026-03-10 10:05:00+00', '2026-03-10 10:06:00+00'),
+      ('${APROV_CTRL}', '${ORG}', null, null, null, '${CTRL}', null, 'crm_send_product_photo',
+       jsonb_build_object('telefone', '${S.ctrl}-APROV'),
+       'hash-ctrl', 'pending', '2030-01-01 00:00:00+00', null, null)
       on conflict (id) do nothing;
   `);
   seqCheckpointAntes = sql(`select seq::text from public.lead_checkpoints where id = '${CHECKPOINT}';`);
@@ -255,6 +276,30 @@ describe("B-2 — derivados de IA redigidos na anonimização", () => {
     expect(texto(`select body from public.lead_notes where id = '${NOTA_OUTRA}';`)).toBe(S.outraOrg);
   });
 
+  it("agent_step_approvals (B-7): args apagados, pendente vira expired e decidida preserva status/datas", () => {
+    for (const id of [APROV_PENDENTE, APROV_PENDENTE_JOB, APROV_EXECUTADA]) {
+      expect(texto(`select args::text from public.agent_step_approvals where id = '${id}';`)).toBe("{}");
+      expect(
+        texto(`select count(*) from public.agent_step_approvals a where a.id = '${id}' and to_jsonb(a)::text like '%${S.aprovacao}%';`),
+      ).toBe("0");
+    }
+    expect(
+      texto(`select status || '|' || (decided_at is not null)::text from public.agent_step_approvals where id = '${APROV_PENDENTE}';`),
+    ).toBe("expired|true");
+    expect(
+      texto(`select status || '|' || (decided_at is not null)::text from public.agent_step_approvals where id = '${APROV_PENDENTE_JOB}';`),
+    ).toBe("expired|true");
+    expect(
+      bool(`select status = 'executed' and decided_at = '2026-03-10 10:05:00+00'::timestamptz
+                   and executed_at = '2026-03-10 10:06:00+00'::timestamptz
+              from public.agent_step_approvals where id = '${APROV_EXECUTADA}';`),
+    ).toBe(true);
+    // Controle: aprovação pendente de OUTRO contato não é tocada.
+    expect(
+      texto(`select status || '|' || (args->>'telefone') from public.agent_step_approvals where id = '${APROV_CTRL}';`),
+    ).toBe(`pending|${S.ctrl}-APROV`);
+  });
+
   it("reexecução da cascata é idempotente e não devolve PII", () => {
     const segunda = sql(`select public.fn_lgpd_cascade_redact_contact('${ORG}', '${ALVO}', gen_random_uuid())::text;`);
     expect(JSON.parse(segunda).already_anonymized).toBe(true);
@@ -302,6 +347,7 @@ describe("B-2 — gate estrutural por catálogo (cascata OU trigger comprovado)"
       "contact_field_proposals",
       "flywheel_judge_verdicts",
       "flywheel_distiller_proposals",
+      "agent_step_approvals",
     ]) {
       expect(cobertas.split(","), tabela).toContain(tabela);
     }

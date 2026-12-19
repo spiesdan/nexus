@@ -1,0 +1,96 @@
+/**
+ * B-7 (T4-8) — contrato estático da migration 0393: tabela, RLS sem policy para
+ * authenticated/anon, grants só service role, trigger LGPD atualizado para
+ * cobrir a tabela nova, MANIFEST/baseline e ações de auditoria.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const RAIZ = join(__dirname, "..", "..");
+const BASELINE = readFileSync(join(RAIZ, "supabase", "baseline.sql"), "utf8");
+const MANIFEST = readFileSync(join(RAIZ, "supabase", "migrations", "MANIFEST.md"), "utf8");
+const MIGRATION = readFileSync(
+  join(RAIZ, "supabase", "migrations", "20261218140000_0393_agent_step_approvals.sql"),
+  "utf8",
+);
+const ACTIONS = readFileSync(join(RAIZ, "lib", "audit", "actions.ts"), "utf8");
+
+describe("B-7 — schema de agent_step_approvals", () => {
+  it("cria tabela idempotente com colunas/CHECK/índices mínimos", () => {
+    expect(MIGRATION).toMatch(/create table if not exists public\.agent_step_approvals/);
+    for (const col of [
+      "organization_id",
+      "agent_id",
+      "run_id",
+      "job_id",
+      "contact_id",
+      "conversation_id",
+      "tool_name",
+      "args jsonb not null default '{}'::jsonb",
+      "args_hash text not null",
+      "status text not null default 'pending'",
+      "requested_at timestamptz not null default now()",
+      "expires_at timestamptz not null default",
+      "decided_by_user_id",
+      "decision_request_id",
+      "executed_by_user_id",
+      "error_message",
+    ]) {
+      expect(MIGRATION, col).toContain(col);
+    }
+    for (const status of ["pending", "approved", "rejected", "expired", "executed", "failed"]) {
+      expect(MIGRATION).toContain(`'${status}'`);
+    }
+    expect(MIGRATION).toMatch(/idx_agent_step_approvals_org_status_expira/);
+    expect(MIGRATION).toMatch(/uq_agent_step_approvals_pendente/);
+  });
+
+  it("RLS ligada, sem NENHUMA policy, grants revogados de public/anon/authenticated e service_role explícito", () => {
+    expect(MIGRATION).toMatch(/alter table public\.agent_step_approvals enable row level security;/);
+    const semComentarios = MIGRATION.replace(/--.*$/gm, "");
+    expect(semComentarios).not.toMatch(/create policy/i);
+    expect(semComentarios).toMatch(/revoke all on table public\.agent_step_approvals from public;/);
+    expect(semComentarios).toMatch(/revoke all on table public\.agent_step_approvals from anon;/);
+    expect(semComentarios).toMatch(/revoke all on table public\.agent_step_approvals from authenticated;/);
+    expect(semComentarios).toMatch(
+      /grant select, insert, update, delete on table public\.agent_step_approvals to service_role;/,
+    );
+    expect(semComentarios).toMatch(/notify pgrst, 'reload schema';/);
+  });
+
+  it("redefine a função LGPD (create or replace) incluindo agent_step_approvals com args {} e pending->expired", () => {
+    expect(MIGRATION).toMatch(/create or replace function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\)/);
+    expect(MIGRATION).toMatch(/update public\.agent_step_approvals a/);
+    expect(MIGRATION).toMatch(/set args = '\{\}'::jsonb/);
+    expect(MIGRATION).toMatch(/when a\.status = 'pending' then 'expired' else a\.status end/);
+    expect(MIGRATION).toMatch(/revoke execute on function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\) from public, anon, authenticated;/);
+    expect(MIGRATION).toMatch(/grant execute on function public\.fn_redigir_derivados_ia_do_contato_anonimizado\(\) to service_role;/);
+  });
+
+  it("baseline traz o bloco 0393 antes da varredura anon e MANIFEST registra a migração", () => {
+    const posBloco = BASELINE.indexOf("B-7: fila de aprovacao por passo para capability critico (migration 0393)");
+    const posVarredura = BASELINE.indexOf(
+      "-- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----",
+    );
+    expect(posBloco).toBeGreaterThan(0);
+    expect(posVarredura).toBeGreaterThan(posBloco);
+    const trecho = BASELINE.slice(posBloco, posVarredura);
+    expect(trecho).toContain("create table if not exists public.agent_step_approvals");
+    expect(trecho).toContain("update public.agent_step_approvals a");
+    expect(MANIFEST).toMatch(/`20261218140000`\s*\|\s*`0393_agent_step_approvals`/);
+  });
+
+  it("ações de auditoria novas estão no fim de AUDIT_ACTIONS", () => {
+    for (const acao of [
+      "ai.approval_requested",
+      "ai.approval_approved",
+      "ai.approval_rejected",
+      "ai.approval_executed",
+      "ai.approval_failed",
+    ]) {
+      expect(ACTIONS).toContain(`"${acao}"`);
+    }
+  });
+});

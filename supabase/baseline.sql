@@ -37502,6 +37502,202 @@ create trigger trg_redigir_derivados_ia_ao_anonimizar
 
 notify pgrst, 'reload schema';
 
+-- ---- B-7: fila de aprovacao por passo para capability critico (migration 0393) ----
+--
+-- Tabela agent_step_approvals sem policy para authenticated/anon (leitura e
+-- escrita so service role no servidor, com requireRole manager e filtro de
+-- organization_id); args originais apagados em decisao/execucao/anonimizacao.
+-- A funcao do trigger LGPD (0392) e redefinida para cobrir a tabela nova.
+
+create table if not exists public.agent_step_approvals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  agent_id uuid references public.ai_agents (id) on delete set null,
+  run_id uuid,
+  job_id uuid references public.job_queue (id) on delete set null,
+  contact_id uuid references public.contacts (id) on delete set null,
+  conversation_id uuid references public.conversations (id) on delete set null,
+  tool_name text not null,
+  -- Argumentos ORIGINAIS do passo: podem ter PII. Nunca vão para log/audit
+  -- (lá vai a versão redigida); são zerados na decisão/expiração/anonimização.
+  args jsonb not null default '{}'::jsonb,
+  args_hash text not null,
+  status text not null default 'pending',
+  requested_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '24 hours'),
+  decided_at timestamptz,
+  decided_by_user_id uuid references auth.users (id) on delete set null,
+  decision_request_id uuid,
+  executed_at timestamptz,
+  executed_by_user_id uuid references auth.users (id) on delete set null,
+  error_message text,
+
+  constraint agent_step_approvals_status_check
+    check (status in ('pending', 'approved', 'rejected', 'expired', 'executed', 'failed')),
+  constraint agent_step_approvals_tool_name_check
+    check (length(tool_name) > 0),
+  constraint agent_step_approvals_args_object
+    check (jsonb_typeof(args) = 'object'),
+  constraint agent_step_approvals_args_hash_check
+    check (length(args_hash) > 0)
+);
+
+create index if not exists idx_agent_step_approvals_org_status_expira
+  on public.agent_step_approvals (organization_id, status, expires_at);
+
+create index if not exists idx_agent_step_approvals_org_run
+  on public.agent_step_approvals (organization_id, run_id, tool_name);
+
+-- Dedup de pedido pendente por (org, run, tool, hash) enquanto pending; um
+-- retry depois de expirado/rejeitado cria novo item (o índice não o alcança).
+create unique index if not exists uq_agent_step_approvals_pendente
+  on public.agent_step_approvals (
+    organization_id,
+    coalesce(run_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    tool_name,
+    args_hash
+  )
+  where status = 'pending';
+
+alter table public.agent_step_approvals enable row level security;
+
+-- NENHUMA policy para authenticated/anon: por desenho, a tabela não é lida nem
+-- escrita via PostgREST com sessão do usuário. Leitura/escrita só pelo servidor
+-- (service role) com filtro explícito de organization_id e requireRole manager.
+revoke all on table public.agent_step_approvals from public;
+revoke all on table public.agent_step_approvals from anon;
+revoke all on table public.agent_step_approvals from authenticated;
+grant select, insert, update, delete on table public.agent_step_approvals to service_role;
+
+comment on table public.agent_step_approvals is
+  'B-7 (migration 0393): fila de aprovação por passo para capabilities criticas do catalogo MCP. args originais só existem até a decisão/execução/anonimização; leitura/escrita só service role (sem policy para authenticated/anon).';
+comment on column public.agent_step_approvals.args is
+  'Argumentos originais do passo (podem conter PII). Nunca expor em log/audit/resposta; apagados para {} em reject/expire/execução/anonimização LGPD.';
+comment on column public.agent_step_approvals.args_hash is
+  'SHA-256 hex do payload canonico de args; amarra a aprovação aos argumentos originais. Nunca expor em resposta.';
+comment on column public.agent_step_approvals.status is
+  'pending -> approved -> executed|failed; pending -> rejected|expired. Item expirado não executa.';
+comment on column public.agent_step_approvals.expires_at is
+  'Prazo do pendente (24h por padrão no servidor). Após isso não executa nem é decidido.';
+comment on column public.agent_step_approvals.error_message is
+  'Erro sanitizado (sem PII/conteúdo) quando a execução aprovada falha.';
+
+create or replace function public.fn_redigir_derivados_ia_do_contato_anonimizado()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.messages m
+     set media_derived_text = null
+   where m.organization_id = new.organization_id
+     and m.conversation_id in (
+       select c.id
+         from public.conversations c
+        where c.organization_id = new.organization_id
+          and c.contact_id = new.id
+     );
+
+  update public.lead_checkpoints
+     set rolling_summary = '',
+         commitments = '[]'::jsonb,
+         objections = '[]'::jsonb,
+         next_action = null,
+         declaracao = null
+   where organization_id = new.organization_id
+     and contact_id = new.id;
+
+  update public.lead_notes
+     set headline = '[nota anonimizada]',
+         body = '[nota anonimizada]',
+         embedding = null,
+         updated_at = now()
+   where organization_id = new.organization_id
+     and contact_id = new.id;
+
+  update public.contact_field_proposals
+     set valor_proposto = '[anonimizado]',
+         valor_anterior = null,
+         trecho = null,
+         motivo_recusa = null,
+         updated_at = now(),
+         status = case when status = 'pending' then 'expired' else status end,
+         decided_at = case when status = 'pending' then now() else decided_at end
+   where organization_id = new.organization_id
+     and contact_id = new.id;
+
+  update public.flywheel_judge_verdicts v
+     set provenance = '{}'::jsonb
+   where v.organization_id = new.organization_id
+     and (
+       v.provenance->>'contact_id' = new.id::text
+       or v.trace_id in (
+         select jq.id::text
+           from public.job_queue jq
+          where jq.organization_id = new.organization_id
+            and jq.contact_id = new.id
+       )
+     );
+
+  update public.flywheel_distiller_proposals p
+     set content = '[conteudo anonimizado]',
+         evidence = '{}'::jsonb,
+         target = '[anonimizado]'
+   where p.organization_id = new.organization_id
+     and jsonb_typeof(p.evidence->'trace_ids') = 'array'
+     and exists (
+       select 1
+         from public.job_queue jq
+        where jq.organization_id = new.organization_id
+          and jq.contact_id = new.id
+          and exists (
+            select 1
+              from jsonb_array_elements_text(p.evidence->'trace_ids') as tid
+             where tid = jq.id::text
+          )
+     );
+
+  -- B-7: argumentos originais nunca ficam legíveis após anonimizar o contato
+  -- ligado ao passo; pendente vira expired com decided_at (CHECK de estados).
+  update public.agent_step_approvals a
+     set args = '{}'::jsonb,
+         status = case when a.status = 'pending' then 'expired' else a.status end,
+         decided_at = case when a.status = 'pending' then now() else a.decided_at end
+   where a.organization_id = new.organization_id
+     and (
+       a.contact_id = new.id
+       or a.conversation_id in (
+         select c.id
+           from public.conversations c
+          where c.organization_id = new.organization_id
+            and c.contact_id = new.id
+       )
+       or a.job_id in (
+         select jq.id
+           from public.job_queue jq
+          where jq.organization_id = new.organization_id
+            and jq.contact_id = new.id
+       )
+       or a.run_id in (
+         select jq.id
+           from public.job_queue jq
+          where jq.organization_id = new.organization_id
+            and jq.contact_id = new.id
+       )
+     );
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_redigir_derivados_ia_do_contato_anonimizado() is
+  'B-2/B-7 (migrations 0392/0393): redige derivados de IA e agent_step_approvals na transicao is_anonymized false->true do contato; preserva registro operacional.';
+
+revoke execute on function public.fn_redigir_derivados_ia_do_contato_anonimizado() from public, anon, authenticated;
+grant execute on function public.fn_redigir_derivados_ia_do_contato_anonimizado() to service_role;
+
+notify pgrst, 'reload schema';
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES

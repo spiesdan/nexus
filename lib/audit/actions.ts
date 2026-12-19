@@ -709,6 +709,16 @@ export const AUDIT_ACTIONS = [
   "fiscal_invoice_draft.created",
   "fiscal_invoice_draft.updated",
   "fiscal_invoice_draft.discarded",
+  /**
+   * B-7 (0393): fila de aprovação por passo de capability critico. Cada
+   * transição (pedido do agente, aprovação/rejeição humana, execução/falha)
+   * vira uma linha; args entram só redigidos (nunca os originais).
+   */
+  "ai.approval_requested",
+  "ai.approval_approved",
+  "ai.approval_rejected",
+  "ai.approval_executed",
+  "ai.approval_failed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
