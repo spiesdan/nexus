@@ -1,12 +1,10 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-
-import type { Locale } from "date-fns";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import Link from "next/link";
 import { useT } from "@/hooks/i18n/useT";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { format } from "date-fns";
+import { formatarDataHoraCurta } from "@/lib/inbox/datas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -209,8 +207,8 @@ function formatMoney(cents: number | null, currency: string | null): string {
   }
 }
 
-function shortDate(iso: string, locale: Locale): string {
-  return format(new Date(iso), "dd/MM/yy HH:mm", { locale: locale });
+function shortDate(iso: string, tag: string): string {
+  return formatarDataHoraCurta(iso, tag);
 }
 
 /**
@@ -371,7 +369,7 @@ function CamposDoFunil({
 }
 
 export function CRMSidePanel({ conversation }: Props) {
-  const localeDaData = useLocaleDeData();
+  const tagDaData = useTagDeIdioma();
   const t = useT();
   const contact = conversation?.contacts ?? null;
   const contactId = contact?.id ?? null;
@@ -723,7 +721,7 @@ export function CRMSidePanel({ conversation }: Props) {
                 )}
                 <div className="text-muted-foreground">
                   {a.performed_by_name ?? t(actorLabel(a.actor_kind))} ·{" "}
-                  {shortDate(a.performed_at, localeDaData)}
+                  {shortDate(a.performed_at, tagDaData)}
                 </div>
               </li>
             ))}
