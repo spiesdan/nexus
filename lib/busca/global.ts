@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import type { NavDestination } from "@/lib/navigation/registry";
 
 import {
@@ -6,11 +7,10 @@ import {
   normalizar,
   ORDEM_SECOES,
   type FiltrosDeBusca,
-  type ItemDeBusca,
   type ResultadoDaBusca,
   type SecaoDeBusca,
-  type SecaoId,
 } from "./comum";
+import { buscarLegado } from "./legado";
 
 export {
   MINIMO_DE_LETRAS,
@@ -83,7 +83,12 @@ export async function buscarEntidadesComFalhas(
       secoes: Array.isArray(data?.secoes) ? data.secoes : [],
       falharam: Array.isArray(data?.falharam) ? data.falharam : [],
     };
-  } catch {
+  } catch (err) {
+    // Flag O-01 desligada (default do tenant): mantém a busca legada, que já
+    // existe em produção, sem expor a busca textual nova.
+    if (err instanceof ApiError && err.status === 403) {
+      return buscarLegado(t, limite);
+    }
     return { secoes: [], falharam: [...ORDEM_SECOES] };
   }
 }

@@ -41,19 +41,18 @@ export interface ContextoDoCatalogo {
 }
 
 const FONTE = "Indicadores — agregadosDoMes (lib/comercial/contexto-indicadores.ts)";
-const CATALOGO_DE_IDS = [
-  "vendido_mes",
-  "pedidos_mes",
-  "ticket_medio",
-  "faturado",
-  "nao_faturado",
-  "comparar_faturado",
-  "meta",
-  "ranking_vendedores",
-  "carteira",
-  "positivacao",
-  "curva_abc",
-] as const;
+type IdDoCatalogo =
+  | "vendido_mes"
+  | "pedidos_mes"
+  | "ticket_medio"
+  | "faturado"
+  | "nao_faturado"
+  | "comparar_faturado"
+  | "meta"
+  | "ranking_vendedores"
+  | "carteira"
+  | "positivacao"
+  | "curva_abc";
 
 const DESCRICAO_DO_CATALOGO =
   "Consigo responder apenas sobre: vendido no mês, pedidos no mês, ticket médio, faturado, não faturado, comparação faturado × não faturado, meta do mês, ranking de vendedores, carteira de clientes, positivação e curva ABC.";
@@ -77,7 +76,7 @@ function pct(valor: number): string {
 }
 
 function metrica(
-  id: (typeof CATALOGO_DE_IDS)[number],
+  id: IdDoCatalogo,
   rotulo: string,
   definicao: string,
 ): MetricaDoCatalogo {
@@ -96,10 +95,13 @@ function respostaDoPeriodo(ag: AgregadosIndicadores) {
  * Classifica a pergunta contra o catálogo fechado. A ordem das regras resolve
  * colisões ("quanto vendi" × "quem vendeu mais"; "faturado" × "não faturado").
  */
-export function identificarMetrica(pergunta: string): (typeof CATALOGO_DE_IDS)[number] | null {
+export function identificarMetrica(pergunta: string): IdDoCatalogo | null {
   const q = normalizar(pergunta).replace(/[?!.,;:]/g, " ");
   const tem = (...termos: string[]) => termos.some((t) => q.includes(t));
 
+  // Fora do catálogo: produto/nota fiscal não têm métrica aqui; nunca virar
+  // ranking por colisão com "mais vendeu".
+  if (tem("produto", "produtos", "nota fiscal", "notas", "nfe")) return null;
   if (tem("faturado") && (tem("nao faturado") || tem("compar") || tem(" x "))) {
     return "comparar_faturado";
   }

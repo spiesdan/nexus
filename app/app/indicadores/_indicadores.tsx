@@ -165,6 +165,8 @@ export interface DadosIndicadores {
   filtroVendedor: string;
   vendedores: { id: string; nome: string }[];
   cortado: boolean;
+  /** Flags por tenant da IA Fase 1 (default tudo desligado). */
+  iaFase1?: { o01: boolean; o02: boolean; o08: boolean };
 }
 
 function brl(cents: number): string {
@@ -418,7 +420,7 @@ export function IndicadoresClient({
         <div className="space-y-4 sm:space-y-6">
           <Saudacao nome={nome} hora={hora} dados={dados} />
           <Briefing necessarioDia={dados.necessarioDia} />
-          <PerguntarIA mes={dados.mes} />
+          {dados.iaFase1?.o08 ? <PerguntarIA mes={dados.mes} /> : null}
           <div className="grid gap-4 lg:grid-cols-2">
             <Funil />
             <Atividade />

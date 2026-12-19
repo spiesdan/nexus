@@ -82,7 +82,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         ...(parsed.data.entidade ? { entidade: parsed.data.entidade } : {}),
         ...(parsed.data.de ? { de: parsed.data.de } : {}),
         ...(parsed.data.ate ? { ate: parsed.data.ate } : {}),
-        tem_status: Boolean(parsed.data.status),
+        ...(parsed.data.status ? { status: parsed.data.status } : {}),
         limite: parsed.data.limite,
       },
       resultCount: total,

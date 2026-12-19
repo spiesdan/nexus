@@ -111,7 +111,7 @@ async function contatosPorFts(
   const falha = erroDe(resultados);
   if (falha) throw new Error(falha);
   const linhas = resultados.flatMap((r) => (r.data ?? []) as unknown as ContatoHit[]);
-  return porId(linhas.map((c) => ({ ...c, id: c.id }))).slice(0, limite);
+  return porId([linhas.map((c) => ({ ...c, id: c.id }))]).slice(0, limite);
 }
 
 async function buscarContatos(
@@ -143,7 +143,7 @@ async function buscarContatos(
   if (falha) throw new Error(falha);
 
   const linhas = resultados.flatMap((r) => (r.data ?? []) as unknown as ContatoHit[]);
-  return porId(linhas).slice(0, c.limite).map((contato) => ({
+  return porId([linhas]).slice(0, c.limite).map((contato) => ({
     id: contato.id,
     href: `/app/contacts/${contato.id}`,
     titulo: contato.display_name ?? contato.name ?? "Contato",
@@ -214,9 +214,9 @@ async function buscarConversas(
     last_message_preview: string | null;
   }
   const conversas = porId<ConversaHit>([
-    ...((preview.data ?? []) as unknown as ConversaHit[]),
-    ...((porContato.data ?? []) as unknown as ConversaHit[]),
-    ...((porMensagem.data ?? []) as unknown as ConversaHit[]),
+    (preview.data ?? []) as unknown as ConversaHit[],
+    (porContato.data ?? []) as unknown as ConversaHit[],
+    (porMensagem.data ?? []) as unknown as ConversaHit[],
   ])
     .sort((a, b) => String(b.last_message_at ?? "").localeCompare(String(a.last_message_at ?? "")))
     .slice(0, c.limite);
@@ -287,9 +287,9 @@ async function pedidosPorFts(
   }
 
   return porId<PedidoHit>([
-    ...((textos[0]?.data ?? []) as unknown as PedidoHit[]),
-    ...((textos[1]?.data ?? []) as unknown as PedidoHit[]),
-    ...((porNumero.data ?? []) as unknown as PedidoHit[]),
+    (textos[0]?.data ?? []) as unknown as PedidoHit[],
+    (textos[1]?.data ?? []) as unknown as PedidoHit[],
+    (porNumero.data ?? []) as unknown as PedidoHit[],
   ])
     .sort((a, b) => b.numero - a.numero)
     .slice(0, c.limite);
@@ -337,7 +337,7 @@ async function buscarLeads(
   const falha = erroDe(resultados);
   if (falha) throw new Error(falha);
   const linhas = resultados.flatMap((r) => (r.data ?? []) as unknown as LeadHit[]);
-  return porId(linhas)
+  return porId([linhas])
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     .slice(0, c.limite)
     .map((lead) => ({
@@ -376,7 +376,7 @@ async function buscarProdutos(
   const falha = erroDe(resultados);
   if (falha) throw new Error(falha);
   const linhas = resultados.flatMap((r) => (r.data ?? []) as unknown as ProdutoHit[]);
-  return porId(linhas)
+  return porId([linhas])
     .sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome))
     .slice(0, c.limite)
     .map((p) => ({
@@ -425,9 +425,9 @@ async function buscarTitulos(
     if (porNumero.error) throw new Error(porNumero.error.message ?? "erro de consulta");
   }
   const pedidos = porId<TituloPedido>([
-    ...((textos[0]?.data ?? []) as unknown as TituloPedido[]),
-    ...((textos[1]?.data ?? []) as unknown as TituloPedido[]),
-    ...((porNumero.data ?? []) as unknown as TituloPedido[]),
+    (textos[0]?.data ?? []) as unknown as TituloPedido[],
+    (textos[1]?.data ?? []) as unknown as TituloPedido[],
+    (porNumero.data ?? []) as unknown as TituloPedido[],
   ])
     .sort((a, b) => b.numero - a.numero)
     .slice(0, TETO_HITS_INTERMEDIARIOS);

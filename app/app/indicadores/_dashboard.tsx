@@ -193,6 +193,7 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
   const [verTodasCidades, setVerTodasCidades] = React.useState(false);
 
   const [ano, mesNumero] = mes.split("-");
+  const catalogoDeIndicadoresAtivo = dados.iaFase1?.o08 === true;
 
   function aplicar(novoMes: string, novoVendedor: string) {
     const qs = new URLSearchParams();
@@ -442,18 +443,17 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
               <span className="xl:hidden">{t("Adicionar")}</span>
               <span className="hidden xl:inline">{t("Adicionar Indicador")}</span>
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="hidden xl:inline-flex"
-              onClick={() => setIaAberta(true)}
-              data-testid="indicador-ia"
-            >
-              <Sparkle size={14} aria-hidden /> {t("Indicador IA")}
-              <span className="ml-1.5 rounded-full bg-success-bg px-1.5 py-0.5 text-[9px] font-semibold text-success-fg">
-                {t("NOVO")}
-              </span>
-            </Button>
+            {catalogoDeIndicadoresAtivo ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="hidden xl:inline-flex"
+                onClick={() => setIaAberta(true)}
+                data-testid="indicador-ia"
+              >
+                <Sparkle size={14} aria-hidden /> {t("Perguntar aos indicadores")}
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="outline"
@@ -482,9 +482,11 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                 <DropdownMenuItem className="xl:hidden" onSelect={() => setSalvarAberto(true)}>
                   <Plus size={14} aria-hidden /> {t("Salvar vista")}
                 </DropdownMenuItem>
-                <DropdownMenuItem className="xl:hidden" onSelect={() => setIaAberta(true)}>
-                  <Sparkle size={14} aria-hidden /> {t("Indicador IA")}
-                </DropdownMenuItem>
+                {catalogoDeIndicadoresAtivo ? (
+                  <DropdownMenuItem className="xl:hidden" onSelect={() => setIaAberta(true)}>
+                    <Sparkle size={14} aria-hidden /> {t("Perguntar aos indicadores")}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem className="xl:hidden" onSelect={() => setCompararAberto(true)}>
                   <ChartLineUp size={14} aria-hidden /> {t("Comparar")}
                 </DropdownMenuItem>
