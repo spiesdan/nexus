@@ -74,8 +74,8 @@ describe("cliente da fila de aprovação (contrato T4-8)", () => {
   });
 
   it("classifica os erros do contrato nas categorias de feedback do parecer", () => {
-    expect(classificarFalhaDeDecisao(new ApiError(401, "unauthorized"))).toBe("sem_permissao");
-    expect(classificarFalhaDeDecisao(new ApiError(403, "forbidden_role"))).toBe("sem_permissao");
+    expect(classificarFalhaDeDecisao(new ApiError(401, "unauthorized", undefined, "req"))).toBe("sem_permissao");
+    expect(classificarFalhaDeDecisao(new ApiError(403, "forbidden_role", undefined, "req"))).toBe("sem_permissao");
     expect(
       classificarFalhaDeDecisao(
         new ApiError(409, "state_conflict", undefined, "r", "A aprovação expirou e não será executada."),
@@ -89,7 +89,7 @@ describe("cliente da fila de aprovação (contrato T4-8)", () => {
     expect(
       classificarFalhaDeDecisao(new ApiError(422, "validation_failed", undefined, "r", "inválido")),
     ).toBe("conflito");
-    expect(classificarFalhaDeDecisao(new ApiError(404, "not_found"))).toBe("conflito");
+    expect(classificarFalhaDeDecisao(new ApiError(404, "not_found", undefined, "req"))).toBe("conflito");
     expect(classificarFalhaDeDecisao(new Error("rede"))).toBe("falha");
   });
 });
