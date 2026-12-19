@@ -10,12 +10,12 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
-import { PaperPlaneTilt } from "@/lib/ui/icons";
+import dynamic from "next/dynamic";
+import { Microphone, PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
-import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { DraftReplyButton } from "@/components/inbox/composer/DraftReplyButton";
 import { NexusAiSuggestion } from "@/components/nexus-ui/ai/NexusAi";
 import { EmojiButton } from "@/components/inbox/composer/EmojiButton";
@@ -28,6 +28,26 @@ import { useUploadMedia } from "@/hooks/inbox/useUploadMedia";
 import { imagemDoClipboard } from "@/lib/inbox/clipboard-image";
 import { interpolateTemplate } from "@/lib/inbox/template-vars";
 import { cn } from "@/lib/utils";
+
+// P2: o gravador (MediaRecorder + upload + envio) sai do first load da inbox;
+// o botão de microfone estático só carrega o chunk quando o usuário aciona.
+const AudioRecorderLazy = dynamic(
+  () => import("@/components/inbox/composer/AudioRecorder").then((m) => m.AudioRecorder),
+  {
+    ssr: false,
+    loading: () => (
+      <Button
+        type="button"
+        size="icon"
+        className="h-10 w-10 shrink-0 lg:h-10 lg:w-10"
+        aria-label="Gravar áudio"
+        disabled
+      >
+        <Microphone size={16} weight="fill" aria-hidden />
+      </Button>
+    ),
+  },
+);
 
 export interface ComposerHandle {
   focus: () => void;
@@ -82,10 +102,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [audioSolicitado, setAudioSolicitado] = useState(false);
   // Sugestão da IA aguardando decisão explícita: nunca entra no campo sozinha
   // (o botão gerava e aplicava direto). Aprovar preenche para editar/enviar;
   // descartar some sem tocar no que já foi digitado.
   const [sugestao, setSugestao] = useState<string | null>(null);
+  // Sair do estado "sem texto" (digitar ou trocar para nota) descarta o pedido
+  // de áudio; ao voltar a ficar vazio o botão estático volta, sem auto-gravar.
+  useEffect(() => {
+    if (text.trim() || mode === "note") {
+      setAudioSolicitado(false);
+    }
+  }, [text, mode]);
   // Sugestão vale para UMA conversa: trocar de conversa com ela aberta
   // responderia a pessoa errada com o contexto da anterior.
   useEffect(() => {
@@ -428,7 +456,25 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               <PaperPlaneTilt size={16} weight="fill" aria-hidden />
             </Button>
           ) : (
-            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} />
+            audioSolicitado ? (
+              <AudioRecorderLazy
+                conversationId={conversationId}
+                disabled={respostaBarrada}
+                autoStart
+                onClose={() => setAudioSolicitado(false)}
+              />
+            ) : (
+              <Button
+                type="button"
+                size="icon"
+                className="h-10 w-10 shrink-0 lg:h-10 lg:w-10"
+                aria-label={t("Gravar áudio")}
+                onClick={() => setAudioSolicitado(true)}
+                disabled={respostaBarrada}
+              >
+                <Microphone size={16} weight="fill" aria-hidden />
+              </Button>
+            )
           )}
         </div>
       </div>
