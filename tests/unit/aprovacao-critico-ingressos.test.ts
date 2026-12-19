@@ -10,7 +10,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const auditMock = vi.hoisted(() => vi.fn(async () => undefined));
+const auditMock = vi.hoisted(() =>
+  vi.fn(async (_evento: Record<string, unknown>) => undefined),
+);
 const getToolByNameMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/audit", () => ({ audit: auditMock }));

@@ -36,6 +36,7 @@ function summarizeResult(result: unknown): string | undefined {
 }
 
 export interface ResultadoToolMcp {
+  [key: string]: unknown;
   content: Array<{ type: "text"; text: string }>;
   structuredContent?: Record<string, unknown>;
   isError?: boolean;

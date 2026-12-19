@@ -14,12 +14,18 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+type EventoDeAuditoria = {
+  action: string;
+  metadata: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
-  audit: vi.fn(async () => undefined),
+  audit: vi.fn(async (_evento: EventoDeAuditoria) => undefined),
   createAdminClient: vi.fn(),
   getToolByName: vi.fn(),
-  handler: vi.fn(),
+  handler: vi.fn(async (_args: Record<string, unknown>, _ctx: Record<string, unknown>) => ({})),
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));

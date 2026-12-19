@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const auditMock = vi.hoisted(() => vi.fn(async () => undefined));
+const auditMock = vi.hoisted(() =>
+  vi.fn(async (_evento: Record<string, unknown>) => undefined),
+);
 vi.mock("@/lib/audit", () => ({ audit: auditMock }));
 
 import { criarPedidoDeAprovacao } from "./fila";
