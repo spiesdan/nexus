@@ -461,6 +461,14 @@ const schema = z.object({
    */
   JOB_QUEUE_RETENTION_DAYS: z.string().optional().default(""),
   AUDIT_LOG_RETENTION_DAYS: z.string().optional().default(""),
+  /**
+   * Retenção da telemetria de IA (knowledge_searches/flywheel_*) e da linha
+   * resumida de agent_step_approvals. z.string() pelo mesmo motivo das demais:
+   * `interpretarRetencao` em lib/retencao/politica.ts resolve lixo para o lado
+   * seguro com aviso, sem derrubar o boot.
+   */
+  AI_TELEMETRY_RETENTION_DAYS: z.string().optional().default(""),
+  AGENT_APPROVALS_RETENTION_DAYS: z.string().optional().default(""),
 
   /**
    * Kill switch da INSTALAÇÃO para o Nexus Sentinel (0313). `false` desliga

@@ -118,6 +118,11 @@ Ambas são opcionais e vivem no `.env`; os defaults funcionam sem editar nada.
 |---|---|---|
 | `JOB_QUEUE_RETENTION_DAYS` | `90` | Idade a partir da qual um job **terminal** (`done`/`failed`/`dead`) é apagado. Piso de **7** dias. |
 | `AUDIT_LOG_RETENTION_DAYS` | `1825` (5 anos) | Idade a partir da qual uma linha de auditoria é expurgada. Piso de **90** dias. |
+| `AI_TELEMETRY_RETENTION_DAYS` | `180` | Idade de `knowledge_searches`, `flywheel_judge_verdicts` e `flywheel_distiller_proposals` para poda em lotes. Piso de **30** dias. |
+| `AGENT_APPROVALS_RETENTION_DAYS` | `30` | Dias de linha resumida de `agent_step_approvals` (pendentes expiram em 24h e têm `args` apagados). Piso de **30** dias. |
+
+Política completa de dono, leitura, lugar, prazo e exclusão dos derivados de IA e logs:
+`docs/architecture/retencao-pii-ia.md`.
 
 O que a poda da fila **nunca** toca: job `pending` (trabalho que ainda vai sair)
 e `running` (com um worker agora), qualquer que seja a idade; e job `dead` cujo
