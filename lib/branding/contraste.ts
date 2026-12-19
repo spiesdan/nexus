@@ -836,14 +836,53 @@ function derivarTema(tema: TemaDaRegua, rampa: Rampa): { tokens: TokensDoTema; m
  * cliente vai para `--color-brand` (logo, selo, cabeçalho de e-mail), e a função devolve
  * o motivo — o cliente precisa saber por que a cor dele não pintou o botão.
  */
+/**
+ * Onde a cor DA MARCA pousa na própria rampa (`rampaDeSemente`, ancorada no
+ * grau 600): accent no 600 no claro e no 400 no escuro; hover um degrau mais
+ * escuro no claro (700) e um mais claro no escuro (300). Isso é independente
+ * do accent PADRÃO do produto: desde 19/12/2026 o tema sem marca pinta o
+ * primary neutro do shadcn (grau 900 no claro, 200 no escuro), mas a marca do
+ * cliente continua entrando no degrau 600/400 dela, como sempre entrou.
+ */
+export const INDICES_DA_MARCA = {
+  claro: { accent: 6, hover: 7 },
+  escuro: { accent: 4, hover: 3 },
+} as const;
+
 export function derivarMarca(semente: string, regua: Regua): Marca {
   const marca = normalizarHex(semente);
   const { C } = hexParaOklch(marca);
   const acromatica = C < LIMIAR_ACROMATICO;
   const rampa = acromatica ? regua.rampaDoProduto : rampaDeSemente(marca);
 
-  const claro = derivarTema(regua.claro, rampa);
-  const escuro = derivarTema(regua.escuro, rampa);
+  // Marca cromática ancora a própria cor em 600/400. Marca acromática não pinta
+  // accent: permanece o primary padrão do produto (900/200 no shadcn neutral).
+  const comIndicesDaMarca = (tema: TemaDaRegua, idx: { accent: number; hover: number }): TemaDaRegua => {
+    const grau = (indice: number): Fonte => ({ tipo: "grau", indice, alfa: 1 });
+    const accent = grau(idx.accent);
+    const papeis = tema.papeis.map((papel): Papel => {
+      if (papel.token === "--color-accent") return { ...papel, fonte: accent };
+      if (papel.token === "--color-accent-hover") return { ...papel, fonte: grau(idx.hover) };
+      if (papel.token === "--color-accent-fg") {
+        return { ...papel, tipo: "texto", fonte: { tipo: "frenteCalculada", sobre: accent }, contra: [accent] };
+      }
+      // `--color-accent-ink` não é emitido pelo CSS da marca: continua lendo o
+      // grau que o globals.css declara (900 no claro, 200 no escuro), então o
+      // papel mantém o índice original. O soft/idem, e selection/anéis idem.
+      return papel;
+    });
+    return { ...tema, papeis, indices: { ...tema.indices, accent: idx.accent, hover: idx.hover } };
+  };
+  const reguaDaMarca: Regua = acromatica
+    ? regua
+    : {
+        ...regua,
+        claro: comIndicesDaMarca(regua.claro, INDICES_DA_MARCA.claro),
+        escuro: comIndicesDaMarca(regua.escuro, INDICES_DA_MARCA.escuro),
+      };
+
+  const claro = derivarTema(reguaDaMarca.claro, rampa);
+  const escuro = derivarTema(reguaDaMarca.escuro, rampa);
   const motivos: Motivo[] = [...claro.motivos, ...escuro.motivos];
 
   if (acromatica) {

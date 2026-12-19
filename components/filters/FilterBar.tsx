@@ -247,7 +247,7 @@ export function FilterMultiSelect({
             aria-expanded={aberto}
             aria-haspopup="listbox"
             data-testid={dataTestId}
-            className="h-11 w-full justify-between gap-2 rounded-lg border-border-control bg-bg px-3 text-left text-sm font-normal tracking-normal hover:border-accent-600 hover:text-text lg:h-9"
+            className="h-11 w-full justify-between gap-2 rounded-lg border-border-control bg-bg px-3 text-left text-sm font-normal tracking-normal hover:border-accent-ink hover:text-text lg:h-9"
           >
             <span className={`truncate ${values.length === 0 ? "text-muted-foreground" : ""}`}>
               {resumo}

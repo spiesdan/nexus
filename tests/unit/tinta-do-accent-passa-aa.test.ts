@@ -157,31 +157,32 @@ describe("a tinta do accent passa AA nos dois temas", () => {
     }
   });
 
-  it("a tinta e o preenchimento são tokens DIFERENTES — é o que separa os papéis", () => {
-    // Se alguém "simplificar" apontando os dois para o mesmo token, o teste de
-    // contraste acima reprova no claro (é exatamente o defeito original). Esta
-    // asserção diz POR QUE a duplicação existe, para o próximo leitor não a
-    // desfazer achando que é redundância.
-    const tinta = MAPAS.claro.get("--color-accent-ink");
-    const fill = MAPAS.claro.get("--color-accent");
-    expect(tinta).not.toBe(fill);
+  it("a tinta e o preenchimento continuam tokens separados (mesmo hex no shadcn neutral)", () => {
+    // Com o primary neutro do shadcn os dois valem #171717 no claro e #e5e5e5 no
+    // escuro, mas continuam tokens distintos: a marca do cliente desloca a rampa
+    // e cada papel segue o seu grau (900/200 na tinta).
+    expect(MAPAS.claro.get("--color-accent-ink")).toBe("var(--color-accent-900)");
+    expect(MAPAS.claro.get("--color-accent")).toBe("var(--color-accent-900)");
+    expect(MAPAS.escuro.get("--color-accent-ink")).toBe("var(--color-accent-200)");
+    expect(MAPAS.escuro.get("--color-accent")).toBe("var(--color-accent-200)");
   });
 });
 
 describe("o primeiro plano do destrutivo passa AA nos dois temas", () => {
-  it.each(["claro", "escuro"] as const)("%s: --destructive-foreground sobre --color-error", (tema) => {
-    // `--destructive` é alias de `--color-error` no produto.
-    const fg = cor("--color-destructive-foreground", tema);
-    expect(fg, `--color-destructive-foreground não resolve no tema ${tema}`).not.toBeNull();
+  it.each(["claro", "escuro"] as const)("%s: --color-destructive-fg sobre --color-destructive", (tema) => {
+    // shadcn neutral: destructive #e7000b (claro) / #ff6467 (escuro); o texto
+    // acompanha --color-destructive-fg (#fafafa / #171717).
+    const fg = cor("--color-destructive-fg", tema);
+    expect(fg, `--color-destructive-fg não resolve no tema ${tema}`).not.toBeNull();
 
-    const bg = cor("--color-error", tema) ?? cor("--destructive", tema);
+    const bg = cor("--color-destructive", tema);
     expect(bg).not.toBeNull();
 
     const r = razao(fg!, bg!);
     expect(
       r,
       `texto do destrutivo no tema ${tema} = ${r.toFixed(2)}:1 (piso ${MINIMO_AA}); ` +
-        "branco fixo reprovava no escuro",
+        "texto claro fixo reprovava no escuro",
     ).toBeGreaterThanOrEqual(MINIMO_AA);
   });
 });

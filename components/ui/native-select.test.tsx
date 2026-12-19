@@ -20,7 +20,7 @@ describe("NativeSelect (F1 / D1-08)", () => {
     expect(select.className).toContain("rounded-lg");
     expect(select.className).toContain("h-11");
     expect(select.className).toContain("lg:h-10");
-    expect(select.className).toContain("hover:border-accent-600");
+    expect(select.className).toContain("hover:border-accent-ink");
     expect(select.className).toContain("focus-visible:ring-2");
     expect(select.className).toContain("aria-[invalid=true]:border-error");
     expect(select.className).not.toMatch(/(?:^|\s)border-border(?:\s|$)/);

@@ -71,7 +71,7 @@ describe("Button (F1) — alvo, raio, loading e variantes", () => {
     expect(primaria.className).toContain("bg-accent");
     expect(primaria.className).toContain("text-accent-foreground");
     const destrutiva = screen.getByRole("button", { name: "Destrutiva" });
-    expect(destrutiva.className).toContain("bg-error");
+    expect(destrutiva.className).toContain("bg-destructive");
     expect(destrutiva.className).toContain("text-destructive-foreground");
   });
 });

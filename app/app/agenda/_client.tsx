@@ -388,7 +388,7 @@ export function AgendaClient({
                 onClick={() => setVisao(v.id)}
                 className={cn(
                   "rounded-sm px-2.5 py-1 text-xs transition-colors duration-fast ease-out",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600",
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   visao === v.id
                     ? "text-accent-fg bg-accent font-semibold"
                     : "text-text-muted hover:bg-surface-elevated hover:text-text",
@@ -607,7 +607,7 @@ export function AgendaClient({
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               rows={3}
-              className="w-full rounded-lg border border-border-control bg-surface p-2 text-sm outline-hidden focus-visible:border-accent-ink focus-visible:ring-2 focus-visible:ring-accent-soft"
+              className="w-full rounded-lg border border-border-control bg-surface p-2 text-sm outline-hidden focus-visible:border-accent-ink focus-visible:ring-2 focus-visible:ring-ring"
               placeholder={t("O paciente pediu para remarcar por telefone")}
             />
             <div className="flex justify-end gap-2">

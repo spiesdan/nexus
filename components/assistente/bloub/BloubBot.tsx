@@ -292,7 +292,7 @@ export function BloubBot({
   );
 }
 
-const CORES_PADRAO = { paper: "#f6f7f9", ink: "#181925" };
+const CORES_PADRAO = { paper: "#ffffff", ink: "#0a0a0a" };
 let coresCache: { paper: string; ink: string } | null = null;
 
 /**

@@ -7,7 +7,6 @@ import {
   LIMIAR_ACROMATICO,
   PISOS,
   PISO_DE_CROMA,
-  PISO_DE_SEPARACAO_DO_NEUTRO,
   PISO_DE_SEPARACAO_SIMULADA,
   ROTACAO_MAXIMA,
   deltaESimulado,
@@ -58,9 +57,11 @@ const FIXTURE = [
 describe("extrairRegua — os pares saem do globals.css, nunca de lista à mão", () => {
   it("acha os dois temas, a rampa do produto e os neutros", () => {
     expect(REGUA.rampaDoProduto).toHaveLength(11);
-    expect(REGUA.rampaDoProduto[6]).toBe("#7e77f0");
+    // Paleta padrão shadcn/ui neutral (19/12/2026): a rampa do produto é a neutral.
+    expect(REGUA.rampaDoProduto[6]).toBe("#525252");
+    expect(REGUA.rampaDoProduto[9]).toBe("#171717");
     expect(REGUA.claro.neutros).toHaveLength(11);
-    expect(REGUA.escuro.neutros[9]).toBe("#151515");
+    expect(REGUA.escuro.neutros[9]).toBe("#171717");
     expect(REGUA.claro.base.map((b) => b.chave)).toEqual([
       "--color-bg",
       "--color-surface",
@@ -68,30 +69,24 @@ describe("extrairRegua — os pares saem do globals.css, nunca de lista à mão"
     ]);
   });
 
-  it("alcança o anel de foco, que mora em @layer base e uma lista à mão perderia", () => {
-    // ESTE é o par do relato: `accent-600` contra bg dá 3,63. Na Sage o anel saía
-    // do 500 (3,79) e o relato era sobre ele; na rampa violeta o 500 dá 2,3 e
-    // reprova o piso, então anel E `--ring` saem do 600 (ver globals.css). Uma
-    // régua que só olhasse o stop da semente continuaria medindo o par certo —
-    // desde que alguém atualize este índice quando o CSS mudar, que é o que este
-    // `toMatchObject` cobra.
-    const foco = REGUA.claro.papeis.find((p) => p.token.includes(":focus-visible"));
-    expect(foco, "o anel de foco sumiu da régua").toBeDefined();
-    expect(foco?.tipo).toBe("componente");
-    expect(foco?.fonte).toMatchObject({ tipo: "grau", indice: 6 });
-
-    const focoEscuro = REGUA.escuro.papeis.find((p) => p.token.includes(":focus-visible"));
-    expect(focoEscuro?.fonte).toMatchObject({ tipo: "grau", indice: 4 });
+  it("o anel de foco é o neutro fixo #737373, fora da rampa da marca", () => {
+    // Direção shadcn (19/12/2026): foco e borda de campo usam --color-border-control
+    // (#737373) nos dois temas; não é mais um grau da rampa accent. A régua não o
+    // lista mais como papel de grau; quem cobra o 3:1 é borda-de-campo-passa-3-para-1.
+    expect(REGUA.claro.papeis.find((p) => p.token.includes(":focus-visible"))).toBeUndefined();
+    expect(REGUA.escuro.papeis.find((p) => p.token.includes(":focus-visible"))).toBeUndefined();
+    expect(CSS).toMatch(/:focus-visible\s*\{\s*outline:\s*2px solid var\(--color-border-control\)/);
+    expect(CSS).toMatch(/--ring:\s*var\(--color-border-control\)/);
   });
 
   it("classifica -fg como texto e -soft como superfície", () => {
     const fg = REGUA.claro.papeis.find((p) => p.token === "--color-accent-fg");
     expect(fg?.tipo).toBe("texto");
     expect(REGUA.claro.tingidas.map((t) => t.chave)).toEqual(["--color-accent-soft"]);
-    // No escuro o token é o literal `rgba(130,160,119,0.16)` — verde Sage cru, sem
-    // referência à rampa. É por isso que ele precisa ser REANCORADO na derivação.
-    expect(REGUA.escuro.indices.soft).toBeNull();
-    expect(REGUA.escuro.alfaDoSoft).toBeCloseTo(0.16, 6);
+    // No escuro o soft também é um grau da rampa (accent-800, #262626), opaco:
+    // o tema neutral do shadcn não usa mais lavagem lavanda translúcida.
+    expect(REGUA.escuro.indices.soft).toBe(8);
+    expect(REGUA.escuro.alfaDoSoft).toBe(1);
   });
 
   it("enumera o conjunto esperado de papéis e pares (guarda de vacuidade)", () => {
@@ -103,19 +98,16 @@ describe("extrairRegua — os pares saem do globals.css, nunca de lista à mão"
       "--color-accent-fg",
       "--color-accent-hover",
       "--color-accent-ink",
-      "--ring",
       "::selection/color",
-      ":focus-visible/outline",
     ]);
-    expect(REGUA.escuro.papeis).toHaveLength(7);
+    expect(REGUA.escuro.papeis).toHaveLength(5);
 
+    // 4 superfícies nos dois temas: bg, surface, surface-elevated e o soft opaco.
     expect(superficiesDoTema(REGUA.claro, REGUA.rampaDoProduto, 0)).toHaveLength(4);
-    // 6 no escuro e não 4: o `-soft` translúcido compõe sobre CADA base, e as três
-    // razões diferem (4,99 · 4,59 · 4,02). Medir uma só escolheria a mais folgada.
-    expect(superficiesDoTema(REGUA.escuro, REGUA.rampaDoProduto, 0)).toHaveLength(6);
+    expect(superficiesDoTema(REGUA.escuro, REGUA.rampaDoProduto, 0)).toHaveLength(4);
 
-    expect(medirPares(REGUA.claro, REGUA.rampaDoProduto, 0)).toHaveLength(22);
-    expect(medirPares(REGUA.escuro, REGUA.rampaDoProduto, 0)).toHaveLength(32);
+    expect(medirPares(REGUA.claro, REGUA.rampaDoProduto, 0)).toHaveLength(14);
+    expect(medirPares(REGUA.escuro, REGUA.rampaDoProduto, 0)).toHaveLength(14);
   });
 
   it("reproduz as razões medidas à mão no design system", () => {
@@ -123,12 +115,13 @@ describe("extrairRegua — os pares saem do globals.css, nunca de lista à mão"
     const razao = (papel: string, superficie: string) =>
       pares.find((p) => p.papel === papel && p.superficie === superficie)?.razao ?? 0;
 
-    // Medidos sobre o canvas cinza-frio (#f6f7f9) — o antigo branco dava 3,63;
-    // o foco continua folgado acima do piso 3,0 e o `outline` × elevated (3,48)
-    // não mudou, porque o `--color-surface-elevated` continua #fafafa.
-    expect(razao("--color-accent", "--color-bg")).toBeCloseTo(3.387, 2);
-    expect(razao(":focus-visible/outline", "--color-bg")).toBeCloseTo(3.387, 2);
-    expect(razao(":focus-visible/outline", "--color-surface-elevated")).toBeCloseTo(3.48, 2);
+    // Paleta shadcn neutral: primary #171717 sobre branco = 17,93; o texto
+    // calculado do accent é branco puro sobre #171717 = 17,93 (o CSS padrão usa
+    // #fafafa = 17,18); sobre o soft #f5f5f5 o primary dá 16,44.
+    expect(razao("--color-accent", "--color-bg")).toBeCloseTo(17.93, 1);
+    const parFg = pares.find((p) => p.papel === "--color-accent-fg")?.razao ?? 0;
+    expect(parFg).toBeCloseTo(17.93, 1);
+    expect(razao("--color-accent", "--color-surface-elevated")).toBeCloseTo(16.44, 1);
   });
 
   it("a rampa do produto inteira, como está no CSS, cabe nos pisos", () => {
@@ -211,7 +204,7 @@ describe("derivarMarca — as 16 sementes adversariais", () => {
       for (const tema of [marca.claro, marca.escuro] as const) {
         // Guarda de vacuidade POR SEMENTE: um `pares: []` faria o filtro abaixo devolver
         // lista vazia e o teste passar sem ter medido nada.
-        expect(tema.pares.length, `${semente}: nenhum par medido`).toBeGreaterThanOrEqual(18);
+        expect(tema.pares.length, `${semente}: nenhum par medido`).toBeGreaterThanOrEqual(14);
         const reprovas = tema.pares.filter((p) => !p.passa);
         expect(
           reprovas,
@@ -231,7 +224,8 @@ describe("derivarMarca — as 16 sementes adversariais", () => {
         .map((t) => `${semente}/${t.deslocamento}`),
     );
     expect(deslocados.length).toBeGreaterThan(0);
-    expect(deslocados).toHaveLength(11);
+    // Paleta neutra (19/12): 10 combinações semente×tema andam (era 11).
+    expect(deslocados).toHaveLength(10);
 
     // O amarelo é o caso que NÃO tem escapatória física: nenhum stop claro de amarelo
     // alcança 3:1 contra `#ffffff`. Se ele parar de andar, a caminhada quebrou.
@@ -300,13 +294,12 @@ describe("derivarMarca — as 16 sementes adversariais", () => {
     }
   });
 
-  it("--color-accent-soft do tema escuro é derivado, não o verde Sage cru", () => {
-    // O literal `rgba(130, 160, 119, 0.16)` sobreviveria intacto a qualquer override da
-    // rampa — seria um pedaço da NOSSA marca dentro da instalação do cliente.
+  it("--color-accent-soft do tema escuro é derivado da rampa da marca, não sobra do produto", () => {
+    // O token do tema escuro agora é um grau da rampa (accent-800), não um rgba fixo.
+    // Com marca azul, o soft emitido acompanha a rampa derivada em vez de ficar #262626.
     const azul = derivarMarca("#2563eb", REGUA);
-    expect(azul.escuro.accentSoft).toMatch(/^rgba\(\d+, \d+, \d+, 0\.16\)$/);
-    expect(azul.escuro.accentSoft).not.toContain("130, 160, 119");
-    // E o claro continua opaco, como o tema declara.
+    expect(azul.escuro.accentSoft).toMatch(/^#[0-9a-f]{6}$/);
+    expect(azul.escuro.accentSoft).not.toBe("#262626");
     expect(azul.claro.accentSoft).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
@@ -404,30 +397,21 @@ describe("marca acromática — o accent do produto permanece", () => {
     }
   });
 
-  it("o accent que permanece é cromático e separável do neutro do mesmo grau", () => {
+  it("o accent que permanece é o primary neutro do shadcn, e a marca cinza não o tinge", () => {
     const marca = derivarMarca("#808080", REGUA);
     for (const [tema, regua] of [
       [marca.claro, REGUA.claro],
       [marca.escuro, REGUA.escuro],
     ] as const) {
-      expect(hexParaOklch(tema.accent).C).toBeGreaterThanOrEqual(PISO_DE_CROMA);
-      expect(
-        separacaoDoNeutro(regua, tema.grauDoAccent, tema.accent),
-      ).toBeGreaterThanOrEqual(PISO_DE_SEPARACAO_DO_NEUTRO);
+      // A paleta padrão agora é neutra (shadcn neutral): #171717 no claro e
+      // #e5e5e5 no escuro. A marca acromática continua sem pintar o accent;
+      // o cinza do cliente só aparece em --color-brand.
+      expect(hexParaOklch(tema.accent).C).toBeLessThan(LIMIAR_ACROMATICO);
+      expect(tema.accent).toBe(regua.base.find((b) => b.chave === "--color-bg")!.hex === "#ffffff" ? "#171717" : "#e5e5e5");
+      expect(separacaoDoNeutro(regua, tema.grauDoAccent, tema.accent)).toBeCloseTo(0, 6);
     }
-    // Os números exatos, fixados: 0,2631 no claro e 0,3114 no escuro (accent do
-    // produto × neutro do mesmo grau). Na Sage eram 0,0681 e 0,1994 — o accent
-    // quase-cinza colava no neutro, e foi isso que mostrou por que o piso do
-    // briefing (0,08) não podia ser aceito sem medir. Com neutros cinza de
-    // verdade e accent violeta, a separação folga (≥ piso 0,05 com margem) e o
-    // <0,08 da era Sage deixa de valer: era diagnóstico, não invariante.
-    expect(separacaoDoNeutro(REGUA.claro, marca.claro.grauDoAccent, marca.claro.accent)).toBeCloseTo(0.2631, 4);
-    expect(separacaoDoNeutro(REGUA.escuro, marca.escuro.grauDoAccent, marca.escuro.accent)).toBeCloseTo(0.3033, 4);
-
-    // Controle negativo: um accent cinza reprovaria as duas guardas. Sem esta linha, os
-    // pisos acima poderiam ser satisfeitos por qualquer coisa.
-    expect(hexParaOklch("#5d594f").C).toBeLessThan(PISO_DE_CROMA);
-    expect(deltaEOklab("#5d594f", "#5d594f")).toBe(0);
+    expect(marca.claro.accent).not.toBe("#808080");
+    expect(marca.escuro.accent).not.toBe("#808080");
   });
 
   it("navy NÃO é acromática — o gatilho não decide no quarto decimal", () => {

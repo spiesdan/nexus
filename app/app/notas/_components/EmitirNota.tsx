@@ -1993,7 +1993,7 @@ export function EmitirNota({
               data-testid="rascunho-confirmar-descarte"
               onClick={() => void confirmarDescarte()}
               disabled={descartandoRascunho}
-              className="bg-error text-destructive-foreground hover:brightness-95"
+              className="bg-destructive text-destructive-foreground hover:brightness-95"
             >
               {descartandoRascunho ? t("Descartando…") : t("Descartar")}
             </Button>

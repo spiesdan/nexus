@@ -24,10 +24,10 @@ divergência fica escrita aqui com o número que a decidiu:
 
 | Referência | Produto | Por quê |
 |---|---|---|
-| Lavanda `#918df6` no botão principal | **`--color-lavender` = `#918df6`** (papel decorativo: ícone, tag) e **`--color-accent` = `#7e77f0`** no claro / **`#a4a5ff`** no escuro (grau 600 e 400 da rampa, papel funcional) | `#918df6` dá **2,86:1** contra o branco e reprova o piso de componente (3:1). O grau 600 dá 3,63:1 e o texto sobre ele é Carbon (4,80:1); branco sobre o 600 daria 4,0:1 e reprovaria o piso de texto. No escuro o accent sobe para o 400, que é o degrau legível sobre `#151515` |
+| Lavanda `#918df6` no botão principal | **Paleta shadcn/ui neutral** (direção do dono, 19/12/2026): `--color-accent` = **`#171717`** no claro / **`#e5e5e5`** no escuro (grau 900 / 200 da rampa neutral); texto do botão `#fafafa` / `#171717` | O tema padrão do shadcn/ui não tem matiz; o contraste vem de preto/branco e cinzas. `accent-fg/accent` mede **17,18:1** no claro e **14,23:1** no escuro. A marca do cliente continua sobrescrevendo a rampa accent em runtime |
 | OpenRunde | **Inter** (`next/font`, `--font-inter`) | OpenRunde não existe no Google Fonts; Inter é a primeira alternativa listada pela própria referência |
 | Raios 6/10/14 (prompt AAA) | **4/8/12/16/24/pill** | escala do produto, aplicada em todo componente; trocá-la muda todo canto de uma vez — decisão do dono, registrada em `docs/auditoria/11-auditoria-visual.md` §3 |
-| Hairline `#e8e8e8` em tudo | **duas bordas**: divisória `--color-border` = `#e7e9ee` (1,21:1) e **campo** `--color-border-control` = `#848c98` no claro / `#747a82` no escuro (3,39 / 3,93:1) | WCAG 2.2 AA 1.4.11 pede 3:1 para a borda que IDENTIFICA o controle — a divisória não identifica nada. Continua **1px**: o "hairline" é a espessura, não a invisibilidade |
+| Hairline `#e8e8e8` em tudo | **duas bordas**: divisória `--color-border` = `#e5e5e5` no claro / `rgba(255,255,255,.10)` no escuro (1,26 / 1,32:1) e **campo** `--color-border-control` = `#737373` nos dois temas (4,74 / 3,78:1 sobre `surface`) | WCAG 2.2 AA 1.4.11 pede 3:1 para o que IDENTIFICA o controle — a divisória não identifica nada. O `input` bruto do shadcn dá 1,26 (claro) e ~1,47 (escuro), e o `ring` claro `#a1a1a1` 2,58: por isso campo e foco usam `#737373`. Continua **1px** |
 
 **Ordem de autoridade:** regra de negócio escrita/Produto > `app/globals.css` + testes de token/marca > este documento > `docs/design-system/` (histórico imutável; não recebe nova versão) > `app/design/lib/tokens.ts` (maquete histórica; não importar em código novo). Onde este manual divergir de `docs/design-system/`, vale este documento + CSS.
 
@@ -55,29 +55,31 @@ Princípios, em ordem de desempate:
 
 ## 2. Fundações
 
-### 2.1 Papéis de cor — `[HOJE]` aliases F0, zero mudança pintada
+### 2.1 Papéis de cor — `[HOJE]` paleta shadcn/ui neutral (light/dark), direção de 19/12/2026
 
-Aliases declarados em `app/globals.css` em `:root`, `[data-theme="light"]` e `[data-theme="dark"]`, cada um apontando para token já pintado (`var(--color-*)`). Nenhum hex novo, nenhum componente/tela usando alias novo em F0. Teste: `tests/unit/design-tokens-papeis.test.ts` (valores, cascata de `var()`, contraste e hex canônico preservado).
+Aliases declarados em `app/globals.css` em `:root`, `[data-theme="light"]` e `[data-theme="dark"]`. Os valores canônicos seguem o tema padrão **neutral** do shadcn/ui (fonte `https://ui.shadcn.com/docs/theming`, OKLCH oficial convertido para sRGB/hex); onde o valor bruto fica abaixo do piso AA do Nexus, o mesmo degrau neutro é ajustado e registrado. O white-label do banco continua sobrescrevendo a rampa accent em runtime. Teste: `tests/unit/design-tokens-papeis.test.ts` (valores, cascata de `var()`, contraste).
 
 | Papel `[HOJE]` | Alias para | Claro / escuro | Uso e piso |
 |---|---|---|---|
-| `--surface-0` | `--color-bg` | `#f6f7f9` / `#151515` | canvas |
-| `--surface-1` | `--color-surface` | `#ffffff` / `#1c1c1c` | cartão, tabela, painel |
-| `--surface-2` | `--color-surface-elevated` | `#fafafa` / `#262626` | poço, toolbar, somente leitura |
-| `--ink` | `--color-text` | `#181925` / `#f4f4f4` | texto principal — 17,43 / 15,49 sobre `surface-1` (o canal RGB do `uimaxxing.css` é `--raise-tint`) |
-| `--ink-muted` | `--color-text-muted` | `#666666` / `#909090` | secundário — 5,74 / 5,34 (AA; não AAA) |
-| `--ink-subtle` | `--color-text-subtle` | `#6f6f6f` / `#8d8d8d` | legenda/ajuda — 5,02 / 5,13 (AA; não AAA) |
-| `--line-hairline` | `--color-border` | `#e7e9ee` / `#313131` | divisor — 1,21 / 1,31; **nunca** borda de campo |
-| `--line-strong` | `--color-border-strong` | `#d6dae2` / `#424242` | contorno de ênfase/hover |
-| `--line-control` | `--color-border-control` | `#848c98` / `#747a82` | borda de campo — 3,39 / 3,93 contra `surface-1`; 3,17 / 4,22 contra `bg` (par real do `Input`) |
-| `--accent` | `--color-accent` | `#7e77f0` / `#a4a5ff` | preenchimento de ação primária |
-| `--accent-fg` | `--color-accent-fg` | `#181925` / `#151515` | sobre `--accent`: **4,80:1 claro (AA; não AAA)** / **8,18:1 escuro** |
-| `--accent-hover` | `--color-accent-hover` | `#625db8` / `#bcbeff` | um degrau da rampa |
-| `--accent-ink` | `--color-accent-ink` | `#625db8` / `#a4a5ff` | texto/ícone de marca — 5,56 / 7,63 contra `surface-1` |
-| `--accent-soft` | `--color-accent-soft` | `#e9eaff` / `rgba(164,165,255,.16)` | fundo de seleção/realce; no escuro compõe `#323240` sobre `surface-1` |
-| `--status-{success,warning,error,info}-bg` e `-fg` | `--color-…-bg` / `-fg` | fg/bg: 5,66 / 5,25 / 6,50 / 6,11 (claro); 6,13 / 6,21 / 5,32 / 6,42 (escuro) | **sempre `-fg` sobre `-bg` + ícone + palavra**; token-base (`--color-success` etc.) nunca vira texto sobre lavagem |
+| `--surface-0` | `--color-bg` | `#ffffff` / `#0a0a0a` | canvas |
+| `--surface-1` | `--color-surface` | `#ffffff` / `#171717` | cartão, tabela, painel |
+| `--surface-2` | `--color-surface-elevated` | `#f5f5f5` / `#262626` | poço, toolbar, somente leitura |
+| `--ink` | `--color-text` | `#0a0a0a` / `#fafafa` | texto principal — 19,79 / 17,18 sobre `surface-1` (o canal RGB do `uimaxxing.css` é `--raise-tint`) |
+| `--ink-muted` | `--color-text-muted` | `#525252` / `#a1a1a1` | secundário — 7,81 / 6,94 sobre `surface-1`; 7,17 / 5,86 sobre `surface-2` (o `#737373` bruto do shadcn claro dá 4,35 sobre `#f5f5f5`; por isso o papel usa neutral-600 no claro) |
+| `--ink-subtle` | `--color-text-subtle` | `#525252` / `#a1a1a1` | legenda/ajuda — mesmo par do muted; deixou de ser um terceiro tom |
+| `--line-hairline` | `--color-border` | `#e5e5e5` / `rgba(255,255,255,.10)` | divisor — 1,26 / 1,32; **nunca** borda de campo |
+| `--line-strong` | `--color-border-strong` | `#d4d4d4` / `rgba(255,255,255,.20)` | contorno de ênfase/hover |
+| `--line-control` | `--color-border-control` | `#737373` / `#737373` | borda de campo e anel de foco — 4,74 / 3,78 contra `surface-1`; 4,74 / 4,18 contra `bg`; 4,35 / 3,19 contra `surface-2` |
+| `--accent` | `--color-accent` | `#171717` / `#e5e5e5` | preenchimento de ação primária (primary do shadcn neutral; grau 900 / 200 da rampa) |
+| `--accent-fg` | `--color-accent-fg` | `#fafafa` / `#171717` | sobre `--accent`: **17,18:1 claro** / **14,23:1 escuro** |
+| `--accent-hover` | `--color-accent-hover` | `#262626` / `#d4d4d4` | um degrau da rampa |
+| `--accent-ink` | `--color-accent-ink` | `#171717` / `#e5e5e5` | texto/ícone de marca — 17,93 / 14,23 contra `surface-1` |
+| `--accent-soft` | `--color-accent-soft` | `#f5f5f5` / `#262626` | fundo de seleção/realce, opaco |
+| `--color-destructive` / `--color-destructive-fg` | `--destructive` / `--destructive-foreground` | `#e7000b` + `#fafafa` / `#ff6467` + `#171717` | ação destrutiva — **4,57:1** no claro e **6,21:1** no escuro (branco sobre `#ff6467` daria 2,89) |
+| `--color-chart-1..5` | séries de gráfico | `#f54900`, `#009689`, `#104e64`, `#ffb900`, `#fe9a00` / `#1447e6`, `#00bc7d`, `#fe9a00`, `#ad46ff`, `#ff2056` | séries de gráfico (ChartCard/ChartTable) |
+| `--status-{success,warning,error,info}-bg` e `-fg` | `--color-…-bg` / `-fg` | fg/bg: 5,66 / 5,24 / 6,50 / 6,12 (claro); 6,51 / 6,61 / 5,61 / 6,77 (escuro) | **sempre `-fg` sobre `-bg` + ícone + palavra**; o shadcn só define `destructive`, então os status mantêm os pares AA da D2 |
 
-**`[ALVO]` não existe como alias em F0:** `--surface-3` (sobreposição com sombra, nasce em F1+), `--focus-ring` (hoje o foco pintado é `--color-accent-600` no claro / `--color-accent-400` no escuro; o alvo 700 no claro entra na fase que mudar o anel, com captura), `--selected-bg`/`--selected-border` (sem papel equivalente pintado hoje), categoria (F1+/F6), modo leitura AAA (fora de F1; só com decisão do dono/Produto).
+**`[ALVO]` não existe como alias em F0:** `--surface-3` (sobreposição com sombra, nasce em F1+), `--focus-ring` (hoje o foco pintado já é o neutro `#737373` via `--color-border-control` e `--ring`; o alias só nasce quando a fase o aplicar), `--selected-bg`/`--selected-border` (sem papel equivalente pintado hoje), categoria (F1+/F6), modo leitura AAA (fora de F1; só com decisão do dono/Produto).
 
 ### 2.2 Tipografia `[HOJE]` + escala `[ALVO]`
 
@@ -182,7 +184,7 @@ Anatomia: eyebrow opcional (12 px, caixa alta, tracking +0,06em), H1 24 px/650, 
 
 - **Alvos:** 44×44 px abaixo de `lg`; mínimo 24×24 px no desktop; caixa visual pode ser menor que a área clicável via `label`/padding. F1 aplica nos primitivos e nas telas dos quick wins; o resto do produto entra nas famílias F2–F7 (remanescentes declarados na §10).
 - **Foco e teclado:** `:focus-visible` 2 px + folga, fallback `forced-colors`; ordem lógica; Radix prende foco em Dialog/Sheet/Select/Dropdown e devolve ao fechar; Esc fecha; setas em abas/menus; nenhum `outline-none` sem substituto.
-- **Contraste:** calculado pela fórmula WCAG 2.2 a partir dos hex de `app/globals.css`, não medido em pixel: `ink` 17,43/15,49; `ink-muted` 5,74/5,34; `ink-subtle` 5,02/5,13; `line-control` 3,39/3,93 (surface) e 3,17/4,22 (bg, par real do `Input`); `accent-fg/accent` **4,80:1 claro (AA; não AAA)** e **8,18:1 escuro**; status 5,25–6,50 / 5,32–6,42 (AA; não AAA). Estilos pontuais fora dos tokens e marca adversarial não foram medidos nesta rodada.
+- **Contraste:** calculado pela fórmula WCAG 2.2 a partir dos hex de `app/globals.css`, não medido em pixel: `ink` 19,79 / 17,18; `ink-muted` e `ink-subtle` 7,81 / 6,94 (surface), 7,17 / 5,86 (surface-2); `line-control` 4,74 / 3,78 (surface), 4,74 / 4,18 (bg), 4,35 / 3,19 (surface-2); `accent-fg/accent` **17,18:1 claro** e **14,23:1 escuro**; `destructive-fg/destructive` 4,57 / 6,21; status 5,24–6,50 / 5,61–6,77. Estilos pontuais fora dos tokens e marca adversarial não foram medidos nesta rodada.
 - **Formulários:** erro associado (`aria-describedby`/`aria-invalid`/`role=alert`), resumo no submit, foco no primeiro inválido; `autoComplete` e rótulo persistente; nunca placeholder como único rótulo. Cobertura P1: login e emissão fiscal; o restante do produto (P2) segue declarado como dívida.
 - **Dados e cor:** status sempre com ícone + palavra; gráficos com tabela/lista numérica equivalente; mapas com lista de paradas; categoria não depende só de cor.
 - **Movimento:** `prefers-reduced-motion: reduce` respeitado; sem animação ornamental.
@@ -217,6 +219,7 @@ Anatomia: eyebrow opcional (12 px, caixa alta, tracking +0,06em), H1 24 px/650, 
 | D9 | 18/12/2026 | **“Nexus Mesa” é nome de trabalho** da direção visual, não renomeação de produto | Dono | Não vai para tela/material externo sem decisão de marca |
 | F0-1 | 18/12/2026 | Aliases de papel só para valor já pintado (`--accent*`, `--surface-*`, `--ink*`, `--line-*`, `--status-*-fg/bg`); `--surface-3`/`--focus-ring`/`--selected-*` ficam fora de F0 | Design UX (Plano 02, direção Dr. Eggbot) | Reverter = remover blocos de papel; canônico intacto; zero diff visual. O canal RGB `--ink` do `app/uimaxxing.css` virou `--raise-tint` (mesmos valores) para não colidir com o papel `--ink` (achado QA) |
 | F1-1 | 18/12/2026 | F1 aplica nos primitivos: Button raio 8 e `loading`; Input/Select/NativeSelect `bg-bg`+`border-border-control`; Dialog/Sheet fechar 44/24 + “Fechar”; `Field` com erro programático e foco; `Checkbox` 44/24; `Tabs`/`SegmentedControl` ARIA e alvo 44; `EmptyState`/`ErrorState`/`ChartCard`/`ChartTable`/`PageHeader` | Design UX / Dr. Eggbot | Cada PR é revertível; telas fora dos quick wins seguem na família |
+| F0-2 | 19/12/2026 | **Paleta padrão shadcn/ui neutral** (light/dark) substitui a paleta lavanda da D2 §3.1; exceções AA: campo e foco `#737373` nos dois temas, texto secundário claro `#525252`, destrutivo escuro `#ff6467` com texto `#171717`; status success/warning/error/info mantêm os pares D2; white-label continua sobrescrevendo a rampa accent em runtime | Dono (direção) + Dr. Eggbot | Reverter = voltar os tokens de `app/globals.css` e a régua congelada; sem mudança de regra/schema/API |
 
 **Decisões ainda abertas:** tema padrão futuro (D3); alcance do modo leitura AAA (D7); edição em célula (D4); pagamento parcial na Títulos (D8); fonte canônica de “Recebido” (Títulos 0227 × Indicadores 0233/I-02); reservas/inventário/estoque mínimo (roadmap do dono); mobile como canal principal de Clientes/Financeiro; escopo da tela self-service (só horários já basta para fechar o beco atual). Nenhuma é implementada por suposição.
 

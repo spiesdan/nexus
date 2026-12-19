@@ -126,7 +126,7 @@ export function ChartCard({
             aria-expanded={mostrarTabela}
             aria-controls={idTabela}
             onClick={() => setMostrarTabela((v) => !v)}
-            className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-accent-ink underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-600 lg:min-h-8"
+            className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-accent-ink underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8"
           >
             {mostrarTabela ? "Ver gráfico" : "Ver tabela"}
           </button>
