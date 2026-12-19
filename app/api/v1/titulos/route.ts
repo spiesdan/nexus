@@ -51,7 +51,7 @@ export interface TitulosKpis {
   recebido_cents: number;
 }
 
-export interface TitulosMeta {
+export interface TitulosMeta extends Record<string, unknown> {
   total_pedidos: number;
   pedidos_carregados: number;
   truncado: boolean;
