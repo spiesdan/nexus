@@ -186,6 +186,7 @@ describe("PATCH /api/v1/settings/routing — manager/admin", () => {
       resourceId: ORG,
       requestId: expect.any(String),
       metadata: {
+        papel: role,
         routing: { mode: "round_robin", max_retries: 3, backoff_seconds: 30 },
       },
     });

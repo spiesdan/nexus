@@ -154,7 +154,11 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     resourceType: "organization",
     resourceId: activeOrg.orgId,
     requestId,
-    metadata: { routing, ...(visibility_mode !== undefined ? { visibility_mode } : {}) },
+    metadata: {
+      papel: activeOrg.role,
+      routing,
+      ...(visibility_mode !== undefined ? { visibility_mode } : {}),
+    },
   });
 
   return ok(

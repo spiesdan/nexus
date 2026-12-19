@@ -32,7 +32,6 @@ export function routingKillSwitchAtivo(
     ultimoInvalidoAvisado = bruto;
     logger.warn(
       "[routing-worker] ROUTING_AUTO_KILL_SWITCH inválido — mantendo o default NÃO acionado",
-      { valor_recebido: bruto.slice(0, 40) },
     );
   }
   return false;
