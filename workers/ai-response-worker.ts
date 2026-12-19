@@ -832,7 +832,7 @@ interface RetrieveInput {
  * o comportamento que este worker sempre teve — antes por acidente (a KB do
  * agente default), agora por escrito.
  */
-async function retrieveContext(input: RetrieveInput): Promise<RagHit[]> {
+export async function retrieveContext(input: RetrieveInput): Promise<RagHit[]> {
   const admin = createAdminClient();
 
   const { data: fontesRows } = await admin

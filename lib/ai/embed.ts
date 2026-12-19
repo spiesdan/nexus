@@ -13,6 +13,10 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { embed } from "ai";
 
 import {
+  PiiResidualNoEmbeddingError,
+  redigirTextoParaEmbedding,
+} from "@/lib/ai/anonymize/embedding";
+import {
   DIMENSOES_DO_EMBEDDING,
   MODELO_DE_EMBEDDING,
   resolverChaveDeEmbedding,
@@ -20,6 +24,7 @@ import {
   type PontoDeEmbedding,
 } from "@/lib/ai/embeddings/chave";
 import { gatewayHeaders, type ModelId } from "@/lib/ai/gateway";
+import { logger } from "@/lib/logger";
 
 export interface EmbedOptions {
   organizationId: string;
@@ -43,6 +48,8 @@ export interface EmbedResult {
   model: string;
 }
 
+export { PiiResidualNoEmbeddingError, redigirTextoParaEmbedding };
+
 /** Falta de chave é um ESTADO do tenant, não um acidente: tipo próprio para quem
  *  chama poder mostrar a tela certa em vez de repetir um erro genérico. */
 export class SemChaveDeEmbeddingError extends Error {
@@ -60,6 +67,17 @@ export async function embedText(
   content: string,
   opts: EmbedOptions,
 ): Promise<EmbedResult> {
+  // Redação ANTES de resolver a chave e de tocar no provedor: se há PII
+  // residual, a falha é fechada sem chamar o SDK nem o endpoint.
+  const redigido = redigirTextoParaEmbedding(content);
+  if (redigido.hits > 0) {
+    logger.debug("[embed] texto redigido antes do embedding", {
+      organization_id: opts.organizationId,
+      ponto: opts.ponto ?? null,
+      pii_hits: redigido.hits,
+    });
+  }
+
   const chave =
     opts.chave ?? (await resolverChaveDeEmbedding(opts.organizationId, opts.ponto));
   if (!chave) {
@@ -85,7 +103,7 @@ export async function embedText(
 
   const result = await embed({
     model: resolvido,
-    value: content,
+    value: redigido.texto,
     headers: chave.viaGateway
       ? gatewayHeaders({ organizationId: opts.organizationId })
       : undefined,

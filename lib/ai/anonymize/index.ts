@@ -2,13 +2,15 @@
  * PT-BR PII anonymizer for the conversations RAG ingestion pipeline (S-06.07).
  *
  * Replaces, in order:
- *   1. CPF       -> [CPF]
- *   2. Email     -> [EMAIL]
- *   3. Telefone  -> [TELEFONE]
- *   4. CEP       -> [CEP]
- *   5. Nomes PT-BR (lookup) -> [NOME]
+ *   1. CNPJ      -> [CNPJ]
+ *   2. CPF       -> [CPF]
+ *   3. Email     -> [EMAIL]
+ *   4. Telefone  -> [TELEFONE]
+ *   5. CEP       -> [CEP]
+ *   6. Nomes PT-BR (lookup) -> [NOME]
  *
- * CPF runs before CEP because both share the digit-dash shape.
+ * CNPJ and CPF run before CEP because they share the digit-dash shape; CNPJ
+ * before CPF because the 14-digit match must win over the 11-digit one.
  *
  * Returns the anonymized string AND the list of hits (used by the ingestor's
  * ">=10 messages, 0 hits -> flag for manual review" guard).
@@ -22,6 +24,7 @@ import { FIRST_NAMES_PT_BR } from "./pt-br-first-names";
  */
 export function buildPiiPatterns(): Record<string, RegExp> {
   return {
+    cnpj: /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g,
     cpf: /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g,
     email: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
     phone: /\b\(?\d{2}\)?\s*9?\d{4,5}-?\d{4}\b/g,
@@ -32,7 +35,7 @@ export function buildPiiPatterns(): Record<string, RegExp> {
 export const PII_PATTERNS = buildPiiPatterns();
 
 export interface AnonymizeHit {
-  type: "cpf" | "email" | "phone" | "cep" | "name";
+  type: "cnpj" | "cpf" | "email" | "phone" | "cep" | "name";
   original: string;
   replacement: string;
 }
@@ -43,6 +46,7 @@ export interface AnonymizeResult {
 }
 
 const REPLACEMENT_BY_TYPE: Record<AnonymizeHit["type"], string> = {
+  cnpj: "[CNPJ]",
   cpf: "[CPF]",
   email: "[EMAIL]",
   phone: "[TELEFONE]",
@@ -55,6 +59,7 @@ export function anonymize(text: string): AnonymizeResult {
   let out = text;
 
   const passes: { type: AnonymizeHit["type"]; pattern: RegExp }[] = [
+    { type: "cnpj", pattern: /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g },
     { type: "cpf", pattern: /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g },
     { type: "email", pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g },
     { type: "phone", pattern: /\b\(?\d{2}\)?\s*9?\d{4,5}-?\d{4}\b/g },
