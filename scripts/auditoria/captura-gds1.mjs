@@ -205,6 +205,7 @@ async function capturar(page, { nome, tema, vp, rota, logs, extra }) {
         borda: getComputedStyle(e).borderColor,
         fundo: getComputedStyle(e).backgroundColor,
       })),
+      toasts: document.querySelectorAll("[data-sonner-toast]").length,
       textoVisivel: (document.body.innerText || "").replace(/\s+/g, " ").trim().length,
     };
   });
@@ -423,23 +424,24 @@ async function capturarSheet(storage) {
     await autenticado("escuro", vp, storage, "sheet-novo-agendamento", async (page, logs) => {
       await page.goto(`${BASE}/app/agenda`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await assentar(page);
-      // O aviso "A disponibilidade deste responsável..." dura 4 s e, se ainda
-      // estiver visível, cobre o cabeçalho do Sheet em 390 px. Espera sumir.
-      await page.waitForTimeout(4600);
-      await page
-        .waitForFunction(
-          () => document.querySelectorAll("[data-sonner-toast]").length === 0,
-          null,
-          { timeout: 6000 },
-        )
-        .catch(() => undefined);
       const botao = page.locator('[data-testid="novo-agendamento"]');
       if ((await botao.count()) === 0) throw new Error("botão novo-agendamento ausente");
       const habilitado = await botao.isEnabled();
       if (!habilitado) throw new Error("botão novo-agendamento desabilitado (sem tipo de agendamento)");
       await botao.click();
       await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
-      await page.waitForTimeout(500);
+      // Abrir o Sheet consulta a disponibilidade e dispara um toast de aviso no
+      // seed (sem jornada configurada); no celular ele cobre o cabeçalho. Espera
+      // o toast aparecer e expirar (4 s) antes de fotografar o estado do Sheet.
+      await page.waitForSelector("[data-sonner-toast]", { timeout: 2500 }).catch(() => undefined);
+      await page
+        .waitForFunction(
+          () => document.querySelectorAll("[data-sonner-toast]").length === 0,
+          null,
+          { timeout: 7000 },
+        )
+        .catch(() => undefined);
+      await page.waitForTimeout(300);
       await capturar(page, {
         nome: "sheet-novo-agendamento",
         tema: "escuro",
