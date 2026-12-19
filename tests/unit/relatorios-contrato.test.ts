@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   contaNoRelatorio,
   curvaABC,
+  diasDoRelatorio,
+  idsReportaveis,
   paraCSV,
+  periodoDoRelatorio,
+  TETO_DO_RELATORIO,
   vendasPorCliente,
   vendasPorProduto,
   vendasPorVendedor,
@@ -59,6 +63,43 @@ describe("agrupamentos", () => {
       { produto_nome: "A", quantidade: 2, subtotal_cents: 2000 },
     ]);
     expect(r[0]).toMatchObject({ rotulo: "A", qtd: 3, total_cents: 3000 });
+  });
+});
+
+describe("conjunto único do bloco Por produto / Curva ABC (D1-01)", () => {
+  it("ids para itens excluem rascunho e cancelado, sem duplicar e mantendo a ordem", () => {
+    const ids = idsReportaveis([
+      { id: "rascunho-1", status: "rascunho" },
+      { id: "pedido-1", status: "aprovado" },
+      { id: "cancelado-1", status: "cancelado" },
+      { id: "pedido-2", status: "entregue" },
+      { id: "pedido-1", status: "aprovado" },
+      { id: "", status: "aprovado" },
+      { id: "pedido-3", status: "faturado" },
+    ]);
+    expect(ids).toEqual(["pedido-1", "pedido-2", "pedido-3"]);
+  });
+
+  it("os tetos nomeados preservam 5.000 pedidos, 1.000 ids e 10.000 itens", () => {
+    expect(TETO_DO_RELATORIO).toEqual({ pedidos: 5000, idsDeItens: 1000, itens: 10000 });
+  });
+
+  it("dias e período continuam iguais (padrão 30, piso 7, teto 365, inválido 30)", () => {
+    expect(diasDoRelatorio(undefined)).toBe(30);
+    expect(diasDoRelatorio("30")).toBe(30);
+    expect(diasDoRelatorio("7")).toBe(7);
+    expect(diasDoRelatorio("365")).toBe(365);
+    expect(diasDoRelatorio("1")).toBe(7);
+    expect(diasDoRelatorio("999")).toBe(365);
+    expect(diasDoRelatorio("abc")).toBe(30);
+    expect(diasDoRelatorio("")).toBe(30);
+
+    const agoraMs = Date.parse("2026-12-18T12:00:00.000Z");
+    expect(periodoDoRelatorio(agoraMs, 30)).toEqual({
+      agora: "2026-12-18T12:00:00.000Z",
+      inicio: "2026-11-18T12:00:00.000Z",
+    });
+    expect(periodoDoRelatorio(agoraMs, 7).inicio).toBe("2026-12-11T12:00:00.000Z");
   });
 });
 

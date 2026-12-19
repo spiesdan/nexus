@@ -11,6 +11,7 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { calcularParcelas } from "@/lib/schemas/pedidos";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,9 @@ export const dynamic = "force-dynamic";
 const baixaSchema = z.object({
   order_id: z.string().uuid(),
   parcela_n: z.number().int().min(1).max(720),
-  valor_cents: z.number().int().min(0).max(1_000_000_000_00).optional(),
+  // Obrigatório e validado contra a parcela do pedido: sem default e sem
+  // `?? 0`, porque gravar 0 em silêncio é dar baixa de graça.
+  valor_cents: z.number().int().min(0).max(1_000_000_000_00),
   observacao: z.string().trim().max(500).optional(),
 });
 
@@ -36,13 +39,41 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
-  const { data: pedido } = await supabase
+  const { data: pedido, error: erroPedido } = await supabase
     .from("commercial_orders")
-    .select("id")
+    .select("id, total_cents, condicao_pagamento")
     .eq("id", parsed.data.order_id)
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
+  if (erroPedido) return fail("internal_error", "Erro ao ler o pedido.", 500, { requestId });
   if (!pedido) return fail("not_found", "Pedido não encontrado.", 404, { requestId });
+
+  // Esperado = a MESMA parcela que o GET de títulos mostra, calculada pela
+  // mesma função (`calcularParcelas`). À vista (sem parcelas) só existe a
+  // parcela 1, no valor total; parcelado exige a parcela n existente.
+  const dadosPedido = pedido as {
+    id: string;
+    total_cents: number;
+    condicao_pagamento: string | null;
+  };
+  const parcelas = calcularParcelas(dadosPedido.total_cents, dadosPedido.condicao_pagamento);
+  let esperado: number | null;
+  if (parcelas.length === 0) {
+    esperado = parsed.data.parcela_n === 1 ? dadosPedido.total_cents : null;
+  } else {
+    esperado = parcelas.find((p) => p.n === parsed.data.parcela_n)?.valor_cents ?? null;
+  }
+  if (esperado === null) {
+    return fail("validation_failed", "Parcela inexistente para este pedido.", 422, { requestId });
+  }
+  if (parsed.data.valor_cents !== esperado) {
+    return fail(
+      "validation_failed",
+      "Valor da baixa diverge do valor da parcela.",
+      422,
+      { requestId },
+    );
+  }
 
   const { data, error } = await supabase
     .from("commercial_titulo_baixas")
@@ -51,7 +82,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         organization_id: authz.org.orgId,
         order_id: parsed.data.order_id,
         parcela_n: parsed.data.parcela_n,
-        valor_cents: parsed.data.valor_cents ?? 0,
+        valor_cents: parsed.data.valor_cents,
         baixado_por: authz.user.id,
         observacao: parsed.data.observacao ?? null,
       },

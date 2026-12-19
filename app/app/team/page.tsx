@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TeamMembersClient } from "./_components/TeamMembersClient";
 import { AttendantsClient } from "./_components/AttendantsClient";
+import { MeusHorariosClient } from "./_components/MeusHorariosClient";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export default async function TeamPage({
   const activeOrg = await resolveActiveOrg(user);
   const isAdmin = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   const isManager = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  const isAgent = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
@@ -75,20 +77,12 @@ export default async function TeamPage({
         <TabsContent value="attendants" className="mt-4">
           {isManager ? (
             <AttendantsClient canManage={isManager} />
+          ) : isAgent ? (
+            // D1-04: quem atende sem ser gerente publica a PRÓPRIA jornada
+            // (schedule só, via PATCH isSelf) em vez de cair num beco.
+            <MeusHorariosClient userId={user.id} />
           ) : (
             <p className="text-sm text-muted-foreground">
-              {/*
-                A recusa DIZ O QUE FAZER, e isso passou a importar porque a Agenda
-                agora manda gente para cá: o aviso "você ainda não publicou seus
-                horários" aponta para esta aba. Quem atende sem ser gerente chega
-                aqui pelo link e, antes, só lia a regra — um beco novo, criado pelo
-                próprio conserto do beco anterior.
-
-                O buraco de VERDADE continua aberto e está escrito de propósito: a
-                rota `PATCH /api/v1/attendants/availability/[user_id]` autoriza a
-                pessoa a mudar a PRÓPRIA jornada (`isSelf`), e não há tela para
-                isso. Enquanto não houver, pedir a um gerente é o caminho real.
-              */}
               {t(
                 "Só gerentes e administradores editam os horários de atendimento da equipe. Para publicar os seus, peça a um gerente que abra esta aba e use o botão “Editar horário” ao lado do seu nome.",
               )}

@@ -30,6 +30,49 @@ export function contaNoRelatorio(status: string): boolean {
   return status !== "rascunho" && status !== "cancelado";
 }
 
+/**
+ * TETOS DA PÁGINA DE RELATÓRIOS — os mesmos de antes (5.000 pedidos, 1.000 ids
+ * para itens, 10.000 itens). Ficam nomeados aqui para a tela e os testes não
+ * repetirem números soltos nem aumentarem um corte sem querer.
+ */
+export const TETO_DO_RELATORIO = {
+  pedidos: 5000,
+  idsDeItens: 1000,
+  itens: 10000,
+} as const;
+
+/**
+ * Ids que podem entrar no bloco “Por produto / Curva ABC”: mesma regra
+ * `contaNoRelatorio` dos outros blocos (rascunho e cancelado ficam de fora),
+ * sem repetir id. A ordem preserva a dos pedidos (mais recentes primeiro).
+ */
+export function idsReportaveis(vendas: Array<{ id: string; status: string }>): string[] {
+  const vistos = new Set<string>();
+  const ids: string[] = [];
+  for (const v of vendas) {
+    if (!v.id || vistos.has(v.id) || !contaNoRelatorio(v.status)) continue;
+    vistos.add(v.id);
+    ids.push(v.id);
+  }
+  return ids;
+}
+
+/** Janela em dias aceita pela tela: padrão 30, piso 7, teto 365; inválido → 30. */
+export function diasDoRelatorio(valor: string | undefined): number {
+  return Math.min(365, Math.max(7, Number(valor ?? 30) || 30));
+}
+
+/** Período [agora − dias, agora] em ISO-8601 UTC, como a página sempre usou. */
+export function periodoDoRelatorio(
+  agoraMs: number,
+  dias: number,
+): { inicio: string; agora: string } {
+  return {
+    agora: new Date(agoraMs).toISOString(),
+    inicio: new Date(agoraMs - dias * 86400000).toISOString(),
+  };
+}
+
 export function noPeriodo(createdAt: string, inicioIso: string, fimIso: string): boolean {
   return createdAt >= inicioIso && createdAt < fimIso;
 }

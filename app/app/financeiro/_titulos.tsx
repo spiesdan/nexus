@@ -3,14 +3,24 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { COPY, showApiError } from "@/components/feedback/ApiErrorToast";
 import { nexusToast } from "@/components/nexus-ui/feedback/nexus-toast";
 import { NexusDataTable } from "@/components/nexus-ui/data/NexusDataTable";
 import { NexusEmptyState } from "@/components/nexus-ui/feedback/NexusEmptyState";
 import { FilterSearch } from "@/components/filters/FilterBar";
+import { RecorteDaLista } from "@/components/fiscal/RecorteDaLista";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,14 +36,35 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { comoMoeda, numeroDoPedido } from "@/lib/format/moeda";
 import { paraCSV } from "@/lib/comercial/relatorios";
 import { Receipt } from "@/lib/ui/icons";
 import type { Titulo } from "@/app/api/v1/titulos/route";
+
+/**
+ * Contrato aditivo do GET /api/v1/titulos (C1-B): os KPIs vêm calculados do
+ * servidor sobre TODOS os pedidos elegíveis da org — a tela nunca soma linhas
+ * filtradas para Virar cartão.
+ */
+export interface MetaTitulos {
+  total_pedidos: number;
+  pedidos_carregados: number;
+  truncado: boolean;
+  total_pedidos_org: number;
+  kpis_incompletos: boolean;
+  kpis: {
+    vencido_cents: number;
+    a_vencer_cents: number;
+    recebido_cents: number;
+  };
+  kpis_escopo: "todos";
+}
 
 /** Pílula de situação única (tabela e cards bebem daqui, sem duplicar cor). */
 function SituacaoTitulo({ l, t }: { l: Titulo; t: (texto: string) => string }) {
@@ -41,6 +72,18 @@ function SituacaoTitulo({ l, t }: { l: Titulo; t: (texto: string) => string }) {
   if (l.situacao === "vencido") return <Badge variant="error">{t("Vencido")}</Badge>;
   return <Badge variant="success">{t("A vencer")}</Badge>;
 }
+
+function mensagemInline(err: unknown, t: (texto: string) => string): string {
+  if (err instanceof ApiError) {
+    const entry = COPY[err.code];
+    if (entry?.msg) return t(entry.msg);
+    if (err.message) return t(err.message);
+    return t("Erro inesperado. Tente novamente.");
+  }
+  return t("Erro inesperado. Tente novamente.");
+}
+
+type AcaoDoTitulo = { tipo: "baixa" | "estorno"; titulo: Titulo };
 
 /**
  * Aba "Títulos" do Financeiro (S100 4e): era a rota /app/titulos inteira —
@@ -60,7 +103,13 @@ export function AbaTitulos({
   const [situacao, setSituacao] = React.useState("");
   const [busca, setBusca] = React.useState(buscaInicial ?? "");
   const [linhas, setLinhas] = React.useState<Titulo[]>([]);
+  const [meta, setMeta] = React.useState<MetaTitulos | null>(null);
   const [carregando, setCarregando] = React.useState(true);
+
+  const [acao, setAcao] = React.useState<AcaoDoTitulo | null>(null);
+  const [observacao, setObservacao] = React.useState("");
+  const [enviando, setEnviando] = React.useState(false);
+  const [erroAcao, setErroAcao] = React.useState<string | null>(null);
 
   async function carregar(s: string, b: string) {
     setCarregando(true);
@@ -69,10 +118,11 @@ export function AbaTitulos({
       if (s) qs.set("situacao", s);
       if (b.trim()) qs.set("busca", b.trim());
       const query = qs.toString();
-      const corpo = await apiClient.get<{ data: Titulo[] }>(
+      const corpo = await apiClient.get<{ data: Titulo[]; meta?: MetaTitulos }>(
         `/api/v1/titulos${query ? `?${query}` : ""}`,
       );
       setLinhas(corpo.data ?? []);
+      setMeta(corpo.meta ?? null);
     } catch (e) {
       showApiError(e);
     } finally {
@@ -105,14 +155,6 @@ export function AbaTitulos({
     recarregarPorBusca(busca);
   }, [busca, recarregarPorBusca]);
 
-  const totalVencido = linhas
-    .filter((l) => l.situacao === "vencido" && !l.baixado_em)
-    .reduce((a, l) => a + l.valor_cents, 0);
-  const totalAVencer = linhas
-    .filter((l) => l.situacao === "a_vencer" && !l.baixado_em)
-    .reduce((a, l) => a + l.valor_cents, 0);
-  const totalRecebido = linhas.filter((l) => l.baixado_em).reduce((a, l) => a + l.valor_cents, 0);
-
   function exportar() {
     const blob = new Blob(
       [
@@ -139,31 +181,55 @@ export function AbaTitulos({
     URL.revokeObjectURL(url);
   }
 
-  async function darBaixa(l: Titulo) {
+  function abrirAcao(tipo: AcaoDoTitulo["tipo"], l: Titulo) {
+    setObservacao("");
+    setErroAcao(null);
+    setAcao({ tipo, titulo: l });
+  }
+
+  function fecharAcao() {
+    if (enviando) return;
+    setAcao(null);
+    setObservacao("");
+    setErroAcao(null);
+  }
+
+  async function confirmarAcao() {
+    if (!acao || enviando) return;
+    const l = acao.titulo;
+    setEnviando(true);
+    setErroAcao(null);
     try {
-      await apiClient.post("/api/v1/titulos/baixas", {
-        order_id: l.order_id,
-        parcela_n: l.parcela,
-        valor_cents: l.valor_cents,
-      });
-      nexusToast.success(t("Recebimento registrado"));
+      if (acao.tipo === "baixa") {
+        const payload: Record<string, unknown> = {
+          order_id: l.order_id,
+          parcela_n: l.parcela,
+          valor_cents: l.valor_cents,
+        };
+        const obs = observacao.trim();
+        if (obs) payload.observacao = obs;
+        await apiClient.post("/api/v1/titulos/baixas", payload);
+        nexusToast.success(t("Recebimento registrado"));
+      } else {
+        await apiClient.delete(
+          `/api/v1/titulos/baixas?order_id=${encodeURIComponent(l.order_id)}&parcela_n=${l.parcela}`,
+        );
+        nexusToast.success(t("Baixa estornada"));
+      }
+      setAcao(null);
+      setObservacao("");
       await carregar(situacao, busca);
     } catch (e) {
-      showApiError(e);
+      // Erro mantém o diálogo aberto e é anunciado inline (role=alert); o
+      // toast de erro só duplicaria o mesmo fato.
+      setErroAcao(mensagemInline(e, t));
+    } finally {
+      setEnviando(false);
     }
   }
 
-  async function estornar(l: Titulo) {
-    try {
-      await apiClient.delete(
-        `/api/v1/titulos/baixas?order_id=${l.order_id}&parcela_n=${l.parcela}`,
-      );
-      nexusToast.success(t("Baixa estornada"));
-      await carregar(situacao, busca);
-    } catch (e) {
-      showApiError(e);
-    }
-  }
+  const kpis = meta?.kpis;
+  const dataDoTitulo = (l: Titulo) => new Date(`${l.vencimento}T12:00:00Z`).toLocaleDateString(tagIdioma);
 
   return (
     <div className="space-y-4">
@@ -207,26 +273,56 @@ export function AbaTitulos({
         ) : undefined}
       </div>
 
+      <div className="space-y-2">
+        <p className="text-sm text-muted-foreground" data-testid="titulos-escopo">
+          {t(
+            "Escopo: todos os títulos da organização (pedidos faturados, expedidos e entregues).",
+          )}
+        </p>
+        <p className="text-xs text-muted-foreground" data-testid="titulos-apoio">
+          {t("A busca e a situação filtram só a lista abaixo; não alteram estes cartões.")}
+        </p>
+        {meta?.kpis_incompletos ? (
+          <p
+            role="status"
+            data-testid="titulos-kpis-incompletos"
+            className="rounded-lg border border-warning bg-warning-bg px-3 py-2 text-sm text-warning-fg"
+          >
+            {t("Base com mais de 2.000 pedidos: os valores podem estar incompletos.")}
+          </p>
+        ) : null}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="hover-raise p-4">
           <p className="text-sm text-muted-foreground">{t("Vencido")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {comoMoeda(totalVencido, "BRL")}
+          <p className="mt-1 text-2xl font-semibold tabular-nums" data-testid="titulo-kpi-vencido">
+            {kpis ? comoMoeda(kpis.vencido_cents, "BRL") : "—"}
           </p>
         </Card>
         <Card className="hover-raise p-4">
           <p className="text-sm text-muted-foreground">{t("A vencer")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {comoMoeda(totalAVencer, "BRL")}
+          <p className="mt-1 text-2xl font-semibold tabular-nums" data-testid="titulo-kpi-a-vencer">
+            {kpis ? comoMoeda(kpis.a_vencer_cents, "BRL") : "—"}
           </p>
         </Card>
         <Card className="hover-raise p-4">
-          <p className="text-sm text-muted-foreground">{t("Recebido")}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {comoMoeda(totalRecebido, "BRL")}
+          <p className="text-sm text-muted-foreground">
+            {t("Recebido (baixas de parcelas)")}
+          </p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums" data-testid="titulo-kpi-recebido">
+            {kpis ? comoMoeda(kpis.recebido_cents, "BRL") : "—"}
           </p>
         </Card>
       </div>
+
+      {meta?.truncado ? (
+        <RecorteDaLista
+          mostrados={meta.pedidos_carregados}
+          total={meta.total_pedidos}
+          descricao={t("pedidos")}
+        />
+      ) : null}
 
       <NexusDataTable<Titulo>
         state={carregando ? "loading" : linhas.length === 0 ? "empty" : "ready"}
@@ -268,19 +364,21 @@ export function AbaTitulos({
             </div>
             <p className="truncate text-muted-foreground">{l.cliente_nome}</p>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground tabular-nums">
-                {new Date(`${l.vencimento}T12:00:00Z`).toLocaleDateString(tagIdioma)}
-              </span>
+              <span className="text-muted-foreground tabular-nums">{dataDoTitulo(l)}</span>
               <span className="font-medium tabular-nums">{comoMoeda(l.valor_cents, "BRL")}</span>
             </div>
             {podeDarBaixa && (
               <div className="pt-1">
                 {l.baixado_em ? (
-                  <Button size="sm" variant="outline" onClick={() => void estornar(l)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => abrirAcao("estorno", l)}
+                  >
                     {t("Estornar")}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => void darBaixa(l)}>
+                  <Button size="sm" variant="outline" onClick={() => abrirAcao("baixa", l)}>
                     {t("Dar baixa")}
                   </Button>
                 )}
@@ -306,7 +404,7 @@ export function AbaTitulos({
                 {linhas.map((l, i) => (
                   <TableRow key={`${l.order_id}-${l.parcela}-${i}`}>
                     <TableCell className="text-muted-foreground">
-                      {new Date(`${l.vencimento}T12:00:00Z`).toLocaleDateString(tagIdioma)}
+                      {dataDoTitulo(l)}
                       {l.avista && <span className="ml-1 text-xs">{t("(à vista)")}</span>}
                     </TableCell>
                     <TableCell>{l.cliente_nome}</TableCell>
@@ -330,11 +428,19 @@ export function AbaTitulos({
                     {podeDarBaixa && (
                       <TableCell>
                         {l.baixado_em ? (
-                          <Button size="sm" variant="outline" onClick={() => void estornar(l)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => abrirAcao("estorno", l)}
+                          >
                             {t("Estornar")}
                           </Button>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => void darBaixa(l)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => abrirAcao("baixa", l)}
+                          >
                             {t("Dar baixa")}
                           </Button>
                         )}
@@ -347,11 +453,97 @@ export function AbaTitulos({
           </div>
         }
       />
-      <p className="text-xs text-muted-foreground">
-        {t(
-          "Títulos derivados das parcelas do pedido; sem condição parcelada, o vencimento é a emissão.",
-        )}
-      </p>
+
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground" data-testid="titulos-nota-fonte">
+          {t(
+            "Considera apenas as baixas registradas nesta aba (parcelas). Os Indicadores usam outra fonte (recebimentos do Financeiro).",
+          )}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "Títulos derivados das parcelas do pedido; sem condição parcelada, o vencimento é a emissão.",
+          )}
+        </p>
+      </div>
+
+      <Dialog
+        open={!!acao}
+        onOpenChange={(o) => {
+          if (!o) fecharAcao();
+        }}
+      >
+        <DialogContent>
+          {acao ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {acao.tipo === "baixa" ? t("Dar baixa") : t("Estornar baixa")}
+                </DialogTitle>
+                <DialogDescription>
+                  {acao.tipo === "baixa"
+                    ? t("Confira os dados antes de registrar o recebimento.")
+                    : t(
+                        "Esta ação desfaz o recebimento registrado e o título volta a ficar em aberto.",
+                      )}
+                </DialogDescription>
+              </DialogHeader>
+
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">{t("Cliente")}</dt>
+                <dd data-testid="dialog-cliente">{acao.titulo.cliente_nome}</dd>
+                <dt className="text-muted-foreground">{t("Pedido")}</dt>
+                <dd data-testid="dialog-pedido">{numeroDoPedido(acao.titulo.numero)}</dd>
+                <dt className="text-muted-foreground">{t("Parcela")}</dt>
+                <dd data-testid="dialog-parcela">
+                  {acao.titulo.parcela}/{acao.titulo.de}
+                </dd>
+                <dt className="text-muted-foreground">{t("Vencimento")}</dt>
+                <dd data-testid="dialog-vencimento">{dataDoTitulo(acao.titulo)}</dd>
+                <dt className="text-muted-foreground">{t("Valor")}</dt>
+                <dd data-testid="dialog-valor" className="font-medium tabular-nums">
+                  {comoMoeda(acao.titulo.valor_cents, "BRL")}
+                </dd>
+              </dl>
+
+              {acao.tipo === "baixa" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="titulo-observacao">{t("Observação (opcional)")}</Label>
+                  <Textarea
+                    id="titulo-observacao"
+                    value={observacao}
+                    maxLength={500}
+                    rows={3}
+                    disabled={enviando}
+                    onChange={(e) => setObservacao(e.target.value)}
+                  />
+                </div>
+              ) : null}
+
+              {erroAcao ? (
+                <p role="alert" className="whitespace-pre-line text-sm text-destructive">
+                  {erroAcao}
+                </p>
+              ) : null}
+
+              <DialogFooter>
+                <Button variant="ghost" disabled={enviando} onClick={fecharAcao}>
+                  {t("Cancelar")}
+                </Button>
+                <Button disabled={enviando} onClick={() => void confirmarAcao()}>
+                  {acao.tipo === "baixa"
+                    ? enviando
+                      ? t("Registrando…")
+                      : t("Registrar recebimento")
+                    : enviando
+                      ? t("Estornando…")
+                      : t("Estornar")}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
