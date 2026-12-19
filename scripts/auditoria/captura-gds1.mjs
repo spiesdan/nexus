@@ -158,7 +158,15 @@ async function capturar(page, { nome, tema, vp, rota, logs, extra }) {
     const dialogo = document.querySelector('[role="dialog"]');
     const tituloDialogo = dialogo?.querySelector("h2, [data-slot='dialog-title'], [data-slot='sheet-title']");
     const rFechar = dialogo?.querySelector('[aria-label="Fechar"]')?.getBoundingClientRect();
-    const rTitulo = tituloDialogo?.getBoundingClientRect();
+    // O h2 é bloco e ocupa a largura toda; o que importa é a caixa do TEXTO
+    // (senão o X no canto direito "sobrepõe" um título que termina no meio).
+    let rTitulo = null;
+    if (tituloDialogo) {
+      const range = document.createRange();
+      range.selectNodeContents(tituloDialogo);
+      const caixa = range.getBoundingClientRect();
+      rTitulo = { left: caixa.left, right: caixa.right, top: caixa.top, bottom: caixa.bottom };
+    }
     const sobrepoeTitulo = Boolean(
       rFechar &&
         rTitulo &&
@@ -258,6 +266,9 @@ async function capturarLoginErro(tema, vp) {
 
 async function capturarMarcaAdversarial(hex, rotulo) {
   definirAccent(hex);
+  // `marcaDaInstalacao` é memoizada por 30 s no processo (TTL_MS em
+  // lib/branding/instalacao.ts); edição direta no banco só aparece depois.
+  await new Promise((r) => setTimeout(r, 31_000));
   for (const vp of VIEWPORTS) {
     const contexto = await novoContexto({ tema: "escuro", vp });
     const page = await contexto.newPage();
@@ -270,12 +281,21 @@ async function capturarMarcaAdversarial(hex, rotulo) {
       await assentar(page);
       const estilo = await page.evaluate(() => {
         const b = document.querySelector('button[type="submit"]');
-        if (!b) return null;
+        const raiz = getComputedStyle(document.documentElement);
+        const vars = {
+          accent: raiz.getPropertyValue("--color-accent").trim(),
+          accentFg: raiz.getPropertyValue("--color-accent-fg").trim(),
+          accentHover: raiz.getPropertyValue("--color-accent-hover").trim(),
+        };
+        if (!b) return { vars, botao: null };
         const cs = getComputedStyle(b);
-        return { color: cs.color, backgroundColor: cs.backgroundColor, texto: (b.textContent ?? "").trim() };
+        return {
+          vars,
+          botao: { color: cs.color, backgroundColor: cs.backgroundColor, texto: (b.textContent ?? "").trim() },
+        };
       });
-      const cor = estilo ? rgbTuple(estilo.color) : null;
-      const fundo = estilo ? rgbTuple(estilo.backgroundColor) : null;
+      const cor = estilo?.botao ? rgbTuple(estilo.botao.color) : null;
+      const fundo = estilo?.botao ? rgbTuple(estilo.botao.backgroundColor) : null;
       const contrasteBotao = cor && fundo ? contraste(cor, fundo) : null;
       await capturar(page, {
         nome: `login-marca-${rotulo}`,
@@ -286,7 +306,8 @@ async function capturarMarcaAdversarial(hex, rotulo) {
         extra: {
           marca: {
             accent_hex: hex,
-            botao: estilo,
+            variaveisCss: estilo?.vars ?? null,
+            botao: estilo?.botao ?? null,
             contrasteCalculado: contrasteBotao,
           },
         },
@@ -399,6 +420,16 @@ async function capturarSheet(storage) {
     await autenticado("escuro", vp, storage, "sheet-novo-agendamento", async (page, logs) => {
       await page.goto(`${BASE}/app/agenda`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await assentar(page);
+      // O aviso "A disponibilidade deste responsável..." dura 4 s e, se ainda
+      // estiver visível, cobre o cabeçalho do Sheet em 390 px. Espera sumir.
+      await page.waitForTimeout(4600);
+      await page
+        .waitForFunction(
+          () => document.querySelectorAll("[data-sonner-toast]").length === 0,
+          null,
+          { timeout: 6000 },
+        )
+        .catch(() => undefined);
       const botao = page.locator('[data-testid="novo-agendamento"]');
       if ((await botao.count()) === 0) throw new Error("botão novo-agendamento ausente");
       const habilitado = await botao.isEnabled();
@@ -456,10 +487,16 @@ async function capturarEmitirNota(storage) {
           timeout: 30000,
         });
         await assentar(page);
-        const botaoEmitir = page.getByRole("button", { name: /^Emitir NF-e$/i }).first();
-        const emitirInfo = (await botaoEmitir.count())
-          ? { existe: true, habilitado: await botaoEmitir.isEnabled().catch(() => false) }
-          : { existe: false, habilitado: false };
+        const candidatos = page.getByRole("button", { name: /^Emitir nota$/i });
+        const totalEmitir = await candidatos.count();
+        const botaoEmitir = candidatos.last();
+        const emitirInfo = totalEmitir
+          ? {
+              existe: true,
+              ocorrencias: totalEmitir,
+              habilitado: await botaoEmitir.isEnabled().catch(() => false),
+            }
+          : { existe: false, ocorrencias: 0, habilitado: false };
         await capturar(page, {
           nome: "emitir-nota-pedido",
           tema,
@@ -517,6 +554,8 @@ try {
       await capturarMarcaAdversarial("#dc2626", "vermelha");
     } finally {
       restaurarAccent(anterior);
+      // Devolve ao processo a marca padrão antes das telas autenticadas.
+      await new Promise((r) => setTimeout(r, 31_000));
     }
 
     // 3. Telas autenticadas
