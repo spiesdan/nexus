@@ -356,30 +356,30 @@ export function responderPerguntaDoCatalogo(
     case "curva_abc": {
       if (ag.abc.length === 0) {
         return {
-          resposta: `Não há faturamento suficiente para a curva ABC na janela dos últimos 14 meses até ${periodo.rotulo}.`,
+          resposta: `Não há faturamento suficiente para a curva ABC na janela iniciada 13 meses antes de ${periodo.rotulo} e que vai até hoje.`,
           grafico: null,
           metrica: metrica(
             "curva_abc",
             "Curva ABC de clientes",
-            "Distribuição do faturamento da janela dos últimos 14 meses até o mês selecionado por faixa de cliente (mesmo cálculo do painel).",
+            "Distribuição do faturamento da janela iniciada 13 meses antes do mês selecionado e que vai até hoje por faixa de cliente (mesmo cálculo do painel).",
           ),
           periodo,
           status: "sem_dado",
         };
       }
       return {
-        resposta: `Curva ABC (janela dos últimos 14 meses até ${periodo.rotulo}): ${ag.abc
+        resposta: `Curva ABC (janela iniciada 13 meses antes de ${periodo.rotulo} e que vai até hoje): ${ag.abc
           .map((f) => `${f.faixa} — ${f.clientes} cliente(s), ${comoMoeda(f.cents, "BRL")}`)
           .join("; ")}.`,
         grafico: {
           tipo: "barras",
-          titulo: `Curva ABC — últimos 14 meses até ${periodo.rotulo}`,
+          titulo: `Curva ABC — janela iniciada 13 meses antes de ${periodo.rotulo} até hoje`,
           dados: ag.abc.map((f) => ({ rotulo: f.faixa, valor_cents: f.cents })),
         },
         metrica: metrica(
           "curva_abc",
           "Curva ABC de clientes",
-          "Distribuição do faturamento da janela dos últimos 14 meses até o mês selecionado por faixa de cliente (mesmo cálculo do painel).",
+          "Distribuição do faturamento da janela iniciada 13 meses antes do mês selecionado e que vai até hoje por faixa de cliente (mesmo cálculo do painel).",
         ),
         periodo,
         status: "respondida",

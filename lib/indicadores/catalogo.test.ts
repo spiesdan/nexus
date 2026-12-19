@@ -94,7 +94,7 @@ describe("responderPerguntaDoCatalogo", () => {
     expect(r.resposta).toMatch(/^Não sei responder/);
   });
 
-  it("D1: carteira é retrato de hoje e curva ABC é a janela de 14 meses — não fingem o mês selecionado", () => {
+  it("D1/D1b: carteira é retrato de hoje e curva ABC é a janela até hoje (início mês−13)", () => {
     const carteira = responderPerguntaDoCatalogo("Como está a carteira de clientes?", {
       agregados: AG,
     });
@@ -106,11 +106,13 @@ describe("responderPerguntaDoCatalogo", () => {
 
     const abc = responderPerguntaDoCatalogo("Qual a curva ABC?", { agregados: AG });
     expect(abc.metrica?.id).toBe("curva_abc");
-    expect(abc.resposta).toContain("janela dos últimos 14 meses até 11/2026");
-    expect(abc.grafico?.titulo).toContain("últimos 14 meses até 11/2026");
+    expect(abc.resposta).toContain("janela iniciada 13 meses antes de 11/2026 e que vai até hoje");
+    expect(abc.grafico?.titulo).toContain("janela iniciada 13 meses antes de 11/2026 até hoje");
     expect(abc.metrica?.definicao).toContain(
-      "janela dos últimos 14 meses até o mês selecionado",
+      "janela iniciada 13 meses antes do mês selecionado e que vai até hoje",
     );
+    expect(abc.resposta).not.toContain("até o mês selecionado");
+    expect(abc.metrica?.definicao).not.toContain("até o mês selecionado");
   });
 
   it("D3: fonte e definições não expõem caminho nem nome interno", () => {
