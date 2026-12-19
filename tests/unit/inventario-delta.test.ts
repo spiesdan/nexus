@@ -36,21 +36,22 @@ describe("recontagem de rotas da API", () => {
 
   it("a contagem viva bate com o fim do delta no doc gerado", () => {
     expect(secao).toContain(`(${baseline.length} → ${agora.length})`);
-    // 419 → 489: aceite do motorista, checkout, orcamentos-parados, relatorio
+    // 419 → 492: aceite do motorista, checkout, orcamentos-parados, relatorio
     // de gastos, a tela de colisoes do Mercos (0344), o cron da reconciliação,
     // o resumo da Carteira de Clientes (F1b-read), o status em lote (F1b-write),
     // a tentativa em lote (F1b-write-2), a checagem Google Maps da carga (0388),
-    // o rascunho de nota avulsa (0390) e as 4 rotas do RTC/IBS-CBS (alíquota,
-    // consultar-rfb, prontidão e cron).
+    // o rascunho de nota avulsa (0390), as 4 rotas do RTC/IBS-CBS (alíquota,
+    // consultar-rfb, prontidão e cron) e as 3 rotas da fila de aprovação por
+    // passo do B-7/T4-8 (approvals, approve e reject).
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A).
-    expect(agora.length - baseline.length).toBe(70);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (B-7 approvals).
+    expect(agora.length - baseline.length).toBe(73);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A (57 + 8 + 3 + 1 + 2 + 4 = 75).
-    expect(novas).toHaveLength(75);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de B-7 approvals (57 + 8 + 3 + 1 + 2 + 4 + 3 = 78).
+    expect(novas).toHaveLength(78);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -68,6 +69,7 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("Fiscal — RTC/IBS-CBS alíquota mensal");
     expect(secao).toContain("Fiscal — RTC/IBS-CBS prontidão");
     expect(secao).toContain("Fiscal — RTC/IBS-CBS rotina RFB");
+    expect(secao).toContain("Agentes — aprovações");
     expect(secao).toContain("Prospecção — relatório");
     expect(secao).toContain("Mercos — colisões");
     expect(secao).toContain("Mercos — reconciliação");

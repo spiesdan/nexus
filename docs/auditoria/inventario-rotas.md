@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 489)
+## Delta de handlers desde o baseline de 17/11 (419 → 492)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -836,6 +836,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Fiscal — RTC/IBS-CBS rotina RFB | 1 | 0380/#1248 S3-A: rotina mensal que consulta a RFB para orgs no Simples CRT 1 e só grava quando há resposta ok; sem URL não grava nada. | `/api/v1/cron/fiscal-rtc-aliquotas` |
 
 | Vínculo — telefone | 4 | Emissão do código (ato 1) e a decisão do dono (ato 3): lista só os próprios vínculos, aprova, recusa e revoga com MFA fresca da sessão; organização e usuário vêm do cookie, nunca do corpo. | `/api/v1/me/phone-links`<br>`/api/v1/me/phone-links/:id/approve`<br>`/api/v1/me/phone-links/:id/reject`<br>`/api/v1/me/phone-links/:id/revoke` |
+| Agentes — aprovações | 3 | B-7/T4-8: fila de aprovação humana por passo para capability crítico; lista pendentes e aprova/rejeita cada passo com CAS, sem execução em lote. | `/api/v1/ai/approvals`<br>`/api/v1/ai/approvals/:id/approve`<br>`/api/v1/ai/approvals/:id/reject` |
 
 Nenhuma rota removida no período — o delta é só acréscimo.
 

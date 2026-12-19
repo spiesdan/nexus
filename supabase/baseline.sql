@@ -37717,7 +37717,7 @@ grant execute on function public.fn_redigir_derivados_ia_do_contato_anonimizado(
 -- (0071) + o passo novo.
 CREATE OR REPLACE FUNCTION "public"."fn_lgpd_cascade_redact_contact"("p_organization_id" "uuid", "p_contact_id" "uuid", "p_request_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
+    SET "search_path" TO 'public', 'pg_temp'
     AS $$
 declare
   v_already bool;

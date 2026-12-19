@@ -197,7 +197,8 @@ describe("B-7 — agent_step_approvals no Postgres", () => {
        order by organization_id;
     `)
       .trim()
-      .split("\n");
+      .split("\n")
+      .filter((linha) => linha.includes("|"));
     expect(porOrg).toEqual([`${ORG_A}|pending`, `${ORG_B}|pending`]);
   });
 
