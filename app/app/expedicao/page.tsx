@@ -7,6 +7,7 @@ import { cidadesDaCarga } from "@/lib/expedicao/cidades-da-carga";
 import { carregarContatosDaEntrega } from "@/lib/expedicao/endereco-da-entrega";
 import { calcularSituacaoDaExpedicao } from "@/lib/expedicao/situacao-da-expedicao";
 import { calcularExcecoesDoDespacho, chaveValida } from "@/lib/expedicao/excecoes-do-despacho";
+import { logger } from "@/lib/logger";
 import { COLUNAS_DA_CARGA, STATUS_EMBARCAVEIS, type Carga } from "@/lib/schemas/expedicao";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,8 +36,12 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
     !motorista && (user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent);
 
   const supabase = await createClient();
-  const [{ data: cargasComItens }, { data: fila }, { data: filaResumoRpc }, { count: avisosNaFila }] =
-    await Promise.all([
+  const [
+    { data: cargasComItens, error: erroCargas },
+    { data: fila, error: erroFila },
+    { data: filaResumoRpc, error: erroResumo },
+    { count: avisosNaFila, error: erroAvisos },
+  ] = await Promise.all([
       // OS CAMPOS DAS PARADAS VÊM PELA FK, NÃO POR `.in(id, todos)`.
       //
       // Medido em produção (07/12/2026): a lista montava uma URL só com todos
@@ -82,6 +87,34 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
         .eq("organization_id", activeOrg.orgId)
         .in("status", ["pendente", "enviando"]),
     ]);
+
+  // ERRO ≠ VAZIO (D1-05): qualquer uma das quatro consultas pode falhar e
+  // devolver `data` nulo. Sem propagar o erro, a tela caía no estado vazio e
+  // afirmava "Nenhuma carga ainda" quando a verdade era falha de leitura.
+  // O log leva só etapa/código/mensagem curta (sem PII ou segredo); a tela
+  // recebe o sinal booleano e o código seguro, nunca a mensagem crua do banco.
+  const consultasDaTela = [
+    ["cargas", erroCargas],
+    ["fila", erroFila],
+    ["resumo_da_fila", erroResumo],
+    ["avisos_na_fila", erroAvisos],
+  ] as const;
+  const falhasDaTela = consultasDaTela.filter(([, erro]) => erro != null);
+  for (const [etapa, erro] of falhasDaTela) {
+    logger.error("expedicao: falha ao carregar dados da tela", {
+      organization_id: activeOrg.orgId,
+      etapa,
+      codigo: erro?.code ?? null,
+      erro: (erro?.message ?? "").slice(0, 300),
+    });
+  }
+  const erroInicial = falhasDaTela.length > 0;
+  const codigosDeErro: string[] = [];
+  for (const [, erro] of falhasDaTela) {
+    const codigo = erro?.code;
+    if (codigo && !codigosDeErro.includes(codigo)) codigosDeErro.push(codigo);
+  }
+  const causaSegura = codigosDeErro.length > 0 ? codigosDeErro.join(", ") : undefined;
 
   type ItemDaCargaEmbutido = {
     shipment_id: string;
@@ -315,6 +348,8 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
       podeCriar={podeCriar}
       motorista={motorista}
       avisosNaFila={avisosNaFila ?? 0}
+      erroInicial={erroInicial}
+      causaSegura={causaSegura}
       textos={{
         titulo: motorista ? t("Minhas entregas") : t("Expedição"),
         subtitulo: motorista
