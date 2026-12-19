@@ -46,20 +46,42 @@ export default defineConfig([
     },
   },
   {
-    // Plano 02 (F0/F1) — regras de código novo. O piso de 12 px também é
-    // bloqueado pelo teste `tests/unit/design-system-guardas.test.ts`; aqui o
-    // controle cru fora de components/ui fica como aviso até F7 fechar a
-    // migração (os fluxos P1 migrados já têm zero).
+    // Plano 02 (F0/F1) — regras de código novo. O piso de 12 px é ERROR de
+    // lint (direção Dr. Eggbot §3.2) e também bloqueado pelo teste
+    // `tests/unit/design-system-guardas.test.ts`. Controle cru fora de
+    // components/ui fica como aviso até F7 fechar a migração (os fluxos P1
+    // migrados já têm zero em código).
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     ignores: ["components/ui/**", "**/*.test.tsx", "**/*.test.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "warn",
-        {
-          selector: "JSXOpeningElement[name.name=/^(button|input|select|textarea)$/]",
-          message:
-            "Use o primitivo canônico de components/ui (F1/D1-09). O aviso vira bloqueante em F7.",
+    plugins: {
+      "design-system": {
+        rules: {
+          "controle-cru": {
+            meta: {
+              type: "suggestion",
+              schema: [],
+              messages: {
+                cru: "Use o primitivo canônico de components/ui (F1/D1-09). O aviso vira bloqueante em F7.",
+              },
+            },
+            create(context) {
+              const CRUS = new Set(["button", "input", "select", "textarea"]);
+              return {
+                JSXOpeningElement(node) {
+                  if (node.name?.type === "JSXIdentifier" && CRUS.has(node.name.name)) {
+                    context.report({ node, messageId: "cru" });
+                  }
+                },
+              };
+            },
+          },
         },
+      },
+    },
+    rules: {
+      "design-system/controle-cru": "warn",
+      "no-restricted-syntax": [
+        "error",
         {
           selector: "Literal[value=/text-\\[(?:[0-9]|1[01])px\\]/]",
           message: "Piso de 12 px (D1-14): use text-[12px] ou maior.",
