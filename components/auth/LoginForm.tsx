@@ -125,7 +125,7 @@ export function LoginForm({ next }: { next?: string }) {
           {serverError}
         </div>
       )}
-      <Button type="submit" className="w-full" loading={isPending}>
+      <Button type="submit" className="w-full" disabled={isPending} loading={isPending}>
         {isPending ? t("Entrando...") : t("Entrar")}
       </Button>
     </form>
