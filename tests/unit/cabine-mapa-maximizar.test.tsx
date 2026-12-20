@@ -164,6 +164,14 @@ describe("cabine mobile — maximizar mapa e Ver ruas", () => {
     montar(rota());
     await screen.findByText("M. LACHOVICZ & CIA LTDA");
 
+    // O efeito passivo do MapaRota pode rodar depois do primeiro texto da
+    // cabine (sob carga o CI já leu montagensAntes=0 e o mapa montou no clique).
+    // Espera a montagem inicial ANTES do baseline; o que se prova em seguida é
+    // que Ampliar/Recolher não remonta nem desmonta o mapa.
+    await screen.findByTestId("mapa-mock");
+    await waitFor(() => expect(mapaMock.montagens).toBe(1));
+    expect(mapaMock.desmontagens).toBe(0);
+
     const alternar = screen.getByTestId("alternar-mapa");
     expect(alternar).toHaveAccessibleName("Ampliar mapa e recolher o painel da parada");
     expect(alternar).toHaveAttribute("aria-expanded", "false");

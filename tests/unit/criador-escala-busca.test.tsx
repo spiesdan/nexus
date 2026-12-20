@@ -35,6 +35,52 @@ vi.mock("@/lib/api/client", () => ({ apiClient: { get: vi.fn() } }));
 
 const QUANTOS = 600;
 
+/**
+ * Régua de tempo RELATIVA para as rajadas de busca.
+ *
+ * Um `performance.now()` absoluto contra 500 ms media 579,9 ms no CI sob carga
+ * (run 50544426459) com o mesmo algoritmo levando ~170 ms aqui: o relógio de
+ * parede do runner reprovava teste saudável. Agora medimos, na mesma máquina e
+ * no mesmo instante, uma varredura linear equivalente sobre os mesmos textos
+ * (normalização sem o ranking) e comparamos pela razão, com folga larga. Carga
+ * que desacelera a busca desacelera a calibração junto; pico isolado de GC é
+ * absorvido pelo mínimo de 3 rodadas e pelo piso absoluto.
+ */
+function textoNormalizadoParaCalibrar(texto: string): string {
+  return texto.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f]/g, "");
+}
+
+function medirMenorTempo(rodadas: number, fn: () => number): number {
+  let menor = Number.POSITIVE_INFINITY;
+  let ultimo = 0;
+  for (let r = 0; r < rodadas; r++) {
+    const inicio = performance.now();
+    ultimo = fn();
+    menor = Math.min(menor, performance.now() - inicio);
+  }
+  // O resultado é usado para o JIT não descartar o trabalho medido.
+  expect(Number.isFinite(ultimo)).toBe(true);
+  return menor;
+}
+
+function rajadaRelativa({
+  alvo,
+  calibracao,
+  fator,
+  pisoMs,
+}: {
+  alvo: () => number;
+  calibracao: () => number;
+  fator: number;
+  pisoMs: number;
+}): { tempoAlvo: number; tempoBase: number; teto: number } {
+  alvo();
+  calibracao(); // aquece o JIT antes de cronometrar
+  const tempoBase = medirMenorTempo(3, calibracao);
+  const tempoAlvo = medirMenorTempo(3, alvo);
+  return { tempoAlvo, tempoBase, teto: Math.max(pisoMs, tempoBase * fator) };
+}
+
 function catalogo(): Produto[] {
   return Array.from({ length: QUANTOS }, (_, i) => ({
     id: `p-${i}`,
@@ -100,12 +146,34 @@ describe("600 produtos: a busca continua respondendo", () => {
 
     // O TEMPO é medido na função que a tela chama, sem `waitFor`/React no meio:
     // cronometrar o render fazia a régua medir a carga da máquina (3 s num run
-    // com outros builds) em vez do algoritmo. 50 buscas em 600 produtos —
-    // ~2,5 mil buscas por segundo é o piso; 500 ms é folga larga.
+    // com outros builds) em vez do algoritmo. 50 buscas em 600 produtos: a
+    // razão normal medida aqui foi ~21x a calibração local (~170 ms contra
+    // ~8 ms); o teto de 100x (≈5x de folga) e o piso de 1 s absorvem a carga
+    // do runner, e uma regressão de ordem de grandeza ainda reprova.
     const produtos = catalogo();
-    const inicio = performance.now();
-    for (let i = 0; i < 50; i++) filtrarProdutos(produtos, "água sa");
-    expect(performance.now() - inicio).toBeLessThan(500);
+    const nomes = produtos.map((p) => p.nome);
+    const { tempoAlvo, tempoBase, teto } = rajadaRelativa({
+      alvo: () => {
+        let achados = 0;
+        for (let i = 0; i < 50; i++) achados += filtrarProdutos(produtos, "água sa").length;
+        return achados;
+      },
+      calibracao: () => {
+        let achados = 0;
+        for (let i = 0; i < 50; i++) {
+          for (const nome of nomes) {
+            if (textoNormalizadoParaCalibrar(nome).includes("agua sa")) achados += 1;
+          }
+        }
+        return achados;
+      },
+      fator: 100,
+      pisoMs: 1_000,
+    });
+    expect(
+      tempoAlvo,
+      `rajada de 50 buscas: ${tempoAlvo.toFixed(1)} ms (calibração ${tempoBase.toFixed(1)} ms, teto ${teto.toFixed(1)} ms)`,
+    ).toBeLessThan(teto);
   });
 
   it("a rajada vira UMA consulta ao servidor, não uma por tecla", async () => {
@@ -237,10 +305,38 @@ describe("600 contatos: o seletor continua respondendo", () => {
     expect(opcoes.length).toBeLessThanOrEqual(8);
     expect(opcoes.length).toBeGreaterThan(0);
 
+    // Mesma régua relativa da busca de produtos: 50 filtradas na carteira de
+    // 600, calibradas contra uma varredura linear dos mesmos textos.
     const carteiraLocal = carteira();
-    const inicio = performance.now();
-    for (let i = 0; i < 50; i++) filtrarContatos(carteiraLocal, [], "cliente 599");
-    expect(performance.now() - inicio).toBeLessThan(500);
+    const textosDosContatos = carteiraLocal.map((c) =>
+      [c.fantasia, c.display_name, c.name, c.phone_number, c.email]
+        .filter(Boolean)
+        .join(" "),
+    );
+    const { tempoAlvo, tempoBase, teto } = rajadaRelativa({
+      alvo: () => {
+        let achados = 0;
+        for (let i = 0; i < 50; i++) {
+          achados += filtrarContatos(carteiraLocal, [], "cliente 599").length;
+        }
+        return achados;
+      },
+      calibracao: () => {
+        let achados = 0;
+        for (let i = 0; i < 50; i++) {
+          for (const texto of textosDosContatos) {
+            if (textoNormalizadoParaCalibrar(texto).includes("cliente 599")) achados += 1;
+          }
+        }
+        return achados;
+      },
+      fator: 20,
+      pisoMs: 500,
+    });
+    expect(
+      tempoAlvo,
+      `rajada de 50 buscas de contato: ${tempoAlvo.toFixed(1)} ms (calibração ${tempoBase.toFixed(1)} ms, teto ${teto.toFixed(1)} ms)`,
+    ).toBeLessThan(teto);
   });
 });
 
