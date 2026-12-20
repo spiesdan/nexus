@@ -55,12 +55,16 @@ import { audit } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import {
+  RETENCAO_APROVACOES_IA_DIAS_PADRAO,
+  RETENCAO_APROVACOES_IA_DIAS_PISO,
   RETENCAO_AUDITORIA_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
   RETENCAO_FILA_DIAS_PADRAO,
   RETENCAO_FILA_DIAS_PISO,
+  RETENCAO_TELEMETRIA_IA_DIAS_PADRAO,
+  RETENCAO_TELEMETRIA_IA_DIAS_PISO,
   interpretarRetencao,
 } from "@/lib/retencao/politica";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -98,12 +102,43 @@ export interface ResultadoDaRetencao {
   espelho_apagado: number;
   lotes_espelho: number;
   espelho_tem_resto: boolean;
+  /**
+   * P-1 (Plano 04): derivados de IA e logs com prazo — poda admin client em
+   * lotes por idade (decisão documentada em docs/architecture/retencao-pii-ia.md:
+   * varredura global por idade, sem seletor de tenant, mesmo modelo da captação).
+   */
+  knowledge_searches_apagadas: number;
+  lotes_knowledge_searches: number;
+  knowledge_searches_tem_resto: boolean;
+  flywheel_apagados: number;
+  lotes_flywheel: number;
+  flywheel_tem_resto: boolean;
+  /** idempotency_keys expiradas (TTL 24h do helper) — poda por expires_at. */
+  idempotency_keys_apagadas: number;
+  lotes_idempotency_keys: number;
+  idempotency_keys_tem_resto: boolean;
+  /** agent_step_approvals: pendentes expirados (24h) e linhas resumidas (30d). */
+  aprovacoes_expiradas: number;
+  aprovacoes_apagadas: number;
+  lotes_aprovacoes: number;
+  aprovacoes_tem_resto: boolean;
   retencao_fila_dias: number;
   retencao_auditoria_dias: number;
   retencao_espelho_dias: number;
+  retencao_telemetria_ia_dias: number;
+  retencao_aprovacoes_ia_dias: number;
   /** Avisos de configuração — nunca ausentes em silêncio quando existem. */
   avisos: string[];
 }
+
+export type TabelaPorIdade =
+  | "knowledge_searches"
+  | "flywheel_judge_verdicts"
+  | "flywheel_distiller_proposals"
+  | "idempotency_keys"
+  | "agent_step_approvals";
+
+export type ColunaPorIdade = "created_at" | "judged_at" | "proposed_at" | "expires_at" | "requested_at";
 
 /** Só a superfície que este cron usa — o teste injeta uma implementação. */
 export interface PodaDb {
@@ -116,6 +151,25 @@ export interface PodaDb {
       | "fn_api_metricas_expurgar",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
+  /**
+   * Delete em lote por idade (admin client). Sem filtro de organização de
+   * propósito: é poda de instalação por idade, não apagador dirigido a tenant;
+   * a decisão está em docs/architecture/retencao-pii-ia.md.
+   */
+  apagarLotes(args: {
+    tabela: TabelaPorIdade;
+    coluna: ColunaPorIdade;
+    corteIso: string;
+    limite: number;
+  }): Promise<{ apagadas: number; error: { message: string } | null }>;
+  /**
+   * agent_step_approvals: marca `pending` com `expires_at < agora` como
+   * `expired` (decided_at=agora, args={}) em lote. Nunca executa nada.
+   */
+  expirarAprovacoesVencidas(args: {
+    agoraIso: string;
+    limite: number;
+  }): Promise<{ expiradas: number; error: { message: string } | null }>;
 }
 
 async function drenar(
@@ -146,6 +200,40 @@ async function drenar(
   return { apagadas, lotes, temResto: true };
 }
 
+async function drenarIdade(
+  db: PodaDb,
+  tabela: TabelaPorIdade,
+  coluna: ColunaPorIdade,
+  corteIso: string,
+): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
+  let apagadas = 0;
+  let lotes = 0;
+  for (let i = 0; i < MAX_LOTES; i += 1) {
+    const { apagadas: n, error } = await db.apagarLotes({
+      tabela,
+      coluna,
+      corteIso,
+      limite: TAMANHO_DO_LOTE,
+    });
+    if (error) throw new Error(`apagarLotes(${tabela}): ${error.message}`);
+    lotes += 1;
+    apagadas += n;
+    if (n < TAMANHO_DO_LOTE) return { apagadas, lotes, temResto: false };
+  }
+  return { apagadas, lotes, temResto: true };
+}
+
+async function expirarAprovacoesPendentes(db: PodaDb, agoraIso: string): Promise<number> {
+  let expiradas = 0;
+  for (let i = 0; i < MAX_LOTES; i += 1) {
+    const r = await db.expirarAprovacoesVencidas({ agoraIso, limite: TAMANHO_DO_LOTE });
+    if (r.error) throw new Error(`expirarAprovacoesVencidas: ${r.error.message}`);
+    expiradas += r.expiradas;
+    if (r.expiradas < TAMANHO_DO_LOTE) break;
+  }
+  return expiradas;
+}
+
 /**
  * Separado do handler HTTP para o teste exercitar a REGRA (o laço de lotes, o
  * teto, o corte no lote incompleto) sem montar request/auth — mesmo desenho de
@@ -157,6 +245,8 @@ export async function podarHistorico(
     JOB_QUEUE_RETENTION_DAYS?: string;
     AUDIT_LOG_RETENTION_DAYS?: string;
     CALENDAR_MIRROR_RETENTION_DAYS?: string;
+    AI_TELEMETRY_RETENTION_DAYS?: string;
+    AGENT_APPROVALS_RETENTION_DAYS?: string;
   },
 ): Promise<ResultadoDaRetencao> {
   const fila = interpretarRetencao(ambiente.JOB_QUEUE_RETENTION_DAYS, {
@@ -175,6 +265,16 @@ export async function podarHistorico(
     padrao: RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
     piso: RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
   });
+  const telemetria = interpretarRetencao(ambiente.AI_TELEMETRY_RETENTION_DAYS, {
+    chave: "AI_TELEMETRY_RETENTION_DAYS",
+    padrao: RETENCAO_TELEMETRIA_IA_DIAS_PADRAO,
+    piso: RETENCAO_TELEMETRIA_IA_DIAS_PISO,
+  });
+  const aprovacoes = interpretarRetencao(ambiente.AGENT_APPROVALS_RETENTION_DAYS, {
+    chave: "AGENT_APPROVALS_RETENTION_DAYS",
+    padrao: RETENCAO_APROVACOES_IA_DIAS_PADRAO,
+    piso: RETENCAO_APROVACOES_IA_DIAS_PISO,
+  });
 
   const jobs = await drenar(db, "fn_podar_fila_de_jobs", fila.dias);
   const linhas = await drenar(db, "fn_expurgar_auditoria_vencida", auditoria.dias);
@@ -188,12 +288,50 @@ export async function podarHistorico(
   // além dela. Piso de 7 está no corpo da função.
   const metricas = await drenar(db, "fn_api_metricas_expurgar", 7);
 
+  // P-1 (Plano 04): derivados de IA/logs com prazo. Admin client em lotes por
+  // idade; a varredura é global por idade (não escolhe tenant) e a decisão
+  // está em docs/architecture/retencao-pii-ia.md. `api_audit_log` NÃO é tocado
+  // aqui (permanece a poda de 5 anos/piso 90 via RPC acima).
+  const agora = new Date();
+  const agoraIso = agora.toISOString();
+  const corteTelemetria = new Date(
+    agora.getTime() - telemetria.dias * 86_400_000,
+  ).toISOString();
+  const corteAprovacoes = new Date(
+    agora.getTime() - aprovacoes.dias * 86_400_000,
+  ).toISOString();
+
+  const ks = await drenarIdade(db, "knowledge_searches", "created_at", corteTelemetria);
+  const fv = await drenarIdade(db, "flywheel_judge_verdicts", "judged_at", corteTelemetria);
+  const fp = await drenarIdade(db, "flywheel_distiller_proposals", "proposed_at", corteTelemetria);
+  const ikeys = await drenarIdade(db, "idempotency_keys", "expires_at", agoraIso);
+  const aprovExpiradas = await expirarAprovacoesPendentes(db, agoraIso);
+  const aprovApagadas = await drenarIdade(
+    db,
+    "agent_step_approvals",
+    "requested_at",
+    corteAprovacoes,
+  );
+
   return {
     jobs_apagados: jobs.apagadas,
     auditoria_apagada: linhas.apagadas,
     espelho_apagado: eventos.apagadas,
     nonces_apagados: nonces.apagadas,
     metricas_apagadas: metricas.apagadas,
+    knowledge_searches_apagadas: ks.apagadas,
+    lotes_knowledge_searches: ks.lotes,
+    knowledge_searches_tem_resto: ks.temResto,
+    flywheel_apagados: fv.apagadas + fp.apagadas,
+    lotes_flywheel: fv.lotes + fp.lotes,
+    flywheel_tem_resto: fv.temResto || fp.temResto,
+    idempotency_keys_apagadas: ikeys.apagadas,
+    lotes_idempotency_keys: ikeys.lotes,
+    idempotency_keys_tem_resto: ikeys.temResto,
+    aprovacoes_expiradas: aprovExpiradas,
+    aprovacoes_apagadas: aprovApagadas.apagadas,
+    lotes_aprovacoes: aprovApagadas.lotes,
+    aprovacoes_tem_resto: aprovApagadas.temResto,
     lotes_fila: jobs.lotes,
     lotes_auditoria: linhas.lotes,
     lotes_espelho: eventos.lotes,
@@ -203,9 +341,15 @@ export async function podarHistorico(
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
-    avisos: [fila.aviso, auditoria.aviso, espelho.aviso].filter(
-      (a): a is string => a !== null,
-    ),
+    retencao_telemetria_ia_dias: telemetria.dias,
+    retencao_aprovacoes_ia_dias: aprovacoes.dias,
+    avisos: [
+      fila.aviso,
+      auditoria.aviso,
+      espelho.aviso,
+      telemetria.aviso,
+      aprovacoes.aviso,
+    ].filter((a): a is string => a !== null),
   };
 }
 
@@ -226,7 +370,14 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     // nonces ao laço e ao retorno e esqueci desta linha. O comentário acima
     // descrevia exatamente o defeito que eu estava criando um parágrafo abaixo.
     resultado.nonces_apagados > 0 ||
-    resultado.metricas_apagadas > 0
+    resultado.metricas_apagadas > 0 ||
+    // P-1: cada poda nova com efeito entra aqui — rodada que apagou/expirou
+    // algo sem linha em audit seria encolhimento silencioso.
+    resultado.knowledge_searches_apagadas > 0 ||
+    resultado.flywheel_apagados > 0 ||
+    resultado.idempotency_keys_apagadas > 0 ||
+    resultado.aprovacoes_expiradas > 0 ||
+    resultado.aprovacoes_apagadas > 0
   );
 }
 
@@ -251,10 +402,133 @@ async function handle(req: NextRequest): Promise<Response> {
         const { data, error } = await admin.rpc(nome as never, args as never);
         return { data: typeof data === "number" ? data : null, error };
       },
+      async apagarLotes({ tabela, corteIso, limite }) {
+        switch (tabela) {
+          case "knowledge_searches": {
+            const { data, error } = await admin
+              .from("knowledge_searches")
+              .delete()
+              .lt("created_at", corteIso)
+              .select("id")
+              .limit(limite);
+            return { apagadas: (data ?? []).length, error };
+          }
+          case "flywheel_judge_verdicts": {
+            const { data, error } = await admin
+              .from("flywheel_judge_verdicts")
+              .delete()
+              .lt("judged_at", corteIso)
+              .select("id")
+              .limit(limite);
+            return { apagadas: (data ?? []).length, error };
+          }
+          case "flywheel_distiller_proposals": {
+            const { data, error } = await admin
+              .from("flywheel_distiller_proposals")
+              .delete()
+              .lt("proposed_at", corteIso)
+              .select("id")
+              .limit(limite);
+            return { apagadas: (data ?? []).length, error };
+          }
+          case "idempotency_keys": {
+            const { data, error } = await admin
+              .from("idempotency_keys")
+              .delete()
+              .lt("expires_at", corteIso)
+              .select("id")
+              .limit(limite);
+            return { apagadas: (data ?? []).length, error };
+          }
+          case "agent_step_approvals": {
+            // Tabela nova (0393) ainda não está em lib/database.types.ts gerado;
+            // cliente frouxo só nesta chamada, com filtro de idade explícito.
+            const solto = admin as unknown as {
+              from(t: string): {
+                delete(): {
+                  lt(c: string, v: string): {
+                    select(c: string): {
+                      limit(n: number): PromiseLike<{
+                        data: unknown[] | null;
+                        error: { message: string } | null;
+                      }>;
+                    };
+                  };
+                };
+              };
+            };
+            const { data, error } = await (solto
+              .from("agent_step_approvals")
+              .delete()
+              .lt("requested_at", corteIso)
+              .select("id")
+              .limit(limite) as unknown as Promise<{
+              data: unknown[] | null;
+              error: { message: string } | null;
+            }>);
+            return { apagadas: (data ?? []).length, error };
+          }
+          default: {
+            const _exaustivo: never = tabela;
+            return { apagadas: 0, error: { message: `tabela desconhecida: ${String(_exaustivo)}` } };
+          }
+        }
+      },
+      async expirarAprovacoesVencidas({ agoraIso, limite }) {
+        const solto = admin as unknown as {
+          from(t: string): {
+            select(c: string): {
+              eq(c: string, v: unknown): {
+                lt(c: string, v: string): {
+                  limit(n: number): PromiseLike<{
+                    data: Array<{ id: string }> | null;
+                    error: { message: string } | null;
+                  }>;
+                };
+              };
+            };
+            update(v: Record<string, unknown>): {
+              in(c: string, v: string[]): {
+                eq(c: string, v: unknown): {
+                  select(c: string): PromiseLike<{
+                    data: unknown[] | null;
+                    error: { message: string } | null;
+                  }>;
+                };
+              };
+            };
+          };
+        };
+        const { data: vencidas, error } = await (solto
+          .from("agent_step_approvals")
+          .select("id")
+          .eq("status", "pending")
+          .lt("expires_at", agoraIso)
+          .limit(limite) as unknown as Promise<{
+          data: Array<{ id: string }> | null;
+          error: { message: string } | null;
+        }>);
+        if (error) return { expiradas: 0, error };
+        const ids = (vencidas ?? []).map((r) => r.id);
+        if (ids.length === 0) return { expiradas: 0, error: null };
+        const { data: atualizadas, error: upErr } = await (solto
+          .from("agent_step_approvals")
+          .update({ status: "expired", decided_at: agoraIso, args: {} })
+          .in("id", ids)
+          .eq("status", "pending")
+          .select("id") as unknown as Promise<{
+          data: unknown[] | null;
+          error: { message: string } | null;
+        }>);
+        if (upErr) return { expiradas: 0, error: upErr };
+        return { expiradas: (atualizadas ?? []).length, error: null };
+      },
     };
     resultado = await podarHistorico(db, {
       JOB_QUEUE_RETENTION_DAYS: env.JOB_QUEUE_RETENTION_DAYS,
       AUDIT_LOG_RETENTION_DAYS: env.AUDIT_LOG_RETENTION_DAYS,
+      AI_TELEMETRY_RETENTION_DAYS: env.AI_TELEMETRY_RETENTION_DAYS,
+      AGENT_APPROVALS_RETENTION_DAYS: env.AGENT_APPROVALS_RETENTION_DAYS,
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
