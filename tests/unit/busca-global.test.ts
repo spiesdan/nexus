@@ -1,12 +1,14 @@
 /**
  * O motor da Global Search (§17) — a MESMA fonte da paleta ⌘K e da página
- * `/app/busca`. O que se protege aqui são os CONTRATOS que as duas superfícies
- * dependem: sem chamada abaixo de 2 letras, ordem das seções (é a ordem em que
- * a paleta desenha), hrefs de destino, e que seção que falhou some em vez de
- * derrubar as outras.
+ * `/app/busca` agora numa única rota textual (`/api/v1/busca`).
+ *
+ * O que se protege: mínimo de 2 letras, ordem das seções, filtros estruturados
+ * chegando à rota, falha de seção virando `falharam` (nunca "nada encontrado")
+ * e o fallback legado quando a flag O-01 do tenant está desligada.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/types";
 import {
   buscarEntidades,
   buscarEntidadesComFalhas,
@@ -18,34 +20,40 @@ import type { NavDestination } from "@/lib/navigation/registry";
 const get = vi.fn();
 
 vi.mock("@/lib/api/client", () => ({
-  apiClient: {
-    get: (url: string) => get(url),
-  },
+  apiClient: { get: (url: string) => get(url) },
 }));
 
-/**
- * Resposta por caminho, FILTRANDO pelo termo como o servidor faria — sem isso
- * a seção "produtos" viria sempre cheia e o teste mentiria sobre o que o motor
- * devolve. `vazio` simula a seção que não achou nada.
- */
-function respondePorCaminho(url: string): { data: unknown[] } {
-  const u = new URL(url, "http://localhost");
-  const termo = (u.searchParams.get("busca") ?? u.searchParams.get("search") ?? "").toLowerCase();
-  const linhas: Record<string, unknown[]> = {
-    "/api/v1/conversations": [{ id: "conv-1", contacts: { display_name: "Ana" } }],
-    "/api/v1/contacts": [{ id: "cont-1", display_name: "Ana", name: null }],
-    "/api/v1/commercial-orders": [{ id: "ped-1", numero: 1237, cliente_nome: "Ana" }],
-    "/api/v1/leads": [],
-    "/api/v1/products": [{ id: "prod-1", nome: "Camiseta", codigo: null, marca: null }],
-    "/api/v1/titulos": [],
-  };
-  const todas = linhas[u.pathname] ?? [];
-  return { data: todas.filter((l) => JSON.stringify(l).toLowerCase().includes(termo)) };
+const RESPOSTA_NOVA = {
+  data: {
+    secoes: [
+      {
+        id: "conversas",
+        rotulo: "Conversas",
+        itens: [{ id: "conv-1", href: "/app/inbox/conv-1", titulo: "Ana" }],
+      },
+      {
+        id: "clientes",
+        rotulo: "Clientes",
+        itens: [{ id: "cont-1", href: "/app/contacts/cont-1", titulo: "Ana" }],
+      },
+    ],
+    falharam: ["titulos"],
+  },
+};
+
+function legadoPorCaminho(url: string) {
+  if (url.includes("/conversations")) return { data: [] };
+  if (url.includes("/contacts")) return { data: [{ id: "cont-1", display_name: "Ana", name: null }] };
+  if (url.includes("/commercial-orders")) return { data: [] };
+  if (url.includes("/leads")) return { data: [] };
+  if (url.includes("/products")) return { data: [] };
+  if (url.includes("/titulos")) return { data: [] };
+  return { data: [] };
 }
 
 beforeEach(() => {
   get.mockReset();
-  get.mockImplementation(async (url: string) => respondePorCaminho(url));
+  get.mockResolvedValue(RESPOSTA_NOVA);
 });
 
 describe("buscarEntidades", () => {
@@ -56,54 +64,51 @@ describe("buscarEntidades", () => {
     expect(MINIMO_DE_LETRAS).toBe(2);
   });
 
-  it("devolve só as seções que acharam, na ordem do dia", async () => {
-    const secoes = await buscarEntidades("ana");
-    // Conversas/clientes/pedidos acharam; leads e títulos vieram vazios e
-    // produtos não casa — os três fora.
-    expect(secoes.map((s) => s.id)).toEqual(["conversas", "clientes", "pedidos"]);
-    expect(secoes[0]?.rotulo).toBe("Conversas");
-    expect(secoes[0]?.itens[0]).toMatchObject({ href: "/app/inbox/conv-1", titulo: "Ana" });
-    expect(secoes[1]?.itens[0]?.href).toBe("/app/contacts/cont-1");
-    expect(secoes[2]?.itens[0]).toMatchObject({ href: "/app/pedidos/ped-1" });
-  });
-
-  it("manda o termo para os seis servidores com o vocabulário de cada um", async () => {
-    await buscarEntidades("ana loja");
-    const urls = get.mock.calls.map((c) => String(c[0]));
-    expect(urls).toHaveLength(6);
-    expect(urls.some((u) => u.includes("/conversations?search=ana%20loja"))).toBe(true);
-    expect(urls.some((u) => u.includes("/contacts?search=ana%20loja"))).toBe(true);
-    expect(urls.some((u) => u.includes("/commercial-orders?busca=ana%20loja"))).toBe(true);
-    expect(urls.some((u) => u.includes("/leads?busca=ana%20loja"))).toBe(true);
-    expect(urls.some((u) => u.includes("/products?busca=ana%20loja"))).toBe(true);
-    expect(urls.some((u) => u.includes("/titulos?busca=ana%20loja"))).toBe(true);
-  });
-
-  it("seção que rejeita some — o resto continua de pé", async () => {
-    get.mockImplementation(async (url: string) => {
-      if (url.includes("/contacts")) throw new Error("servidor fora");
-      return respondePorCaminho(url);
+  it("chama a rota única com termo, limite e filtros estruturados", async () => {
+    await buscarEntidades("ana loja", 10, {
+      entidade: "pedidos",
+      de: "2026-12-01",
+      ate: "2026-12-18",
+      status: "faturado",
     });
-    const secoes = await buscarEntidades("ana");
-    expect(secoes.map((s) => s.id)).toEqual(["conversas", "pedidos"]);
+    expect(get).toHaveBeenCalledTimes(1);
+    const url = String(get.mock.calls[0]?.[0]);
+    expect(url.startsWith("/api/v1/busca?")).toBe(true);
+    const u = new URL(url, "http://localhost");
+    expect(u.searchParams.get("q")).toBe("ana loja");
+    expect(u.searchParams.get("limite")).toBe("10");
+    expect(u.searchParams.get("entidade")).toBe("pedidos");
+    expect(u.searchParams.get("de")).toBe("2026-12-01");
+    expect(u.searchParams.get("ate")).toBe("2026-12-18");
+    expect(u.searchParams.get("status")).toBe("faturado");
   });
 
-  it("diz QUAIS seções falharam — a seção ausente não vira 'nada encontrado'", async () => {
-    // Antes, a falha era silenciosa: a seção sumia e a página afirmava que o
-    // termo não existia. A busca detalhada devolve a lacuna.
+  it("devolve seções na ordem servida e preserva o que falhou", async () => {
+    const r = await buscarEntidadesComFalhas("ana");
+    expect(r.secoes.map((s) => s.id)).toEqual(["conversas", "clientes"]);
+    expect(r.secoes[0]?.rotulo).toBe("Conversas");
+    expect(r.secoes[0]?.itens[0]).toMatchObject({ href: "/app/inbox/conv-1", titulo: "Ana" });
+    expect(r.falharam).toEqual(["titulos"]);
+  });
+
+  it("erro de rede vira todas as seções em falharam — não 'nada encontrado'", async () => {
+    get.mockRejectedValueOnce(new Error("sem rede"));
+    const r = await buscarEntidadesComFalhas("ana");
+    expect(r.secoes).toEqual([]);
+    expect(r.falharam).toEqual(["conversas", "clientes", "pedidos", "leads", "produtos", "titulos"]);
+  });
+
+  it("flag O-01 desligada (403) cai na busca legada, sem expor a rota nova", async () => {
     get.mockImplementation(async (url: string) => {
-      if (url.includes("/titulos")) throw new Error("financeiro fora");
-      return respondePorCaminho(url);
+      if (url.startsWith("/api/v1/busca?")) {
+        throw new ApiError(403, "forbidden", undefined, "r1", "Busca textual desligada.");
+      }
+      return legadoPorCaminho(url);
     });
-    const { secoes, falharam } = await buscarEntidadesComFalhas("ana");
-    expect(falharam).toEqual(["titulos"]);
-    expect(secoes.map((s) => s.id)).toEqual(["conversas", "clientes", "pedidos"]);
-  });
-
-  it("produto e título levam à lista com o termo dentro, não a um detalhe órfão", async () => {
-    const secoes = await buscarEntidades("camiseta");
-    const produto = secoes.find((s) => s.id === "produtos");
-    expect(produto?.itens[0]?.href).toBe("/app/products?busca=camiseta");
+    const r = await buscarEntidadesComFalhas("ana", 5);
+    expect(r.secoes.map((s) => s.id)).toEqual(["clientes"]);
+    expect(r.falharam).toEqual([]);
+    expect(get.mock.calls.some((c) => String(c[0]).includes("/api/v1/contacts?search=ana"))).toBe(true);
   });
 });
 

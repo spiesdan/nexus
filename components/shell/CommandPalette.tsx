@@ -175,9 +175,14 @@ function Resultados({ aoEscolher }: { aoEscolher: () => void }) {
       </div>
 
       {linhas.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-          {t("Nada encontrado para")} “{busca}”.
-        </p>
+        <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+          <p>{t("Não encontrei com esses termos.")}</p>
+          {busca.trim().length >= MINIMO_DE_LETRAS ? (
+            <p className="mt-1 text-xs">
+              {t("Tente menos palavras ou use a busca completa para filtrar por tipo, período e status.")}
+            </p>
+          ) : null}
+        </div>
       ) : (
         <div
           id="palette-resultados"

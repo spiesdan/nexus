@@ -854,7 +854,8 @@ export const NAV_DESTINATIONS: NavDestination[] = [
     // vendedor autônomo propôs, com motivo, dados e política.
     href: "/app/ai/decisoes",
     label: "Decisões",
-    description: "Ações propostas pela IA esperando sua decisão, e o que já foi decidido.",
+    description:
+      "Passos críticos do Operador e ações propostas pela IA esperando a sua decisão, e o que já foi decidido.",
     icon: Flag,
     group: "ia",
     section: "Acompanhar o agente",

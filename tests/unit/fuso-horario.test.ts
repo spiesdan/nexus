@@ -102,7 +102,7 @@ describe("as telas OFERECEM em vez de pedir para digitar", () => {
   });
 
   it("e a agenda do atendente", () => {
-    const fonte = readFileSync("app/app/team/_components/AttendantsClient.tsx", "utf8");
+    const fonte = readFileSync("app/app/team/_components/ScheduleDialog.tsx", "utf8");
     expect(fonte).toMatch(/FUSOS_OFERECIDOS\.map/);
   });
 });

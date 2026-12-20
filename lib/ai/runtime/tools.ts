@@ -16,6 +16,8 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { auditMcpToolCall } from "@/lib/mcp/audit";
+import { interceptarToolCritica } from "@/lib/ai/aprovacoes/interceptar";
+import { redigirArgsParaAuditoria } from "@/lib/ai/aprovacoes/regras";
 import { McpAuthError, ensureRole, ensureScope } from "@/lib/mcp/auth";
 import type { McpAuthResult } from "@/lib/mcp/auth";
 import { logger } from "@/lib/logger";
@@ -170,6 +172,36 @@ function wrapMcpTool(
           // recusado e segue a conversa. Uma exceção viraria erro de execução e
           // o turno morreria — para o cliente, o assistente teria emudecido.
           return { permitido: false, motivo: veredito.motivo, mensagem: explicacao };
+        }
+
+        // B-7: capability `critico` de ator de IA nunca executa direto — vira
+        // pedido pendente de aprovação humana por passo. O handler NÃO é chamado.
+        const interceptacao = await interceptarToolCritica({
+          admin: input.supabase,
+          ctx: input.ctx,
+          toolName: def.name,
+          toolArgs: argsRecord,
+          papel: input.auth.role,
+        });
+        if (interceptacao.interceptado) {
+          if (!interceptacao.pedido.ok) {
+            void auditMcpToolCall({
+              ctx: input.ctx,
+              toolName: def.name,
+              args: redigirArgsParaAuditoria(argsRecord),
+              durationMs: Date.now() - startedAt,
+              success: false,
+              errorMessage: "aprovacao_indisponivel",
+            });
+            return {
+              error: "Não foi possível registrar a aprovação humana; ação não executada.",
+            };
+          }
+          return {
+            pendente_aprovacao: true,
+            id: interceptacao.pedido.id,
+            mensagem: interceptacao.pedido.mensagem,
+          };
         }
 
         const result = await def.handler(argsRecord as never, input.ctx);

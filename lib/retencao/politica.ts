@@ -87,6 +87,35 @@ export const RETENCAO_CAPTACAO_DIAS_PADRAO = 365;
  */
 export const RETENCAO_CAPTACAO_DIAS_PISO = 30;
 
+/**
+ * Retenção da TELEMETRIA DE IA: `knowledge_searches` (created_at),
+ * `flywheel_judge_verdicts` (judged_at) e `flywheel_distiller_proposals`
+ * (proposed_at).
+ *
+ * 180 dias: cobre dois trimestres de comparação de recall/flywheel sem manter
+ * para sempre telemetria de busca e propostas de conjunto. Piso próprio de
+ * 30 dias — abaixo disso a janela de investigação de um incidente recente
+ * some; o piso mora no TypeScript (poda em admin client, em lotes por idade e
+ * sem seletor de organização), por isso a isenção declarada em
+ * `retencao-todo-piso-tem-dono`: não existe função SQL onde enfiá-lo.
+ */
+export const RETENCAO_TELEMETRIA_IA_DIAS_PADRAO = 180;
+export const RETENCAO_TELEMETRIA_IA_DIAS_PISO = 30;
+
+/**
+ * Retenção da LINHA RESUMIDA de `agent_step_approvals` (args originais já
+ * apagados em toda decisão/expiração/anonimização): 30 dias de histórico na
+ * fila; a decisão em si fica em `api_audit_log` pela política de auditoria.
+ * Piso próprio de 30 dias (não encurta mais que isso); pendente expira em 24h
+ * independentemente desta retenção. Poda em admin client em lotes por idade
+ * (sem seletor de organização), logo o piso também mora no TypeScript.
+ */
+export const RETENCAO_APROVACOES_IA_DIAS_PADRAO = 30;
+export const RETENCAO_APROVACOES_IA_DIAS_PISO = 30;
+
+/** Prazo de vida de um pedido de aprovação pendente (B-7): 24 horas. */
+export const PRAZO_APROVACAO_PENDENTE_HORAS = 24;
+
 export interface RetencaoInterpretada {
   /** Dias a pedir ao banco. Nunca abaixo do piso, nunca `NaN`. */
   readonly dias: number;
