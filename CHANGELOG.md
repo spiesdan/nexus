@@ -8,6 +8,66 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.5.0] — 2026-12-20
+
+### Adicionado
+
+- **Ações críticas do agente passam a exigir aprovação humana por passo** Quando o agente ou o Operador pede uma ação crítica, ela não é mais executada na hora: vira um pedido pendente que um gestor precisa aprovar ou rejeitar individualmente, com prazo de 24 horas. Aprovar executa somente aquele passo, uma única vez; rejeitar não executa nada. Cada passo crítico é um pedido próprio, sem aprovação em lote, e as decisões ficam registradas na auditoria sem expor os dados sensíveis do pedido. Pedidos expirados não executam, e a anonimização de um contato apaga os argumentos guardados dos pedidos ligados a ele.
+
+- **Gestor decide cada passo crítico do Operador em Decisões da IA** Em Decisões da IA, a seção "Aprovações do Operador" passa a listar os passos críticos pedidos pelo Operador que aguardam decisão humana, com ação, explicação, agente, prazo de 24 horas, resumo sem dados pessoais e situação. Cada item é aprovado ou rejeitado individualmente com confirmação explícita: aprovar executa somente aquele passo, uma única vez, e rejeitar encerra o pedido sem executar. Não há aprovação em lote nem edição de argumentos; a lista distingue carregando, vazio, erro e item expirado, e o Decision Log existente vira a seção "Propostas do vendedor autônomo".
+
+- **Atendente publica os próprios horários em Meus horários** Na aba Atendimento de Equipe, quem tem papel de atendente ou superior e não é gerente passa a ver o cartão "Meus horários" com o resumo da própria jornada e o botão "Editar horário", usando o mesmo editor de janelas e fuso. Ao salvar, a tela envia apenas a jornada para a própria disponibilidade; capacidade e disponibilidade online continuam sendo editadas somente no roster de gerentes. Quem é gerente segue vendo a equipe inteira e o papel viewer continua sem editor.
+
+- **Busca textual, resumo de histórico e catálogo de indicadores da IA Fase 1 (por tenant)** Chegam três recursos da IA Fase 1, todos **desligados por padrão** por organização (flags `o01`, `o02`, `o08` por organização em `organizations.settings.ia_fase1` (default desligadas; leitura/escrita por `GET/PATCH /api/v1/settings/ia-fase1`)) e sem nenhuma chamada a modelo ou provedor de IA:
+
+  - **Busca textual (O-01):** a paleta ⌘K e a página `/app/busca` consultam contatos, conversas, pedidos, leads, produtos e títulos por busca textual no banco (Postgres FTS, preservando códigos como `PED-12345`) com filtros de entidade, período e status, limite de resultados e link para o registro. Sem resultado, a tela diz que não encontrou e sugere filtros. Com a flag desligada, a busca legada continua valendo.
+  - **Resumo de histórico (O-02):** a ficha do contato/lead ganha um resumo determinístico e efêmero em blocos, montado na hora com referência e link para cada bloco (nada é gravado no banco; o feedback opcional de "resumo incorreto" só registra hash e motivo fechado em log, sem PII).
+  - **Perguntar aos indicadores (O-08):** a pergunta sobre os números do mês é respondida por um catálogo fechado de métricas calculadas no servidor, com fonte e período; pergunta fora do catálogo responde que não sabe. O botão só aparece com a flag ligada.
+
+- **Buscas de conhecimento passam a aceitar hash da consulta e metadados** A telemetria de busca de conhecimento ganhou duas colunas opcionais: o hash da consulta e metadados em lista fechada de campos sem dados pessoais. As linhas existentes continuam válidas com os valores padrão, e a proteção de leitura por organização permanece a mesma, sem acesso anônimo.
+
+- **Helper de log de consultas de IA em hash + metadados com pepper/HKDF (P-3)** Consultas de IA passam a ter um helper server-only (`lib/ai/log-de-consulta.ts`) que registra apenas um hash HMAC-SHA256 do texto normalizado e metadados de uma allowlist fechada (organização, papel, recurso, contagem, filtros estruturais), nunca a pergunta ou PII em claro. O pepper explícito (`AI_QUERY_LOG_PEPPER`, 32+ bytes) vence; ausente/vazio, é derivado do `INTERNAL_SECRET` por HKDF-SHA256 com salt/info próprios. Pepper inválido ou curto falha fechado apenas no registro, sem gravar texto cru nem derrubar a requisição.
+
+- **Medição opcional de tempos por etapa na lista de conversas** Foi adicionada uma instrumentação opcional, desligada por padrão pela variável `PERF_TIMING_CONVERSATIONS=false`, para medir os tempos por etapa de `GET /api/v1/conversations`. Quando ligada, registra apenas uma linha com o identificador da requisição, a rota, o tempo total e os tempos de autenticação, organização, consulta, nome do atendente e montagem da resposta, sem dados pessoais ou da organização. Com a flag desligada, nenhum log extra é gerado e a resposta não muda.
+
+- **Perfil de token MCP somente-leitura (sem mcp:write e sem role:ai_operator)** O token efêmero MCP ganha perfil explícito: `operador` (default, mantém os escopos atuais) e `somente_leitura`, que nasce com `mcp:read`, `actor:ai_agent` e `agent_run:<runId>`, sem `mcp:write` e sem `role:ai_operator` (papel derivado `agent`). O runtime e o caminho do edge montam `auth`/`ctx` a partir do mesmo perfil; a ponte nega tool de escrita antes do handler e registra a negativa na auditoria com args redigidos. Um agente só-leitura devolve a proposta ao servidor/worker, que grava com o `organization_id` do contexto — não há tool MCP genérica de escrita nesse perfil.
+
+### Alterado
+
+- **Gravador de áudio do Inbox só é carregado ao acionar o microfone** O gravador de voz do compositor do Inbox deixou de fazer parte do carregamento inicial da caixa de entrada: o botão de microfone aparece normalmente e só carrega o código de gravação no primeiro clique. O comportamento de gravar, enviar, cancelar e descartar continua o mesmo, sem mudança de API ou de envio.
+
+- **Datas do Inbox passam a usar Intl e o date-fns sai do bundle dessas telas** As datas e distâncias de tempo dos seis componentes do Inbox (painel lateral do contato, thread, item da lista, bolha de mensagem, cartão de nota e aviso de retenção) deixam de importar date-fns e passam a usar a API nativa Intl pelo mesmo hook de idioma da interface. As saídas em pt-BR continuam iguais: horário, dia/mês, dia/mês/ano, Hoje/Ontem e textos como "há 5 minutos" ou "2 dias". O date-fns permanece nas demais áreas do produto.
+
+### Corrigido
+
+- **Reconciliação de alertas em lotes evita erro de URL longa** A rotina que reconcilia alertas operacionais passou a consultar e atualizar os alertas em lotes de 100 registros, em vez de enviar todos os identificadores numa única consulta. Com isso, organizações grandes deixam de ver falhas de "URL longa" na leitura dos alertas resolvidos e na resolução em massa. Falha em um lote é registrada com a causa original e não impede os demais lotes de serem processados.
+
+- **Confirmação do assistente exige chave de idempotência** Ao confirmar uma proposta do assistente, o servidor agora exige a chave de idempotência no cabeçalho e recusa com aviso quando ela falta ou está fora do formato. Repetir a mesma confirmação com a mesma chave devolve o resultado original uma única vez; reusar a chave com outro pedido é recusado com conflito. Falhas antes do efeito liberam a chave para nova tentativa, e falhas depois de iniciar não duplicam a ação.
+
+- **Auditoria de tool calls MCP redige PII e segredos** A trilha `api_audit_log` de chamadas MCP passa a redigir segredos e PII por chave (inclusive chaves compostas) e por valor em strings (CPF, CNPJ, telefone BR, e-mail e CEP), com limites de profundidade/itens e sem mutar os argumentos. `errorMessage` e `resultSummary` usam o mesmo redator antes dos cortes. Os campos do painel de uso continuam iguais. Linhas antigas não são reescritas.
+
+- **Embeddings redigem PII antes de chamar o provedor (B-3/P-2)** A fronteira única de embedding (`lib/ai/embed.ts`) passa a aplicar o redator determinístico (`anonymize`) e a guarda final (`detectResidualPii`) antes de chamar o provedor: CPF, CNPJ (formatado e sem máscara), telefone, e-mail, CEP e nomes do dicionário PT-BR saem como marcadores (`[CPF]`, `[CNPJ]`, `[NOME]` etc.) e nunca em claro. Se ainda restar resíduo detectável, o envio é bloqueado (falha fechada) sem chamar o provedor. Busca na base de conhecimento, ingestão (FAQ/documento) e o worker de resposta herdam a proteção; o conteúdo gravado no acervo do cliente permanece o material original.
+
+- **Testes da cabine do motorista e da busca de pedidos sem falso vermelho sob carga** A verificação automática deixava de fechar a release por dois testes que falhavam só quando o servidor de testes estava carregado: o teste do mapa da cabine do motorista agora espera o mapa terminar de montar antes de conferir que ampliar e recolher não o recria, e o teste de resposta da busca de pedidos com 600 itens passou a comparar o tempo com uma medição local da mesma máquina em vez de um limite fixo. O comportamento do produto não mudou: a cabine continua sem remontar o mapa ao alternar o tamanho, e a busca continua limitando a lista ao teto da tela sem travar.
+
+- **Estoque declara que o saldo do catálogo não tem reserva** A aba Saldos de Estoque passou a exibir junto ao saldo a frase "Saldo do catálogo · não há reserva de estoque". É apenas uma declaração de escopo: nenhum campo, botão, tela ou cálculo de reserva, inventário ou estoque mínimo foi criado, e a baixa de estoque continua igual.
+
+- **Expedição diferencia carregando, vazio, erro e offline** Quando uma das consultas da tela de Expedição falha, a tela passa a mostrar o estado de erro com botão Tentar novamente em vez de dizer que não há cargas. O vazio de verdade só aparece quando não houve erro e mantém o botão Nova carga quando o usuário pode criar. Sem conexão, o último dado disponível é mantido com um aviso e a tela tenta atualizar quando a rede volta. A rota ganhou um esqueleto de carregamento e nenhuma regra de carga ou schema mudou.
+
+- **Títulos mostra KPIs do servidor, fonte honesta do Recebido e confirma baixa e estorno** Na aba Títulos do Financeiro, os cartões Vencido, A vencer e Recebido (baixas de parcelas) agora usam os valores calculados pelo servidor para todos os títulos da organização, com o escopo visível, o aviso quando a base passa de 2.000 pedidos e o recorte da lista quando há corte. A nota de rodapé esclarece que o Recebido considera apenas as baixas de parcelas registradas ali e que os Indicadores usam outra fonte. Dar baixa e Estornar passam a abrir um diálogo de confirmação com cliente, pedido, parcela, vencimento e valor; a baixa aceita observação opcional e envia o valor cheio, sem pagamento parcial, mantendo o diálogo aberto e explicando o erro se a API recusar.
+
+- **Anonimização de contato alcança textos derivados de IA** Ao anonimizar um contato, o sistema agora também apaga ou substitui os textos derivados de IA ligados a ele: transcrição de mídia, resumos e checkpoints, notas do atendente, propostas de campos (já apagadas pelo fluxo existente de anonimização), vereditos e propostas do flywheel. O registro operacional (horários, contagens, status, run e dataset) continua preservado, assim como os dados de outros contatos e de outras organizações.
+
+- **Relatórios usam o mesmo conjunto de pedidos em Por produto e Curva ABC e mostram o recorte real** No bloco "Por produto · Curva ABC" de Relatórios, os itens agora vêm apenas de pedidos que contam no relatório (rascunho e cancelado ficam de fora, como já acontecia em vendedor e cliente). Quando o corte de 1.000 pedidos ou de 10.000 itens atua, a tela avisa quantos pedidos e itens estão sendo mostrados em relação ao total real do período, calculado por contagem exata no servidor. Sem corte, nenhum aviso aparece. O período em dias e a regra da Curva ABC (80/95) não mudaram, e nenhum dado ou schema foi alterado.
+
+- **Retenção de dados de IA e aprovações passa a aplicar prazos e poda** O cron diário de retenção passou a limpar também a telemetria de IA e as propostas do flywheel após 180 dias, as chaves de idempotência vencidas, e os pedidos de aprovação expirados (24 horas, com os argumentos apagados) e linhas resumidas com mais de 30 dias. Os prazos legais já existentes (fila, auditoria, agenda e captação) não mudaram. A política completa, com dono, quem lê, lugar, prazo e forma de exclusão de cada dado, está em docs/architecture/retencao-pii-ia.md.
+
+- **Roteamento automático ganha trava de papel, rate limit e kill switch** A configuração de atendimento continua desligada por padrão no modo manual e só pode ser alterada por gestor ou administrador, agora com limite de 30 alterações por minuto por usuário e organização. Uma nova variável de ambiente permite parar todo o roteamento automático sem perder os pedidos pendentes: com o kill switch acionado, o worker não atribui conversas nem consome eventos, e o cron registra aviso e auditoria enquanto houver pendências. Valor inválido na variável apenas gera aviso e mantém o comportamento padrão.
+
+- **Baixa de título exige o valor cheio da parcela** Ao registrar recebimento ou estorno de um título, o servidor agora exige o valor da parcela e recusa com aviso quando o valor enviado é diferente do valor calculado do pedido ou quando a parcela não existe. O valor zero deixou de ser gravado por omissão. A baixa continua registrada pelo valor cheio da parcela, com observação opcional, permissão de gestor e auditoria; o estorno segue igual.
+
+- **Títulos com indicadores no servidor, total real e aviso acima de 2.000 pedidos** A aba Títulos passa a receber do servidor os valores de Vencido, A vencer e Recebido calculados sobre todos os pedidos elegíveis da organização, sem serem alterados pela busca ou pela situação da lista. A resposta também informa o total real de pedidos, quando a lista foi cortada em 2.000 e se a base dos indicadores passou de 2.000 pedidos (acima disso os valores podem estar incompletos). O recebido considera apenas as baixas de parcelas registradas na aba e a leitura das baixas é feita em lotes para não estourar o limite de URL em organizações grandes.
+
 ## [5.4.0] — 2026-12-18
 
 ### Adicionado
@@ -11358,7 +11418,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.4.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.0...HEAD
+[5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/spiesdan/nexus/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/spiesdan/nexus/compare/v5.2.1...v5.3.0
 [5.2.1]: https://github.com/spiesdan/nexus/compare/v5.2.0...v5.2.1
