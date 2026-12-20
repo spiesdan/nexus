@@ -78,6 +78,17 @@ describe("painel do Operador — disciplina de informação", () => {
     // configurar algo que nunca roda — e a concluir que o produto está quebrado
     // quando nada acontece.
     expect(screen.queryByTestId("operador-capacidades")).toBeNull();
+    expect(screen.queryByTestId("operador-ponte-aprovacoes")).toBeNull();
+  });
+
+  it("LIGADO: aponta para a fila de aprovação em Decisões da IA com os textos do parecer", () => {
+    renderPainel({ enabled: true });
+    const ponte = screen.getByTestId("operador-ponte-aprovacoes");
+    expect(ponte.textContent).toContain(
+      "Passos críticos pedidos pelo Operador esperam aprovação em Decisões da IA.",
+    );
+    const link = screen.getByRole("link", { name: "Abrir Decisões da IA" });
+    expect(link).toHaveAttribute("href", "/app/ai/decisoes");
   });
 
   it("LIGADO: mostra o que ele pode mexer, e diz que é lista SÓ dele", () => {

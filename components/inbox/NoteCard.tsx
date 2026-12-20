@@ -1,7 +1,7 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-import { format } from "date-fns";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { formatarHora } from "@/lib/inbox/datas";
 import { useT } from "@/hooks/i18n/useT";
 import { Trash } from "@/lib/ui/icons";
 import type { Note } from "@/lib/types/messaging";
@@ -13,9 +13,9 @@ interface Props {
 
 /** Onda 5.2: nota interna inline no thread — nunca vai ao cliente, destaque âmbar (token `warning`). */
 export function NoteCard({ note, onDelete }: Props) {
-  const localeDaData = useLocaleDeData();
+  const tagDaData = useTagDeIdioma();
   const t = useT();
-  const time = format(new Date(note.created_at), "HH:mm", { locale: localeDaData });
+  const time = formatarHora(note.created_at, tagDaData);
 
   return (
     <div className="group flex w-full justify-end py-1">

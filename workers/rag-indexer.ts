@@ -368,6 +368,9 @@ async function indexarFonte(
     source_id: fonte.id,
     version: versionNumber,
     trechos: pedacos.length,
+    // B-3 / P-2: o valor enviado ao provedor passa pelo redator na fronteira
+    // `embedText`; o `content` gravado em `ai_chunks` segue sendo o material do dono.
+    redacao_embedding: "aplicada",
   });
 
   const admin = createAdminClient();
@@ -400,7 +403,7 @@ async function indexarFonte(
         content_hash: computeContentHash(p.content),
         token_count: estimateTokens(p.content),
         embedding: embedding as unknown as string,
-        metadata: p.metadata,
+        metadata: { ...p.metadata, redigido_antes_do_embedding: true },
       },
       // A constraint que EXISTE é `ai_chunks_position_unique`
       // (knowledge_source_id, kb_version_id, position). Como cada indexação cria

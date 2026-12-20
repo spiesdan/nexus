@@ -10,6 +10,17 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/api/idempotencia", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api/idempotencia")>();
+  return {
+    ...real,
+    reservarIdempotencia: vi.fn(async () => ({
+      estado: "livre",
+      finalizar: vi.fn(async () => undefined),
+      abortar: vi.fn(async () => undefined),
+    })),
+  };
+});
 vi.mock("@/lib/ai/gateway-binding", () => ({ resolverModeloDoPonto: vi.fn() }));
 
 import { requireRole } from "@/lib/auth/require-role";
@@ -23,10 +34,13 @@ const AUTH_OK = {
   org: { orgId: "org-1", role: "manager" },
 };
 
-function pedido(body: unknown, rota: string): NextRequest {
+function pedido(body: unknown, rota: string, chave?: string): NextRequest {
   return new NextRequest(`http://localhost${rota}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(chave ? { "Idempotency-Key": chave } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
@@ -69,7 +83,11 @@ describe("POST /api/v1/assistente/executar", () => {
   it("criar_pedido cobra piso agent e revalida o payload", async () => {
     vi.mocked(requireRole).mockResolvedValue(AUTH_OK as never);
     const res = await executarPOST(
-      pedido({ acao: "criar_pedido", payload: {} }, "/api/v1/assistente/executar"),
+      pedido(
+        { acao: "criar_pedido", payload: {} },
+        "/api/v1/assistente/executar",
+        "chave-de-teste-0001",
+      ),
     );
     // Piso cobrado antes de qualquer efeito…
     expect(vi.mocked(requireRole)).toHaveBeenCalledWith("agent", expect.objectContaining({ resource: "commercial_orders" }));

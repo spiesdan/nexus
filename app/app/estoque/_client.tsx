@@ -49,6 +49,18 @@ import { atualizarQueryDaUrl } from "@/lib/navigation/shallow";
 import { FlowArrow, Lightbulb, Package, Plus } from "@/lib/ui/icons";
 
 import { mensagemDeErro } from "@/lib/ui/erros";
+
+/**
+ * COPY HONESTA DO SALDO (D1-15 / U11) — texto aprovado verbatim pelo Produto.
+ *
+ * O saldo exibido é `catalog_products.quantidade`, a mesma fonte que a baixa
+ * do pedido desconta. Reservas, inventário e estoque mínimo por produto não
+ * existem nesta modelagem (pedem schema/decisão do dono); a tela diz isso em
+ * vez de deixar a pessoa supor que existe reserva por trás do número.
+ * Mantido numa constante para a validação de Produto/QA achar o texto único.
+ */
+export const COPY_HONESTA_DO_SALDO = "Saldo do catálogo · não há reserva de estoque";
+
 type ProdutoEstoque = {
   id: string;
   codigo: string;
@@ -284,6 +296,13 @@ function AbaSaldos({ podeEscrever }: { podeEscrever: boolean }) {
           </FilterActions>
         ) : null}
       </FilterBar>
+
+      <p
+        data-testid="estoque-copy-do-saldo"
+        className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-muted-foreground"
+      >
+        {COPY_HONESTA_DO_SALDO}
+      </p>
 
       {amostraParcial && (
         <p

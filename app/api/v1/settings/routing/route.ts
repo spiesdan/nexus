@@ -32,6 +32,7 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { ApiError } from "@/lib/api/types";
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { atendimentoConfigPatchSchema, routingConfigSchema, validateRequest } from "@/lib/schemas";
@@ -72,6 +73,24 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const authz = await requireRole("manager", { requestId, resource: "settings_routing" });
   if (!authz.ok) return authz.response;
   const { user: authUser, org: activeOrg } = authz;
+
+  // Teto do PATCH de configuração de atendimento: 30 mudanças por minuto por
+  // usuário+org. Ação é manager+ e NÃO existe tool MCP nem ação do assistente
+  // que grave `settings.routing` (verificado por grep no PR). Acima do teto: 429
+  // sem escrita e sem auditoria.
+  const limite = await checkRateLimit(
+    `routing-config:${activeOrg.orgId}:${authUser.id}`,
+    30,
+    60,
+  );
+  if (!limite.allowed) {
+    return fail(
+      "rate_limited",
+      "Muitas alterações da configuração de atendimento. Tente novamente em instantes.",
+      429,
+      { requestId },
+    );
+  }
 
   let input;
   try {
@@ -135,7 +154,11 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     resourceType: "organization",
     resourceId: activeOrg.orgId,
     requestId,
-    metadata: { routing, ...(visibility_mode !== undefined ? { visibility_mode } : {}) },
+    metadata: {
+      papel: activeOrg.role,
+      routing,
+      ...(visibility_mode !== undefined ? { visibility_mode } : {}),
+    },
   });
 
   return ok(

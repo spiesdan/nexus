@@ -15,21 +15,45 @@ import { listConversationsHandler } from "./_handler";
 
 
 import { comMetricas } from "@/lib/observabilidade/rotas";
+import {
+  arredondarMs,
+  criarTemposConversas,
+  deveMedirTemposConversas,
+  registrarTemposConversas,
+  type TemposConversas,
+} from "@/lib/observabilidade/tempo-conversas";
 export const dynamic = "force-dynamic";
 
-async function get(req: NextRequest): Promise<Response> {
-  const requestId = randomUUID();
+async function executar(
+  req: NextRequest,
+  requestId: string,
+  tempos: TemposConversas | null,
+): Promise<Response> {
   const supabase = await createClient();
 
   // UM getUser por request, não dois. Antes esta rota chamava
   // `supabase.auth.getUser()` e DEPOIS `loadAuthUser()`, que chama `getUser()`
   // de novo — duas idas ao GoTrue + duas queries de membership só para abrir a
   // lista. `AuthUser` já traz id/email; não há segunda verdade a buscar.
-  const authUser = await loadAuthUser();
+  let authUser: Awaited<ReturnType<typeof loadAuthUser>>;
+  if (tempos) {
+    const inicio = performance.now();
+    authUser = await loadAuthUser();
+    tempos.auth_ms = arredondarMs(performance.now() - inicio);
+  } else {
+    authUser = await loadAuthUser();
+  }
   if (!authUser) {
     return fail("unauthenticated", "Auth required.", 401, { requestId });
   }
-  const activeOrg = await resolveActiveOrg(authUser);
+  let activeOrg: Awaited<ReturnType<typeof resolveActiveOrg>>;
+  if (tempos) {
+    const inicio = performance.now();
+    activeOrg = await resolveActiveOrg(authUser);
+    tempos.resolve_org_ms = arredondarMs(performance.now() - inicio);
+  } else {
+    activeOrg = await resolveActiveOrg(authUser);
+  }
   if (!activeOrg) {
     return fail("no_active_org", "No active organization.", 403, { requestId });
   }
@@ -67,19 +91,44 @@ async function get(req: NextRequest): Promise<Response> {
   }
 
   try {
-    const { conversations, cursor, has_more } = await listConversationsHandler(
-      supabase,
-      {
-        organization_id: activeOrg.orgId,
-        actor: { type: "user", id: authUser.id },
-        requestId,
-      },
-      qsParsed.data,
-    );
+    let resultado: Awaited<ReturnType<typeof listConversationsHandler>>;
+    if (tempos) {
+      const inicio = performance.now();
+      resultado = await listConversationsHandler(
+        supabase,
+        {
+          organization_id: activeOrg.orgId,
+          actor: { type: "user", id: authUser.id },
+          requestId,
+        },
+        qsParsed.data,
+      );
+      tempos.handler_ms = arredondarMs(performance.now() - inicio);
+    } else {
+      resultado = await listConversationsHandler(
+        supabase,
+        {
+          organization_id: activeOrg.orgId,
+          actor: { type: "user", id: authUser.id },
+          requestId,
+        },
+        qsParsed.data,
+      );
+    }
+    const { conversations, cursor, has_more } = resultado;
     // O nome de quem atende entra AQUI, na borda HTTP, e não no handler: o
     // handler é compartilhado com as tools MCP, que já resolvem o nome por conta
     // própria (`lib/mcp/tools/conversations.ts`) — enriquecer lá faria a mesma
     // leitura duas vezes por chamada do agente.
+    if (tempos) {
+      const inicio = performance.now();
+      const comNomes = await comNomeDoAtendente(conversations);
+      tempos.com_nome_ms = arredondarMs(performance.now() - inicio);
+      const inicioSerializacao = performance.now();
+      const resposta = ok(comNomes, { requestId, meta: { cursor, has_more } });
+      tempos.serializacao_ms = arredondarMs(performance.now() - inicioSerializacao);
+      return resposta;
+    }
     return ok(await comNomeDoAtendente(conversations), {
       requestId,
       meta: { cursor, has_more },
@@ -89,6 +138,19 @@ async function get(req: NextRequest): Promise<Response> {
       return fail(err.code, err.message, err.status, { requestId });
     }
     return fail("internal_error", "Erro interno.", 500, { requestId });
+  }
+}
+
+async function get(req: NextRequest): Promise<Response> {
+  const requestId = randomUUID();
+  const tempos = deveMedirTemposConversas() ? criarTemposConversas() : null;
+  const inicioTotal = tempos ? performance.now() : 0;
+  try {
+    return await executar(req, requestId, tempos);
+  } finally {
+    if (tempos) {
+      registrarTemposConversas(requestId, tempos, performance.now() - inicioTotal);
+    }
   }
 }
 

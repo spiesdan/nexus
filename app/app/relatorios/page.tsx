@@ -2,9 +2,14 @@ import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { porFatias } from "@/lib/db/por-fatias";
 import { traduzir } from "@/lib/i18n/dicionario";
 import {
   curvaABC,
+  diasDoRelatorio,
+  idsReportaveis,
+  periodoDoRelatorio,
+  TETO_DO_RELATORIO,
   vendasPorCliente,
   vendasPorProduto,
   vendasPorVendedor,
@@ -12,7 +17,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { RelatoriosClient } from "./_client";
+import { RelatoriosClient, type RecorteDosProdutos } from "./_client";
 
 export const dynamic = "force-dynamic";
 
@@ -42,19 +47,31 @@ export default async function RelatoriosPage({
     redirect("/app");
   }
 
-  const dias = Math.min(365, Math.max(7, Number((await searchParams).dias ?? 30) || 30));
+  const dias = diasDoRelatorio((await searchParams).dias);
   const agoraMs = new Date().getTime();
-  const agora = new Date(agoraMs).toISOString();
-  const inicio = new Date(agoraMs - dias * 86400000).toISOString();
+  const { inicio, agora } = periodoDoRelatorio(agoraMs, dias);
 
   const supabase = await createClient();
-  const { data: pedidos } = await supabase
+  // Duas consultas em paralelo: a página de pedidos (teto 5.000, ordem por
+  // created_at desc) e a contagem exata dos pedidos que CONTAM no relatório
+  // (mesmo período, sem rascunho/cancelado) — o total real que o recorte exibe.
+  const consultaPedidos = supabase
     .from("commercial_orders")
     .select("id, total_cents, status, created_at, vendedor_user_id, contact_id, cliente_nome")
     .eq("organization_id", activeOrg.orgId)
     .gte("created_at", inicio)
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(TETO_DO_RELATORIO.pedidos);
+  const consultaTotalReportaveis = supabase
+    .from("commercial_orders")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", activeOrg.orgId)
+    .gte("created_at", inicio)
+    .not("status", "in", "(rascunho,cancelado)");
+  const [{ data: pedidos }, { count: totalPedidosReportaveis }] = await Promise.all([
+    consultaPedidos,
+    consultaTotalReportaveis,
+  ]);
 
   const vendas = ((pedidos ?? []) as unknown as {
     id: string;
@@ -70,7 +87,12 @@ export default async function RelatoriosPage({
   // listagem de inbox, ver 0202).
   const idsVendedores = [...new Set(vendas.map((v) => v.vendedor_user_id).filter(Boolean))] as string[];
   const nomes: Record<string, string> = {};
-  const ids = [...new Set(vendas.map((v) => v.id).filter(Boolean))];
+  // D1-01: os itens do bloco “Por produto / Curva ABC” só podem vir de pedidos
+  // que contam no relatório (mesma `contaNoRelatorio` de vendedor/cliente).
+  // Rascunho e cancelado não entram na consulta de itens; o corte de 1.000 ids
+  // continua valendo sobre os ids válidos, não sobre a lista crua.
+  const idsValidos = idsReportaveis(vendas);
+  const idsParaItens = idsValidos.slice(0, TETO_DO_RELATORIO.idsDeItens);
 
   // Os DOIS blocos de enriquecimento partem só de `vendas` e não dependem um
   // do outro, então saem juntos: serial era 2 estágios — até 50 idas ao GoTrue
@@ -90,24 +112,53 @@ export default async function RelatoriosPage({
         })()
       : Promise.resolve();
   const promessaItens =
-    ids.length > 0
+    idsParaItens.length > 0
       ? supabase
           .from("commercial_order_items")
           .select("produto_nome, quantidade, subtotal_cents")
           .eq("organization_id", activeOrg.orgId)
-          .in("order_id", ids.slice(0, 1000))
-          .limit(10000)
+          .in("order_id", idsParaItens)
+          .limit(TETO_DO_RELATORIO.itens)
       : Promise.resolve(null);
+  // Total REAL de itens dos ids válidos: contagem exata (`head: true`) em
+  // fatias de 100 — sem `.in()` gigante. Se alguma fatia falhar, o total vira
+  // null e o recorte não aparece (nunca um número estimado).
+  const promessaTotalItens = porFatias<number>(idsValidos, async (fatia) => {
+    const { count, error } = await supabase
+      .from("commercial_order_items")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", activeOrg.orgId)
+      .in("order_id", fatia);
+    return {
+      linhas: typeof count === "number" ? [count] : [],
+      erro: error ?? undefined,
+    };
+  });
 
-  const [, respItens] = await Promise.all([promessaNomes, promessaItens]);
+  const [, respItens, contagemDeItens] = await Promise.all([
+    promessaNomes,
+    promessaItens,
+    promessaTotalItens,
+  ]);
   let itens: { produto_nome: string; quantidade: number; subtotal_cents: number }[] = [];
   if (respItens) {
     itens = (respItens.data ?? []) as unknown as typeof itens;
   }
+  const totalDeItensValidos =
+    contagemDeItens.falhas === 0
+      ? contagemDeItens.linhas.reduce((soma, n) => soma + n, 0)
+      : null;
 
   const porVendedor = vendasPorVendedor(vendas, inicio, agora, nomes);
   const porCliente = vendasPorCliente(vendas, inicio, agora).slice(0, 20);
   const porProduto = vendasPorProduto(itens);
+  const recorteProdutos: RecorteDosProdutos = {
+    pedidosMostrados: idsParaItens.length,
+    totalPedidos: typeof totalPedidosReportaveis === "number" ? totalPedidosReportaveis : null,
+    idsValidos: idsValidos.length,
+    itensMostrados: itens.length,
+    totalItens: totalDeItensValidos,
+  };
 
   return (
     <RelatoriosClient
@@ -115,6 +166,7 @@ export default async function RelatoriosPage({
       porVendedor={porVendedor}
       abcClientes={curvaABC(porCliente)}
       abcProdutos={curvaABC(porProduto)}
+      recorteProdutos={recorteProdutos}
       textos={{
         titulo: t("Relatórios"),
         subtitulo: t("Vendas por vendedor, cliente e produto — com Curva ABC."),
@@ -129,6 +181,8 @@ export default async function RelatoriosPage({
         ticket: t("Ticket"),
         exportar: t("Exportar CSV"),
         vazio: t("Sem vendas no período."),
+        recortePedidos: t("pedidos em Por produto / Curva ABC"),
+        recorteItens: t("itens em Por produto / Curva ABC"),
       }}
     />
   );

@@ -26,6 +26,14 @@ export interface McpContext {
    * Ausente = a tool que precisa de destino recusa em vez de adivinhar.
    */
   conversationId?: string | null;
+  /**
+   * Identificadores REAIS do passo, quando o ingresso conhece (B-7/F2). O
+   * engine informa `jobId` (`job_queue.id`) e não tem run id; o runtime
+   * informa `runId` (`ai_agent_runs.id`) e não tem job id. Nunca reutilizar
+   * `actor.id` do engine (é o `ai_agents.id`, não o run).
+   */
+  runId?: string | null;
+  jobId?: string | null;
 }
 
 export type McpToolCategory = "read" | "write" | "handoff";

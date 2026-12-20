@@ -63,7 +63,6 @@ const FORA_DO_CATALOGO_HERDADO = new Set([
   "resource_not_found",
   "router_already_exists",
   "save_failed",
-  "service_unavailable",
   "session_not_found",
   "skill_upload_too_large",
   "tenant_not_found",

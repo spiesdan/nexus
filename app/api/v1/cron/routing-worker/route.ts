@@ -52,7 +52,18 @@ async function handle(req: NextRequest): Promise<Response> {
   // o erro dentro (worker.ts:88). Sem esta cláusula, o tick em que o banco não
   // respondeu ficaria idêntico, na trilha, ao tick de uma instalação sem nada a
   // fazer — o mesmo defeito que `claim_falhou` conserta no followup-flow-worker.
-  if (summary.batch_size > 0 || summary.errors.length > 0) {
+  const killSwitchBloqueou =
+    Boolean(summary.kill_switch_ativo) && (summary.pendentes_ignorados ?? 0) > 0;
+  if (killSwitchBloqueou) {
+    // Sem silêncio: enquanto o kill switch bloqueia eventos pendentes, cada
+    // tick deixa aviso no log e trilha na auditoria para o operador ver a fila parada.
+    logger.warn("[routing-worker.cron] kill switch ativo — eventos pendentes aguardando religar", {
+      requestId,
+      pendentes_ignorados: summary.pendentes_ignorados,
+    });
+  }
+
+  if (summary.batch_size > 0 || summary.errors.length > 0 || killSwitchBloqueou) {
     void audit({
       action: "routing.worker_run",
       organizationId: null,
@@ -61,13 +72,21 @@ async function handle(req: NextRequest): Promise<Response> {
         batch_size: summary.batch_size,
         outcomes: summary.outcomes,
         errors: summary.errors.length,
+        kill_switch_ativo: Boolean(summary.kill_switch_ativo),
+        pendentes_ignorados: summary.pendentes_ignorados ?? 0,
       },
       requestId,
     });
   }
 
   return ok(
-    { batch_size: summary.batch_size, outcomes: summary.outcomes, errors: summary.errors },
+    {
+      batch_size: summary.batch_size,
+      outcomes: summary.outcomes,
+      errors: summary.errors,
+      kill_switch_ativo: Boolean(summary.kill_switch_ativo),
+      pendentes_ignorados: summary.pendentes_ignorados ?? 0,
+    },
     { requestId },
   );
 }

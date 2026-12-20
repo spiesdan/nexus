@@ -8,6 +8,15 @@ import { rolarDentroDe } from "@/lib/ui/movimento";
 import { cn } from "@/lib/utils";
 import { IconeAssistente } from "./IconeAssistente";
 import { responder, SUGESTOES_INICIAIS, type LinkDeAjuda, type RespostaDeAjuda } from "./respostas";
+import {
+  buscarResumoHistorico,
+  enviarResumoIncorreto,
+  MOTIVOS_RESUMO_INCORRETO,
+  type MotivoResumoIncorreto,
+} from "@/lib/contatos/resumo-historico-api";
+import { resumoEmTexto } from "@/lib/contatos/resumo-historico";
+import { buscarFlagsIaFase1 } from "@/lib/ia-fase1/flags-cliente";
+import type { FlagsIaFase1 } from "@/lib/ia-fase1/flags";
 
 interface PropostaUI {
   id: string;
@@ -28,6 +37,10 @@ interface Mensagem extends RespostaDeAjuda {
   de: "user" | "bot";
   atividade?: AtividadeUI[];
   propostas?: PropostaUI[];
+  resumoIncorreto?: {
+    contactId: string;
+    estado: "inicial" | "motivos" | "enviando" | "ok" | "erro";
+  };
 }
 
 let proximoId = 1;
@@ -95,6 +108,8 @@ export function AssistenteChat({
   ]);
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [resumindo, setResumindo] = useState(false);
+  const [flags, setFlags] = useState<FlagsIaFase1 | null>(null);
   const [avisoDado, setAvisoDado] = useState(false);
   const listaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,6 +122,17 @@ export function AssistenteChat({
   useEffect(() => {
     if (aberto) setTimeout(() => inputRef.current?.focus(), 80);
   }, [aberto]);
+
+  useEffect(() => {
+    if (!aberto || flags !== null) return;
+    let vivo = true;
+    void buscarFlagsIaFase1().then((f) => {
+      if (vivo) setFlags(f);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [aberto, flags]);
 
   if (!aberto) return null;
 
@@ -176,6 +202,64 @@ export function AssistenteChat({
       setAvisoDado(true);
     } finally {
       setOcupado(false);
+    }
+  };
+
+  const resumirHistorico = async () => {
+    const contactId = contexto?.contact_id;
+    if (!contactId || resumindo) return;
+    setResumindo(true);
+    try {
+      const resumo = await buscarResumoHistorico(contactId);
+      setMensagens((atual) => [
+        ...atual,
+        {
+          id: novaId(),
+          de: "bot",
+          texto: resumoEmTexto(resumo),
+          links: [{ href: `/app/contacts/${contactId}`, rotulo: t("Abrir cliente") }],
+          resumoIncorreto: { contactId, estado: "inicial" },
+        },
+      ]);
+    } catch {
+      setMensagens((atual) => [
+        ...atual,
+        {
+          id: novaId(),
+          de: "bot",
+          texto: t("Não consegui montar o resumo agora. Nada foi salvo."),
+          links: [],
+        },
+      ]);
+    } finally {
+      setResumindo(false);
+    }
+  };
+
+  const definirResumoIncorreto = (
+    msgId: number,
+    estado: NonNullable<Mensagem["resumoIncorreto"]>["estado"],
+  ) => {
+    setMensagens((atual) =>
+      atual.map((m) =>
+        m.id === msgId && m.resumoIncorreto
+          ? { ...m, resumoIncorreto: { ...m.resumoIncorreto, estado } }
+          : m,
+      ),
+    );
+  };
+
+  const enviarFeedbackResumo = async (
+    msgId: number,
+    contactId: string,
+    motivo: MotivoResumoIncorreto,
+  ) => {
+    definirResumoIncorreto(msgId, "enviando");
+    try {
+      await enviarResumoIncorreto(contactId, motivo);
+      definirResumoIncorreto(msgId, "ok");
+    } catch {
+      definirResumoIncorreto(msgId, "erro");
     }
   };
 
@@ -336,6 +420,49 @@ export function AssistenteChat({
                   ))}
                 </div>
               )}
+              {m.resumoIncorreto ? (
+                <div className="mt-2 border-t border-border pt-1.5 text-xs text-text-muted">
+                  {m.resumoIncorreto.estado === "inicial" ? (
+                    <button
+                      type="button"
+                      onClick={() => definirResumoIncorreto(m.id, "motivos")}
+                      className="underline underline-offset-2 hover:text-text"
+                    >
+                      {t("Resumo incorreto")}
+                    </button>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "motivos" || m.resumoIncorreto.estado === "erro" ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{t("O que houve?")}</span>
+                      {MOTIVOS_RESUMO_INCORRETO.map((motivo) => (
+                        <button
+                          key={motivo.id}
+                          type="button"
+                          onClick={() =>
+                            void enviarFeedbackResumo(
+                              m.id,
+                              m.resumoIncorreto!.contactId,
+                              motivo.id,
+                            )
+                          }
+                          className="rounded-full border border-border px-2 py-0.5 text-[11px] hover:border-accent"
+                        >
+                          {t(motivo.rotulo)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "enviando" ? <span>{t("Enviando…")}</span> : null}
+                  {m.resumoIncorreto.estado === "ok" ? (
+                    <span>{t("Registro enviado. O resumo não foi salvo.")}</span>
+                  ) : null}
+                  {m.resumoIncorreto.estado === "erro" ? (
+                    <p className="mt-1 text-error-fg">
+                      {t("Não consegui enviar o registro agora. Toque em uma opção para tentar de novo.")}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}
@@ -361,6 +488,22 @@ export function AssistenteChat({
           </div>
         )}
       </div>
+
+      {contexto?.contact_id && flags?.o02 ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-2.5 pt-2">
+          <button
+            type="button"
+            onClick={() => void resumirHistorico()}
+            disabled={resumindo || ocupado}
+            className="rounded-full border border-border bg-background px-2.5 py-1 text-xs text-text-muted transition hover:border-accent hover:text-text disabled:opacity-50"
+          >
+            {resumindo ? t("Montando resumo…") : t("Resumir histórico do cliente")}
+          </button>
+          <span className="text-[11px] text-text-muted">
+            {t("Nada é salvo: o resumo fica só nesta tela.")}
+          </span>
+        </div>
+      ) : null}
 
       <form
         className="flex items-center gap-2 border-t border-border p-2.5"

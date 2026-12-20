@@ -14,6 +14,7 @@
  *      lista própria (`operator_tool_ids`), nunca a do Conversador.
  */
 import * as React from "react";
+import Link from "next/link";
 
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -114,6 +115,22 @@ export function PainelDoOperador(props: Props) {
   return (
     <div className="space-y-4">
       {props.enabled ? <ComoOPapelEstaIndo /> : null}
+      {props.enabled ? (
+        <Card
+          className="flex flex-wrap items-center justify-between gap-2 p-4"
+          data-testid="operador-ponte-aprovacoes"
+        >
+          <p className="text-xs text-muted-foreground">
+            {t("Passos críticos pedidos pelo Operador esperam aprovação em Decisões da IA.")}
+          </p>
+          <Link
+            href="/app/ai/decisoes"
+            className="text-xs font-medium text-accent-ink underline-offset-4 hover:underline"
+          >
+            {t("Abrir Decisões da IA")}
+          </Link>
+        </Card>
+      ) : null}
       <Card className="hover-raise space-y-3 p-4">
         <div className="flex items-start gap-3">
           <Switch

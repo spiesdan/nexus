@@ -15,6 +15,7 @@
  * entra no header — nunca em log, erro ou contexto do modelo (regra dura 7).
  */
 
+import { redigirTextoParaEmbedding } from '../../../ai/anonymize/embedding';
 import { allowlistedFetch, buildAllowlist } from '../egress';
 import type { Logger } from '../../obs/logger';
 
@@ -70,6 +71,9 @@ export class EmbedError extends Error {
  * chamada recusada. O corpo de erro da OpenAI é truncado e nunca embute a chave.
  */
 export async function embedQuery(cfg: EmbedConfig, query: string): Promise<number[]> {
+  // B-3 / P-2: redação determinística na fronteira; resíduo detectado lança
+  // `PiiResidualNoEmbeddingError` antes de qualquer fetch ao provedor.
+  const redigido = redigirTextoParaEmbedding(query);
   const base = cfg.baseUrl ?? 'https://api.openai.com';
   let res: Response;
   try {
@@ -83,7 +87,7 @@ export async function embedQuery(cfg: EmbedConfig, query: string): Promise<numbe
           authorization: `Bearer ${cfg.apiKey}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ model: cfg.model, input: query }),
+        body: JSON.stringify({ model: cfg.model, input: redigido.texto }),
         signal: AbortSignal.timeout(cfg.timeoutMs),
       },
       { allowlist: buildAllowlist([base]), ...(cfg.log ? { log: cfg.log } : {}) },

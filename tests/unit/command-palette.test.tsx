@@ -15,59 +15,68 @@ import { CommandPalette } from "@/components/shell/CommandPalette";
 import type { ActiveOrg, AuthUser } from "@/lib/auth/types";
 
 vi.mock("@/lib/api/client", () => {
-  const FIXTURES: Array<{ caminho: string; itens: Array<Record<string, unknown>> }> = [
-    {
-      caminho: "/api/v1/conversations",
-      itens: [
+  const porTermo = (termo: string) => {
+    const t = termo.toLowerCase();
+    const contem = (texto: string) => texto.toLowerCase().includes(t);
+    const secoes: Array<{ id: string; rotulo: string; itens: Array<Record<string, unknown>> }> = [];
+    if (contem("Ana Loja")) {
+      secoes.push(
         {
-          id: "conv-1",
-          contacts: { display_name: "Ana Loja", name: null },
-          last_message_preview: "Fecha hoje?",
+          id: "conversas",
+          rotulo: "Conversas",
+          itens: [{ id: "conv-1", href: "/app/inbox/conv-1", titulo: "Ana Loja", subtitulo: "Fecha hoje?" }],
         },
-      ],
-    },
-    {
-      caminho: "/api/v1/contacts",
-      itens: [{ id: "cont-1", display_name: "Ana Loja", name: null }],
-    },
-    {
-      caminho: "/api/v1/commercial-orders",
-      itens: [{ id: "ped-1", numero: 1237, cliente_nome: "Ana Loja" }],
-    },
-    { caminho: "/api/v1/leads", itens: [{ id: "lead-1", title: "Ana Loja reforma" }] },
-    {
-      caminho: "/api/v1/products",
-      itens: [
-        { id: "prod-1", nome: "Camiseta Preta", codigo: "CAM01", marca: "Acme" },
-      ],
-    },
-    {
-      caminho: "/api/v1/titulos",
-      itens: [
         {
-          order_id: "tit-1",
-          numero: 1237,
-          cliente_nome: "Ana Loja",
-          parcela: 2,
-          de: 6,
+          id: "clientes",
+          rotulo: "Clientes",
+          itens: [{ id: "cont-1", href: "/app/contacts/cont-1", titulo: "Ana Loja" }],
         },
-      ],
-    },
-  ];
+        {
+          id: "pedidos",
+          rotulo: "Pedidos",
+          itens: [{ id: "ped-1", href: "/app/pedidos/ped-1", titulo: "PED-1237", subtitulo: "Ana Loja" }],
+        },
+        {
+          id: "leads",
+          rotulo: "Leads",
+          itens: [{ id: "lead-1", href: "/app/leads/lead-1", titulo: "Ana Loja reforma" }],
+        },
+        {
+          id: "titulos",
+          rotulo: "Títulos",
+          itens: [
+            {
+              id: "tit-1#2",
+              href: "/app/financeiro?aba=titulos&busca=ana%20loja",
+              titulo: "PED-1237",
+              subtitulo: "Ana Loja · parcela 2/6",
+            },
+          ],
+        },
+      );
+    }
+    if (contem("Camiseta Preta")) {
+      secoes.push({
+        id: "produtos",
+        rotulo: "Produtos",
+        itens: [
+          {
+            id: "prod-1",
+            href: "/app/products?busca=camiseta",
+            titulo: "Camiseta Preta",
+            subtitulo: "CAM01 · Acme",
+          },
+        ],
+      });
+    }
+    return secoes;
+  };
   return {
     apiClient: {
       get: vi.fn(async (url: string) => {
         const u = new URL(url, "http://localhost");
-        const termo = (
-          u.searchParams.get("busca") ??
-          u.searchParams.get("search") ??
-          ""
-        ).toLowerCase();
-        const fixture = FIXTURES.find((f) => u.pathname.endsWith(f.caminho));
-        const itens = (fixture?.itens ?? []).filter((i) =>
-          JSON.stringify(i).toLowerCase().includes(termo),
-        );
-        return { data: itens };
+        const termo = u.searchParams.get("q") ?? "";
+        return { data: { secoes: porTermo(termo), falharam: [] } };
       }),
     },
   };
@@ -155,7 +164,7 @@ describe("CommandPalette", () => {
     abrir();
     await user.type(screen.getByRole("combobox"), "zzzzzz");
     expect(screen.queryAllByRole("option")).toHaveLength(0);
-    expect(screen.getByText(/Nada encontrado/i)).toBeTruthy();
+    expect(screen.getByText(/Não encontrei com esses termos/i)).toBeTruthy();
   });
 
   it("traz as entidades depois do debounce, cada uma na sua seção", async () => {

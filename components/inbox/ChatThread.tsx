@@ -1,12 +1,10 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-
-import type { Locale } from "date-fns";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { AvisoSemConexao } from "@/components/nexus-ui/feedback/AvisoSemConexao";
-import { format, isToday, isYesterday } from "date-fns";
+import { chaveDeDiaLocal, rotuloDeDia } from "@/lib/inbox/datas";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WA } from "@/components/inbox/whatsapp-theme";
@@ -94,18 +92,16 @@ export function mergeThreadItems(messages: Message[], notes: Note[]): ThreadItem
 function dayLabel(
   d: Date,
   t: (texto: string) => string = (texto) => texto,
-  locale: Locale,
+  tag: string,
 ): string {
-  if (isToday(d)) return t("Hoje");
-  if (isYesterday(d)) return t("Ontem");
-  return format(d, "dd/MM/yyyy", { locale: locale });
+  return rotuloDeDia(d, tag, t);
 }
 
 /** A que distância do fim ainda conta como "estou acompanhando a conversa". */
 const PERTO_DO_FIM_PX = 80;
 
 export function ChatThread({ conversationId, onResponder }: Props) {
-  const localeDaData = useLocaleDeData();
+  const tagDaData = useTagDeIdioma();
   const t = useT();
   const q = useMessagesRealtime(conversationId);
   // Desestruturado uma vez: `q.fetchNextPage` dentro do `useCallback` fazia o
@@ -416,7 +412,7 @@ export function ChatThread({ conversationId, onResponder }: Props) {
   for (const item of items) {
     const ms = instante(item.ts);
     const d = Number.isFinite(ms) ? new Date(ms) : null;
-    const key = d ? format(d, "yyyy-MM-dd") : "sem-data";
+    const key = d ? chaveDeDiaLocal(d) : "sem-data";
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(item);
     else groups.push({ key, date: d, items: [item] });
@@ -476,7 +472,7 @@ export function ChatThread({ conversationId, onResponder }: Props) {
                   // `--surface` com filete de `--line`, sem sombra.
                   className={`rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-semibold ${WA.dayLabel}`}
                 >
-                  {g.date ? dayLabel(g.date, t, localeDaData) : t("Sem data")}
+                  {g.date ? dayLabel(g.date, t, tagDaData) : t("Sem data")}
                 </span>
               </div>
               {g.items.map((item) =>
