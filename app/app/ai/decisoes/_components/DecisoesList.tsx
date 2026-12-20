@@ -120,6 +120,12 @@ export function DecisoesList() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div>
+        <h2 className="text-lg font-semibold text-text">{t("Propostas do vendedor autônomo")}</h2>
+        <p className="text-sm text-pretty text-muted-foreground">
+          {t("Aprovar não executa sozinho: a execução segue a política explícita.")}
+        </p>
+      </div>
       <PoliticaCard />
       <RecorteDaLista
         rotulo={t("Decisões")}
