@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 /**
  * Guardas do design system (Plano 02, F0/F1).
  *  - piso de 12 px: zero `text-[<12>px]` em app/ + components/ (D1-14);
- *  - controles crus: ratchet — o número não pode subir acima do pós-F1
- *    (572 → 558 em 185 arquivos) e os fluxos P1 migrados têm zero (D1-09);
+ *  - controles crus: ratchet — o número não pode subir acima do baseline
+ *    atual (567 em 186 arquivos; pós-F1 era 558 em 185, antes 572 em 186) e os
+ *    fluxos P1 migrados têm zero (D1-09);
  *  - aliases adiados pela direção não podem ser aplicados ainda (F0/F1);
  *  - primitivos novos não carregam hex solto.
  */
@@ -64,10 +65,17 @@ describe("D1-09 — ratchet de controles crus fora de components/ui e sem testes
     }
   }
 
-  it("não passa do pós-F1 (558 em 185 arquivos; antes 572 em 186)", () => {
-    expect(contagem).toEqual({ button: 335, input: 121, select: 85, textarea: 17 });
-    expect(arquivos.size).toBe(185);
-    expect(Object.values(contagem).reduce((a, b) => a + b, 0)).toBe(558);
+  it("não passa do baseline da main absorvida (567 em 186 arquivos; pós-F1 era 558 em 185)", () => {
+    // A main 22d23f9b0 (#1342/#1341) entrou no QW durante a absorção do G-DS1
+    // e trouxe controles crus de features novas, fora do escopo desta camada:
+    // AssistenteChat +3 button; busca +2 input e +2 select; ScheduleDialog
+    // (novo) +1 select; ResumirHistorico (novo) +2 button; e AttendantsClient
+    // perdeu 1 select (-1). Saldo: +9 controles e +1 arquivo sobre 558/185.
+    // Os fluxos P1 abaixo seguem com zero; o ratchet continua travado neste
+    // novo piso até F2–F7 migrar as famílias.
+    expect(contagem).toEqual({ button: 340, input: 123, select: 87, textarea: 17 });
+    expect(arquivos.size).toBe(186);
+    expect(Object.values(contagem).reduce((a, b) => a + b, 0)).toBe(567);
   });
 
   it.each([
