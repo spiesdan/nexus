@@ -8,6 +8,20 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.5.1] — 2026-12-21
+
+### Alterado
+
+- **Paleta neutra do shadcn/ui, papéis de cor do design system e inventário das telas** A aparência do sistema passa a seguir a paleta neutra do shadcn/ui no claro e no escuro: fundo branco no claro e quase preto no escuro, cartões e superfícies em cinza neutro, ação principal preta no claro e quase branca no escuro no lugar do roxo lavanda, borda de campo e foco em cinza de contraste mínimo nos dois temas e botão de perigo em vermelho legível. Quem tem marca própria configurada no banco continua vendo a cor da marca no lugar do acento padrão. O manual de design do produto passa a documentar o estado atual e o alvo em 11 seções, com 15 estados de tela e decisões de arquitetura registradas. O CSS ganha nomes de papel para cores de superfície, texto, linha, acento e status. O inventário reproduzível mapeia as 119 telas, 27 primitivos, 1 padrão e as contagens de controles nativos usados no projeto.
+
+- **Botões, campos e diálogos com alvos de toque maiores, foco visível e paleta neutra** A aparência do sistema passa a seguir a paleta neutra do shadcn/ui no claro e no escuro, com ação principal preta no claro e quase branca no escuro no lugar do roxo lavanda; a marca configurada no banco continua sobrescrevendo o acento. Os componentes base do design system passam a ter área de toque de pelo menos 44 px no celular e 24 px no computador, foco visível neutro, estado de carregamento que bloqueia duplo clique e botão de fechar com rótulo em português. Campos usam a superfície e a borda de controle padronizadas e ganham componentes de erro com resumo, foco no primeiro campo inválido e anúncio para leitor de tela. Entram ainda estado vazio, estado de erro, cartão de gráfico com tabela alternativa, selos de status e cabeçalho de página. Nenhuma regra de negócio muda.
+
+### Corrigido
+
+- **Texto mínimo de 12 px, erros de login e emissão fiscal acessíveis, alvos de toque corrigidos e paleta neutra** A aparência do sistema passa a seguir a paleta neutra do shadcn/ui no claro e no escuro, com ação principal preta no claro e quase branca no escuro no lugar do roxo lavanda, e o acento da marca configurada no banco continua sobrescrevendo essa cor. Nenhum texto de interface fica abaixo de 12 px (eram 373 ocorrências em 116 arquivos). Login e emissão de nota avulsa associam cada mensagem de erro ao campo, anunciam o resumo de erros e levam o foco ao primeiro campo inválido. Filtros, listas de contatos, abas de conversas e botões de ícone ganham área de toque de 44 px no celular e bordas de campo visíveis; o seletor nativo deixa de depender do estilo do navegador. O seletor de tipo de emissão vira controle segmentado com estado pressionado anunciado.
+
+- **Teste do ciclo de convite entra com a senha atual do ambiente de testes** A verificação completa agendada podia ficar vermelha no teste do ciclo de convite porque outro teste, no meio da mesma execução, trocava a senha das contas de teste e o convidado continuava com a senha anterior. Agora o teste realinha a senha do convidado com a credencial atual sempre que começa, antes de tentar entrar. Nenhuma tela, regra ou comportamento do produto mudou.
+
 ## [5.5.0] — 2026-12-20
 
 ### Adicionado
@@ -11418,7 +11432,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.1...HEAD
+[5.5.1]: https://github.com/spiesdan/nexus/compare/v5.5.0...v5.5.1
 [5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/spiesdan/nexus/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/spiesdan/nexus/compare/v5.2.1...v5.3.0
