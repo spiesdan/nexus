@@ -13,7 +13,8 @@
  *   8. Email não corresponde: logado com OUTRA conta → "Email não corresponde"
  *   9. Não autenticado → CTA "Fazer login", não o formulário de aceite
  *
- * Pré-req: npx tsx scripts/seed-e2e-invite.ts (o spec roda sozinho se faltar).
+ * Pré-req: npx tsx scripts/seed-e2e-invite.ts (o spec reaplica o seed sempre
+ * que carrega, para realinhar a senha do convidado à credencial vigente).
  * Contra o Supabase do env (local recomendado — precisa das migrations de RLS
  * 0035/0036/0042/0044 pro escopo do agent ser real).
  */
@@ -44,9 +45,14 @@ const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 const INVITE_PATH = path.join(process.cwd(), ".e2e-invite.json");
 
 function load(): { base: BaseCreds; inv: InviteCreds } {
-  if (!fs.existsSync(INVITE_PATH) || !fs.existsSync(CREDS_PATH)) {
-    execNpx(["tsx", "scripts/seed-e2e-invite.ts"], { stdio: "inherit" });
-  }
+  // SEMPRE reaplica o seed do convite, mesmo com os dois arquivos presentes.
+  // No full, specs anteriores (ex.: `campanhas-pesquisas`) chamam
+  // `semearCredenciais()` e reexecutam `seed-e2e-credentials.ts`, que sorteia
+  // senha nova para os USERS do seed base e reescreve `.e2e-creds.json`; o
+  // convidado não está em USERS e ficava com a senha anterior, então o login
+  // dele com a senha atual do arquivo era recusado (run 50605566204).
+  // `seed-e2e-invite.ts` é idempotente e realinha a senha do convidado à atual.
+  execNpx(["tsx", "scripts/seed-e2e-invite.ts"], { stdio: "inherit" });
   return {
     base: JSON.parse(fs.readFileSync(CREDS_PATH, "utf8")) as BaseCreds,
     inv: JSON.parse(fs.readFileSync(INVITE_PATH, "utf8")) as InviteCreds,
