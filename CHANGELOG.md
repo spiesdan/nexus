@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.5.2] — 2026-12-21
+
+### Corrigido
+
+- **Poda diária volta a limpar a série de métricas da API** A rotina diária de retenção voltou a apagar as amostras de API com mais de 7 dias. Uma diferença no nome do parâmetro fazia a chamada não encontrar a função no banco, a poda falhar com erro e a rota responder falha; agora o nome enviado pelo cron e o declarado no banco são o mesmo, sem mudar a regra de retenção.
+
 ## [5.5.1] — 2026-12-21
 
 ### Alterado
@@ -11432,7 +11438,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.2...HEAD
+[5.5.2]: https://github.com/spiesdan/nexus/compare/v5.5.1...v5.5.2
 [5.5.1]: https://github.com/spiesdan/nexus/compare/v5.5.0...v5.5.1
 [5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/spiesdan/nexus/compare/v5.3.0...v5.4.0
