@@ -60,7 +60,7 @@ export function FiltroDePessoas({
               onClick={() => onIsolar(isolada === p.id ? null : p.id)}
               className={cn(
                 "rounded-full transition-transform duration-fast ease-out",
-                "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500",
+                "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 // Sobe 2px em vez de crescer: escala mudaria a sobreposição e
                 // faria os vizinhos parecerem se mexer junto.
                 isolada === p.id ? "-translate-y-0.5" : "hover:-translate-y-0.5",
@@ -77,7 +77,7 @@ export function FiltroDePessoas({
           type="button"
           data-testid="botao-todos"
           onClick={() => onIsolar(null)}
-          className="rounded-sm px-2 py-1 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
+          className="rounded-sm px-2 py-1 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {t("Todos")}
         </button>

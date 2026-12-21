@@ -58,29 +58,26 @@ function hexDoToken(prop: string): string | null {
 }
 
 describe("a paleta declarada no DESIGN.md é a que o CSS pinta", () => {
-  it("o CSS tem os dois graus da rampa que o documento precisa citar", () => {
-    // `--color-accent` é alias de `--color-accent-600` no produto. Se um dia
-    // deixar de ser, o par documentado muda e este teste precisa acompanhar —
-    // por isso ele lê o alias em vez de assumir o 600.
-    const alias = /^\s*--color-accent\s*:\s*var\(--color-accent-(\d{2,3})\)\s*;/m.exec(CSS);
-    expect(alias, "--color-accent deixou de ser alias da rampa").not.toBeNull();
-    expect(hexDoToken(`--color-accent-${alias![1]}`)).not.toBeNull();
+  it("o CSS tem os dois graus da rampa que o documento cita (claro 900, escuro 200)", () => {
+    // `--color-accent` é alias de `--color-accent-900` no claro e `--color-accent-200`
+    // no escuro (paleta shadcn/ui neutral, direção de 19/12/2026).
+    const raiz = /\n:root \{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    const escuro = /\n\[data-theme="dark"\] \{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    const aliasClaro = /^\s*--color-accent\s*:\s*var\(--color-accent-(\d{2,3})\)\s*;/m.exec(raiz);
+    const aliasEscuro = /^\s*--color-accent\s*:\s*var\(--color-accent-(\d{2,3})\)\s*;/m.exec(escuro);
+    expect(aliasClaro?.[1], "accent claro deixou de ser alias da rampa").toBe("900");
+    expect(aliasEscuro?.[1], "accent escuro deixou de ser alias da rampa").toBe("200");
+    expect(hexDoToken(`--color-accent-${aliasClaro![1]}`)).toBe("#171717");
+    expect(DESIGN.toLowerCase()).toContain("#171717");
+    expect(DESIGN.toLowerCase()).toContain("#e5e5e5");
   });
 
-  it("o documento cita a cor de REFERÊNCIA e a FUNCIONAL", () => {
-    const referencia = hexDoToken("--color-lavender")!;
-    const funcionalClaro = hexDoToken("--color-accent-600")!;
-    const funcionalEscuro = hexDoToken("--color-accent-400")!;
-
-    // A referência (#918df6) é a lavanda do DESIGN.md e mora no token
-    // DECORATIVO (`--color-lavender`); a funcional é o grau 600 (#7e77f0) no
-    // claro e o 400 (#a4a5ff) no escuro, porque o accent sobe um degrau sobre
-    // fundo escuro. As três precisam aparecer, com o papel de cada uma:
-    // documentar só a referência faz o leitor achar que o botão é mais claro do
-    // que é, e documentar só o claro esconde a metade do produto.
-    expect(DESIGN.toLowerCase()).toContain(referencia);
-    expect(DESIGN.toLowerCase()).toContain(funcionalClaro);
-    expect(DESIGN.toLowerCase()).toContain(funcionalEscuro);
+  it("o documento cita a paleta neutral e as exceções AA que o CSS pinta", () => {
+    for (const hex of ["#ffffff", "#0a0a0a", "#fafafa", "#171717", "#e5e5e5", "#e7000b", "#ff6467", "#737373"]) {
+      expect(DESIGN.toLowerCase(), hex).toContain(hex);
+    }
+    expect(CSS).toMatch(/--color-destructive:\s*#e7000b/);
+    expect(CSS).toMatch(/--color-border-control:\s*#737373/);
   });
 });
 

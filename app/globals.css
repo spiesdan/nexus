@@ -26,118 +26,58 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ─────────────────────────────────────────────────────────────────────────
-   Nexus — Design System tokens (Visitors · dark-first)
-   Source of truth: DESIGN.md (raiz do repo).
-   O accent funcional é o grau 600 da rampa (#7e77f0): a lavanda do DESIGN.md
-   (#918df6, que a derivação põe no grau 500) dá 2,86 contra o branco e reprova
-   o piso de componente (3,0) — medido em scripts/explorar-lavanda.ts antes de
-   fixar a semente. O anel de foco também sai do 600 pelo mesmo motivo (era 500
-   na Sage). O texto sobre o accent é Carbon (#181925), não branco: branco sobre
-   o 600 dá 4,0 e reprova o piso de texto (4,5); Carbon dá 7+.
-   Dark-first (PROMPT V4): o `<html>` nasce com `data-theme="dark"` e só sai
-   dele quando o usuário grava light em `nexus-theme` (app/layout.tsx e
-   lib/theme.tsx). O proto do tema escuro abaixo virou o caminho DEFAULT; o
-   `:root` e o `[data-theme="light"]` continuam sendo o tema claro, e
-   `extrairRegua` (lib/branding/contraste.ts) e os gates exigem os dois blocos.
-   A rampa accent do escuro é a MESMA lavanda do claro — a derivação de marca
-   de revendedor é quem desloca papéis e graus no escuro via cssDaMarca.
+   Nexus — Design System tokens (Plano 02). Paleta padrão: shadcn/ui, tema
+   neutral, light e dark (direção do dono de 19/12/2026; fonte
+   https://ui.shadcn.com/docs/theming). Valores OKLCH oficiais convertidos para
+   sRGB/hex; onde o valor bruto fica abaixo do piso AA do Nexus, o mesmo degrau
+   neutro é ajustado e registrado no comentário do token.
+   Dark-first (PROMPT V4): o <html> nasce com data-theme="dark". O :root e o
+   [data-theme="light"] continuam sendo o tema claro; extrairRegua
+   (lib/branding/contraste.ts) e os gates exigem os três blocos literais.
+   O white-label do banco continua sobrescrevendo a rampa/funções accent em
+   runtime; o padrão sem marca pinta o neutro do shadcn.
    ───────────────────────────────────────────────────────────────────────── */
-
 :root {
-  /* Surfaces (light) — Visitors: Paper canvas, Linen bands.
-     O canvas é cinza-frio leve (#f6f7f9) e NÃO branco puro de propósito:
-     sobre branco-em-branco os cartões brancos não tinhum contorno além da
-     hairline, e a tela parecia inacabada. Com o canvas levemente cinza, o
-     `--color-surface` (#ffffff) salta sozinho — o mesmo truque de papel
-     branco sobre mesa cinza. Medido: trocar isto mexe nos pares fixados em
-     `branding-contraste.test.ts` e `branding-pares-pintados.test.ts`, que
-     são a régua que este bloco tem de continuar passando. */
-  --color-bg: #f6f7f9;
+  color-scheme: light;
+  /* Surfaces (light) — shadcn/ui tema neutral */
+  --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-elevated: #fafafa;
-  --color-overlay: rgba(24, 25, 37, 0.42);
+  --color-surface-elevated: #f5f5f5;
+  --color-overlay: rgba(10, 10, 10, 0.42);
 
-  /* Text (light) — Carbon / Graphite / Ash.
-     `subtle` era o Ash da referência (#999999) e media **2,85:1** sobre
-     `--color-surface`, 2,66 sobre `--color-bg`: abaixo do piso AA de 4,5 para
-     texto normal. Ele já tinha sido corrigido no ESCURO (#8d8d8d, ver o bloco
-     `[data-theme="dark"]`) e o CLARO ficou para trás pelo mesmo motivo de
-     sempre — o gate o excluía como "decoração", e o instrumento de contraste
-     rodava no tema padrão (escuro), então o claro nunca era medido.
-     Não é decoração: são 74 usos de TEXTO que se lê (rótulo de dia e contagem
-     de pedidos em 11 px, "desativado" na agenda, meta de linha em listas).
-     #6f6f6f é o menor degrau que passa nos três fundos de página do tema
-     (5,02 sobre surface, 4,69 sobre bg, 4,81 sobre surface-elevated) e mantém
-     `subtle` mais claro que `muted` (#666666), que é a relação desenhada.
-     O par está travado em `tests/unit/tailwind-tokens.test.ts`. */
-  --color-text: #181925;
-  --color-text-muted: #666666;
-  --color-text-subtle: #6f6f6f;
+  /* Text (light) — foreground #0a0a0a; secundário usa neutral-600 #525252
+     em todo fundo (o muted bruto #737373 dá 4,35 sobre #f5f5f5, abaixo de 4,5). */
+  --color-text: #0a0a0a;
+  --color-text-muted: #525252;
+  --color-text-subtle: #525252;
 
-  /* Borders (light) — Fog hairlines, com hierarquia: a `strong` era LITERALMENTE
-     igual à `border` (#e8e8e8 nos dois), ou seja, um token sem efeito — todo
-     `border-strong` pintava igual a `border`. Ela agora é um degrau visível
-     acima, para os lugares que pedem mais definição (inputs, cabecilhos). */
-  --color-border: #e7e9ee;
-  --color-border-strong: #d6dae2;
-  /* BORDA DE CAMPO — o único "hairline" que a WCAG cobra.
-   *
-   * `--color-border` é divisória: 1px entre dois blocos, e ninguém precisa
-   * acertá-la com o cursor. A borda de um CAMPO é outra coisa: ela é a
-   * informação visual que identifica o controle (WCAG 2.2 AA, 1.4.11, piso
-   * 3:1). Medido em 18/11/2026: `--color-border` sobre a superfície dava
-   * **1,21:1** — não é "hairline sutil", é borda invisível.
-   *
-   * Escolhido `#848c98` (cinza-frio da família dos neutros): 3,39 sobre
-   * `--color-surface`, 3,17 sobre `--color-bg`, 3,25 sobre a elevada. Continua
-   * 1px — o que muda é a cor, não a espessura.
-   *
-   * A hierarquia dos estados continua crescendo: repouso 3,39 → hover
-   * `accent-600` 3,63 → foco `accent-ink` 5,56 (+ anel de 2px). */
-  --color-border-control: #848c98;
+  /* Borders (light) — divisória hairline #e5e5e5; campo e foco #737373
+     (o input bruto do shadcn dá 1,26 e o ring #a1a1a1 2,58, abaixo de 3:1). */
+  --color-border: #e5e5e5;
+  --color-border-strong: #d4d4d4;
+  --color-border-control: #737373;
 
-  /* Accent — rampa derivada da semente #7e77f0 (ver cabeçalho do bloco).
-     Grau 500 (#918dff) é a lavanda do DESIGN.md; o funcional é o 600. */
-  --color-accent-50: #f3f4ff;
-  --color-accent-100: #e9eaff;
-  --color-accent-200: #d5d7ff;
-  --color-accent-300: #bcbeff;
-  --color-accent-400: #a4a5ff;
-  --color-accent-500: #918dff;
-  --color-accent-600: #7e77f0;
-  --color-accent-700: #625db8;
-  --color-accent-800: #4d4b90;
-  --color-accent-900: #403e74;
-  --color-accent-950: #191837;
-  --color-accent: var(--color-accent-600);
-  --color-accent-fg: #181925;
+  /* Accent — rampa neutral (shadcn neutral / Tailwind neutral). O padrão sem
+     marca usa o primary do shadcn: #171717 no claro (grau 900); no escuro
+     #e5e5e5 (grau 200). A marca do cliente sobrescreve esta rampa em runtime. */
+  --color-accent-50: #fafafa;
+  --color-accent-100: #f5f5f5;
+  --color-accent-200: #e5e5e5;
+  --color-accent-300: #d4d4d4;
+  --color-accent-400: #a1a1a1;
+  --color-accent-500: #737373;
+  --color-accent-600: #525252;
+  --color-accent-700: #404040;
+  --color-accent-800: #262626;
+  --color-accent-900: #171717;
+  --color-accent-950: #0a0a0a;
+  --color-accent: var(--color-accent-900);
+  --color-accent-fg: var(--color-accent-50);
   --color-accent-soft: var(--color-accent-100);
-  --color-accent-hover: var(--color-accent-700);
-  /* ─── O accent como TINTA é mais escuro que o accent como PREENCHIMENTO ───
-   *
-   * Todo `text-accent` do produto pinta o accent como cor de TEXTO, e no tema
-   * claro `--color-accent` (#7e77f0) dá **3,63:1** sobre o branco e **3,06:1**
-   * sobre `--color-accent-soft` — abaixo do piso AA de 4,5. Medido em
-   * 18/11/2026 nos 140 usos de `text-accent` (link "Ver detalhes", aba ativa,
-   * `Badge` default). No escuro o mesmo token passa (7,63:1), e é por isso que
-   * o defeito só existia de um lado.
-   *
-   * A saída não é escurecer `--color-accent`: ele é o PREENCHIMENTO do botão
-   * primário, cujo texto é Carbon (4,80:1 sobre o 600). Escurecer o fill
-   * derrubaria esse par. São dois papéis diferentes e agora têm dois tokens —
-   * o 700 (#625db8) como tinta no claro: 5,56 sobre surface, 5,19 sobre bg,
-   * 5,33 sobre a elevada, **4,68 sobre o soft**. O escuro usa o 400, que já é
-   * o accent funcional de lá.
-   *
-   * Os dois valores são PARADAS DA RAMPA (`var(--color-accent-NNN)`), não hex
-   * fixos: a marca do revendedor reescreve a rampa inteira
-   * (`lib/branding/css.ts`), e a tinta acompanha. */
-  --color-accent-ink: var(--color-accent-700);
+  --color-accent-hover: var(--color-accent-800);
+  --color-accent-ink: var(--color-accent-900);
 
-  /* Tons categoria do DESIGN.md — constantes decorativas, iguais nos temas.
-     Lavanda aqui (#918df6) é a COR DA REFERÊNCIA (círculos de ícone, tags),
-     não o accent funcional (600). Nunca texto corrido: par com fundo próprio
-     abaixo de 4,5 — tags curtas e pontuação funcional, como a referência manda. */
+  /* Tons categoria do DESIGN.md (decorativos; iguais nos temas) */
   --color-lavender: #918df6;
   --color-iris: #9580ff;
   --color-mint: #33c758;
@@ -145,30 +85,33 @@
   --color-amber: #ffa600;
   --color-sky: #2c78fc;
   --color-magenta: #d6409f;
-  /* `--color-*` da paleta de categoria é cor de GRÁFICO e tag decorativa:
-     como texto de 12 px sobre `surface`, reprova AA no tema claro (amber
-     1,96:1; mint 2,22:1; ember 3,53:1; sky 4,04:1; magenta 4,12:1 —
-     medidos em 17/11/2026). Os `-fg` são os tons de TEXTO, mesma família. */
   --color-amber-fg: #8a5200;
   --color-sky-fg: #1d56b0;
   --color-ember-fg: #b32b00;
   --color-magenta-fg: #a3246f;
   --color-ember: #ff3e00;
 
-  /* Neutrals — grayscale (11 stops, light). O 900 é o Carbon. */
+  /* Charts — shadcn/ui chart-1..5 (light) */
+  --color-chart-1: #f54900;
+  --color-chart-2: #009689;
+  --color-chart-3: #104e64;
+  --color-chart-4: #ffb900;
+  --color-chart-5: #fe9a00;
+
+  /* Neutrals — shadcn neutral (light) */
   --color-neutral-50: #fafafa;
   --color-neutral-100: #f5f5f5;
-  --color-neutral-200: #e8e8e8;
+  --color-neutral-200: #e5e5e5;
   --color-neutral-300: #d4d4d4;
-  --color-neutral-400: #a3a3a3;
+  --color-neutral-400: #a1a1a1;
   --color-neutral-500: #737373;
   --color-neutral-600: #525252;
-  --color-neutral-700: #3f3f3f;
+  --color-neutral-700: #404040;
   --color-neutral-800: #262626;
-  --color-neutral-900: #181925;
-  --color-neutral-950: #0a0a0c;
+  --color-neutral-900: #171717;
+  --color-neutral-950: #0a0a0a;
 
-  /* States (light) */
+  /* States (light) — D2 AA pairs for success/warning/error/info; destructive = shadcn */
   --color-success: #5a8a5f;
   --color-success-bg: rgba(90, 138, 95, 0.12);
   --color-success-fg: #41673f;
@@ -181,6 +124,8 @@
   --color-info: #4a7a93;
   --color-info-bg: rgba(74, 122, 147, 0.12);
   --color-info-fg: #355d72;
+  --color-destructive: #e7000b;
+  --color-destructive-fg: #fafafa;
 
   /* Spacing (4-base) */
   --space-0: 0px;
@@ -206,26 +151,14 @@
   --radius-xl: 16px;
   --radius-full: 9999px;
 
-  /* Shadows — premium em camadas (era flat com md==sm e lg==xl, ou seja,
-     duas alturas disfarçadas de cinco). Agora cada degrau tem contato
-     curto (perto da base) + queda longa (distância): o olho lê profundidade
-     real em vez de um halo. Tinta fria (24,25,37) para casar com o canvas
-     cinza-frio. Espelhado idêntico em `[data-theme="light"]`. */
+  /* Shadows */
   --shadow-xs: rgba(24, 25, 37, 0.05) 0px 1px 2px 0px, rgba(24, 25, 37, 0.04) 0px 0px 0px 1px;
   --shadow-sm: rgba(24, 25, 37, 0.06) 0px 1px 2px 0px, rgba(24, 25, 37, 0.07) 0px 2px 6px -1px;
   --shadow-md: rgba(24, 25, 37, 0.07) 0px 2px 4px -1px, rgba(24, 25, 37, 0.1) 0px 6px 14px -3px;
   --shadow-lg: rgba(24, 25, 37, 0.08) 0px 4px 8px -2px, rgba(24, 25, 37, 0.12) 0px 14px 28px -6px;
   --shadow-xl: rgba(24, 25, 37, 0.1) 0px 8px 16px -4px, rgba(24, 25, 37, 0.16) 0px 28px 50px -12px;
 
-  /* Density — Aerada.
-     ESPELHO, não mecanismo: nenhum componente lê `var(--density-*)`. Quem usa
-     estes números é o TypeScript (`lib/nexus/tokens.ts`: `tableRowHeight`,
-     `tableGap`, `tablePaddingX/Y`), e o CSS repete os mesmos valores para que a
-     densidade seja legível junto dos outros tokens. Um `var()` que ninguém lê é
-     uma afirmação, não um sistema — por isso o par é VIGIADO: se os dois lados
-     divergirem, `tests/unit/densidade-css-e-espelho-ts.test.ts` reprova. Foi
-     assim que `--color-border-strong` deixou de ser um token sem efeito (era
-     literalmente igual a `--color-border`). */
+  /* Density — Aerada. Espelhada em lib/nexus/tokens.ts. */
   --density-row: 56px;
   --density-gap: 24px;
   --density-px: 20px;
@@ -247,7 +180,7 @@
   --z-modal: 40;
   --z-toast: 50;
 
-  /* shadcn-compat aliases (mantém consumers legados funcionando) */
+  /* shadcn-compat aliases (consumers legados) */
   --background: var(--color-bg);
   --foreground: var(--color-text);
   --card: var(--color-surface);
@@ -261,141 +194,65 @@
   --muted: var(--color-surface-elevated);
   --muted-foreground: var(--color-text-muted);
   --accent-foreground: var(--color-accent-fg);
-  --destructive: var(--color-error);
-  --destructive-foreground: #ffffff;
+  --destructive: var(--color-destructive);
+  --destructive-foreground: var(--color-destructive-fg);
   --border: var(--color-border);
   --input: var(--color-border-control);
-  --ring: var(--color-accent-600);
+  --ring: var(--color-border-control);
   --radius: var(--radius-md);
-  /* ---- Agenda · cor de pessoa (8 trilhas) ------------------------------
-   * Quem é o dono do compromisso é o eixo visual da grade, e a accent NÃO
-   * serve para isso: ela é substituída em runtime pelo revendedor
-   * (`<style id="marca-instalacao">` no layout), então uma agenda pintada com
-   * ela ficaria monocromática — e azul — na instalação que comprou a marca em
-   * azul.
-   *
-   * ─── RE-DERIVADAS EM 18/11/2026, com número ─────────────────────────────
-   *
-   * As oito anteriores eram da era Sage e nunca tinham sido medidas contra o
-   * accent ATUAL (violeta, h≈283). Medido no tema escuro: a trilha violeta
-   * ficava a **0,040** do accent — indistinguível do estado selecionado, que é
-   * o que a paleta existe para evitar — e o pior par sob dicromacia
-   * (turquesa × framboesa) dava **0,009**, ou seja, a mesma cor para quem tem
-   * deuteranopia.
-   *
-   * A busca agora é declarada: matiz fixo por NOME (20–40, 60–85, 95–125,
-   * 170–200, 210–240, 245–258, 300–314, 330–355 — "Telha, Âmbar, Oliva,
-   * Turquesa, Azul, Índigo, Violeta, Framboesa: oito palavras diferentes" é
-   * requisito de nomeabilidade, não enfeite), croma ≤ 0,12, e a luminosidade
-   * otimizada para maximizar o MENOR de três distâncias OKLab:
-   *
-   *     pares entre pessoas (visão normal)   ≥ 0,079   (era 0,116 — ver abaixo)
-   *     pares sob deuteranopia/protanopia    ≥ 0,065   (era 0,009)
-   *     distância de cada trilha ao accent   ≥ 0,065   (era 0,040)
-   *
-   * `deltaESimulado` (lib/branding/contraste) é o pior caso entre as duas
-   * dicromacias, nunca a média: basta uma visão em que as duas colapsam para a
-   * pessoa perder a informação.
-   *
-   * **O pior par de visão normal CAIU de 0,116 para 0,079** e isso é a troca,
-   * não um acidente: o mínimo agora equilibra os três eixos, e antes a paleta
-   * gastava toda a separação em matiz com dois pares praticamente iguais sob
-   * dicromacia. 0,079 continua acima do piso de 0,05 do repositório.
-   *
-   * O croma ≤ 0,12 é decisão de produto: é para quem encara a tela oito horas
-   * por dia, e a Okabe-Ito (n=7, pior par 0,1558) não tem essa restrição.
-   *
-   * ─── A INICIAL TAMBÉM É MEDIDA ──────────────────────────────────────────
-   *
-   * `AvatarDaPessoa` pinta as iniciais SOBRE a trilha. Com três trilhas
-   * escuras no claro, o texto Carbon não passava (azul 3,2:1). Por isso cada
-   * trilha ganhou um `-fg` — branco ou Carbon, o que passar —, medido e
-   * vigiado: todas as iniciais ficam ≥ 4,5:1 e todas as trilhas ≥ 3:1 contra a
-   * superfície (o ponto/faixa é informação não textual).
-   *
-   * MESMO ASSIM, cor nunca é a única informação: todo lugar que usa uma destas
-   * trilhas carrega junto a inicial da pessoa.
-   *
-   * O fundo suave de cada bloco é derivado com `color-mix` no ponto de uso,
-   * não duplicado aqui.
-   */
-  --agenda-pessoa-1: #974034; /* telha */
-  --agenda-pessoa-2: #ba7e2c; /* âmbar */
-  --agenda-pessoa-3: #7f7000; /* oliva */
-  --agenda-pessoa-4: #00918b; /* turquesa */
-  --agenda-pessoa-5: #3c99ba; /* azul */
-  --agenda-pessoa-6: #316caa; /* índigo */
-  --agenda-pessoa-7: #613f84; /* violeta */
-  --agenda-pessoa-8: #914a7b; /* framboesa */
-  /* Frente de cada trilha (iniciais do avatar): o que passar sobre a cor. */
+
+  /* Sidebar — tokens oficiais do shadcn/ui neutral (claro).
+     `--sidebar-ring` usa a exceção AA da direção §3 (#737373 nos dois temas):
+     o bruto #a1a1a1 mede 2,48 sobre `--sidebar` (#fafafa) e 2,58 sobre branco,
+     abaixo do piso de 3:1 para anel de foco. `--sidebar-border` é divisória
+     (hairline, 1,21 sobre `--sidebar`), não borda que identifica controle. */
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #737373;
+
+  /* Agenda · cor de pessoa (8 trilhas) — mantidas; iniciais escuras = #0a0a0a */
+  --agenda-pessoa-1: #974034;
+  --agenda-pessoa-2: #ba7e2c;
+  --agenda-pessoa-3: #7f7000;
+  --agenda-pessoa-4: #00918b;
+  --agenda-pessoa-5: #3c99ba;
+  --agenda-pessoa-6: #316caa;
+  --agenda-pessoa-7: #613f84;
+  --agenda-pessoa-8: #914a7b;
   --agenda-pessoa-1-fg: #ffffff;
-  --agenda-pessoa-2-fg: #181925;
+  --agenda-pessoa-2-fg: #0a0a0a;
   --agenda-pessoa-3-fg: #ffffff;
-  --agenda-pessoa-4-fg: #181925;
-  --agenda-pessoa-5-fg: #181925;
+  --agenda-pessoa-4-fg: #0a0a0a;
+  --agenda-pessoa-5-fg: #0a0a0a;
   --agenda-pessoa-6-fg: #ffffff;
   --agenda-pessoa-7-fg: #ffffff;
   --agenda-pessoa-8-fg: #ffffff;
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
-   Espelho do tema claro para SUBÁRVORE.
-
-   `:root` casa só o `<html>`. Medido antes de escrever: `grep -c
-   'data-theme="light"' app/globals.css` = 0 — ou seja, um `<div
-   data-theme="light">` dentro de uma página escura NÃO recebia nenhum token
-   claro; herdava os escuros do `<html>` e renderizava uma tela que mente. É
-   exatamente o que o preview lado a lado da marca precisa fazer.
-
-   Custom property herdada não tem como voltar ao valor do `:root` dentro de
-   uma subárvore (`initial`/`revert` a deixam sem valor, não com o valor de
-   cima), então redeclarar é obrigação da linguagem, não escolha. O conjunto
-   redeclarado é EXATAMENTE o que `[data-theme="dark"]` sobrescreve — 59
-   props — e um teste (`tests/unit/branding-tema-claro-escopavel.test.ts`)
-   reprova quando os dois divergem; sem ele a cópia envelhece calada.
-
-   Por que a seletor NÃO é `:root, [data-theme="light"]`, que seria a forma
-   óbvia: `extrairRegua` (lib/branding/contraste.ts) acha o bloco claro por
-   igualdade exata de seletor (`r.seletor === ":root"`), e a lista o quebraria
-   — a régua inteira, e com ela os 37 testes de contraste, deixariam de ser
-   extraídos.
-
-   As 11 paradas `--color-accent-NNN` ficam DE FORA de propósito. Elas são
-   idênticas nos dois blocos do produto, então omiti-las não muda pixel algum
-   aqui; e, na instalação que trocou a cor, a subárvore clara passa a herdar a
-   rampa do `<html>` (a do revendedor) em vez de fixar a Sage. Pelo mesmo
-   motivo os papéis abaixo mantêm a forma `var(--color-accent-NNN)`.
-
-   Buraco conhecido: `--color-accent-fg` é literal `#ffffff` e, numa subárvore
-   clara sob página escura, ficaria preso ao branco mesmo quando a marca exige
-   preto. Fechar isso pede um bloco de escopo claro no CSS injetado
-   (lib/branding/css.ts), que só ganha consumidor com a tela de marca.
-   ───────────────────────────────────────────────────────────────────────── */
+/* O tema claro continua escopável em subárvore: mesmas chaves que o
+   bloco escuro sobrescreve, menos a rampa accent (idêntica nos temas). */
 [data-theme="light"] {
-  --color-bg: #f6f7f9;
+  /* Espelho do :root para subárvore clara (equivalente ao bloco escuro, sem a rampa accent). */
+  --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-elevated: #fafafa;
-  --color-overlay: rgba(24, 25, 37, 0.42);
-  --color-text: #181925;
-  --color-text-muted: #666666;
-  /* Espelho do `:root` — o comentário da medição está lá (AA nos dois fundos). */
-  --color-text-subtle: #6f6f6f;
-  --color-border: #e7e9ee;
-  --color-border-strong: #d6dae2;
-  /* Espelho do `:root` — as medidas da borda de campo estão no primeiro bloco. */
-  --color-border-control: #848c98;
-  --color-accent: var(--color-accent-600);
-  --color-accent-fg: #181925;
+  --color-surface-elevated: #f5f5f5;
+  --color-overlay: rgba(10, 10, 10, 0.42);
+  --color-text: #0a0a0a;
+  --color-text-muted: #525252;
+  --color-text-subtle: #525252;
+  --color-border: #e5e5e5;
+  --color-border-strong: #d4d4d4;
+  --color-border-control: #737373;
+  --color-accent: var(--color-accent-900);
+  --color-accent-fg: var(--color-accent-50);
   --color-accent-soft: var(--color-accent-100);
-  --color-accent-hover: var(--color-accent-700);
-  /* Espelho do `:root` — a tinta do accent no claro é o grau 700 (o comentário
-     com as medidas está no primeiro bloco). */
-  --color-accent-ink: var(--color-accent-700);
-
-  /* Tons categoria do DESIGN.md — constantes decorativas, iguais nos temas.
-     Lavanda aqui (#918df6) é a COR DA REFERÊNCIA (círculos de ícone, tags),
-     não o accent funcional (600). Nunca texto corrido: par com fundo próprio
-     abaixo de 4,5 — tags curtas e pontuação funcional, como a referência manda. */
+  --color-accent-hover: var(--color-accent-800);
+  --color-accent-ink: var(--color-accent-900);
   --color-lavender: #918df6;
   --color-iris: #9580ff;
   --color-mint: #33c758;
@@ -403,26 +260,27 @@
   --color-amber: #ffa600;
   --color-sky: #2c78fc;
   --color-magenta: #d6409f;
-  /* `--color-*` da paleta de categoria é cor de GRÁFICO e tag decorativa:
-     como texto de 12 px sobre `surface`, reprova AA no tema claro (amber
-     1,96:1; mint 2,22:1; ember 3,53:1; sky 4,04:1; magenta 4,12:1 —
-     medidos em 17/11/2026). Os `-fg` são os tons de TEXTO, mesma família. */
   --color-amber-fg: #8a5200;
   --color-sky-fg: #1d56b0;
   --color-ember-fg: #b32b00;
   --color-magenta-fg: #a3246f;
   --color-ember: #ff3e00;
+  --color-chart-1: #f54900;
+  --color-chart-2: #009689;
+  --color-chart-3: #104e64;
+  --color-chart-4: #ffb900;
+  --color-chart-5: #fe9a00;
   --color-neutral-50: #fafafa;
   --color-neutral-100: #f5f5f5;
-  --color-neutral-200: #e8e8e8;
+  --color-neutral-200: #e5e5e5;
   --color-neutral-300: #d4d4d4;
-  --color-neutral-400: #a3a3a3;
+  --color-neutral-400: #a1a1a1;
   --color-neutral-500: #737373;
   --color-neutral-600: #525252;
-  --color-neutral-700: #3f3f3f;
+  --color-neutral-700: #404040;
   --color-neutral-800: #262626;
-  --color-neutral-900: #181925;
-  --color-neutral-950: #0a0a0c;
+  --color-neutral-900: #171717;
+  --color-neutral-950: #0a0a0a;
   --color-success: #5a8a5f;
   --color-success-bg: rgba(90, 138, 95, 0.12);
   --color-success-fg: #41673f;
@@ -435,6 +293,8 @@
   --color-info: #4a7a93;
   --color-info-bg: rgba(74, 122, 147, 0.12);
   --color-info-fg: #355d72;
+  --color-destructive: #e7000b;
+  --color-destructive-fg: #fafafa;
   --shadow-xs: rgba(24, 25, 37, 0.05) 0px 1px 2px 0px, rgba(24, 25, 37, 0.04) 0px 0px 0px 1px;
   --shadow-sm: rgba(24, 25, 37, 0.06) 0px 1px 2px 0px, rgba(24, 25, 37, 0.07) 0px 2px 6px -1px;
   --shadow-md: rgba(24, 25, 37, 0.07) 0px 2px 4px -1px, rgba(24, 25, 37, 0.1) 0px 6px 14px -3px;
@@ -453,131 +313,100 @@
   --muted: var(--color-surface-elevated);
   --muted-foreground: var(--color-text-muted);
   --accent-foreground: var(--color-accent-fg);
-  --destructive: var(--color-error);
-  --destructive-foreground: #ffffff;
+  --destructive: var(--color-destructive);
+  --destructive-foreground: var(--color-destructive-fg);
   --border: var(--color-border);
   --input: var(--color-border-control);
-  --ring: var(--color-accent-600);
-  /* ---- Agenda · cor de pessoa (espelho do :root) -----------------------
-   * Espelhado aqui porque o tema escuro sobrescreve estas oito chaves, e
-   * `tests/unit/branding-tema-claro-escopavel.test.ts` exige que este bloco
-   * cubra EXATAMENTE o que o escuro cobre: uma subárvore `data-theme="light"`
-   * dentro de página escura herdaria os valores escuros, e a amostra de cor
-   * mentiria sobre a cor que a pessoa tem.
-   */
-  --agenda-pessoa-1: #974034; /* telha */
-  --agenda-pessoa-2: #ba7e2c; /* âmbar */
-  --agenda-pessoa-3: #7f7000; /* oliva */
-  --agenda-pessoa-4: #00918b; /* turquesa */
-  --agenda-pessoa-5: #3c99ba; /* azul */
-  --agenda-pessoa-6: #316caa; /* índigo */
-  --agenda-pessoa-7: #613f84; /* violeta */
-  --agenda-pessoa-8: #914a7b; /* framboesa */
+  --ring: var(--color-border-control);
+  /* Sidebar — mesmos valores oficiais do bloco `:root` (claro). */
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #737373;
+  --agenda-pessoa-1: #974034;
+  --agenda-pessoa-2: #ba7e2c;
+  --agenda-pessoa-3: #7f7000;
+  --agenda-pessoa-4: #00918b;
+  --agenda-pessoa-5: #3c99ba;
+  --agenda-pessoa-6: #316caa;
+  --agenda-pessoa-7: #613f84;
+  --agenda-pessoa-8: #914a7b;
   --agenda-pessoa-1-fg: #ffffff;
-  --agenda-pessoa-2-fg: #181925;
+  --agenda-pessoa-2-fg: #0a0a0a;
   --agenda-pessoa-3-fg: #ffffff;
-  --agenda-pessoa-4-fg: #181925;
-  --agenda-pessoa-5-fg: #181925;
+  --agenda-pessoa-4-fg: #0a0a0a;
+  --agenda-pessoa-5-fg: #0a0a0a;
   --agenda-pessoa-6-fg: #ffffff;
   --agenda-pessoa-7-fg: #ffffff;
   --agenda-pessoa-8-fg: #ffffff;
 }
 
 [data-theme="dark"] {
-  /* Surfaces (dark — premium neutral, mesma luminância da era greige) */
-  --color-bg: #151515;
-  --color-surface: #1c1c1c;
+  /* Tema escuro — shadcn/ui neutral (direção 19/12/2026).
+     foreground #fafafa sobre #0a0a0a (18,96:1); cartão #171717; superfície
+     secundária #262626; borda rgba(255,255,255,.10/.20). Muted #a1a1a1 passa
+     AA nos três fundos (7,66 / 6,94 / 5,86). Campo e foco #737373.
+     Accent/primary #e5e5e5 com texto #171717 (14,23:1); hover #d4d4d4.
+     Destructive #ff6467 com texto #171717 (6,21:1; branco daria 2,89).
+     Status success/warning/error/info mantêm os pares AA da D2. */
+  --color-accent-50: #fafafa;
+  --color-accent-100: #f5f5f5;
+  --color-accent-200: #e5e5e5;
+  --color-accent-300: #d4d4d4;
+  --color-accent-400: #a1a1a1;
+  --color-accent-500: #737373;
+  --color-accent-600: #525252;
+  --color-accent-700: #404040;
+  --color-accent-800: #262626;
+  --color-accent-900: #171717;
+  --color-accent-950: #0a0a0a;
+  --color-bg: #0a0a0a;
+  --color-surface: #171717;
   --color-surface-elevated: #262626;
   --color-overlay: rgba(0, 0, 0, 0.55);
-
-  /* Text (dark) */
-  --color-text: #f4f4f4;
-  /* #8b8b8b media 4.44:1 sobre `--color-surface-elevated` (#262626) — abaixo do
-     piso AA de 4.5 para texto normal, e é onde vive todo `Badge variant="neutral"`
-     e todo chip com fundo elevado. Foi assim que o `rbac-roles` reprovou no
-     noturno de 24/10/2026, com a conta no relatório do axe (fg #8b8b8b, bg
-     #262626). #909090 dá 4.74:1 no mesmo fundo e 5.34:1 sobre `--color-surface`;
-     o degrau é imperceptível a olho e devolve o par ao piso. A rampa
-     `--color-neutral-300` continua #8b8b8b de propósito: ela é paleta, este é o
-     token semântico de texto secundário. O par está travado em
-     `tests/unit/tailwind-tokens.test.ts`. */
-  --color-text-muted: #909090;
-  /* #5e5e5e era o valor do tema CLARO repetido aqui: sobre `--color-bg`
-     (#151515) dava **2,82:1** — medido em 16/11/2026 pelo instrumento de
-     contraste, no texto de 11 px da lista de pedidos ("Hoje", "13 pedidos ·
-     R$ 605,80") e em todo meta de linha. O irmão `--color-text-muted` já tinha
-     sido corrigido para #909090 pelo mesmo motivo (ver comentário acima); o
-     `subtle` ficou para trás porque o gate o excluía como "decoração" — e ele
-     não é: são 73 usos, muitos deles texto que se lê.
-     #8d8d8d é o menor degrau que passa AA nos dois fundos onde ele aparece
-     (4,9:1 sobre `bg`, 4,5:1 sobre `surface-elevated`). O preço é a rampa
-     comprimir: `subtle` fica a 3 unidades de `muted`. A alternativa — deixar
-     abaixo de AA — não é opção para texto. Se o desenho quiser mais separação,
-     o caminho é subir o `muted`, não descer este. */
-  --color-text-subtle: #8d8d8d;
-
-  /* Borders (dark) */
-  --color-border: #313131;
-  --color-border-strong: #424242;
-  /* Borda de campo no escuro: `#747a82` dá 3,93 sobre `--color-surface`,
-     4,22 sobre `--color-bg` e 3,49 sobre a elevada. O `#313131` da divisória
-     dava 1,31 — mesma classe de defeito do claro. */
-  --color-border-control: #747a82;
-
-  /* Accent stays same hex stops (lavanda, como o :root); default shifts up for
-     dark contrast */
-  --color-accent-50: #f3f4ff;
-  --color-accent-100: #e9eaff;
-  --color-accent-200: #d5d7ff;
-  --color-accent-300: #bcbeff;
-  --color-accent-400: #a4a5ff;
-  --color-accent-500: #918dff;
-  --color-accent-600: #7e77f0;
-  --color-accent-700: #625db8;
-  --color-accent-800: #4d4b90;
-  --color-accent-900: #403e74;
-  --color-accent-950: #191837;
-  --color-accent: var(--color-accent-400);
-  --color-accent-fg: #151515;
-  --color-accent-soft: rgba(164, 165, 255, 0.16);
+  --color-text: #fafafa;
+  --color-text-muted: #a1a1a1;
+  --color-text-subtle: #a1a1a1;
+  --color-border: rgba(255, 255, 255, 0.10);
+  --color-border-strong: rgba(255, 255, 255, 0.20);
+  --color-border-control: #737373;
+  --color-accent: var(--color-accent-200);
+  --color-accent-fg: var(--color-accent-900);
+  --color-accent-soft: var(--color-accent-800);
   --color-accent-hover: var(--color-accent-300);
-  /* No escuro a tinta do accent é o MESMO grau do preenchimento (400): sobre
-     `#1c1c1c` ele dá 7,63:1, e sobre o soft escuro 5,65:1. */
-  --color-accent-ink: var(--color-accent-400);
-
-  /* Tons categoria do DESIGN.md (constantes — mesmos valores do claro). */
+  --color-accent-ink: var(--color-accent-200);
   --color-lavender: #918df6;
   --color-iris: #9580ff;
   --color-mint: #33c758;
-  /* O wash NÃO acompanhava o tema: seguia o pálido do claro (#def6e4) sobre
-     uma página #151515, e o selo `mint` ficava ilegível nos dois temas
-     (1,95:1, medido em 16/11/2026). No escuro o wash é o mesmo verde com
-     alfa sobre o fundo — lavagem sobre escuro, não sobre branco. */
   --color-mint-wash: rgba(51, 199, 88, 0.16);
   --color-amber: #ffa600;
   --color-sky: #2c78fc;
   --color-magenta: #d6409f;
-  /* Tons de texto da paleta de categoria no escuro (≥ 6,7:1 sobre #1c1c1c). */
   --color-amber-fg: #ffc46b;
   --color-sky-fg: #8ab4ff;
   --color-ember-fg: #ff9b80;
   --color-magenta-fg: #f07ac0;
   --color-ember: #ff3e00;
-
-  /* Neutrals — cinza neutro (11 stops, dark — mesma luminância da era greige) */
-  --color-neutral-50: #f4f4f4;
-  --color-neutral-100: #e4e4e4;
-  --color-neutral-200: #b8b8b8;
-  --color-neutral-300: #8b8b8b;
-  --color-neutral-400: #5e5e5e;
-  --color-neutral-500: #424242;
-  --color-neutral-600: #313131;
-  --color-neutral-700: #262626;
-  --color-neutral-800: #1c1c1c;
-  --color-neutral-900: #151515;
-  --color-neutral-950: #0b0b0b;
-
-  /* States (dark) */
+  --color-chart-1: #1447e6;
+  --color-chart-2: #00bc7d;
+  --color-chart-3: #fe9a00;
+  --color-chart-4: #ad46ff;
+  --color-chart-5: #ff2056;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #f5f5f5;
+  --color-neutral-200: #e5e5e5;
+  --color-neutral-300: #d4d4d4;
+  --color-neutral-400: #a1a1a1;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #404040;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #171717;
+  --color-neutral-950: #0a0a0a;
   --color-success: #82a077;
   --color-success-bg: rgba(130, 160, 119, 0.18);
   --color-success-fg: #a4ba9a;
@@ -590,15 +419,13 @@
   --color-info: #7da9bf;
   --color-info-bg: rgba(125, 169, 191, 0.18);
   --color-info-fg: #9bbfd2;
-
-  /* Shadows — heavier in dark */
+  --color-destructive: #ff6467;
+  --color-destructive-fg: #171717;
   --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4), 0 1px 1px 0 rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.45), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 12px 32px -6px rgba(0, 0, 0, 0.55), 0 4px 12px -2px rgba(0, 0, 0, 0.4);
   --shadow-xl: 0 24px 48px -12px rgba(0, 0, 0, 0.65), 0 8px 16px -4px rgba(0, 0, 0, 0.5);
-
-  /* shadcn-compat aliases */
   --background: var(--color-bg);
   --foreground: var(--color-text);
   --card: var(--color-surface);
@@ -612,24 +439,22 @@
   --muted: var(--color-surface-elevated);
   --muted-foreground: var(--color-text-muted);
   --accent-foreground: var(--color-accent-fg);
-  --destructive: var(--color-error);
-  /* Branco sobre o `--color-error` do escuro (#c87263) dá **3,48:1** e reprova
-     AA em texto normal — o `Button variant="destructive"` e o contador do sino
-     (10 px) usam este par. `#151515` sobre o mesmo vermelho dá **5,02:1** e é o
-     mesmo foreground que o accent do escuro já usa. No claro o branco continua
-     certo (5,63:1 sobre #a94a3c). */
-  --destructive-foreground: #151515;
+  --destructive: var(--color-destructive);
+  --destructive-foreground: var(--color-destructive-fg);
   --border: var(--color-border);
   --input: var(--color-border-control);
-  --ring: var(--color-accent-400);
-  /* ---- Agenda · cor de pessoa (tema escuro) ----------------------------
-   * Mais claras e menos saturadas que as do claro: sobre `#151515` a versão
-   * escura de cada matiz sumiria. Mesma ordem, mesmos MATIZES (a pessoa não
-   * troca de cor quando troca de tema) e as medidas de separação no comentário
-   * do bloco claro.
-   *
-   * A `-fg` de cada trilha no escuro é `#151515` em todas: são as trilhas
-   * claras, e texto escuro é o que passa AA sobre elas. */
+  --ring: var(--color-border-control);
+  /* Sidebar — tokens oficiais do shadcn/ui neutral (escuro); `--sidebar-ring`
+     é #737373 (mesma exceção AA do claro). `--sidebar-border` é hairline
+     (rgba(255,255,255,.10) composto sobre #171717 mede 1,32:1), não controle. */
+  --sidebar: #171717;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #1447e6;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: rgba(255, 255, 255, 0.10);
+  --sidebar-ring: #737373;
   --agenda-pessoa-1: #c96d5f;
   --agenda-pessoa-2: #e2a356;
   --agenda-pessoa-3: #daca68;
@@ -638,14 +463,124 @@
   --agenda-pessoa-6: #84beff;
   --agenda-pessoa-7: #b390dc;
   --agenda-pessoa-8: #eb9cd1;
-  --agenda-pessoa-1-fg: #151515;
-  --agenda-pessoa-2-fg: #151515;
-  --agenda-pessoa-3-fg: #151515;
-  --agenda-pessoa-4-fg: #151515;
-  --agenda-pessoa-5-fg: #151515;
-  --agenda-pessoa-6-fg: #151515;
-  --agenda-pessoa-7-fg: #151515;
-  --agenda-pessoa-8-fg: #151515;
+  --agenda-pessoa-1-fg: #0a0a0a;
+  --agenda-pessoa-2-fg: #0a0a0a;
+  --agenda-pessoa-3-fg: #0a0a0a;
+  --agenda-pessoa-4-fg: #0a0a0a;
+  --agenda-pessoa-5-fg: #0a0a0a;
+  --agenda-pessoa-6-fg: #0a0a0a;
+  --agenda-pessoa-7-fg: #0a0a0a;
+  --agenda-pessoa-8-fg: #0a0a0a;
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Papéis semânticos — aliases de leitura (Plano 02, F0, 18/12/2026).
+
+   Cada papel aponta para o token canônico `--color-*` que já existia; NENHUM
+   hex novo entra aqui e nenhum valor pintado muda. Quem escreve componente
+   novo usa o papel (`var(--line-control)`, `var(--ink-muted)`), e a marca do
+   revendedor continua resolvendo pela rampa de `--color-accent-*`.
+
+   Não são `--color-*` de propósito: o namespace `--color-*` é a ponte do
+   Tailwind (`@theme inline`) e misturar os dois criaria utilitários pela
+   metade. Papel sem ponte é lido via `var(--papel)` em CSS ou em classes
+   arbitrárias (`border-[var(--line-control)]`).
+
+   Regra de precedência: `:root` = tema padrão (claro); `[data-theme="light"]`
+   cobre subárvores claras sob página escura; `[data-theme="dark"]` vence por
+   vir depois. Teste: `tests/unit/design-tokens-papeis.test.ts`.
+
+   `--ink` é papel de texto (hex via `--color-text`). O canal RGB do
+   `app/uimaxxing.css` foi renomeado para `--raise-tint`: manter os dois como
+   `--ink` fazia o papel sobrescrever os canais e quebrar as declarações de
+   canal do uimaxxing no tema escuro (valor hex inválido). O teste de papéis
+   audita TODOS os CSS do app, resolve o CSS composto e confere que canais em
+   `var(--x) / α` seguem canais nos dois temas.
+
+   Deliberadamente FORA do F0 (só nascem na fase que os aplicar, com captura):
+   `--surface-3`, `--selected-bg`, `--selected-border` — o valor-alvo deles
+   difere do pintado hoje e não existe token único que sirva aos dois temas.
+   `--focus-ring` passou a existir com a paleta shadcn (direção §3): aponta
+   para `--color-border-control` (mesmo valor de `--line-control`, neutro 500
+   nos dois temas). Também sem alias de categoria (decisão de F1+/F6).
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --focus-ring: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
+}
+
+[data-theme="light"] {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --focus-ring: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
+}
+
+[data-theme="dark"] {
+  --surface-0: var(--color-bg);
+  --surface-1: var(--color-surface);
+  --surface-2: var(--color-surface-elevated);
+  --ink: var(--color-text);
+  --ink-muted: var(--color-text-muted);
+  --ink-subtle: var(--color-text-subtle);
+  --line-hairline: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --line-control: var(--color-border-control);
+  --focus-ring: var(--color-border-control);
+  --accent: var(--color-accent);
+  --accent-fg: var(--color-accent-fg);
+  --accent-hover: var(--color-accent-hover);
+  --accent-ink: var(--color-accent-ink);
+  --accent-soft: var(--color-accent-soft);
+  --status-success-bg: var(--color-success-bg);
+  --status-success-fg: var(--color-success-fg);
+  --status-warning-bg: var(--color-warning-bg);
+  --status-warning-fg: var(--color-warning-fg);
+  --status-error-bg: var(--color-error-bg);
+  --status-error-fg: var(--color-error-fg);
+  --status-info-bg: var(--color-info-bg);
+  --status-info-fg: var(--color-info-fg);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -750,6 +685,23 @@
   --color-magenta-fg: var(--color-magenta-fg);
   --color-ember: var(--color-ember);
 
+  /* Charts — shadcn/ui chart-1..5 */
+  --color-chart-1: var(--color-chart-1);
+  --color-chart-2: var(--color-chart-2);
+  --color-chart-3: var(--color-chart-3);
+  --color-chart-4: var(--color-chart-4);
+  --color-chart-5: var(--color-chart-5);
+
+  /* Sidebar — ponte para os utilitários shadcn (`bg-sidebar`, etc.) */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
   /* Aliases shadcn (consumers ainda não migrados). Espelham 1:1 o que o
      `tailwind.config.ts` mapeava — inclusive `ring`, que apontava para a
      parada 500 fixa e NÃO para `--ring` (que muda no escuro). Mantido igual de
@@ -759,15 +711,15 @@
   --color-border-strong: var(--color-border-strong);
   --color-border-control: var(--color-border-control);
   --color-input: var(--color-border-control);
-  --color-ring: var(--color-accent-600);
+  --color-ring: var(--color-border-control);
   --color-background: var(--color-bg);
   --color-foreground: var(--color-text);
   --color-primary: var(--color-accent);
   --color-primary-foreground: var(--color-accent-fg);
   --color-secondary: var(--color-surface-elevated);
   --color-secondary-foreground: var(--color-text);
-  --color-destructive: var(--color-error);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive: var(--color-destructive);
+  --color-destructive-foreground: var(--color-destructive-fg);
   --color-muted: var(--color-surface-elevated);
   --color-muted-foreground: var(--color-text-muted);
   --color-popover: var(--color-surface);
@@ -966,15 +918,12 @@
     color: var(--color-accent-50);
   }
 
-  /* Focus ring: accent 600 nos dois papéis (anel + --ring). Era 500 na Sage;
-     na rampa lavanda o 500 dá 2,3 contra o branco e reprova o piso 3,0. */
+  /* Focus ring: #737373 (neutral-500) nos dois temas, igual à borda de campo.
+     Passa 3:1 sobre todos os fundos (claro 4,74/4,54/4,35; escuro 4,18/3,78/3,19). */
   :focus-visible {
-    outline: 2px solid var(--color-accent-600);
+    outline: 2px solid var(--color-border-control);
     outline-offset: 2px;
     border-radius: var(--radius-sm);
-  }
-  [data-theme="dark"] :focus-visible {
-    outline-color: var(--color-accent-400);
   }
 
   /* Modo de alto contraste do sistema (Windows High Contrast / forced-colors).
@@ -1344,91 +1293,93 @@ body {
 /* ───────────────────────────────────────────────────────────────────────────
    CABINE DO ENTREGADOR — tokens próprios de rua (REDESIGN-MOTORISTA §7.1).
    O tema segue o `data-theme` do produto; a cabine só consome `--driver-*`.
-   Contraste dos pares medido no harness (AC-06): texto principal ≥ 7:1,
-   secundário ≥ 4,5:1, verde de entrega #2b6336 com branco = 7,14:1.
+   Paleta shadcn/ui neutral (light/dark) desde 19/12/2026: superfícies, texto,
+   borda, primary e accent seguem o tema do sistema; ok/warn/danger mantêm os
+   pares AA de status. Texto principal 19,79/18,97; secundário 7,81/6,94;
+   primary-fg sobre primary 17,18/14,23.
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
-  --driver-bg: #f6f7f9;
+  --driver-bg: #ffffff;
   --driver-surface: #ffffff;
-  --driver-surface-elevated: #fafafa;
-  --driver-text: #181925;
-  --driver-muted: #5c5c66;
-  --driver-subtle: #6f6f6f;
-  --driver-border: #e7e9ee;
-  --driver-border-strong: #d6dae2;
-  --driver-primary: #2b6336;
-  --driver-primary-press: #1f5a2e;
-  --driver-primary-fg: #ffffff;
-  --driver-accent: #4d4b90;
-  --driver-accent-ink: #4d4b90;
-  --driver-accent-soft: #e9eaff;
-  --driver-accent-fg: #ffffff;
+  --driver-surface-elevated: #f5f5f5;
+  --driver-text: #0a0a0a;
+  --driver-muted: #525252;
+  --driver-subtle: #525252;
+  --driver-border: #e5e5e5;
+  --driver-border-strong: #d4d4d4;
+  --driver-primary: #171717;
+  --driver-primary-press: #262626;
+  --driver-primary-fg: #fafafa;
+  --driver-accent: #171717;
+  --driver-accent-ink: #171717;
+  --driver-accent-soft: #f5f5f5;
+  --driver-accent-fg: #fafafa;
   --driver-warn: #7a4d00;
   --driver-warn-bg: #fff3d6;
   --driver-warn-fg: #7a4d00;
   --driver-danger: #8a3a2e;
-  --driver-danger-fg: #ffffff;
+  --driver-danger-fg: #fafafa;
   --driver-danger-ink: #8a3a2e;
   --driver-danger-bg: #fdecea;
   --driver-ok-text: #2b6336;
   --driver-ok-bg: #e3f1e6;
-  --driver-nav: #4d4b90;
+  --driver-nav: #171717;
 }
 
 [data-theme="light"] {
-  --driver-bg: #f6f7f9;
+  --driver-bg: #ffffff;
   --driver-surface: #ffffff;
-  --driver-surface-elevated: #fafafa;
-  --driver-text: #181925;
-  --driver-muted: #5c5c66;
-  --driver-subtle: #6f6f6f;
-  --driver-border: #e7e9ee;
-  --driver-border-strong: #d6dae2;
-  --driver-primary: #2b6336;
-  --driver-primary-press: #1f5a2e;
-  --driver-primary-fg: #ffffff;
-  --driver-accent: #4d4b90;
-  --driver-accent-ink: #4d4b90;
-  --driver-accent-soft: #e9eaff;
-  --driver-accent-fg: #ffffff;
+  --driver-surface-elevated: #f5f5f5;
+  --driver-text: #0a0a0a;
+  --driver-muted: #525252;
+  --driver-subtle: #525252;
+  --driver-border: #e5e5e5;
+  --driver-border-strong: #d4d4d4;
+  --driver-primary: #171717;
+  --driver-primary-press: #262626;
+  --driver-primary-fg: #fafafa;
+  --driver-accent: #171717;
+  --driver-accent-ink: #171717;
+  --driver-accent-soft: #f5f5f5;
+  --driver-accent-fg: #fafafa;
   --driver-warn: #7a4d00;
   --driver-warn-bg: #fff3d6;
   --driver-warn-fg: #7a4d00;
   --driver-danger: #8a3a2e;
-  --driver-danger-fg: #ffffff;
+  --driver-danger-fg: #fafafa;
   --driver-danger-ink: #8a3a2e;
   --driver-danger-bg: #fdecea;
   --driver-ok-text: #2b6336;
   --driver-ok-bg: #e3f1e6;
-  --driver-nav: #4d4b90;
+  --driver-nav: #171717;
 }
 
 [data-theme="dark"] {
-  --driver-bg: #121214;
-  --driver-surface: #1c1c1c;
+  --driver-bg: #0a0a0a;
+  --driver-surface: #171717;
   --driver-surface-elevated: #262626;
-  --driver-text: #f4f4f4;
-  --driver-muted: #a3a3a3;
-  --driver-subtle: #8d8d8d;
-  --driver-border: #313131;
-  --driver-border-strong: #424242;
-  --driver-primary: #2b6336;
-  --driver-primary-press: #1f5a2e;
-  --driver-primary-fg: #ffffff;
-  --driver-accent: #a4a5ff;
-  --driver-accent-ink: #a4a5ff;
-  --driver-accent-soft: rgba(164, 165, 255, 0.16);
-  --driver-accent-fg: #181925;
+  --driver-text: #fafafa;
+  --driver-muted: #a1a1a1;
+  --driver-subtle: #a1a1a1;
+  --driver-border: rgba(255, 255, 255, 0.10);
+  --driver-border-strong: rgba(255, 255, 255, 0.20);
+  --driver-primary: #e5e5e5;
+  --driver-primary-press: #d4d4d4;
+  --driver-primary-fg: #171717;
+  --driver-accent: #e5e5e5;
+  --driver-accent-ink: #e5e5e5;
+  --driver-accent-soft: #262626;
+  --driver-accent-fg: #171717;
   --driver-warn: #f0b354;
   --driver-warn-bg: rgba(240, 179, 84, 0.14);
   --driver-warn-fg: #f0b354;
   --driver-danger: #9a3f32;
-  --driver-danger-fg: #ffffff;
+  --driver-danger-fg: #171717;
   --driver-danger-ink: #f0a39a;
   --driver-danger-bg: rgba(154, 63, 50, 0.22);
   --driver-ok-text: #9bd3a4;
   --driver-ok-bg: rgba(43, 99, 54, 0.22);
-  --driver-nav: #a4a5ff;
+  --driver-nav: #e5e5e5;
 }
 
 /* Mapa em tema escuro (AC-23 / D7): o filtro fica SÓ no canvas raster.

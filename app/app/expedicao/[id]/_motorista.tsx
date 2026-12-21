@@ -1414,7 +1414,7 @@ export function ModoMotorista({
             <button
               type="button"
               className={BOTAO_PRIMARIO}
-              style={{ background: "var(--driver-warn)", color: "#181925" }}
+              style={{ background: "var(--driver-warn)", color: "#0a0a0a" }}
               onClick={() => abrirCorrecaoEndereco(proxima)}
             >
               <MapPin size={20} aria-hidden /> {t("Corrigir endereço")}
@@ -1756,7 +1756,7 @@ export function ModoMotorista({
             <button
               type="button"
               className={BOTAO_PRIMARIO}
-              style={{ background: "var(--driver-warn)", color: "#181925" }}
+              style={{ background: "var(--driver-warn)", color: "#0a0a0a" }}
               onClick={() => abrirCorrecaoEndereco(proxima)}
             >
               <MapPin size={20} aria-hidden /> {t("Corrigir endereço")}

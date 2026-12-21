@@ -26,7 +26,7 @@ const buttonVariants = cva(
     "rounded-full font-medium tracking-[-0.02em]",
     "transition-[background-color,border-color,color,box-shadow,transform]",
     "duration-fast ease-out",
-    "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+    "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
     "disabled:pointer-events-none disabled:opacity-50",
     "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
     "active:translate-y-px",
@@ -49,7 +49,7 @@ const buttonVariants = cva(
           // `--color-error` do tema escuro (#c87263) dá **3,48:1**. O token
           // `--destructive-foreground` já resolve o lado certo em cada tema
           // (branco no claro, `#151515` no escuro, 5,02:1).
-          "bg-error text-destructive-foreground hover:brightness-95 shadow-xs",
+          "bg-destructive text-destructive-foreground hover:brightness-95 shadow-xs",
         link:
           "bg-transparent text-text underline-offset-4 hover:underline h-auto p-0",
       },

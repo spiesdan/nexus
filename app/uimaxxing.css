@@ -19,15 +19,15 @@
      into it. */
   /* `--color-bg`/`surface`/`border`/`border-strong` vivem no `globals.css`
      (fonte única) — aqui ficariam como terceira declaração do mesmo nome. */
-  --color-stage: #0c0c0c; /* surface/stage */
-  --color-stage-2: #101010;
+  --color-stage: #0a0a0a; /* surface/stage — shadcn neutral dark */
+  --color-stage-2: #0f0f0f;
   /* Dropped from #151515 once the page went to true black: a 21-point slab on
      a black ground read as a light grey rectangle rather than as a card. At 15
      points it still separates from the page, and the preview inside it still
      has room to sink below it. Light keeps pure white — a card there is
      *nearer* the reader, and that direction did not change. */
-  --color-frame: #0f0f0f; /* borderless card chrome */
-  --color-well: #0e0e0e; /* inset preview well inside a frame */
+  --color-frame: #171717; /* borderless card chrome */
+  --color-well: #0a0a0a; /* inset preview well inside a frame */
 
   /* Neutral steps components used to hardcode. Named by role rather than by
      luminance, because the whole ramp reverses direction in light mode:
@@ -37,16 +37,16 @@
      page ground rather than below it costs nothing now that the ground is
      true black. */
   --color-sunk: #0a0a0a; /* deepest surface inside a card */
-  --color-sunk-2: #0b0b0c;
-  --color-raised: #141414; /* one step toward the reader from a panel */
-  --color-raised-2: #191919;
-  --color-chip: #212121; /* small inset control bodies */
-  --color-hairline: #2e2e2e; /* visible dividers, avatar rings */
+  --color-sunk-2: #0f0f0f;
+  --color-raised: #171717; /* one step toward the reader from a panel */
+  --color-raised-2: #1f1f1f;
+  --color-chip: #262626; /* small inset control bodies */
+  --color-hairline: #262626; /* visible dividers, avatar rings */
 
   /* Text — mapped from Figma variables */
   --color-fg: var(--color-text); /* text/primary = o token do produto */
   --color-fg-secondary: #a1a1a1; /* text/secondary */
-  --color-fg-muted: #737373; /* text/muted */
+  --color-fg-muted: #a1a1a1; /* text/muted — AA on dark neutral surfaces */
 
   /* Accents */
   --color-accent-indigo: #6d7cff;
@@ -150,7 +150,7 @@
    tints in the library into shade tints in one line. Without this lever the
    light theme would mean editing every component.
 
-   `--ink` — the same idea for the hand-written `rgba(255,255,255,α)` inside
+   `--raise-tint` — the same idea for the hand-written `rgba(255,255,255,α)` inside
    this sheet's stroke and fill utilities, which Tailwind never sees.
 
    `color-scheme` is not decoration: it tells the browser to render form
@@ -158,13 +158,13 @@
 
 :root {
   color-scheme: dark;
-  --ink: 255 255 255; /* the raise tint, as channels */
+  --raise-tint: 255 255 255; /* the raise tint, as channels */
   --shade: 0 0 0; /* the sink tint */
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --ink: 17 17 24;
+  --raise-tint: 17 17 24;
   --shade: 90 90 110;
 
   /* The lever. Near-black rather than pure black so tints stay in family with
@@ -191,22 +191,22 @@
    * (`stage`, `frame`, `well`, `sunk`, `raised`, `chip`, `hairline`, `fg*`)
    * seguem aqui.
    */
-  --color-stage: #fafafb;
-  --color-stage-2: #f4f4f6;
+  --color-stage: #ffffff;
+  --color-stage-2: #fafafa;
   --color-frame: #ffffff;
-  --color-well: #f5f5f8;
+  --color-well: #f5f5f5;
 
-  --color-sunk: #e8e8ed;
-  --color-sunk-2: #ededf1;
-  --color-raised: #fafafc;
+  --color-sunk: #f5f5f5;
+  --color-sunk-2: #f0f0f0;
+  --color-raised: #fafafa;
   --color-raised-2: #ffffff;
-  --color-chip: #ececf1;
-  --color-hairline: #dcdce3;
+  --color-chip: #f5f5f5;
+  --color-hairline: #e5e5e5;
 
   /* Text, mirrored. */
   --color-fg: var(--color-text);
-  --color-fg-secondary: #4a4a55;
-  --color-fg-muted: #696977;
+  --color-fg-secondary: #525252;
+  --color-fg-muted: #525252;
 
   /* Accents keep their hue and lose a little lightness, because the same
      chroma that reads as glowing on near-black reads as washed on white. */
@@ -544,7 +544,7 @@ textarea,
   height: 1px;
   width: 8px;
   border-radius: 1px;
-  background: rgb(var(--ink) / 0.18);
+  background: rgb(var(--raise-tint) / 0.18);
   transition:
     width 220ms var(--ease-glide),
     background-color 220ms var(--ease-glide),
@@ -552,12 +552,12 @@ textarea,
 }
 /* Ground already covered reads solid; ground ahead is a whisper. */
 .seek-tick[data-state="past"] .seek-line {
-  background: rgb(var(--ink) / 0.34);
+  background: rgb(var(--raise-tint) / 0.34);
 }
 /* A section's first component carries the chapter mark. */
 .seek-tick[data-lead] .seek-line {
   width: 14px;
-  background: rgb(var(--ink) / 0.42);
+  background: rgb(var(--raise-tint) / 0.42);
 }
 .seek-tick[data-state="here"] .seek-line {
   width: 16px;
@@ -781,7 +781,7 @@ textarea,
   );
   box-shadow:
     0 9px 21px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgb(var(--ink) / 0.07);
+    inset 0 1px 0 rgb(var(--raise-tint) / 0.07);
 }
 
 /* Orb finish on the action pills — the same palette as .bg-orb with the
@@ -1030,33 +1030,33 @@ textarea,
 .stroke-lit {
   --stroke: radial-gradient(
     140% 120% at 50% 0%,
-    rgb(var(--ink) / 0.22),
-    rgb(var(--ink) / 0.07) 45%,
-    rgb(var(--ink) / 0.03) 100%
+    rgb(var(--raise-tint) / 0.22),
+    rgb(var(--raise-tint) / 0.07) 45%,
+    rgb(var(--raise-tint) / 0.03) 100%
   );
 }
 .stroke-lit-tl {
   --stroke: radial-gradient(
     140% 130% at 18% 0%,
-    rgb(var(--ink) / 0.24),
-    rgb(var(--ink) / 0.06) 50%,
-    rgb(var(--ink) / 0.02) 100%
+    rgb(var(--raise-tint) / 0.24),
+    rgb(var(--raise-tint) / 0.06) 50%,
+    rgb(var(--raise-tint) / 0.02) 100%
   );
 }
 .stroke-lit-tr {
   --stroke: radial-gradient(
     140% 130% at 82% 0%,
-    rgb(var(--ink) / 0.17),
-    rgb(var(--ink) / 0.06) 50%,
-    rgb(var(--ink) / 0.02) 100%
+    rgb(var(--raise-tint) / 0.17),
+    rgb(var(--raise-tint) / 0.06) 50%,
+    rgb(var(--raise-tint) / 0.02) 100%
   );
 }
 .stroke-lit-bl {
   --stroke: radial-gradient(
     140% 130% at 10% 100%,
-    rgb(var(--ink) / 0.13),
-    rgb(var(--ink) / 0.04) 45%,
-    rgb(var(--ink) / 0) 100%
+    rgb(var(--raise-tint) / 0.13),
+    rgb(var(--raise-tint) / 0.04) 45%,
+    rgb(var(--raise-tint) / 0) 100%
   );
 }
 /* Centre-lit sheen for wide filled CTAs: invisible at both ends, brightest
@@ -1064,9 +1064,9 @@ textarea,
 .stroke-sheen {
   --stroke: linear-gradient(
     94deg,
-    rgb(var(--ink) / 0),
-    rgb(var(--ink) / 0.4) 50%,
-    rgb(var(--ink) / 0)
+    rgb(var(--raise-tint) / 0),
+    rgb(var(--raise-tint) / 0.4) 50%,
+    rgb(var(--raise-tint) / 0)
   );
 }
 
@@ -1075,9 +1075,9 @@ textarea,
 .stroke-bevel {
   --stroke: linear-gradient(
     180deg,
-    rgb(var(--ink) / 0.32),
-    rgb(var(--ink) / 0.17) 40%,
-    rgb(var(--ink) / 0.15) 100%
+    rgb(var(--raise-tint) / 0.32),
+    rgb(var(--raise-tint) / 0.17) 40%,
+    rgb(var(--raise-tint) / 0.15) 100%
   );
 }
 
@@ -1105,7 +1105,7 @@ textarea,
 .bg-noise {
   background-image: radial-gradient(
     ellipse 80% 60% at 50% 0%,
-    rgb(var(--ink) / 0.05),
+    rgb(var(--raise-tint) / 0.05),
     transparent 60%
   );
 }
@@ -1177,7 +1177,7 @@ textarea,
     color 160ms var(--ease-snap);
 }
 .row-hover:hover {
-  background-color: rgb(var(--ink) / 0.035);
+  background-color: rgb(var(--raise-tint) / 0.035);
 }
 
 /* Cards that lift under the pointer. */
@@ -1331,18 +1331,18 @@ textarea,
   scroll-behavior: smooth;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgb(var(--ink) / 0.14) transparent;
+  scrollbar-color: rgb(var(--raise-tint) / 0.14) transparent;
 }
 .scroll-snappy::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .scroll-snappy::-webkit-scrollbar-thumb {
-  background: rgb(var(--ink) / 0.14);
+  background: rgb(var(--raise-tint) / 0.14);
   border-radius: 999px;
 }
 .scroll-snappy::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--ink) / 0.24);
+  background: rgb(var(--raise-tint) / 0.24);
 }
 .scroll-snappy::-webkit-scrollbar-track {
   background: transparent;
@@ -1650,7 +1650,7 @@ textarea,
   position: absolute;
   top: 0;
   width: 1px;
-  background: rgb(var(--ink) / 0.1);
+  background: rgb(var(--raise-tint) / 0.1);
 }
 .wl-vline-l {
   left: 1px;
@@ -1666,7 +1666,7 @@ textarea,
   width: calc(779px * var(--wl-s));
   max-width: 100%;
   height: 1px;
-  background: rgb(var(--ink) / 0.1);
+  background: rgb(var(--raise-tint) / 0.1);
 }
 .wl-hline-top { top: var(--wl-y-top); }
 .wl-hline-bottom { top: var(--wl-y-bottom); }
@@ -1675,7 +1675,7 @@ textarea,
   width: 3px;
   height: 3px;
   border-radius: 1px;
-  background: rgb(var(--ink) / 0.2);
+  background: rgb(var(--raise-tint) / 0.2);
 }
 .wl-dot-tl { left: 0; top: var(--wl-y-top); }
 .wl-dot-tr { left: calc(777px * var(--wl-s)); top: var(--wl-y-top); }
