@@ -187,7 +187,7 @@ export function InboxList() {
                 <span className="truncate text-sm font-medium">{name}</span>
                 <span
                   className={cn(
-                    "shrink-0 text-[10px]",
+                    "shrink-0 text-[12px]",
                     isSelected ? "text-text" : "text-muted-foreground",
                   )}
                 >
@@ -211,7 +211,7 @@ export function InboxList() {
                   {preview.length > 55 ? `${preview.slice(0, 55)}…` : preview}
                 </p>
                 {unread > 0 && (
-                  <Badge className="h-4 min-w-4 shrink-0 px-1.5 text-[10px]">{unread}</Badge>
+                  <Badge className="h-4 min-w-4 shrink-0 px-1.5 text-[12px]">{unread}</Badge>
                 )}
               </div>
             </button>

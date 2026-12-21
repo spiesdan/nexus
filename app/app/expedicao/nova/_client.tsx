@@ -353,7 +353,7 @@ export function NovaCargaClient({
       <Card className="p-4 pb-28 sm:pb-4">
         <fieldset className="space-y-3">
           <legend className="w-full">
-            <span className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <span className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
               {t("2 · Quem leva")}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -383,7 +383,7 @@ export function NovaCargaClient({
         <Card className="overflow-hidden p-0">
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-stage-2/60 px-4 py-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                 {t("1 · O que leva")}
               </p>
               <h2 className="text-base font-medium text-text">{t("Pedidos na fila")}</h2>
@@ -618,7 +618,7 @@ export function NovaCargaClient({
                             </span>
                             {cidadeDoPedido && (
                               <span
-                                className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground"
                                 data-testid={`carga-cidade-${p.numero}`}
                               >
                                 {cidadeDoPedido}
@@ -633,7 +633,7 @@ export function NovaCargaClient({
                           <span className="block text-sm font-semibold tabular-nums">
                             {comoMoeda(p.total_cents, p.moeda)}
                           </span>
-                          <span className="block text-[10px] text-text-subtle tabular-nums">
+                          <span className="block text-[12px] text-text-subtle tabular-nums">
                             {diaCurto(dia)}
                           </span>
                         </span>
@@ -680,7 +680,7 @@ export function NovaCargaClient({
           <Card className="overflow-hidden p-0">
             <header className="flex items-center justify-between gap-2 border-b border-border bg-accent-soft px-4 py-2.5">
               <div>
-                <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                   {t("Resumo da carga")}
                 </p>
                 <h2 className="text-sm font-medium text-accent-ink">
@@ -729,7 +729,7 @@ export function NovaCargaClient({
               )}
 
               <dl className="flex items-baseline justify-between gap-2 border-t border-border pt-3">
-                <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                   {t("Total da carga")}
                 </dt>
                 <dd className="text-base font-semibold text-text tabular-nums">
@@ -746,7 +746,7 @@ export function NovaCargaClient({
                     <span className={item.tipo === "bloqueio" ? "text-error-fg" : item.tipo === "aviso" ? "text-warning-fg" : "text-text"}>
                       {item.texto}
                     </span>
-                    <span className="shrink-0 text-[10px] uppercase text-muted-foreground">
+                    <span className="shrink-0 text-[12px] uppercase text-muted-foreground">
                       {item.tipo === "ok" ? "ok" : item.tipo}
                     </span>
                   </li>
@@ -764,7 +764,7 @@ export function NovaCargaClient({
                     ? `${t("Criar carga")} (${selecionados.length})`
                     : t("Criar carga")}
               </Button>
-              <p className="text-center text-[11px] leading-relaxed text-text-subtle">
+              <p className="text-center text-[12px] leading-relaxed text-text-subtle">
                 {t("Criar não dá baixa nos pedidos — eles saem da fila e entram na carga.")}
               </p>
             </div>
@@ -775,7 +775,7 @@ export function NovaCargaClient({
 
       {passo === 3 && (
         <Card className="space-y-3 p-4">
-          <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+          <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             {t("3 · Revisão")}
           </p>
           <h2 className="text-base font-semibold text-text">{t("Revisão da carga")}</h2>

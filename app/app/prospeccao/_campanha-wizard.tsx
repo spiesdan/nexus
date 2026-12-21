@@ -2312,7 +2312,7 @@ export function CampanhaWizard({
                       onChange={(e) => setEspaco(e.target.value)}
                       aria-describedby="wiz-espaco-ajuda"
                     />
-                    <p id="wiz-espaco-ajuda" className="text-[11px] text-muted-foreground">
+                    <p id="wiz-espaco-ajuda" className="text-[12px] text-muted-foreground">
                       {t("60s é o padrão seguro. Número em aquecimento: 120s ou mais.")}
                     </p>
                   </div>

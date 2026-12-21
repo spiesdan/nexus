@@ -218,7 +218,7 @@ export function MessageBubble({ message, debugCitations, onResponder, citada }: 
           </>
         )}
 
-        <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[11px]", WA.bubbleMeta)}>
+        <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[12px]", WA.bubbleMeta)}>
           {editada && (
             // Ao lado da hora, não no corpo: o texto mostrado JÁ é o novo, e o
             // que falta é avisar que ele mudou. Sem isso, um combinado de preço

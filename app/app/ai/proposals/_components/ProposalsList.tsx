@@ -102,7 +102,7 @@ function Pendentes({
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {p.contact_name && <span>· {p.contact_name}</span>}
                 {p.stage_name && (
-                  <Badge variant="secondary" className="text-[11px]">
+                  <Badge variant="secondary" className="text-[12px]">
                     {p.stage_name}
                   </Badge>
                 )}

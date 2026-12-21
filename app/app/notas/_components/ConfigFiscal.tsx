@@ -301,8 +301,8 @@ export function ConfigFiscal({
             key={item.rotulo}
             className={
               item.ok
-                ? "inline-flex items-center gap-1 rounded-full border border-success/40 bg-success-bg px-2 py-0.5 text-[11px] font-medium text-success-fg"
-                : "inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-fg"
+                ? "inline-flex items-center gap-1 rounded-full border border-success/40 bg-success-bg px-2 py-0.5 text-[12px] font-medium text-success-fg"
+                : "inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[12px] font-medium text-warning-fg"
             }
           >
             <span aria-hidden>{item.ok ? "✓" : "!"}</span>
@@ -329,7 +329,7 @@ export function ConfigFiscal({
               value={proximoNumero}
               onChange={(e) => setProximoNumero(e.target.value.replace(/\D/g, ""))}
             />
-            <p className="text-[11px] text-text-subtle">
+            <p className="text-[12px] text-text-subtle">
               {t(
                 "O número que a próxima nota vai usar. Quem vem de outro sistema põe o último número emitido + 1 — a sequência continua de lá. Vazio = a emissão recusa.",
               )}
@@ -588,7 +588,7 @@ export function ConfigFiscal({
           no fim de todos eles — quem mexia no primeiro campo tinha de rolar a
           tela inteira para gravar. */}
       <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
-        <p className="text-[11px] text-text-subtle">
+        <p className="text-[12px] text-text-subtle">
           {t("As alterações só valem depois de salvar.")}
         </p>
         <Button onClick={() => void salvarConfig()} disabled={salvandoConfig}>

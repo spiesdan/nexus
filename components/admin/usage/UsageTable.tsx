@@ -68,7 +68,7 @@ function colunasAdmin(t: (texto: string) => string): ColunaAdmin<UsageTenantRow>
       celula: (row) => (
         <div className="flex flex-col gap-0.5">
           <span className="font-medium text-sm">{row.tenant_name}</span>
-          <Badge variant="secondary" className="w-fit text-[10px] px-1.5 py-0">
+          <Badge variant="secondary" className="w-fit text-[12px] px-1.5 py-0">
             {row.tenant_slug}
           </Badge>
         </div>

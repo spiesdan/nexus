@@ -216,7 +216,7 @@ export function TabelaDeEntradas({
                         {ROTULO_DA_ENTRADA[e.status]}
                       </Badge>
                       {e.situacao_fiscal !== "desconhecida" && (
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-[12px]">
                           {ROTULO_DA_SITUACAO[e.situacao_fiscal]}
                         </Badge>
                       )}

@@ -681,7 +681,7 @@ export function ProdutosClient({
     if (!sugestao || valor.trim() !== sugestao.ncm) return null;
     return (
       <span
-        className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-muted-foreground"
+        className="mt-1 flex items-start gap-1 text-[12px] leading-4 text-muted-foreground"
         data-testid={teste}
       >
         <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-accent-ink">
@@ -1312,7 +1312,7 @@ export function ProdutosClient({
                           />
                         ) : null}
                         {vitrine.emPromocao ? (
-                          <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800">
+                          <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[12px] font-medium text-green-800">
                             {t("Promoção")}
                           </span>
                         ) : null}
@@ -1320,7 +1320,7 @@ export function ProdutosClient({
                           <span
                             data-testid={`rtc-pendente-${p.codigo}`}
                             title={statusRtc.pendencias.map((x) => x.motivo).join(" ")}
-                            className="shrink-0 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-fg"
+                            className="shrink-0 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[12px] font-medium text-warning-fg"
                           >
                             {t("RTC pendente")}
                           </span>

@@ -64,7 +64,7 @@ export function JanelaSelo({
     return (
       <Badge
         variant="amber"
-        className="h-4 px-1.5 text-[10px]"
+        className="h-4 px-1.5 text-[12px]"
         title={t(
           "Passaram 24h desde a última mensagem do cliente. Só um modelo aprovado sai daqui — texto livre é recusado pela plataforma.",
         )}
@@ -78,7 +78,7 @@ export function JanelaSelo({
   return (
     <Badge
       variant={urgente ? "amber" : "outline"}
-      className="h-4 px-1.5 text-[10px]"
+      className="h-4 px-1.5 text-[12px]"
       title={t("Tempo restante para escrever texto livre. Depois disso, só modelo aprovado.")}
     >
       {t("Janela")} {formatarRestante(estado.restanteMs)}

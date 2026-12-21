@@ -171,7 +171,7 @@ export function JanelaFechadaAviso({
       {pedeParametros && (
         // Avisa ANTES do clique: este modelo precisa de valores e este seletor
         // ainda não os coleta, então o envio vai falhar na plataforma.
-        <p className="mt-2 text-[11px] text-warning-fg">
+        <p className="mt-2 text-[12px] text-warning-fg">
           {t("Este modelo pede")} {atual?.slots?.length} {t("valor(es) e ainda não dá para preenchê-los aqui — envie por")}{" "}
           <strong>{t("Conexões → Templates")}</strong>, {t("ou escolha um modelo sem parâmetros.")}
         </p>

@@ -163,7 +163,7 @@ function SeletorDeProduto({
             >
               <span className="min-w-0">
                 <span className="block truncate text-xs font-medium">{c.produto.nome}</span>
-                <span className="block text-[11px] text-muted-foreground">
+                <span className="block text-[12px] text-muted-foreground">
                   {c.produto.codigo} · {Math.round(c.nota * 100)}%
                   {c.relacao === "relacionada" ? ` · ${t("acessório")}` : ""}
                 </span>
@@ -237,7 +237,7 @@ function SeloDeConfianca({ confianca }: { confianca: ItemCasado["confianca"] }) 
         ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
         : "bg-destructive/10 text-destructive";
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", cor)}>{rotulo}</span>
+    <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", cor)}>{rotulo}</span>
   );
 }
 

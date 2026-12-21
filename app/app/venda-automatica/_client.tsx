@@ -523,7 +523,7 @@ function Cardz({ rotulo: r, valor }: { rotulo: string; valor: string }) {
 
 function MiniAcao({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={onClick}>
+    <Button size="sm" variant="outline" className="h-6 px-2 text-[12px]" onClick={onClick}>
       {children}
     </Button>
   );

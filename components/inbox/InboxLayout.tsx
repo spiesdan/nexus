@@ -124,7 +124,7 @@ function parseFilterParam(v: string | null): InboxTab {
  */
 function Atalho({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-text">
+    <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-[12px] font-semibold text-text">
       {children}
     </kbd>
   );
@@ -439,7 +439,7 @@ export function InboxLayout({ initialSelectedId = null }: InboxLayoutProps = {})
             <p
               role="status"
               data-testid="inbox-selo-cache"
-              className="border-b border-border bg-warning-bg px-3 py-1 text-[11px] text-warning-fg"
+              className="border-b border-border bg-warning-bg px-3 py-1 text-[12px] text-warning-fg"
             >
               {t("Mostrando o que já carregou — conexão ao vivo indisponível.")}
             </p>

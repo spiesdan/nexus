@@ -44,7 +44,7 @@ const QUADRO_DO_KPI = "rounded-card border border-border bg-card p-5";
  * faz a caixa bater por construção — inclusive no dia em que alguém mexer no
  * tamanho do texto.
  */
-const TEXTO_DO_ROTULO = "text-[11px] font-semibold uppercase tracking-[0.12em]";
+const TEXTO_DO_ROTULO = "text-[12px] font-semibold uppercase tracking-[0.12em]";
 const TEXTO_DO_VALOR = "mt-2 text-2xl font-semibold tabular-nums tracking-tight";
 const TEXTO_DO_RODAPE = "mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs";
 

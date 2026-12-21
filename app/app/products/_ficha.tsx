@@ -259,7 +259,7 @@ export function FichaDoProduto({
           <span className="text-sm font-medium">{t("Foto")}</span>
           <div className="flex h-24 w-20 items-center justify-center rounded-lg border bg-muted/30">
             {fotoSlot ?? (
-              <span className="px-2 text-center text-[11px] text-muted-foreground">
+              <span className="px-2 text-center text-[12px] text-muted-foreground">
                 {t("salve para enviar")}
               </span>
             )}
@@ -675,7 +675,7 @@ export function FichaDoProduto({
               inputMode="numeric"
               placeholder="Herda o padrão (3 dígitos)"
               dica={
-                <span className="mt-1 block text-[11px] text-muted-foreground">
+                <span className="mt-1 block text-[12px] text-muted-foreground">
                   {t("Vazio = herda o padrão da empresa.")}
                 </span>
               }
@@ -693,7 +693,7 @@ export function FichaDoProduto({
               inputMode="numeric"
               placeholder="Herda o padrão (6 dígitos)"
               dica={
-                <span className="mt-1 block text-[11px] text-muted-foreground">
+                <span className="mt-1 block text-[12px] text-muted-foreground">
                   {t("Vazio = herda o padrão; os 3 primeiros dígitos precisam ser o CST.")}
                 </span>
               }
@@ -722,7 +722,7 @@ export function FichaDoProduto({
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-[11px] text-muted-foreground">
+            <span className="mt-1 block text-[12px] text-muted-foreground">
               {t(
                 "Opcional: o item com cAtivSN próprio vence o padrão da empresa. A lista traz mercadoria (01 a 04) e não tributável (90).",
               )}

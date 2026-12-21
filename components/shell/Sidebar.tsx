@@ -166,7 +166,10 @@ export function SidebarContent({
               ) : (
                 <h2
                   id={tituloId}
-                  className="px-3 pt-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                  // Piso de 12 px (D1-14): o título cresceu de 10 para 12 px; o
+                  // respiro e a entrelinha acompanham para o menu inteiro caber
+                  // em 900 px sem rolar (e2e navegacao.spec.ts).
+                  className="px-3 pt-0.5 text-[12px] leading-tight font-semibold tracking-[0.14em] text-muted-foreground uppercase"
                 >
                   {t(group.label)}
                 </h2>

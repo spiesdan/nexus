@@ -302,7 +302,7 @@ export function BuscaClient({ q }: { q: string }) {
       <div className="flex flex-col gap-4">
         {blocos.map((bloco) => (
           <section key={bloco.rotulo} aria-label={bloco.rotulo}>
-            <p className="pb-1 text-[11px] tracking-wider text-muted-foreground uppercase">
+            <p className="pb-1 text-[12px] tracking-wider text-muted-foreground uppercase">
               {bloco.rotulo}
             </p>
             <ul>

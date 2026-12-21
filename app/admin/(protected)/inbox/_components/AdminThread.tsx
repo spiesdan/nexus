@@ -71,7 +71,7 @@ export function AdminThreadClient({ conversationId }: Props) {
             <div className="flex items-center gap-2">
               {/* Nível 1 da página: a ficha da conversa não tinha h1 nenhum. */}
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{contactName}</span>
-              <Badge variant={statusVariant} className="h-5 px-2 text-[10px] capitalize">
+              <Badge variant={statusVariant} className="h-5 px-2 text-[12px] capitalize">
                 {conversation.status}
               </Badge>
             </div>

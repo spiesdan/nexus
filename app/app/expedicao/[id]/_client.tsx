@@ -882,7 +882,7 @@ export function CargaClient({
             </Link>
             <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
               <p className="text-sm font-medium text-text">{numeroDaCarga(carga.numero)}</p>
-              <p className="min-w-0 truncate text-[11px] text-muted-foreground">{linhaDaCarga}</p>
+              <p className="min-w-0 truncate text-[12px] text-muted-foreground">{linhaDaCarga}</p>
             </div>
           </div>
         </div>
@@ -1173,14 +1173,14 @@ export function CargaClient({
           instrumentos, não quatro cartões iguais. */}
           <div className={cn("grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xs", modo === "montagem" ? "sm:grid-cols-2" : "2xl:grid-cols-4")}>
             <div className="border-r border-b border-border px-3.5 py-3 sm:border-b-0">
-              <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {textos.paradasConcluidas}
               </p>
               <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
                   {concluidas.length}/{itens.length}
                 </span>
-                <span className="truncate text-[11px] text-muted-foreground">
+                <span className="truncate text-[12px] text-muted-foreground">
                   {pendentes.length} {pendentes.length === 1 ? t("em aberto") : t("em aberto")}
                 </span>
               </div>
@@ -1190,7 +1190,7 @@ export function CargaClient({
             </div>
 
             <div className="border-b border-border px-3.5 py-3 sm:border-r sm:border-b-0">
-              <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {t("A separar")}
               </p>
               <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
@@ -1202,11 +1202,11 @@ export function CargaClient({
                 >
                   {naoSeparados.length}
                 </span>
-                <span className="truncate text-[11px] text-muted-foreground">
+                <span className="truncate text-[12px] text-muted-foreground">
                   {separados.length} de {itens.length} {t("conferidos")}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-text-subtle">
+              <p className="mt-2 text-[12px] text-text-subtle">
                 {naoSeparados.length > 0
                   ? t("a rota só sai com tudo conferido")
                   : t("tudo conferido")}
@@ -1229,13 +1229,13 @@ export function CargaClient({
             {modo === "operacao" && (
               <>
             <div className="border-r border-border px-3.5 py-3">
-              <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {textos.aCobrar}
               </p>
               <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
                 {comoMoeda(aCobrar, "BRL")}
               </p>
-              <p className="mt-2 text-[11px] text-text-subtle">
+              <p className="mt-2 text-[12px] text-text-subtle">
                 {totalPago > 0
                   ? `${t("já recebido")} ${comoMoeda(totalPago, "BRL")}`
                   : carga.status === "concluida"
@@ -1245,13 +1245,13 @@ export function CargaClient({
             </div>
 
             <div className="px-3.5 py-3">
-              <p className="min-h-7 text-[10px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <p className="min-h-7 text-[12px] leading-tight font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {textos.totalMercadorias}
               </p>
               <p className="mt-0.5 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-2xl">
                 {comoMoeda(totalMercadorias, "BRL")}
               </p>
-              <p className="mt-2 text-[11px] text-text-subtle">
+              <p className="mt-2 text-[12px] text-text-subtle">
                 {itens.length}{" "}
                 {itens.length === 1 ? t("pedido embarcado") : t("pedidos embarcados")}
               </p>
@@ -1304,7 +1304,7 @@ export function CargaClient({
               <Receipt size={16} className="shrink-0 text-muted-foreground" aria-hidden />
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <p className="text-[12px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
                 <span className="text-text">{t("Próximo passo")}</span>
               </p>
               <p className="text-sm font-semibold text-text">{passo.titulo}</p>

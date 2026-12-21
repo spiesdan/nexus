@@ -109,7 +109,7 @@ function Numero({
 }) {
   return (
     <div>
-      <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+      <dt className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
         {rotulo}
       </dt>
       <dd
@@ -124,7 +124,7 @@ function Numero({
       >
         {children}
       </dd>
-      {apoio ? <p className="mt-0.5 text-[11px] text-text-subtle">{apoio}</p> : null}
+      {apoio ? <p className="mt-0.5 text-[12px] text-text-subtle">{apoio}</p> : null}
     </div>
   );
 }
@@ -148,7 +148,7 @@ function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
           <h2 id="ultima-compra" className="text-sm font-semibold text-text">
             {t("Última compra")} · {t("Pedido")} {numeroDoPedido(compra.numero)} · {data}
           </h2>
-          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-text-subtle">
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-text-subtle">
             <Badge variant="neutral" className="capitalize">
               {compra.status}
             </Badge>
@@ -195,7 +195,7 @@ function UltimaCompra({ dados }: { dados: VisaoComercialDados }) {
       )}
 
       {itens.length > 2 ? (
-        <p className="mt-2 text-[11px] text-text-subtle">
+        <p className="mt-2 text-[12px] text-text-subtle">
           <span className="sm:hidden">
             +{itens.length - 2} {t("itens")}
           </span>
@@ -722,7 +722,7 @@ export function VisaoComercial({
         <h2 id="definicoes" className="text-sm font-semibold text-text">
           {t("Como calculamos")}
         </h2>
-        <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 text-[11px] leading-snug text-muted-foreground sm:grid-cols-2">
+        <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 text-[12px] leading-snug text-muted-foreground sm:grid-cols-2">
           {DEFINICOES.map(([id, rotulo, texto]) => (
             <div key={id} id={id}>
               <dt className="font-medium text-text">{t(rotulo)}</dt>

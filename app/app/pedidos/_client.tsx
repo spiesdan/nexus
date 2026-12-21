@@ -1407,7 +1407,7 @@ export function PedidosClient({
                         rotulo={`${textos.selecionarTodos} · ${g.rotulo}`}
                       />
                     )}
-                    <p className="min-w-0 truncate text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-text-subtle uppercase">
+                    <p className="min-w-0 truncate text-[12px] font-semibold tracking-[0.08em] whitespace-nowrap text-text-subtle uppercase">
                       {/* No celular o rótulo longo ("QUINTA-FEIRA, 15 DE OUTUBRO
                           DE 2026") quebrava em duas linhas e empurrava a lista.
                           "Hoje"/"Ontem" são curtos e ficam inteiros; as datas

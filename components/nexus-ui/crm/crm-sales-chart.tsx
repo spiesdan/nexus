@@ -178,7 +178,7 @@ function CartaoKpi({ label, valor, pct, cor, bgCor, Icone, info }: PropsKpi) {
         {valor != null && pct != null ? (
           <span
             className={cn(
-              "shrink-0 text-[10px] font-medium tabular-nums",
+              "shrink-0 text-[12px] font-medium tabular-nums",
               sobe ? "text-[#34d399]" : "text-[#f87171]",
             )}
           >
@@ -207,7 +207,7 @@ function CartaoKpi({ label, valor, pct, cor, bgCor, Icone, info }: PropsKpi) {
                 style={{ width: `${largura}%` }}
               />
             </div>
-            <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+            <span className="shrink-0 text-[12px] text-text-muted tabular-nums">
               {pct == null ? "—" : `${Math.round(pct)}%`}
             </span>
           </div>
@@ -244,7 +244,7 @@ function Legenda({
       ) : (
         <span className={cn("size-1.5 rounded-full", cor)} />
       )}
-      <span className="text-[11px] text-fg-secondary">{rotulo}</span>
+      <span className="text-[12px] text-fg-secondary">{rotulo}</span>
     </>
   );
 
@@ -694,7 +694,7 @@ export function CrmSalesChart({
                   <CaretLeft size={12} weight="bold" />
                 </button>
                 <span
-                  className="min-w-[7.5rem] text-center text-[11px] font-medium text-fg"
+                  className="min-w-[7.5rem] text-center text-[12px] font-medium text-fg"
                   data-testid="mes-exibido"
                 >
                   {rotuloDoMes(mes, tag)}
@@ -723,7 +723,7 @@ export function CrmSalesChart({
                   aria-pressed={r === range}
                   onClick={() => setRange(r)}
                   className={cn(
-                    "interactive min-h-6 min-w-6 rounded-sm px-2 py-1 text-[11px] leading-none hover:bg-white/[0.06]",
+                    "interactive min-h-6 min-w-6 rounded-sm px-2 py-1 text-[12px] leading-none hover:bg-white/[0.06]",
                     r === range
                       ? "bg-accent-violet/20 font-medium text-fg ring-1 ring-accent-violet/50"
                       : "text-text-muted",
@@ -955,14 +955,14 @@ export function CrmSalesChart({
                   top: `${Math.min(84, Math.max(20, ((M.top + IH * (1 - norm(pontoHover.vendidoAc))) / PLOT_H) * 100))}%`,
                 }}
               >
-                <p className="mb-1.5 border-b border-border pb-1.5 text-[10px] font-semibold tracking-wide text-text-muted uppercase">
+                <p className="mb-1.5 border-b border-border pb-1.5 text-[12px] font-semibold tracking-wide text-text-muted uppercase">
                   {pontoHover.dia} · {diaExtenso(mes, pontoHover.dia, tag)}
                 </p>
                 <div className="space-y-1">
                   {linhasTooltip.map((linha) => (
                     <div key={linha.rotulo} className="flex items-center justify-between gap-4">
-                      <span className="text-[10px] text-text-muted">{linha.rotulo}</span>
-                      <span className="text-[10px] font-medium text-fg tabular-nums">
+                      <span className="text-[12px] text-text-muted">{linha.rotulo}</span>
+                      <span className="text-[12px] font-medium text-fg tabular-nums">
                         {linha.valor == null ? "—" : fmtBRL.format(linha.valor / 100)}
                       </span>
                     </div>
@@ -1022,7 +1022,7 @@ export function CrmSalesChart({
 
         {/* Resumo do mês (painel direito da referência) */}
         <div className="fill-panel rounded-xl border border-border p-4">
-          <p className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
+          <p className="text-[12px] font-medium tracking-wide text-text-muted uppercase">
             {rotuloDoMes(mes, tag)}
           </p>
 
@@ -1032,14 +1032,14 @@ export function CrmSalesChart({
                 <span className="flex size-5 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-400">
                   <Wallet size={12} />
                 </span>
-                <span className="text-[11px] text-text-muted uppercase">{t("Vendido no mês")}</span>
+                <span className="text-[12px] text-text-muted uppercase">{t("Vendido no mês")}</span>
               </div>
               {comparar ? (
                 <button
                   type="button"
                   onClick={comparar.onToggle}
                   className={cn(
-                    "interactive flex items-center gap-1 rounded-md border border-accent-violet/60 px-2 py-0.5 text-[11px] leading-none",
+                    "interactive flex items-center gap-1 rounded-md border border-accent-violet/60 px-2 py-0.5 text-[12px] leading-none",
                     comparar.ativo ? "bg-accent-violet/20 text-fg" : "text-text-muted",
                   )}
                 >
@@ -1052,7 +1052,7 @@ export function CrmSalesChart({
               {fmtBRL.format(vendidoMes / 100)}
             </p>
             {atual ? (
-              <p className="mt-0.5 text-[11px] text-text-muted">
+              <p className="mt-0.5 text-[12px] text-text-muted">
                 {t("Hoje")} {fmtBRL.format(vendidoHoje / 100)}
               </p>
             ) : null}
@@ -1066,14 +1066,14 @@ export function CrmSalesChart({
                 <span className="flex size-5 items-center justify-center rounded-md bg-violet-400/15 text-violet-400">
                   <Flag size={12} />
                 </span>
-                <span className="text-[11px] text-text-muted uppercase">
+                <span className="text-[12px] text-text-muted uppercase">
                   {t("Objetivo do mês")}
                 </span>
               </div>
               {objetivo == null ? (
                 <a
                   href="/app/relatorios"
-                  className="text-[11px] text-text-muted underline underline-offset-2 hover:text-fg"
+                  className="text-[12px] text-text-muted underline underline-offset-2 hover:text-fg"
                 >
                   {t("Definir metas")}
                 </a>
@@ -1091,11 +1091,11 @@ export function CrmSalesChart({
                   }}
                 />
               </div>
-              <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+              <span className="shrink-0 text-[12px] text-text-muted tabular-nums">
                 {pctVendido == null ? "—" : `${pctVendido.toFixed(1)}%`}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-text-muted">
+            <p className="mt-1 text-[12px] text-text-muted">
               {pctVendido != null
                 ? `${pctVendido.toFixed(1)}% ${t("da meta")}`
                 : t("Nenhuma meta definida")}
@@ -1109,7 +1109,7 @@ export function CrmSalesChart({
               <span className="flex size-5 items-center justify-center rounded-md bg-indigo-400/15 text-indigo-400">
                 <Clock size={12} />
               </span>
-              <span className="text-[11px] text-text-muted uppercase">
+              <span className="text-[12px] text-text-muted uppercase">
                 {t("Necessário vender")}
               </span>
             </div>
@@ -1118,7 +1118,7 @@ export function CrmSalesChart({
                 ? `${fmtBRL.format(Math.round(necessarioDia) / 100)} ${t("por dia útil")}`
                 : "—"}
             </p>
-            <p className="mt-0.5 text-[11px] text-text-muted">
+            <p className="mt-0.5 text-[12px] text-text-muted">
               {necessarioDia != null ? `${diasUteisRestantes} ${t("dias úteis restantes")}` : "—"}
             </p>
           </div>

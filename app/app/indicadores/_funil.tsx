@@ -56,7 +56,7 @@ export function Funil() {
                   className="rounded-md bg-accent-soft"
                   style={{ height: `${Math.max(8, Math.round((estagio.count / max) * 56))}px` }}
                 />
-                <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                <p className="mt-1 truncate text-[12px] text-muted-foreground">
                   {estagio.stage_name}
                 </p>
                 <p className="text-sm font-semibold text-text tabular-nums">{estagio.count}</p>

@@ -135,7 +135,7 @@ function ItemDock({
       )}
     >
       <Icon size={20} weight={ativo ? "fill" : "regular"} aria-hidden />
-      <span className="max-w-full truncate text-[10px] font-medium">{t(rotuloDoDock(destino))}</span>
+      <span className="max-w-full truncate text-[12px] font-medium">{t(rotuloDoDock(destino))}</span>
     </Link>
   );
 }

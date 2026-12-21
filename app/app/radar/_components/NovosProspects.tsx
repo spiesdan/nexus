@@ -118,17 +118,17 @@ export function NovosProspects({
                   </p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     {p.whatsapp_potencial && (
-                      <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                      <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[12px] font-medium text-emerald-800">
                         WhatsApp
                       </span>
                     )}
                     {p.ja_e_cliente && (
-                      <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[11px] font-medium text-green-800">
+                      <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[12px] font-medium text-green-800">
                         {t("Cliente")}
                       </span>
                     )}
                     {p.status_comercial !== "novo" && (
-                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-foreground">
+                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[12px] text-foreground">
                         {t(ROTULO_STATUS_COMERCIAL[p.status_comercial])}
                       </span>
                     )}

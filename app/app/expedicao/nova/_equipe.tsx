@@ -189,7 +189,7 @@ export function EquipeDaCarga({
         <summary className="cursor-pointer text-xs font-medium text-text-muted">
           {t("Usar texto legado (sem cadastro)")}
         </summary>
-        <p className="mt-1 text-[11px] text-warning-fg">
+        <p className="mt-1 text-[12px] text-warning-fg">
           {t("Não vincula à frota. Use só para carga antiga ou equipe sem cadastro.")}
         </p>
         <div className="mt-2 grid gap-3 sm:grid-cols-3">
@@ -351,7 +351,7 @@ function CampoDaFrota({
   return (
     <div className="min-w-0 space-y-1.5" data-testid={testId}>
       <Label className="text-xs">{label}</Label>
-      <p className="text-[11px] text-muted-foreground">{ajuda}</p>
+      <p className="text-[12px] text-muted-foreground">{ajuda}</p>
       {selecionado && rotuloSelecionado && !trocando ? (
         <div className="rounded-lg border border-border bg-surface px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -384,7 +384,7 @@ function CampoDaFrota({
             </div>
           </div>
           {detalheSelecionado ? (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{detalheSelecionado}</p>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">{detalheSelecionado}</p>
           ) : null}
         </div>
       ) : (
@@ -457,12 +457,12 @@ function CampoDaFrota({
                         <span className="min-w-0 truncate">
                           {o.rotulo}
                           {o.detalhe ? (
-                            <span className="block truncate text-[11px] text-muted-foreground">
+                            <span className="block truncate text-[12px] text-muted-foreground">
                               {o.detalhe}
                             </span>
                           ) : null}
                         </span>
-                        {o.inativo ? <span className="text-[10px] text-warning-fg">{t("Inativo")}</span> : null}
+                        {o.inativo ? <span className="text-[12px] text-warning-fg">{t("Inativo")}</span> : null}
                       </button>
                     </li>
                   ))
@@ -482,7 +482,7 @@ function CampoDaFrota({
                   {termo.trim() ? cadastrarComTermo(termo.trim()) : cadastrarLabel}
                 </Button>
               ) : (
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-[12px] text-muted-foreground">
                   {semPermissao}{" "}
                   <Link href="/app/frota" className="underline">
                     {t("Abrir Frota")}

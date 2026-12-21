@@ -73,7 +73,7 @@ export function TenantSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-[240px] p-1.5">
-        <DropdownMenuLabel className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+        <DropdownMenuLabel className="px-2 pt-1 pb-1.5 text-[12px] font-medium tracking-wider text-muted-foreground uppercase">
           {t("Trocar de empresa")}
         </DropdownMenuLabel>
         {user.organizations.map((org) => {

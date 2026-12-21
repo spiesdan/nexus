@@ -111,7 +111,7 @@ function colunasAdmin(
       cabecalho: "Scope",
       classeCabecalho: "w-[120px]",
       celula: (row) => (
-        <Badge variant="outline" className="text-[10px] font-mono">
+        <Badge variant="outline" className="text-[12px] font-mono">
           {row.scope ?? "platform"}
         </Badge>
       ),
@@ -122,11 +122,11 @@ function colunasAdmin(
       classeCabecalho: "w-[60px]",
       celula: (row) =>
         row.mfa_required ? (
-          <Badge variant="default" className="text-[10px]">
+          <Badge variant="default" className="text-[12px]">
             {t("Sim")}
           </Badge>
         ) : (
-          <Badge variant="secondary" className="text-[10px]">
+          <Badge variant="secondary" className="text-[12px]">
             {t("Não")}
           </Badge>
         ),
@@ -137,11 +137,11 @@ function colunasAdmin(
       classeCabecalho: "w-[90px]",
       celula: (row) =>
         row.revoked_at ? (
-          <Badge variant="destructive" className="text-[10px]">
+          <Badge variant="destructive" className="text-[12px]">
             {t("Revogado")}
           </Badge>
         ) : (
-          <Badge variant="success" className="text-[10px]">
+          <Badge variant="success" className="text-[12px]">
             {t("Ativo")}
           </Badge>
         ),

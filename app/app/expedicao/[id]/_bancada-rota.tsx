@@ -278,7 +278,7 @@ export function BancadaRota({
           <p className="font-medium">
             {t("Fora do mapa")} ({foraDoMapa.length})
           </p>
-          <p className="text-[11px] opacity-80">
+          <p className="text-[12px] opacity-80">
             {t("Sem latitude/longitude não há pino. Resolva ou informe o campo que falta.")}
           </p>
         </div>
@@ -296,7 +296,7 @@ export function BancadaRota({
             >
               <div className="min-w-0">
                 <p className="truncate font-medium">{parada.cliente}</p>
-                <p className="min-w-0 truncate text-[11px] opacity-80">
+                <p className="min-w-0 truncate text-[12px] opacity-80">
                   {parada.endereco?.trim() || t("Endereço não informado")}
                   {parada.situacaoNumero === "km"
                     ? ` · ${t("marco de km")}`
@@ -305,15 +305,15 @@ export function BancadaRota({
                       : ""}
                 </p>
                 {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
-                  <p className="text-[11px] font-medium">
+                  <p className="text-[12px] font-medium">
                     {t("Falta no endereço")}: {parada.campos_faltando.join(", ")}
                   </p>
                 ) : null}
                 {rotuloDaFonte(parada.geo_fonte) ? (
-                  <p className="text-[11px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
+                  <p className="text-[12px] opacity-80">{rotuloDaFonte(parada.geo_fonte)}</p>
                 ) : null}
                 {parada.geo_motivo ? (
-                  <p className="text-[11px] opacity-80">{t(parada.geo_motivo)}</p>
+                  <p className="text-[12px] opacity-80">{t(parada.geo_motivo)}</p>
                 ) : null}
               </div>
               {parada.campos_faltando && parada.campos_faltando.length > 0 ? (
@@ -535,7 +535,7 @@ export function BancadaRota({
                               ) : null}
                             </span>
                           </span>
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-subtle">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-text-subtle">
                             <span>
                               {parada.pedidos.length}{" "}
                               {parada.pedidos.length === 1 ? t("pedido") : t("pedidos")} ·{" "}

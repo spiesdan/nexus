@@ -186,7 +186,7 @@ export function ConversationHeader({ conversation }: Props) {
           <Badge
             variant="outline"
             className={cn(
-              "h-5 rounded-full px-2 text-[11px] font-semibold",
+              "h-5 rounded-full px-2 text-[12px] font-semibold",
               COR_DO_STATUS[status] ?? "border-border text-muted-foreground",
             )}
           >
@@ -209,7 +209,7 @@ export function ConversationHeader({ conversation }: Props) {
           {motivo !== null && (
             <Badge
               variant="outline"
-              className="h-4 px-1.5 text-[10px]"
+              className="h-4 px-1.5 text-[12px]"
               data-testid="badge-atendimento-humano"
             >
               {t(ROTULO_DO_MOTIVO[motivo])}

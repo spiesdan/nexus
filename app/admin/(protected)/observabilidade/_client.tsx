@@ -84,7 +84,7 @@ function CartaoDeSlo({ slo }: { slo: Slo }) {
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-text-muted">
             {t("Valor atual")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">

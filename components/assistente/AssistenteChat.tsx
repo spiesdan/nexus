@@ -445,7 +445,7 @@ export function AssistenteChat({
                               motivo.id,
                             )
                           }
-                          className="rounded-full border border-border px-2 py-0.5 text-[11px] hover:border-accent"
+                          className="rounded-full border border-border px-2 py-0.5 text-xs hover:border-accent"
                         >
                           {t(motivo.rotulo)}
                         </button>
@@ -499,7 +499,7 @@ export function AssistenteChat({
           >
             {resumindo ? t("Montando resumo…") : t("Resumir histórico do cliente")}
           </button>
-          <span className="text-[11px] text-text-muted">
+          <span className="text-xs text-text-muted">
             {t("Nada é salvo: o resumo fica só nesta tela.")}
           </span>
         </div>

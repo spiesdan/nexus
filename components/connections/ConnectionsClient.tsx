@@ -360,7 +360,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                   </div>
                   <Badge variant={info.variant}>{info.label}</Badge>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[12px] text-muted-foreground">
                   {c.last_health_check_at
                     ? `${t("Verificado")} ${new Date(c.last_health_check_at).toLocaleString(tagDoIdioma)}`
                     : t("Ainda não verificado")}
@@ -373,7 +373,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-2">
                       <Truck size={14} className="text-muted-foreground" aria-hidden />
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-[12px] text-muted-foreground">
                         {t("Uso do número")}
                       </span>
                       <Select
@@ -394,7 +394,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                       </Select>
                     </div>
                     {c.finalidade === "expedicao" && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-[12px] text-muted-foreground">
                         {t(
                           "Os avisos de “seu pedido saiu para entrega” saem por este número. O atendimento continua no número comercial.",
                         )}

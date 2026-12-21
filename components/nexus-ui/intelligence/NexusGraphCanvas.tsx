@@ -61,12 +61,12 @@ function NoNexus({ data, selected }: { data: RFData; selected?: boolean }) {
         <p className="truncate text-xs font-semibold text-text">{n.label}</p>
       </div>
       {n.detail ? (
-        <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-muted-foreground">
           {n.detail}
         </p>
       ) : null}
       {n.inferred ? (
-        <p className="mt-1 text-[10px] font-medium tracking-wider text-accent-ink uppercase">
+        <p className="mt-1 text-[12px] font-medium tracking-wider text-accent-ink uppercase">
           {t("Derivado · ver fonte")}
         </p>
       ) : null}

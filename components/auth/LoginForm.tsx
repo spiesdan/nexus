@@ -2,14 +2,19 @@
 
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useTransition, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { useT } from "@/hooks/i18n/useT";
 import { loginSchema, type LoginInput } from "@/lib/auth/schemas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Field,
+  FormErrorSummary,
+  focusFirstInvalidField,
+  type FormErrorItem,
+} from "@/components/ui/field";
 import { signInWithPassword } from "@/app/actions/auth/signInWithPassword";
 
 export function LoginForm({ next }: { next?: string }) {
@@ -17,6 +22,8 @@ export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const {
     register,
@@ -26,6 +33,13 @@ export function LoginForm({ next }: { next?: string }) {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
+
+  // D1-11: depois do submit inválido e do re-render com aria-invalid, o foco
+  // vai ao primeiro campo inválido (não fica no botão “Entrar”).
+  useEffect(() => {
+    if (!submitAttempted) return;
+    focusFirstInvalidField(formRef.current);
+  }, [submitAttempted, errors.email, errors.password]);
 
   const onSubmit = (values: LoginInput) => {
     setServerError(null);
@@ -57,35 +71,52 @@ export function LoginForm({ next }: { next?: string }) {
     });
   };
 
+  const errosDoResumo: FormErrorItem[] = [
+    ...(errors.email
+      ? [{ id: "email", label: "Email", message: t(errors.email.message ?? "") }]
+      : []),
+    ...(errors.password
+      ? [{ id: "password", label: t("Senha"), message: t(errors.password.message ?? "") }]
+      : []),
+  ];
+
   return (
-    <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      <div className="space-y-1.5">
-        <Label htmlFor="email">Email</Label>
-        <Input
-          id="email"
-          type="email"
-          autoComplete="email"
-          autoFocus
-          aria-invalid={errors.email ? true : undefined}
-          {...register("email")}
-        />
-        {errors.email && (
-          <p className="text-xs text-destructive">{t(errors.email.message ?? "")}</p>
+    <form
+      ref={formRef}
+      method="post"
+      onSubmit={handleSubmit(onSubmit, () => setSubmitAttempted(true))}
+      className="space-y-4"
+      noValidate
+    >
+      {submitAttempted && errosDoResumo.length > 0 ? (
+        <FormErrorSummary errors={errosDoResumo} title={t("Confira os campos destacados")} />
+      ) : null}
+      <Field id="email" label="Email" required error={errors.email ? t(errors.email.message ?? "") : undefined}>
+        {(control) => (
+          <Input
+            type="email"
+            autoComplete="email"
+            autoFocus
+            {...register("email")}
+            {...control}
+          />
         )}
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="password">{t("Senha")}</Label>
-        <Input
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          aria-invalid={errors.password ? true : undefined}
-          {...register("password")}
-        />
-        {errors.password && (
-          <p className="text-xs text-destructive">{t(errors.password.message ?? "")}</p>
+      </Field>
+      <Field
+        id="password"
+        label={t("Senha")}
+        required
+        error={errors.password ? t(errors.password.message ?? "") : undefined}
+      >
+        {(control) => (
+          <Input
+            type="password"
+            autoComplete="current-password"
+            {...register("password")}
+            {...control}
+          />
         )}
-      </div>
+      </Field>
       {serverError && (
         <div
           className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -94,7 +125,7 @@ export function LoginForm({ next }: { next?: string }) {
           {serverError}
         </div>
       )}
-      <Button type="submit" className="w-full" disabled={isPending}>
+      <Button type="submit" className="w-full" disabled={isPending} loading={isPending}>
         {isPending ? t("Entrando...") : t("Entrar")}
       </Button>
     </form>

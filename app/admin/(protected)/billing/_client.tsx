@@ -125,7 +125,7 @@ function colunasAdmin(
         <div className="flex min-w-[11rem] flex-col gap-0.5">
           <span className="text-sm font-medium text-text">{linha.organizacao}</span>
           {linha.slug ? (
-            <span className="font-mono text-[11px] text-muted-foreground">{linha.slug}</span>
+            <span className="font-mono text-[12px] text-muted-foreground">{linha.slug}</span>
           ) : null}
         </div>
       ),
@@ -139,7 +139,7 @@ function colunasAdmin(
             {t(linha.rotulo)}
           </Badge>
           {linha.motivo ? (
-            <span className="max-w-[16rem] text-[11px] leading-snug text-muted-foreground">
+            <span className="max-w-[16rem] text-[12px] leading-snug text-muted-foreground">
               {linha.motivo}
             </span>
           ) : null}

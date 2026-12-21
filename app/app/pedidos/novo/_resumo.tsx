@@ -129,14 +129,14 @@ export function OrderSummary({
           <div className="flex justify-between border-t pt-2">
             <dt className="text-muted-foreground">
               {textos.descontoTotal}
-              <span className="block text-[11px]">{textos.descontosSomam}</span>
+              <span className="block text-[12px]">{textos.descontosSomam}</span>
             </dt>
             <dd className="tabular-nums">
               {comoMoeda(totais.descontoCents, "BRL")}
               {/* O teto DESCREVE este valor. Dentro do `<dd>` ele continua
                   ligado ao termo; solto no `<dl>` era um `<p>` filho direto —
                   violação `definition-list` (serious) que o axe pegou. */}
-              <span className="block text-[11px] text-muted-foreground">
+              <span className="block text-[12px] text-muted-foreground">
                 {textos.tetoDesconto}: {descontoMaxPct.toLocaleString("pt-BR")}%
               </span>
             </dd>

@@ -467,7 +467,7 @@ export function RtcFiscal({
               <option value="simples">{t("Simples Nacional no DAS")}</option>
               <option value="regular">{t("Regime regular")}</option>
             </select>
-            <p className="text-[11px] text-text-subtle">
+            <p className="text-[12px] text-text-subtle">
               {t(
                 "Salvar com “Não configurado” guarda os campos para depois, sem ativar o RTC.",
               )}
@@ -495,7 +495,7 @@ export function RtcFiscal({
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-text-subtle">
+            <p className="text-[12px] text-text-subtle">
               {t(
                 "Códigos para NF-e de mercadoria (01 a 04) e operação não tributável (90). O produto pode sobrescrever este padrão.",
               )}
@@ -530,7 +530,7 @@ export function RtcFiscal({
                 aoMudar({ cclassTrib: e.target.value.replace(/\D/g, "").slice(0, 6) })
               }
             />
-            <p className="text-[11px] text-text-subtle">
+            <p className="text-[12px] text-text-subtle">
               {t("Os 3 primeiros dígitos do cClassTrib precisam ser o CST.")}
             </p>
           </div>
@@ -747,7 +747,7 @@ export function RtcFiscal({
                 </div>
               ) : null}
 
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[12px] text-muted-foreground">
                 {t("Competência alvo da prontidão:")}{" "}
                 {rotuloDaCompetencia(
                   prontidao.competencia_alvo.length === 7
@@ -858,7 +858,7 @@ export function RtcFiscal({
                 value={competenciaYYYYMM}
                 onChange={(e) => aoMudarCompetencia(e.target.value)}
               />
-              <p className="text-[11px] text-text-subtle">
+              <p className="text-[12px] text-text-subtle">
                 {t("Mês/ano da apuração (ex.: 01/2027).")}
               </p>
             </div>
@@ -873,7 +873,7 @@ export function RtcFiscal({
                 onChange={(e) => setAliquotaDas(e.target.value)}
               />
               {errosPorCampo.aliquota_das ? (
-                <p className="text-[11px] text-error-fg">{errosPorCampo.aliquota_das}</p>
+                <p className="text-[12px] text-error-fg">{errosPorCampo.aliquota_das}</p>
               ) : null}
             </div>
             <div className="space-y-1.5">
@@ -924,7 +924,7 @@ export function RtcFiscal({
                 onChange={(e) => setPIbsPartilha(e.target.value)}
               />
               {errosPorCampo.p_ibs_partilha ? (
-                <p className="text-[11px] text-error-fg">{errosPorCampo.p_ibs_partilha}</p>
+                <p className="text-[12px] text-error-fg">{errosPorCampo.p_ibs_partilha}</p>
               ) : null}
             </div>
             <div className="space-y-1.5">
@@ -938,7 +938,7 @@ export function RtcFiscal({
                 onChange={(e) => setPCbsPartilha(e.target.value)}
               />
               {errosPorCampo.p_cbs_partilha ? (
-                <p className="text-[11px] text-error-fg">{errosPorCampo.p_cbs_partilha}</p>
+                <p className="text-[12px] text-error-fg">{errosPorCampo.p_cbs_partilha}</p>
               ) : null}
             </div>
           </div>
@@ -1005,7 +1005,7 @@ export function RtcFiscal({
               onChange={(e) => setObservacao(e.target.value)}
             />
             {errosPorCampo.observacao ? (
-              <p className="text-[11px] text-error-fg">{errosPorCampo.observacao}</p>
+              <p className="text-[12px] text-error-fg">{errosPorCampo.observacao}</p>
             ) : null}
           </div>
 
@@ -1060,7 +1060,7 @@ export function RtcFiscal({
             >
               {buscandoRfb ? t("Consultando…") : t("Buscar na Receita")}
             </Button>
-            <span className="text-[11px] text-text-subtle">
+            <span className="text-[12px] text-text-subtle">
               {t(
                 "A busca na Receita depende da API configurada no servidor. Sem ela, o cadastro manual com memória de cálculo é o caminho.",
               )}
