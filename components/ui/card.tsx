@@ -3,8 +3,10 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Card — Visitors (DESIGN.md): 16px de raio, borda Fog 1px, flat (shadow-xs).
- * Título em peso 500 (a referência reserva 600+ para display).
+ * Card — primitivo canônico (DESIGN.md §3.1 / F1): raio 12, borda hairline 1px,
+ * sem sombra em repouso; a profundidade vem de borda + superfície. Sombra só
+ * em sobreposição (popover/diálogo/sheet). Título em peso 500; display fica
+ * para `PageHeader`/`ChartCard`.
  */
 const Card = React.forwardRef<
   HTMLDivElement,
@@ -13,7 +15,7 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-2xl border border-border bg-surface text-text shadow-xs",
+      "rounded-xl border border-border bg-surface text-text",
       className,
     )}
     {...props}
@@ -27,7 +29,7 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-2 p-6", className)}
+    className={cn("flex flex-col space-y-2 p-5", className)}
     {...props}
   />
 ));
@@ -64,7 +66,7 @@ const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("p-5 pt-0", className)} {...props} />
 ));
 CardContent.displayName = "CardContent";
 
@@ -74,7 +76,7 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center p-6 pt-0", className)}
+    className={cn("flex items-center p-5 pt-0", className)}
     {...props}
   />
 ));

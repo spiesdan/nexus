@@ -12,6 +12,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"tex
           "transition-[border-color,box-shadow] duration-fast ease-out",
           "hover:border-accent-ink",
           "focus-visible:border-accent-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+          "read-only:border-border read-only:bg-surface-elevated read-only:text-text-muted",
           "disabled:cursor-not-allowed disabled:opacity-55",
           "aria-[invalid=true]:border-error aria-[invalid=true]:focus-visible:ring-error-bg",
           className,
