@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [5.5.2] — 2026-12-21
+
+### Corrigido
+
+- **Poda diária volta a limpar a série de métricas da API** A rotina diária de retenção voltou a apagar as amostras de API com mais de 7 dias. Uma diferença no nome do parâmetro fazia a chamada não encontrar a função no banco, a poda falhar com erro e a rota responder falha; agora o nome enviado pelo cron e o declarado no banco são o mesmo, sem mudar a regra de retenção.
+
 ## [5.5.1] — 2026-12-21
 
 ### Alterado
@@ -11440,7 +11446,8 @@ Estas 14 tags existem no Git e apontam para commits reais, mas nunca tiveram Git
 - `v1.32.0`, `v1.32.1`, `v1.32.2` e `v1.32.3` (20/10/2026)
 - `v1.44.8`, `v1.44.9`, `v1.44.10` e `v1.44.11` (09/11/2026)
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.1...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.2...HEAD
+[5.5.2]: https://github.com/spiesdan/nexus/compare/v5.5.1...v5.5.2
 [5.5.1]: https://github.com/spiesdan/nexus/compare/v5.5.0...v5.5.1
 [5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/spiesdan/nexus/compare/v5.3.0...v5.4.0
