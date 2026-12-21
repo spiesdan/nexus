@@ -323,7 +323,7 @@ Nexus/
 │   ├── app/                # Rotas autenticadas: inbox, radar, kanban, contacts,
 │   │                       #   connections, ai/*, integrations, metrics, lgpd,
 │   │                       #   audit, team, settings
-│   └── api/v1/             # API REST canônica (462 route handlers)
+│   └── api/v1/             # API REST canônica (491 route handlers)
 ├── components/             # React (ui/, inbox/, kanban/, shell/, ...)
 ├── lib/                    # supabase/, waha/, channels/, ai/, agent-engine/,
 │                           #   api/, routing/, navigation/, env.ts
@@ -360,11 +360,11 @@ gh api repos/spiesdan/nexus/branches/main/protection \
 | `verify` | typecheck + lint + `lint:channels` + `test:unit` + `test:shell` |
 | `invariants` | sobe um Postgres limpo, aplica o `baseline.sql` em modo **install** e depois em modo **update** — as duas passadas com `ON_ERROR_STOP=1`, que é o que torna a segunda uma prova de idempotência e não só um "terminou" —, e roda os invariantes de RBAC, atribuição, escopo, roteamento, follow-up, webhooks e automações |
 | `build-and-size` | `pnpm build` em Node 22 |
-| `e2e` | sobe Supabase local, aplica o `baseline.sql` e roda a suíte do evento: **smoke** no PR, **critical** no push da `main`, **full** no noturno. O disco tem **113 specs**; **duas** ficam fora do CI (`vps-fresh-onboarding` e `inbox-tempo-real`, com motivo em `FORA_DO_CI`) |
-| `imagens-ok` | reprova quando qualquer uma das três imagens Docker (`app`, `worker`, `scheduler`) não constrói — é o artefato que o self-hoster instala |
+| `e2e` | sobe Supabase local, aplica o `baseline.sql` e roda a suíte do evento: **smoke** no PR, **critical** no push da `main`, **full** no noturno. O disco tem **148 specs**; **seis** ficam fora do CI (`vps-fresh-onboarding`, `inbox-tempo-real`, `mobile-offline`, `visual-snapshots`, `criador-de-pedidos-matriz` e `captura-mapa-vazio`, com motivo em `FORA_DO_CI`) |
+| `imagens-ok` | reprova quando qualquer uma das oito imagens Docker (`nexus`, `nexus-worker`, `nexus-scheduler`, `nexus-fiscal-sidecar`, `nexus-mercos`, `nexus-ocr`, `nexus-rota` e `nexus-maps-scraper`) não constrói — são os artefatos que o self-hoster instala |
 | `fragmento` | PR que muda `app/`, `lib/`, `workers/`, `components/`, `supabase/` ou `scripts/` exige um fragmento em `.changes/`; doc/CI é isento. O rótulo `sem-fragmento` (raro, com motivo) é a saída |
 
-`e2e` verde em PR prova o **smoke**, não a suíte inteira. As duas specs fora do CI são a **P0** da doutrina de QA visual — `e2e` verde **não** prova a jornada de instalação fresca; essa se prova numa VPS.
+`e2e` verde em PR prova o **smoke**, não a suíte inteira. As specs fora do CI (hoje seis, com motivo em `FORA_DO_CI`) incluem a **P0** da doutrina de QA visual — `e2e` verde **não** prova a jornada de instalação fresca; essa se prova numa VPS.
 
 Entre os invariantes está o **teste de isolamento RLS**: cria 2 organizações, simula os claims JWT pelo mesmo caminho `auth.uid()` / `fn_user_org_ids()` que as policies de produção usam, e prova que um usuário da org A enxerga **zero linhas** da org B em `conversations`, `messages`, `contacts` e `crm_leads`. Antes disso, um caso de controle prova que as linhas da org B realmente existem — sem ele, o teste passaria com a tabela vazia.
 
@@ -384,7 +384,7 @@ Entre os invariantes está o **teste de isolamento RLS**: cria 2 organizações,
 | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) | Deploy em produção |
 | [`CLAUDE.md`](CLAUDE.md) | Convenções não-negociáveis (leitura obrigatória pra contribuir) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Visão de 1 página da arquitetura |
-| [`docs/index.md`](docs/index.md) | Índice dos 157 documentos, com regra de precedência |
+| [`docs/index.md`](docs/index.md) | Índice dos 371 documentos, com regra de precedência |
 | [`docs/prd/`](docs/prd/) · [`docs/specs/`](docs/specs/) | PRDs e specs técnicas (schema SQL, payloads, MCP, governança) |
 
 ---
@@ -415,7 +415,7 @@ descobrir o resto como surpresa vermelha depois de horas de espera é a pior pri
 que este repositório sabe entregar.
 
 Dois gates obrigatórios **não** cabem aí e só rodam no CI: o `e2e` (precisa de Supabase local) e
-o `imagens-ok` (constrói as três imagens Docker). Verde na sua máquina não é verde no merge.
+o `imagens-ok` (constrói as oito imagens Docker). Verde na sua máquina não é verde no merge.
 
 **Definition of Done:** typecheck zero, lint zero, testes relevantes verdes, RLS testada se toca tabela tenant-aware, audit log emitido em mutações, migration versionada **+ apêndice no `baseline.sql`** se muda schema (senão a mudança não chega em quem se auto-hospeda). Detalhes em [`CLAUDE.md`](CLAUDE.md#definition-of-done).
 

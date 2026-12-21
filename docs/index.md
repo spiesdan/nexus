@@ -10,10 +10,9 @@ audited_against: origin/main @ 789dfa6 (v1.0.0, 2026-07-27)
 
 # Índice da documentação — Nexus
 
-Mapa dos **154** arquivos `.md` de `docs/`, espalhados por **20** subpastas — medido em
-2026-08-14, com as réguas ao lado: `git ls-files 'docs/**/*.md' | wc -l` e
-`git ls-files 'docs/**/*.md' | sed 's|^docs/||;s|/.*||' | sort -u | wc -l`. Os dois números
-estavam errados (149 e 24) e a segunda régua nem existia — é a mesma classe que
+Mapa dos **371** arquivos `.md` de `docs/` — medido em 2026-12-21 com a régua ao lado:
+`git ls-files docs | grep '\.md$' | wc -l`. O número anterior (154, medido em 2026-08-14)
+envelheceu com o crescimento da documentação — é a mesma classe que
 [`audits/2026-08-14-afirmacoes-de-estado.md`](audits/2026-08-14-afirmacoes-de-estado.md)
 cataloga. Existe porque a documentação cresceu sem ponto
 de entrada: sem este índice, humano e agente não acham o que já foi decidido e

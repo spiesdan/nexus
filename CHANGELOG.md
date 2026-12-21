@@ -11432,6 +11432,14 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
+## Nota sobre tags sem release (2026-12-21)
+
+Estas 14 tags existem no Git e apontam para commits reais, mas nunca tiveram GitHub Release nem foram publicadas como versão. Ficam registradas aqui para não serem confundidas com versões lançadas:
+
+- `v1.25.48`, `v1.25.49`, `v1.25.50`, `v1.25.51`, `v1.25.52` e `v1.25.53` (15/10/2026)
+- `v1.32.0`, `v1.32.1`, `v1.32.2` e `v1.32.3` (20/10/2026)
+- `v1.44.8`, `v1.44.9`, `v1.44.10` e `v1.44.11` (09/11/2026)
+
 [Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.1...HEAD
 [5.5.1]: https://github.com/spiesdan/nexus/compare/v5.5.0...v5.5.1
 [5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0

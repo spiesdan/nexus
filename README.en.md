@@ -329,11 +329,11 @@ gh api repos/spiesdan/nexus/branches/main/protection \
 | `verify` | typecheck + lint + `lint:channels` + `test:unit` + `test:shell` |
 | `invariants` | boots a clean Postgres, applies `baseline.sql` in **install** mode (`ON_ERROR_STOP=1`) and then in **update** mode (proving idempotency), and runs the invariants — RBAC, assignment, scoping, routing, follow-up, webhooks and automations |
 | `build-and-size` | `pnpm build` on Node 22 |
-| `e2e` | boots a local Supabase, applies `baseline.sql` and runs the event suite: **smoke** on PRs, **critical** on `main` pushes, **full** nightly. Disk has **113 specs**; **two** are outside CI (`vps-fresh-onboarding` and `inbox-tempo-real`, reasons in `FORA_DO_CI`) |
-| `imagens-ok` | fails when any of the three Docker images (`app`, `worker`, `scheduler`) does not build — that is what the self-hoster installs |
+| `e2e` | boots a local Supabase, applies `baseline.sql` and runs the event suite: **smoke** on PRs, **critical** on `main` pushes, **full** nightly. Disk has **148 specs**; **six** are outside CI (`vps-fresh-onboarding`, `inbox-tempo-real`, `mobile-offline`, `visual-snapshots`, `criador-de-pedidos-matriz` and `captura-mapa-vazio`, reasons in `FORA_DO_CI`) |
+| `imagens-ok` | fails when any of the eight Docker images (`nexus`, `nexus-worker`, `nexus-scheduler`, `nexus-fiscal-sidecar`, `nexus-mercos`, `nexus-ocr`, `nexus-rota` and `nexus-maps-scraper`) does not build — those are what the self-hoster installs |
 | `fragmento` | a PR changing `app/`, `lib/`, `workers/`, `components/`, `supabase/` or `scripts/` must add a `.changes/` fragment; docs/CI are exempt. The `sem-fragmento` label (rare, with a reason) is the escape hatch |
 
-A green `e2e` on a PR proves the **smoke**, not the whole suite. The two specs outside CI are the **P0** of the visual-QA doctrine — green `e2e` does **not** prove the fresh-install journey; that one is proven on a VPS.
+A green `e2e` on a PR proves the **smoke**, not the whole suite. The specs outside CI (six today, reasons in `FORA_DO_CI`) include the **P0** of the visual-QA doctrine — green `e2e` does **not** prove the fresh-install journey; that one is proven on a VPS.
 
 Among the invariants is the **RLS isolation test**: it creates 2 organizations, simulates JWT claims through the same `auth.uid()` / `fn_user_org_ids()` path production policies use, and proves a user of org A sees **zero rows** of org B in `conversations`, `messages`, `contacts` and `crm_leads`. A control case first proves org B's rows actually exist — without it, the test would pass against an empty table.
 
@@ -352,7 +352,7 @@ Among the invariants is the **RLS isolation test**: it creates 2 organizations, 
 | [`docs/runbooks/waha-hostgator.md`](docs/runbooks/waha-hostgator.md) | Production runbook for WAHA (sizing, recovery) |
 | [`CLAUDE.md`](CLAUDE.md) | Non-negotiable conventions (required reading to contribute) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | One-page architecture overview |
-| [`docs/index.md`](docs/index.md) | Index of all 157 documents, with a precedence rule |
+| [`docs/index.md`](docs/index.md) | Index of all 371 documents, with a precedence rule |
 | [`docs/prd/`](docs/prd/) · [`docs/specs/`](docs/specs/) | PRDs and technical specs (SQL schema, payloads, MCP, governance) |
 
 > Most docs are written in Brazilian Portuguese — our primary community. Translation contributions are very welcome.
@@ -379,7 +379,7 @@ git commit -m "feat(scope): description"
 
 Those two lines are **everything you can run on your machine**, on purpose: running half of them and discovering the rest as a red surprise after hours of waiting is the worst first experience this repository knows how to deliver.
 
-Two required gates do **not** fit there and only run in CI: `e2e` (needs a local Supabase) and `imagens-ok` (builds the three Docker images). Green on your machine is not green at merge time.
+Two required gates do **not** fit there and only run in CI: `e2e` (needs a local Supabase) and `imagens-ok` (builds the eight Docker images). Green on your machine is not green at merge time.
 
 **Definition of Done:** zero typecheck errors, zero lint errors, relevant tests green, RLS tested if a tenant-aware table is touched, audit log emitted on mutations, versioned migration **+ an idempotent appendix in `baseline.sql`** if the schema changes (otherwise the change never reaches self-hosters).
 

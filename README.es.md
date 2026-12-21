@@ -330,11 +330,11 @@ gh api repos/spiesdan/nexus/branches/main/protection \
 | `verify` | typecheck + lint + `lint:channels` + `test:unit` + `test:shell` |
 | `invariants` | levanta un Postgres limpio, aplica `baseline.sql` en modo **install** (`ON_ERROR_STOP=1`) y después en modo **update** (probando idempotencia), y corre los invariantes — RBAC, asignación, alcance, enrutamiento, follow-up, webhooks y automatizaciones |
 | `build-and-size` | `pnpm build` en Node 22 |
-| `e2e` | levanta un Supabase local, aplica `baseline.sql` y corre la suite del evento: **smoke** en el PR, **critical** en el push de `main`, **full** en el nocturno. El disco tiene **113 specs**; **dos** quedan fuera del CI (`vps-fresh-onboarding` e `inbox-tempo-real`, motivo en `FORA_DO_CI`) |
-| `imagens-ok` | falla cuando cualquiera de las tres imágenes Docker (`app`, `worker`, `scheduler`) no construye — es el artefacto que instala el self-hoster |
+| `e2e` | levanta un Supabase local, aplica `baseline.sql` y corre la suite del evento: **smoke** en el PR, **critical** en el push de `main`, **full** en el nocturno. El disco tiene **148 specs**; **seis** quedan fuera del CI (`vps-fresh-onboarding`, `inbox-tempo-real`, `mobile-offline`, `visual-snapshots`, `criador-de-pedidos-matriz` y `captura-mapa-vazio`, motivo en `FORA_DO_CI`) |
+| `imagens-ok` | falla cuando cualquiera de las ocho imágenes Docker (`nexus`, `nexus-worker`, `nexus-scheduler`, `nexus-fiscal-sidecar`, `nexus-mercos`, `nexus-ocr`, `nexus-rota` y `nexus-maps-scraper`) no construye — son los artefactos que instala el self-hoster |
 | `fragmento` | un PR que cambia `app/`, `lib/`, `workers/`, `components/`, `supabase/` o `scripts/` exige un fragmento en `.changes/`; docs/CI están exentos. La etiqueta `sem-fragmento` (rara, con motivo) es la salida |
 
-Un `e2e` verde en el PR prueba el **smoke**, no la suite entera. Las dos specs fuera del CI son la **P0** de la doctrina de QA visual — `e2e` verde **no** prueba el recorrido de instalación fresca; ese se prueba en un VPS.
+Un `e2e` verde en el PR prueba el **smoke**, no la suite entera. Las specs fuera del CI (hoy seis, con motivo en `FORA_DO_CI`) incluyen la **P0** de la doctrina de QA visual — `e2e` verde **no** prueba el recorrido de instalación fresca; ese se prueba en un VPS.
 
 Entre los invariantes está el **test de aislamiento RLS**: crea 2 organizaciones, simula los claims JWT por el mismo camino `auth.uid()` / `fn_user_org_ids()` que usan las policies de producción, y prueba que un usuario de la org A ve **cero filas** de la org B en `conversations`, `messages`, `contacts` y `crm_leads`. Antes, un caso de control prueba que las filas de la org B realmente existen — sin él, el test pasaría con la tabla vacía.
 
@@ -353,7 +353,7 @@ Entre los invariantes está el **test de aislamiento RLS**: crea 2 organizacione
 | [`docs/runbooks/waha-hostgator.md`](docs/runbooks/waha-hostgator.md) | Runbook de WAHA en producción (dimensionamiento, recuperación) |
 | [`CLAUDE.md`](CLAUDE.md) | Convenciones no negociables (lectura obligatoria para contribuir) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Visión de 1 página de la arquitectura |
-| [`docs/index.md`](docs/index.md) | Índice de los 157 documentos, con regla de precedencia |
+| [`docs/index.md`](docs/index.md) | Índice de los 371 documentos, con regla de precedencia |
 | [`docs/prd/`](docs/prd/) · [`docs/specs/`](docs/specs/) | PRDs y specs técnicas (schema SQL, payloads, MCP, gobernanza) |
 
 > La mayor parte de la documentación está en portugués de Brasil — nuestra comunidad principal. Las contribuciones de traducción son muy bienvenidas.
@@ -380,7 +380,7 @@ git commit -m "feat(alcance): descripción"
 
 Esas dos líneas son **todo lo que podés correr en tu máquina**, a propósito: correr solo la mitad y descubrir el resto como sorpresa roja después de horas de espera es la peor primera experiencia que este repositorio sabe entregar.
 
-Dos gates obligatorios **no** entran ahí y solo corren en CI: `e2e` (necesita un Supabase local) y `imagens-ok` (construye las tres imágenes Docker). Verde en tu máquina no es verde en el merge.
+Dos gates obligatorios **no** entran ahí y solo corren en CI: `e2e` (necesita un Supabase local) y `imagens-ok` (construye las ocho imágenes Docker). Verde en tu máquina no es verde en el merge.
 
 **Definition of Done:** typecheck en cero, lint en cero, tests relevantes verdes, RLS testeada si toca una tabla tenant-aware, audit log emitido en mutaciones, migration versionada **+ apéndice idempotente en `baseline.sql`** si cambia el schema (si no, el cambio nunca llega a quien se auto-hospeda).
 
