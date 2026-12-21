@@ -30273,8 +30273,14 @@ comment on table public.api_request_samples is
   'Série dos SLOs de API: rota, status, duração, código de erro e org. Sem body/PII/mensagem. Retenção de 7 dias.';
 
 -- Retenção em lotes: o cron diário chama até o lote voltar incompleto.
+-- Nomes dos parâmetros = contrato com o PostgREST (0394): o cron drena TODAS
+-- as podas com `{ p_retencao_dias, p_limite }`; `create or replace` não troca
+-- nome de parâmetro, então o drop abaixo é o que faz o update.sh consertar a
+-- instalação existente (mesmo padrão da 0244).
+drop function if exists public.fn_api_metricas_expurgar(int, int);
+
 create or replace function public.fn_api_metricas_expurgar(
-  p_dias integer,
+  p_retencao_dias integer,
   p_limite integer
 )
 returns integer
@@ -30283,7 +30289,7 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 declare
-  v_dias integer := greatest(coalesce(p_dias, 7), 7);
+  v_dias integer := greatest(coalesce(p_retencao_dias, 7), 7);
   v_limite integer := greatest(coalesce(p_limite, 1000), 1);
   v_apagadas integer;
 begin
@@ -37967,6 +37973,51 @@ revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uui
 grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
 
 notify pgrst, 'reload schema';
+-- ---- Poda de métricas de API aceita os nomes do cron (migration 0394) ----
+--
+-- O cron drena todas as podas com `{ p_retencao_dias, p_limite }`; o PostgREST
+-- resolve pelo NOME do argumento. A 0330 declarou `fn_api_metricas_expurgar(
+-- p_dias, p_limite)` — mesmo conserto da 0244: drop antes do create (o drop
+-- leva os ACLs; revoke/grant reaplicados). Corpo e piso de 7 dias inalterados.
+drop function if exists public.fn_api_metricas_expurgar(int, int);
+
+create or replace function public.fn_api_metricas_expurgar(
+  p_retencao_dias integer,
+  p_limite integer
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_dias integer := greatest(coalesce(p_retencao_dias, 7), 7);
+  v_limite integer := greatest(coalesce(p_limite, 1000), 1);
+  v_apagadas integer;
+begin
+  with alvo as (
+    select id
+      from public.api_request_samples
+     where created_at < now() - make_interval(days => v_dias)
+     order by created_at
+     limit v_limite
+  )
+  delete from public.api_request_samples s
+   using alvo a
+   where s.id = a.id;
+
+  get diagnostics v_apagadas = row_count;
+  return v_apagadas;
+end;
+$fn$;
+
+revoke execute on function public.fn_api_metricas_expurgar(integer, integer)
+  from public, anon, authenticated;
+grant execute on function public.fn_api_metricas_expurgar(integer, integer)
+  to service_role;
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES

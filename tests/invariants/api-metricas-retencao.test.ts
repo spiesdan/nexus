@@ -51,6 +51,25 @@ describe("API de métricas — retenção e agregado (0330)", () => {
     ).toBe(0);
   });
 
+  it("aceita os nomes de parâmetro que o cron envia (0394: p_retencao_dias, p_limite)", () => {
+    // O PostgREST resolve sobrecarga pelo NOME do argumento: esta chamada usa
+    // exatamente o contrato do `drenar` em app/api/v1/cron/data-retention.
+    // Sem o rename da 0394, o Postgres responde "function ... does not exist".
+    sql(`
+      insert into public.api_request_samples
+        (organization_id, route, status, duration_ms, code, request_id, created_at)
+      values
+        (null, '${ROTA}', 200, 100, null, 'inv-0394-velha', now() - interval '10 days');
+    `);
+    expect(
+      Number(
+        lastLine(
+          sql(`select public.fn_api_metricas_expurgar(p_retencao_dias => 7, p_limite => 1000);`),
+        ),
+      ),
+    ).toBe(1);
+  });
+
   it("SLO por rota devolve a evidência que o Sentinel usa", () => {
     expect(
       lastLine(
