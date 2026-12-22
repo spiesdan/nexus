@@ -1,7 +1,7 @@
 ---
-impacto: capacidade_nova
-secao: alterado
-titulo: Pedidos por cidade separa homônimos e mostra a revisão da linha
+impacto: nada_mudou
+secao: corrigido
+titulo: Pedidos por cidade separa homônimos e sinaliza cidades para revisar
 ---
 
 No painel Indicadores, a tabela Pedidos por cidade agora mostra a UF em destaque
