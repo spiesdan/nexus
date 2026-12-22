@@ -108,6 +108,34 @@ function ufsDoNome(nome: string): string[] {
 }
 
 /**
+ * Índice `UF|NOME SEM ESPAÇO → [chaves]` para o fallback de grafia colada.
+ *
+ * O cadastro às vezes perde o espaço do nome ("majorvieira" em SC, quando o
+ * IBGE tem "MAJOR VIEIRA/SC"). O fallback só vale na MESMA UF e só quando há
+ * UMA chave candidata: se dois municípios distintos da mesma UF colidissem ao
+ * tirar o espaço, devolve `null` em vez de escolher. A tabela atual tem 0
+ * colisões assim (teste global em `municipio-ibge.test.ts`), mas a guarda mora
+ * no código, não só no teste.
+ */
+let INDICE_SEM_ESPACO: Map<string, string[]> | null = null;
+
+function chavesSemEspaco(nome: string, uf: string): string[] {
+  if (!INDICE_SEM_ESPACO) {
+    const indice = new Map<string, string[]>();
+    for (const chave of Object.keys(MAPA)) {
+      const [n, u] = chave.split("/");
+      if (!n || !u) continue;
+      const k = `${u}|${n.replace(/ /g, "")}`;
+      const lista = indice.get(k);
+      if (lista) lista.push(chave);
+      else indice.set(k, [chave]);
+    }
+    INDICE_SEM_ESPACO = indice;
+  }
+  return INDICE_SEM_ESPACO.get(`${uf}|${nome.replace(/ /g, "")}`) ?? [];
+}
+
+/**
  * Resolve o município do cadastro no código do IBGE.
  *
  * O cadastro tem cidade escrita de três jeitos — "Mafra", "MAFRA" e
@@ -115,6 +143,11 @@ function ufsDoNome(nome: string): string[] {
  * vírgula; sem UF, só resolve quando o nome existe em um único estado (é o caso
  * de Mafra) — se houver homônimo, devolve `null` em vez de escolher no chute,
  * porque município errado na NF-e é rejeição na SEFAZ.
+ *
+ * Com UF, um nome colado que não existe exatamente naquela UF ainda tenta o
+ * fallback de espaço NA MESMA UF ("majorvieira"/SC → "MAJOR VIEIRA"/SC), só
+ * com casamento único. Nunca troca de UF: "rio negro"/SC continua `null`
+ * (RIO NEGRO existe em PR e MS, não em SC).
  */
 export function municipioIbge(
   cidade: string | null | undefined,
@@ -129,7 +162,11 @@ export function municipioIbge(
   if (sigla.length !== 2) sigla = UF_POR_NOME[normalizarMunicipio(estadoBruto)] ?? "";
 
   if (sigla.length === 2) {
-    const achado = MAPA[`${nome}/${sigla}`];
+    let achado = MAPA[`${nome}/${sigla}`];
+    if (!achado) {
+      const candidatas = chavesSemEspaco(nome, sigla);
+      if (candidatas.length === 1) achado = MAPA[candidatas[0] as string];
+    }
     if (!achado) return null;
     const [codigo, oficial] = achado.split("|");
     return codigo && oficial ? { codigo, nome: oficial, uf: sigla } : null;
