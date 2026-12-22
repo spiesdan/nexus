@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
 import {
@@ -124,6 +124,17 @@ function acharExata(linhas: Linha[], cidade: string, uf?: string | null): Linha 
     `linha exata de ${cidade}${uf ? `/${uf}` : ""} não apareceu: ${JSON.stringify(linhas)}`,
   ).toBeTruthy();
   return achada!;
+}
+
+/**
+ * Linha da tabela pela identidade estável (`data-testid` derivado da chave),
+ * não pelo `innerText` da célula Cidade: desde o selo `revisar` essa célula
+ * carrega badge e link, e o texto vem com quebras de linha que não servem de
+ * filtro para `hasText`.
+ */
+function linhaDaTabela(widget: Locator, linha: Linha): Locator {
+  expect(linha.__testid, "linha sem data-testid de identidade").toBeTruthy();
+  return widget.locator(`tbody tr[data-testid=${JSON.stringify(linha.__testid)}]`);
 }
 
 function acharChave(linhas: Linha[], chave: string): Linha {
@@ -421,9 +432,10 @@ test.describe("pedidos por cidade", () => {
     await expect(resumoDaOrdem).toContainText(/Pedidos/i);
 
     const posicoes = alvos.map((a) => linhas.findIndex((l) => casa(l, a.cidade, a.uf)));
-    expect(posicoes.every((p) => p >= 0), "as quatro cidades semeadas precisam estar visíveis").toBe(
-      true,
-    );
+    expect(
+      posicoes.every((p) => p >= 0),
+      "as quatro cidades semeadas precisam estar visíveis",
+    ).toBe(true);
     // 3 pedidos > 2 pedidos > empate de 1 pedido, que o valor desempata.
     expect(posicoes[0], "muitos pedidos primeiro").toBeLessThan(posicoes[1]!);
     expect(posicoes[1], "depois os de dois pedidos").toBeLessThan(posicoes[2]!);
@@ -480,7 +492,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: "Sem cidade", uf: null },
     ]);
     const linhaA = achar(linhas, a.cidade, "SC");
-    await widget.getByRole("row").filter({ hasText: linhaA.cidade }).click();
+    await linhaDaTabela(widget, linhaA).click();
     await expect(page).toHaveURL(new RegExp(`cidade=${encodeURIComponent(a.cidade)}`), {
       timeout: 15_000,
     });
@@ -495,7 +507,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: "Sem cidade", uf: null },
     ]);
     const semCidade = achar(linhas2, "Sem cidade", null);
-    await widget2.getByRole("row").filter({ hasText: semCidade.cidade }).click();
+    await linhaDaTabela(widget2, semCidade).click();
     await expect(page.getByText("Sem cidade", { exact: false }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -516,7 +528,7 @@ test.describe("pedidos por cidade", () => {
     await abrirIndicadores(page);
     const { linhas, widget } = await tabela(page, [{ cidade: cidade.cidade, uf: "SC" }]);
     const linha = achar(linhas, cidade.cidade, "SC");
-    const row = widget.getByRole("row").filter({ hasText: linha.cidade });
+    const row = linhaDaTabela(widget, linha);
     await expect(row).toHaveAccessibleName(new RegExp(cidade.cidade));
 
     await row.focus();
@@ -530,7 +542,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: cidade.cidade, uf: "SC" },
     ]);
     const linha2 = achar(linhas2, cidade.cidade, "SC");
-    const row2 = widget2.getByRole("row").filter({ hasText: linha2.cidade });
+    const row2 = linhaDaTabela(widget2, linha2);
     await row2.focus();
     await page.keyboard.press("Space");
     await expect(page).toHaveURL(new RegExp(`cidade=${encodeURIComponent(cidade.cidade)}`), {
