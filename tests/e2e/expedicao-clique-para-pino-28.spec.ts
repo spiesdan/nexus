@@ -88,23 +88,41 @@ test("28 pinos: foco novo cancela o salto atrasado e mantém o pino 27 no centro
   await centralizar(0);
 
   // A corrida medida no critical: o foco da 13 tem um fallback de 1200 ms que
-  // reabre o balão e agenda o jumpTo. Clicar na 27 ANTES disso — aqui, 300 ms
-  // depois — deixa o salto atrasado da 13 para 900 ms depois da 27. É um
+  // reabre o balão e agenda o jumpTo. Clicar na 27 ANTES disso (aqui, 300 ms
+  // depois) deixa o salto atrasado da 13 para 900 ms depois da 27. É um
   // timing forçado, não uma espera torcida: sem o conserto, o mapa volta para
   // a 13 e o pino 27 fica a 596,27 px do centro. O QA mediu 300 ms como o
   // ponto determinístico (mutado 3/3 failed; com 600 ms, 1/3 ainda escapava).
-  const inicio13 = Date.now();
-  await linhaDe(13).click();
-  const restanteAte300 = 300 - (Date.now() - inicio13);
-  if (restanteAte300 > 0) await page.waitForTimeout(restanteAte300);
-
-  // A 27 é clicada com o timer de 1200 ms da 13 ainda pendente.
-  const inicio27 = Date.now();
-  await linhaDe(27).click();
+  //
+  // Os dois cliques são disparados dentro da página, no mesmo relógio do
+  // fallback. Medir o retorno de `locator.click()` do Playwright colocava o
+  // scroll e a checagem de estabilidade do 27 dentro do orçamento de 1200 ms
+  // do mapa; no critical da main de 22/12 esse retorno levou 1228 ms sob carga
+  // (28 ms acima) sem o mapa ter piorado. Aqui o timer de 300 ms enfileira o
+  // clique da 27 antes do fallback de 1200 ms da 13 pela ordem dos timers, e a
+  // janela de amostragem abaixo continua cobrindo o salto atrasado inteiro.
+  const corrida = await page.evaluate(
+    async ({ chave13, chave27 }) => {
+      const linha = (chave: string): HTMLButtonElement => {
+        const el = document.querySelector<HTMLButtonElement>(
+          `#bancada-lista [data-chave="${CSS.escape(chave)}"]`,
+        );
+        if (!el) throw new Error(`linha ${chave} não está na lista`);
+        return el;
+      };
+      const inicio = Date.now();
+      linha(chave13).click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      linha(chave27).click();
+      return { inicio, fim: Date.now() };
+    },
+    { chave13: parada(13).chave, chave27: parada(27).chave },
+  );
   expect(
-    Date.now() - inicio13,
+    corrida.fim - corrida.inicio,
     "o clique 27 precisa terminar antes dos 1200 ms da 13",
   ).toBeLessThan(1_200);
+  const inicio27 = Date.now();
   await expect
     .poll(async () => (await distancia(page, parada(27).chave)) ?? Number.POSITIVE_INFINITY, {
       timeout: 10_000,
