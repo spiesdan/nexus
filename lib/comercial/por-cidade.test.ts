@@ -309,13 +309,117 @@ describe("vendasPorCidade — chave cidade + UF (aceite A)", () => {
     expect(mallet?.revisao).toMatchObject({ contatos: 1 });
   });
 
+  it("grafia colada na mesma UF ('majorvieira'/SC) funde com MAJOR VIEIRA/SC e mantém as variantes", async () => {
+    // Medido no mês do dono: "Major vieira" 4 pedidos (R$ 800,20, 4 clientes)
+    // + "majorvieira" 1 pedido (R$ 60,00, 1 cliente) = 1 linha com 5 pedidos,
+    // R$ 860,20 e 5 clientes. O fallback de espaço é da MESMA UF e o casamento
+    // é único; as duas grafias ficam em revisao.variantes.
+    const r = await vendasPorCidade({
+      supabase: fake([
+        pedido({
+          id: "mv-1",
+          contact_id: "c1",
+          total_cents: 20005,
+          contacts: { cidade: "Major vieira", uf: "SC" },
+        }),
+        pedido({
+          id: "mv-2",
+          contact_id: "c2",
+          total_cents: 20005,
+          contacts: { cidade: "Major vieira", uf: "SC" },
+        }),
+        pedido({
+          id: "mv-3",
+          contact_id: "c3",
+          total_cents: 20005,
+          contacts: { cidade: "Major vieira", uf: "SC" },
+        }),
+        pedido({
+          id: "mv-4",
+          contact_id: "c4",
+          total_cents: 20005,
+          contacts: { cidade: "Major vieira", uf: "SC" },
+        }),
+        pedido({
+          id: "mv-5",
+          contact_id: "c5",
+          total_cents: 6000,
+          contacts: { cidade: "majorvieira", uf: "SC" },
+        }),
+      ]),
+      ...base,
+    });
+    expect(r.cidades).toHaveLength(1);
+    expect(r.cidades[0]).toMatchObject({
+      chave: "ibge:4210308",
+      codigoIbge: "4210308",
+      cidade: "Major vieira",
+      uf: "SC",
+      pedidos: 5,
+      totalPedidosCents: 86020,
+      clientes: 5,
+      revisar: false,
+      ufDivergente: false,
+    });
+    expect(r.cidades[0]!.revisao).toMatchObject({
+      cidade: "Major vieira",
+      uf: "SC",
+      ufsDivergentes: [],
+      contatos: 0,
+    });
+    expect(r.cidades[0]!.revisao?.variantes).toHaveLength(2);
+    expect(r.cidades[0]!.revisao?.variantes).toEqual(
+      expect.arrayContaining(["Major vieira", "majorvieira"]),
+    );
+  });
+
+  it("RIO NEGRO/SC continua null/revisar (existe em PR e MS), mesmo sem espaço", async () => {
+    // Não existe Rio Negro em SC: o fallback de espaço é da mesma UF e não
+    // inventa UF. O cadastro em SC fica em revisão; o PR resolve normalmente.
+    const r = await vendasPorCidade({
+      supabase: fake([
+        pedido({ id: "rn-sc", contacts: { cidade: "rio negro", uf: "SC" } }),
+        pedido({ id: "rn-pr", contacts: { cidade: "Rio Negro", uf: "PR" } }),
+      ]),
+      ...base,
+    });
+    expect(r.cidades).toHaveLength(2);
+    const sc = r.cidades.find((c) => c.uf === "SC")!;
+    expect(sc).toMatchObject({
+      chave: "rio negro|SC",
+      codigoIbge: null,
+      uf: "SC",
+      revisar: true,
+      ufDivergente: false,
+      revisao: null,
+    });
+    expect(r.cidades.find((c) => c.uf === "PR")).toMatchObject({
+      chave: "ibge:4122305",
+      codigoIbge: "4122305",
+      revisar: false,
+      ufDivergente: false,
+    });
+
+    const colado = await vendasPorCidade({
+      supabase: fake([pedido({ id: "rn-sc-2", contacts: { cidade: "rionegro", uf: "SC" } })]),
+      ...base,
+    });
+    expect(colado.cidades).toHaveLength(1);
+    expect(colado.cidades[0]).toMatchObject({
+      chave: "rionegro|SC",
+      codigoIbge: null,
+      revisar: true,
+      revisao: null,
+    });
+  });
+
   it("grafia que não resolve em nenhuma UF cai em revisar, sem chutar UF", async () => {
     const r = await vendasPorCidade({
-      supabase: fake([pedido({ id: "1", contacts: { cidade: "majorvieira", uf: "SC" } })]),
+      supabase: fake([pedido({ id: "1", contacts: { cidade: "Cidade Que Não Existe", uf: "SC" } })]),
       ...base,
     });
     expect(r.cidades[0]).toMatchObject({
-      chave: "majorvieira|SC",
+      chave: "cidade que nao existe|SC",
       codigoIbge: null,
       uf: "SC",
       revisar: true,

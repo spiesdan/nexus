@@ -30,13 +30,17 @@
  *
  * A chave é o **código IBGE** do município quando cidade + UF resolvem na
  * tabela oficial (`lib/fiscal/municipio-ibge.ts`): caixa, acento, espaço e
- * grafia errada de UF não separam a mesma cidade. Quando a UF do cadastro não
+ * grafia errada de UF não separam a mesma cidade. Nome colado que só existe
+ * com espaço NA MESMA UF ("majorvieira" em SC → MAJOR VIEIRA/SC), quando o
+ * casamento é único, também resolve e funde na mesma linha; as grafias cruas
+ * ficam em `revisao.variantes`. Quando a UF do cadastro não
  * existe para aquele nome mas o nome existe em UMA UF só (Imbituva não existe
  * em SC), a chave usa a UF resolvida e a linha conta os contatos com UF
  * diferente para a revisão. Homônimos reais (Irati/PR × Irati/SC, Palmeira/PR ×
  * Palmeira/SC) resolvem em códigos diferentes e continuam duas linhas — o
  * código nunca escolhe a UF por conta própria. Nome que não resolve em nenhuma
- * UF (grafia como "majorvieira") vira chave `nome|UF crua` com `revisar=true`.
+ * UF (RIO NEGRO em SC: existe em PR e MS) vira chave `nome|UF crua` com
+ * `revisar=true`.
  * Pedido sem contato, contato sem cidade ou cidade vazia caem no balde
  * obrigatório "Sem cidade". Cidade sem pedido no mês não entra na lista; no
  * dia, a cidade pode aparecer com zeros (a tela filtra pelo período).
@@ -51,12 +55,15 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { municipioIbge } from "@/lib/fiscal/municipio-ibge";
+import { municipioIbge, normalizarMunicipio } from "@/lib/fiscal/municipio-ibge";
 
 /**
- * O que corrigir na linha: os contatos do período cuja UF do cadastro é
- * diferente da resolvida pelo IBGE. `ufsDivergentes` leva `""` quando o
- * contato não tem UF; `contatos` é o número de contatos distintos.
+ * O que corrigir/rastrear na linha. Nasce quando há contatos do período com UF
+ * diferente da resolvida pelo IBGE (`ufsDivergentes`/`contatos`) OU quando a
+ * linha fundiu uma grafia colada resolvida pelo fallback de espaço da mesma UF
+ * (aí `ufsDivergentes=[]` e `contatos=0`; o que importa são as `variantes`).
+ * `ufsDivergentes` leva `""` quando o contato não tem UF; `contatos` é o número
+ * de contatos distintos com UF divergente.
  */
 export type RevisaoDeUf = {
   /** Cidade como o cadastro escreve (a variante mais comum do período). */
@@ -83,7 +90,7 @@ export type PeriodoResumo = {
   participacaoPct: number | null;
   ticketMedioCents: number;
   clientes: number;
-  /** Contatos do período com UF diferente da resolvida (`revisao != null`). */
+  /** Contatos do período com UF diferente da resolvida. */
   ufDivergente: boolean;
 };
 
@@ -105,7 +112,10 @@ export type CidadeResumo = {
   recebidoCents: number | null;
   /** Contatos do mês com UF diferente da resolvida. */
   ufDivergente: boolean;
-  /** Filtro para o link de revisão; null quando não há contato divergente. */
+  /**
+   * Filtro/grafias para revisão; null quando não há contato com UF divergente
+   * nem grafia colada resolvida pelo fallback de espaço da mesma UF.
+   */
   revisao: RevisaoDeUf | null;
   /** true = o nome não resolve em nenhuma UF do IBGE; a linha pede revisão. */
   revisar: boolean;
@@ -276,6 +286,8 @@ export async function vendasPorCidade(args: {
     /** Contatos distintos cuja UF crua difere da resolvida. */
     contatosDivergentes: Set<string>;
     ufsDivergentes: Set<string>;
+    /** true = alguma grafia da linha só resolveu pelo fallback de espaço. */
+    teveFallbackDeEspaco: boolean;
     pedidos: number;
     totalPedidosCents: number;
     faturadoCents: number;
@@ -323,6 +335,7 @@ export async function vendasPorCidade(args: {
         uf: municipio?.uf ?? uf,
         contatosDivergentes: new Set(),
         ufsDivergentes: new Set(),
+        teveFallbackDeEspaco: false,
         pedidos: 0,
         totalPedidosCents: 0,
         faturadoCents: 0,
@@ -346,6 +359,15 @@ export async function vendasPorCidade(args: {
     if (diverge && p.contact_id) {
       atual.contatosDivergentes.add(p.contact_id);
       atual.ufsDivergentes.add(uf ?? "");
+    }
+    // Fallback de espaço: a grafia normalizada difere do nome oficial só pelo
+    // espaço ("majorvieira" × "Major Vieira"). Mantém as duas em revisao.variantes.
+    if (
+      municipio &&
+      normalizarMunicipio(cidadeCrua.split(",")[0] ?? "") !==
+        normalizarMunicipio(municipio.nome)
+    ) {
+      atual.teveFallbackDeEspaco = true;
     }
     atual.pedidos += 1;
     atual.totalPedidosCents += centavos(p.total_cents);
@@ -392,7 +414,7 @@ export async function vendasPorCidade(args: {
               (x, y) => y[1] - x[1] || x[0].localeCompare(y[0]),
             )[0]?.[0] ?? "Sem cidade");
       const revisao: RevisaoDeUf | null =
-        a.contatosDivergentes.size > 0
+        a.contatosDivergentes.size > 0 || a.teveFallbackDeEspaco
           ? {
               cidade: rotulo,
               uf: a.uf,
@@ -410,7 +432,7 @@ export async function vendasPorCidade(args: {
         totalPedidosCents: a.totalPedidosCents,
         faturadoCents: a.faturadoCents,
         recebidoCents: a.temTitulo ? a.recebidoCents : null,
-        ufDivergente: revisao !== null,
+        ufDivergente: a.contatosDivergentes.size > 0,
         revisao,
         revisar: a.revisar,
         participacaoPct: null,
