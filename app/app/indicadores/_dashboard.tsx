@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -44,6 +45,7 @@ import {
   CaretRight,
   ChartLineUp,
   Warning,
+  Info,
   ChatsCircle,
   DotsThree,
   PencilSimple,
@@ -59,6 +61,12 @@ import {
   type ChaveDeOrdemCidade,
   type DirecaoDeOrdem,
 } from "./_ordenacao-cidades";
+import {
+  chavesDeHomonimos,
+  hrefDeRevisaoDaCidade,
+  temLinkDeRevisao,
+  temSeloRevisar,
+} from "./_cidades-classificacao";
 
 type Painel = { nome: string; mes: string; vendedor: string };
 type Custom = { nome: string; instrucoes: string; resposta: string };
@@ -298,6 +306,10 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
     ...c,
     participacao: cidadeModo === "dia" ? c.dia.participacaoPct : c.participacaoPct,
   }));
+  // Homônimo legítimo: mesmo nome, códigos IBGE diferentes (Irati/PR × SC,
+  // Palmeira/PR × SC). Não depende de `revisar` — nome que não resolve não é
+  // marcado como homônimo, recebe o selo de revisão.
+  const homonimos = chavesDeHomonimos(comParticipacao);
   const semCidade = comParticipacao.find((c) => c.semCidade) ?? null;
   const cidadesRanqueadas = ordenarLinhasDeCidades(
     comParticipacao.filter((c) => !c.semCidade),
@@ -1008,22 +1020,41 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                           {t("Clientes")}
                         </button>
                       </TableHead>
-                      <TableHead className="w-2" />
+                      <TableHead className="w-2">
+                        <span className="sr-only">{t("Abrir")}</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="max-sm:grid max-sm:gap-2">
                     {cidadesParaTabela.map((c) => {
                       const href = hrefDaCidade(c);
-                      const rotulo = c.semCidade
+                      const rotuloBase = c.semCidade
                         ? t("Abrir pedidos sem cidade")
                         : `${t("Abrir pedidos de")} ${c.cidade}${c.uf ? `/${c.uf}` : ""}`;
                       const chave = chaveDaCidade(c);
+                      const homonimo = homonimos.has(c.chave);
+                      // `revisar=true` (nome sem resolução, ex.: RIO NEGRO/SC)
+                      // tem selo + link. A linha fundida pelo fallback de espaço
+                      // (#1355) tem `revisao.variantes` com ufDivergente=false:
+                      // mostra o link de revisão com todas as grafias, sem selo.
+                      const revisarClientes = temLinkDeRevisao({
+                        revisar: c.revisar,
+                        revisao: c.revisao,
+                        ufDivergente: c.ufDivergente,
+                        ufDivergentePeriodo: c.ufDivergentePeriodo,
+                      });
+                      const seloRevisar = temSeloRevisar({ revisar: c.revisar });
+                      const rotulo = homonimo
+                        ? `${rotuloBase} (${t("municípios diferentes")})`
+                        : rotuloBase;
                       return (
                         <TableRow
-                          key={`${c.cidade}-${c.uf ?? ""}`}
+                          key={c.chave}
                           data-testid={`cidade-${chave}`}
                           data-cidade={c.cidade}
                           data-uf={c.uf ?? ""}
+                          data-homonimo={homonimo ? "true" : undefined}
+                          data-revisar={c.revisar ? "true" : undefined}
                           tabIndex={0}
                           aria-label={rotulo}
                           onKeyDown={(e) => {
@@ -1061,6 +1092,17 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                 {c.semCidade ? t("Sem cidade") : c.cidade}
                               </span>
                             </Link>
+                            {homonimo ? (
+                              <Badge
+                                variant="info"
+                                className="ml-1 px-2 py-0 align-middle text-[12px] leading-5"
+                                data-testid={`cidade-${chave}-homonimo`}
+                                title={t("Mesmo nome em municípios diferentes")}
+                              >
+                                <Info className="h-3 w-3 shrink-0" aria-hidden />
+                                {t("municípios diferentes")}
+                              </Badge>
+                            ) : null}
                             {/* Marca de cadastro fica INLINE de propósito: a
                                 coluna Cidade precisa ler como um texto só
                                 ("cidade" ou "cidade aviso") para o drill-down
@@ -1108,30 +1150,54 @@ export function PainelIndicadores({ dados }: { dados: DadosIndicadores }) {
                                 </Link>
                               </span>
                             ) : null}
-                            {c.revisar ? (
-                              <span className="text-[12px] font-medium text-warning-fg">
-                                {" "}
-                                <Warning
-                                  className="mr-1 inline-block h-3 w-3 align-text-bottom"
-                                  aria-hidden
-                                />
-                                {t("revisar grafia da cidade")}
-                                {" · "}
+                            {revisarClientes ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px]">
+                                {seloRevisar ? (
+                                  <>
+                                    <Badge
+                                      variant="warning"
+                                      className="px-2 py-0 text-[12px] leading-5"
+                                      data-testid={`cidade-${chave}-revisar`}
+                                      title={t(
+                                        "Nome da cidade não reconhecido no IBGE; revise o cadastro dos clientes",
+                                      )}
+                                    >
+                                      {t("revisar")}
+                                    </Badge>
+                                    <span className="sr-only">
+                                      {`: ${t("grafia da cidade não reconhecida no IBGE")}`}
+                                    </span>
+                                  </>
+                                ) : null}
                                 <Link
-                                  href={`/app/contacts?cidade=${encodeURIComponent(c.cidade)}`}
-                                  className="underline underline-offset-2"
+                                  href={hrefDeRevisaoDaCidade(c)}
+                                  aria-label={`${t("Revisar clientes de")} ${c.cidade}${c.uf ? `/${c.uf}` : ""}`}
+                                  className="inline-flex min-h-6 items-center rounded-sm px-1 font-medium text-warning-fg underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-hidden"
+                                  data-testid={`cidade-${chave}-revisar-link`}
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {t("revisar clientes")}
                                 </Link>
-                              </span>
+                              </div>
                             ) : null}
                           </TableCell>
                           <TableCell
                             data-testid={`cidade-${chave}-uf`}
                             className="min-w-0 text-right whitespace-nowrap text-muted-foreground max-sm:col-span-1 max-sm:px-1 max-sm:text-[12px] sm:text-left"
                           >
-                            {c.semCidade ? t("sem UF") : (c.uf ?? t("sem UF"))}
+                            {c.semCidade || !c.uf ? (
+                              <span className="text-[12px] text-muted-foreground">
+                                {t("sem UF")}
+                              </span>
+                            ) : (
+                              <Badge
+                                variant="neutral"
+                                className="px-2 py-0 text-[12px] leading-5 font-semibold text-text"
+                                data-testid={`cidade-${chave}-uf-selo`}
+                              >
+                                {c.uf}
+                              </Badge>
+                            )}
                           </TableCell>
                           <TableCell
                             data-testid={`cidade-${chave}-pedidos`}
