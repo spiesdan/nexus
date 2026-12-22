@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
 import {
@@ -90,6 +90,8 @@ async function lerTabela(
       __testid: (await row.getAttribute("data-testid")) ?? "",
       __cidade: (await row.getAttribute("data-cidade")) ?? "",
       __uf: (await row.getAttribute("data-uf")) ?? "",
+      __homonimo: (await row.getAttribute("data-homonimo")) ?? "",
+      __revisar: (await row.getAttribute("data-revisar")) ?? "",
     };
     cabecalhos.forEach((chave, j) => {
       linha[chave] = celulas[j] ?? "";
@@ -122,6 +124,17 @@ function acharExata(linhas: Linha[], cidade: string, uf?: string | null): Linha 
     `linha exata de ${cidade}${uf ? `/${uf}` : ""} não apareceu: ${JSON.stringify(linhas)}`,
   ).toBeTruthy();
   return achada!;
+}
+
+/**
+ * Linha da tabela pela identidade estável (`data-testid` derivado da chave),
+ * não pelo `innerText` da célula Cidade: desde o selo `revisar` essa célula
+ * carrega badge e link, e o texto vem com quebras de linha que não servem de
+ * filtro para `hasText`.
+ */
+function linhaDaTabela(widget: Locator, linha: Linha): Locator {
+  expect(linha.__testid, "linha sem data-testid de identidade").toBeTruthy();
+  return widget.locator(`tbody tr[data-testid=${JSON.stringify(linha.__testid)}]`);
 }
 
 function acharChave(linhas: Linha[], chave: string): Linha {
@@ -257,6 +270,9 @@ test.describe("pedidos por cidade", () => {
     }
     achar(linhas, "Sem cidade", null);
 
+    for (const linha of linhas.filter((l) => !/^total$/i.test((l.cidade ?? "").trim()))) {
+      expect((linha.uf ?? "").trim(), `UF visível em ${linha.cidade}`).not.toBe("");
+    }
     const corpo = linhas.filter((l) => !/^total$/i.test((l.cidade ?? "").trim()));
     const rodape = linhas.find((l) => /^total$/i.test((l.cidade ?? "").trim()));
     expect(rodape, "linha de Total do rodapé ausente").toBeTruthy();
@@ -416,9 +432,10 @@ test.describe("pedidos por cidade", () => {
     await expect(resumoDaOrdem).toContainText(/Pedidos/i);
 
     const posicoes = alvos.map((a) => linhas.findIndex((l) => casa(l, a.cidade, a.uf)));
-    expect(posicoes.every((p) => p >= 0), "as quatro cidades semeadas precisam estar visíveis").toBe(
-      true,
-    );
+    expect(
+      posicoes.every((p) => p >= 0),
+      "as quatro cidades semeadas precisam estar visíveis",
+    ).toBe(true);
     // 3 pedidos > 2 pedidos > empate de 1 pedido, que o valor desempata.
     expect(posicoes[0], "muitos pedidos primeiro").toBeLessThan(posicoes[1]!);
     expect(posicoes[1], "depois os de dois pedidos").toBeLessThan(posicoes[2]!);
@@ -475,7 +492,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: "Sem cidade", uf: null },
     ]);
     const linhaA = achar(linhas, a.cidade, "SC");
-    await widget.getByRole("row").filter({ hasText: linhaA.cidade }).click();
+    await linhaDaTabela(widget, linhaA).click();
     await expect(page).toHaveURL(new RegExp(`cidade=${encodeURIComponent(a.cidade)}`), {
       timeout: 15_000,
     });
@@ -490,7 +507,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: "Sem cidade", uf: null },
     ]);
     const semCidade = achar(linhas2, "Sem cidade", null);
-    await widget2.getByRole("row").filter({ hasText: semCidade.cidade }).click();
+    await linhaDaTabela(widget2, semCidade).click();
     await expect(page.getByText("Sem cidade", { exact: false }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -511,7 +528,7 @@ test.describe("pedidos por cidade", () => {
     await abrirIndicadores(page);
     const { linhas, widget } = await tabela(page, [{ cidade: cidade.cidade, uf: "SC" }]);
     const linha = achar(linhas, cidade.cidade, "SC");
-    const row = widget.getByRole("row").filter({ hasText: linha.cidade });
+    const row = linhaDaTabela(widget, linha);
     await expect(row).toHaveAccessibleName(new RegExp(cidade.cidade));
 
     await row.focus();
@@ -525,7 +542,7 @@ test.describe("pedidos por cidade", () => {
       { cidade: cidade.cidade, uf: "SC" },
     ]);
     const linha2 = achar(linhas2, cidade.cidade, "SC");
-    const row2 = widget2.getByRole("row").filter({ hasText: linha2.cidade });
+    const row2 = linhaDaTabela(widget2, linha2);
     await row2.focus();
     await page.keyboard.press("Space");
     await expect(page).toHaveURL(new RegExp(`cidade=${encodeURIComponent(cidade.cidade)}`), {
@@ -545,9 +562,18 @@ test.describe("pedidos por cidade", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await abrirIndicadores(page);
     const { widget } = await tabela(page);
-    for (const nome of ["Cidade", "Pedidos", "Recebido"]) {
-      await expect(widget.getByRole("columnheader", { name: new RegExp(nome, "i") })).toBeVisible();
+    for (const nome of ["Cidade", "UF", "Pedidos", "Recebido"]) {
+      await expect(
+        widget.getByRole("columnheader", { name: new RegExp(`^${nome}$`, "i") }),
+      ).toBeVisible();
     }
+    const linhaMobile = widget.locator("tbody tr").filter({ hasText: `Mobile ${carimbo}` });
+    const celulaUf = linhaMobile.locator('[data-testid$="-uf"]');
+    await expect(celulaUf, "UF da linha visível no 390").toBeVisible();
+    await expect(celulaUf).toHaveText("SC");
+    const caixaUf = await celulaUf.boundingBox();
+    expect(caixaUf, "caixa da UF no 390").toBeTruthy();
+    expect((caixaUf?.x ?? 0) + (caixaUf?.width ?? 0)).toBeLessThanOrEqual(390);
     const hoje = widget.getByRole("tab", { name: "Hoje", exact: true });
     await expect(hoje, "o período não pode sumir no 390").toBeVisible();
     await hoje.click();
@@ -591,7 +617,7 @@ test.describe("pedidos por cidade", () => {
     expect((linhaSem.recebido ?? "").trim()).toBe("—");
   });
 
-  test("UF: Irati/SC e Irati/PR são duas linhas do IBGE, sem somar e sem marca de divergência", async ({
+  test("UF: Irati/SC e Irati/PR são duas linhas do IBGE, com UF visível e municípios diferentes", async ({
     page,
   }) => {
     const carimbo = Date.now();
@@ -622,13 +648,64 @@ test.describe("pedidos por cidade", () => {
 
     expect(linhaSc.__uf).toBe("SC");
     expect(linhaPr.__uf).toBe("PR");
+    expect(linhaSc.uf).toBe("SC");
+    expect(linhaPr.uf).toBe("PR");
     // Cada linha recebeu só os seus pedidos; a linha de SC não somou a de PR.
     expect(pedidosDaChave(linhas, chaveSc) - antesSc).toBe(sc.pedidos.length);
     expect(pedidosDaChave(linhas, chavePr) - antesPr).toBe(pr.pedidos.length);
-    // Homônimo é cadastro legítimo: duas linhas, nenhuma pedindo correção.
+    // Homônimo é cadastro legítimo: duas linhas, cada uma com sua UF e a
+    // indicação de que são municípios diferentes, sem selo de revisão.
     for (const linha of [linhaSc, linhaPr]) {
-      expect(JSON.stringify(linha)).not.toContain("UF divergente");
-      expect(JSON.stringify(linha)).not.toContain("revisar grafia");
+      expect(linha.__homonimo, "homônimo legítimo").toBe("true");
+      expect(linha.cidade).toContain("municípios diferentes");
+      expect(linha.__revisar).toBe("");
+      expect(linha.cidade).not.toContain("UF divergente");
+      expect(linha.cidade).not.toContain("revisar");
+    }
+  });
+
+  test("UF: Palmeira/PR e Palmeira/SC são duas linhas de homônimos, com UF visível e municípios diferentes", async ({
+    page,
+  }) => {
+    const carimbo = Date.now();
+    // Palmeira existe no PR (4117701) e em SC (4212056): homônimos reais.
+    const chaveSc = "ibge-4212056";
+    const chavePr = "ibge-4117701";
+    await loginComoAdmin(page, lerCreds());
+    const produtoId = await semearProdutoDoCenario(page, carimbo);
+    await abrirIndicadores(page);
+    const antes = (await tabelaPorChaves(page, [chaveSc, chavePr])).linhas;
+    const antesSc = pedidosDaChave(antes, chaveSc);
+    const antesPr = pedidosDaChave(antes, chavePr);
+
+    const sc = await semearCidade(page, produtoId, {
+      cidade: "Palmeira",
+      uf: "SC",
+      valores: [10000],
+    });
+    const pr = await semearCidade(page, produtoId, {
+      cidade: "Palmeira",
+      uf: "PR",
+      valores: [20000, 30000],
+    });
+
+    await abrirIndicadores(page);
+    const { linhas } = await tabelaPorChaves(page, [chaveSc, chavePr]);
+    const linhaSc = acharChave(linhas, chaveSc);
+    const linhaPr = acharChave(linhas, chavePr);
+
+    expect(linhaSc.__uf).toBe("SC");
+    expect(linhaPr.__uf).toBe("PR");
+    expect(linhaSc.uf).toBe("SC");
+    expect(linhaPr.uf).toBe("PR");
+    expect(pedidosDaChave(linhas, chaveSc) - antesSc).toBe(sc.pedidos.length);
+    expect(pedidosDaChave(linhas, chavePr) - antesPr).toBe(pr.pedidos.length);
+    for (const linha of [linhaSc, linhaPr]) {
+      expect(linha.__homonimo, "homônimo legítimo").toBe("true");
+      expect(linha.cidade).toContain("municípios diferentes");
+      expect(linha.__revisar).toBe("");
+      expect(linha.cidade).not.toContain("UF divergente");
+      expect(linha.cidade).not.toContain("revisar");
     }
   });
 
@@ -700,7 +777,7 @@ test.describe("pedidos por cidade", () => {
     await expect(page.getByText("Cliente Imbituva PR", { exact: true })).toHaveCount(0);
   });
 
-  test("nome desconhecido: pede revisão de grafia, não de UF", async ({ page }) => {
+  test("nome desconhecido: selo revisar e link aos contatos, não de UF", async ({ page }) => {
     const carimbo = Date.now();
     const cidade = `Irati QA ${carimbo}`;
     await loginComoAdmin(page, lerCreds());
@@ -717,13 +794,57 @@ test.describe("pedidos por cidade", () => {
     });
 
     await abrirIndicadores(page);
-    const { linhas } = await tabelaPorCidade(page, cidade, "SC");
+    const { linhas, widget } = await tabelaPorCidade(page, cidade, "SC");
     const linha = acharExata(linhas, cidade, "SC");
-    // Nome inventado não resolve no IBGE: o aviso é de GRAFIA, e a linha não
-    // entra na conta de UF errada (não há UF resolvida para divergir).
-    expect(linha.cidade).toContain("revisar grafia da cidade");
+    // Nome inventado não resolve no IBGE: recebe o selo `revisar` e o link
+    // para os contatos da linha, e não entra na conta de UF errada.
+    expect(linha.__revisar).toBe("true");
+    expect(linha.__homonimo).toBe("");
+    expect(linha.uf).toBe("SC");
+    expect(linha.cidade).toContain("revisar");
+    expect(linha.cidade).toContain("revisar clientes");
     expect(linha.cidade).not.toContain("UF divergente");
+    const link = widget.getByTestId(`${linha.__testid}-revisar-link`);
+    await expect(link, "link de revisão da linha").toBeVisible();
+    const href = new URL((await link.getAttribute("href"))!, "http://localhost");
+    expect(href.pathname).toBe("/app/contacts");
+    expect(href.searchParams.getAll("cidade")).toEqual([cidade]);
+    expect(href.searchParams.get("uf")).toBe("SC");
     expect((numero(linha.pedidos ?? "") ?? 0) - pedidosAntes).toBe(semeado.pedidos.length);
+  });
+
+  test("revisar: RIO NEGRO/SC mostra selo revisar, UF visível e abre contatos filtrados", async ({
+    page,
+  }) => {
+    const carimbo = Date.now();
+    await loginComoAdmin(page, lerCreds());
+    const produtoId = await semearProdutoDoCenario(page, carimbo);
+    await semearCidade(page, produtoId, { cidade: "RIO NEGRO", uf: "SC", valores: [10000] });
+
+    await abrirIndicadores(page);
+    const { linhas, widget } = await tabelaPorCidade(page, "RIO NEGRO", "SC");
+    const linha = acharExata(linhas, "RIO NEGRO", "SC");
+    expect(linha.__revisar).toBe("true");
+    expect(linha.__homonimo).toBe("");
+    expect(linha.uf).toBe("SC");
+    expect(linha.cidade).toContain("revisar");
+    expect(linha.cidade).not.toContain("UF divergente");
+
+    const link = widget.getByTestId(`${linha.__testid}-revisar-link`);
+    await expect(link).toBeVisible();
+    const href = new URL((await link.getAttribute("href"))!, "http://localhost");
+    expect(href.pathname).toBe("/app/contacts");
+    expect(href.searchParams.getAll("cidade")).toEqual(["RIO NEGRO"]);
+    expect(href.searchParams.get("uf")).toBe("SC");
+
+    await link.click();
+    await expect(page).toHaveURL(/\/app\/contacts\?/, { timeout: 20_000 });
+    const url = new URL(page.url());
+    expect(url.searchParams.getAll("cidade")).toEqual(["RIO NEGRO"]);
+    expect(url.searchParams.get("uf")).toBe("SC");
+    await expect(page.getByText("Cliente RIO NEGRO SC", { exact: true }).first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   test("cidade de UF única: Rio Azul/PR aparece uma vez, soma e não pede revisão", async ({
@@ -760,8 +881,11 @@ test.describe("pedidos por cidade", () => {
     expect(pedidosDaChave(linhas, chave) - antesPedidos).toBe(
       primeiro.pedidos.length + segundo.pedidos.length,
     );
+    expect(linha.uf).toBe("PR");
+    expect(linha.__homonimo).toBe("");
+    expect(linha.__revisar).toBe("");
     expect(linha.cidade).not.toContain("UF divergente");
-    expect(linha.cidade).not.toContain("revisar grafia");
+    expect(linha.cidade).not.toContain("revisar");
   });
 
   test("linha comum: clicar Irati/PR abre os pedidos dela, filtrado pela UF", async ({ page }) => {
