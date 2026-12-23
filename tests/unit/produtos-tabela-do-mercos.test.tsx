@@ -1,21 +1,16 @@
 /**
- * A TABELA DE PRODUTOS É A DO MERCOS.
+ * A TABELA DE PRODUTOS FICOU SIMPLES: Produto · Código do produto · Preço ·
+ * Estoque · Situação · Ações.
  *
- * A tela deixou de ser cartões e virou a grade de lá: uma linha por produto,
- * com Fotos · Código · Nome · IPI · Unidade · Comissão · Preço de Tabela.
+ * O que este arquivo cerca:
  *
- * O que este arquivo cerca — e que é fácil quebrar sem ninguém notar:
- *
- *  1. As SETE colunas aparecem com o nome do Mercos.
- *  2. Campo vazio vira `---`, e não `0`/`0,00 %`: "sem IPI informado" não é
- *     "isento", e a diferença é fiscal.
- *  3. Percentual preenchido sai como `70,00 %`.
- *  4. O rodapé diz "Resultados 1 - 2 de 2" sempre — é ele que responde
- *     "quantos produtos existem" sem somar páginas.
- *  5. O olho da primeira coluna ativa/inativa, e o nome abre a ficha.
+ *  1. As colunas essenciais aparecem, sem IPI/Unidade/Comissão/Fotos soltas.
+ *  2. Situação usa texto (Ativo/Inativo) e o menu Ações substitui olho/estrela/+.
+ *  3. O rodapé diz "Resultados 1 - 2 de 2" sempre que há produtos.
+ *  4. O nome abre a ficha em Sheet, sem salto para o fim da página.
  */
 import * as React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
@@ -109,36 +104,34 @@ describe("a grade de produtos", () => {
     comissao_pct: 70,
   });
 
-  it("tem as sete colunas do Mercos, mais o olho e o +", () => {
+  it("tem as colunas essenciais, sem IPI, Unidade, Comissão, Fotos nem o olho/+", () => {
     montar([agua, alcool]);
     const tabela = screen.getByTestId("lista-produtos");
     for (const coluna of [
-      "Fotos",
-      "Código",
-      "Nome",
-      "IPI",
-      "Unidade",
-      "Comissão",
-      "Preço de Tabela",
+      "Produto",
+      "Código do produto",
+      "Preço",
+      "Estoque",
+      "Situação",
+      "Ações",
     ]) {
       expect(within(tabela).getByRole("columnheader", { name: coluna })).toBeInTheDocument();
     }
+    for (const antiga of ["Fotos", "IPI", "Unidade", "Comissão", "Nome"]) {
+      expect(within(tabela).queryByRole("columnheader", { name: antiga })).toBeNull();
+    }
   });
 
-  it("campo vazio é `---`, não zero — e percentual preenchido é `70,00 %`", () => {
-    montar([agua, alcool]);
+  it("o preço é o de tabela e a situação é texto (Ativo/Inativo)", () => {
+    montar([agua, { ...alcool, ativo: false }]);
     const linhaDaAgua = screen.getByTestId("produto-2");
-    expect(within(linhaDaAgua).getAllByText("---")).toHaveLength(2); // IPI e comissão
-    expect(within(linhaDaAgua).getByText("GL")).toBeInTheDocument();
+    expect(within(linhaDaAgua).getByText("R$ 16,00")).toBeInTheDocument();
+    expect(within(linhaDaAgua).getByText("Ativo")).toBeInTheDocument();
+    expect(within(linhaDaAgua).getByText("0 em estoque")).toBeInTheDocument();
 
     const linhaDoAlcool = screen.getByTestId("produto-7");
-    expect(within(linhaDoAlcool).getByText("5,00 %")).toBeInTheDocument();
-    expect(within(linhaDoAlcool).getByText("70,00 %")).toBeInTheDocument();
-  });
-
-  it("o preço é o de tabela, em reais", () => {
-    montar([agua]);
-    expect(within(screen.getByTestId("produto-2")).getByText("R$ 16,00")).toBeInTheDocument();
+    expect(within(linhaDoAlcool).getByText("Inativo")).toBeInTheDocument();
+    expect(within(linhaDoAlcool).getByText("R$ 8,90")).toBeInTheDocument();
   });
 
   it("o rodapé mostra o total do catálogo, não o da página", () => {
@@ -146,10 +139,26 @@ describe("a grade de produtos", () => {
     expect(screen.getByTestId("resultados")).toHaveTextContent("Resultados 1 - 2 de 1141");
   });
 
-  it("o nome abre a ficha e o olho ativa/inativa", () => {
+  it("o nome abre a ficha em Sheet e o menu Ações tem texto; nada de olho/estrela soltos", () => {
     montar([agua]);
     expect(screen.getByTestId("editar-2")).toHaveTextContent("AGUA SANITARIA BILL 5 L");
-    expect(screen.getByTestId("alternar-2")).toHaveAttribute("aria-label", "Inativar");
-    expect(screen.getByTestId("destaque-2")).toBeInTheDocument();
+    expect(screen.getByTestId("acoes-2")).toHaveTextContent("Ações");
+    expect(screen.queryByTestId("alternar-2")).toBeNull();
+    expect(screen.queryByTestId("destaque-2")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("editar-2"));
+    expect(screen.getByTestId("form-editar-produto")).toBeInTheDocument();
+    expect(screen.getByText("Editar produto")).toBeInTheDocument();
+    expect(screen.getByTestId("editar-codigo")).toHaveTextContent("2");
+  });
+
+  it("mostra um cartão acessível no celular com as mesmas informações e ações", () => {
+    montar([agua]);
+    const cartao = screen.getByTestId("cartao-produto-2");
+    expect(within(cartao).getByText("AGUA SANITARIA BILL 5 L")).toBeInTheDocument();
+    expect(within(cartao).getByText("R$ 16,00")).toBeInTheDocument();
+    expect(within(cartao).getByText("Código do produto")).toBeInTheDocument();
+    expect(within(cartao).getByText("Ativo")).toBeInTheDocument();
+    expect(within(cartao).getByTestId("acoes-cartao-2")).toHaveTextContent("Ações");
   });
 });

@@ -3,34 +3,63 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast";
-
-import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { EmptyFilterResults } from "@/components/empty";
 import {
-  FilterActions,
-  FilterBar,
-  FilterPrimary,
-  FilterSearch,
-} from "@/components/filters/FilterBar";
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  CircleOff,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Package,
+  Search,
+  Star,
+  Tag,
+} from "lucide-react";
+
+import { nexusToast as toast } from "@/components/nexus-ui/feedback/nexus-toast";
+import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { FilterActions, FilterBar, FilterPrimary, FilterSearch, FilterSelect } from "@/components/filters/FilterBar";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
-import { useConfirmar } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
-import { Boxes, Eye, EyeOff, ImageUp, Plus, Star, Table2 } from "lucide-react";
-import { useT } from "@/hooks/i18n/useT";
-import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { StatusPill } from "@/components/ui/status-pill";
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  TableCaption,
 } from "@/components/ui/table";
+import { useT } from "@/hooks/i18n/useT";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
+import { ApiError } from "@/lib/api/types";
 import { apiClient } from "@/lib/api/client";
 import type { CandidatoDeNcm } from "@/lib/catalogo/sugerir-ncm";
 import { janelaDePaginas, totalDePaginas, urlDoCatalogo } from "@/lib/catalogo/paginacao";
+import { eanValido, normalizarEan } from "@/lib/catalogo/ean";
 import { comoMoeda } from "@/lib/format/moeda";
 import type { Categoria, TabelaDePreco } from "@/lib/schemas/precos";
 import {
@@ -42,7 +71,6 @@ import {
   type OrigemDoNcm,
   type Produto,
 } from "@/lib/schemas/produtos";
-
 import {
   CATIVSN_NA_TELA,
   conflitoCativsn90,
@@ -51,30 +79,21 @@ import {
 } from "@/app/app/notas/_components/rtc-referencia";
 
 import {
+  camposComErro,
   FichaDoProduto,
   RASCUNHO_VAZIO,
   listaDeTexto,
   textoDeLista,
+  type CampoDoProduto,
+  type ErrosDoProduto,
   type PadraoRtcEmpresa,
   type Rascunho,
   type StatusRtcProduto,
 } from "./_ficha";
 import { FotosDoProduto, type Foto } from "./_fotos";
 
-/**
- * Array vazio ESTÁVEL, para o produto que não tem foto.
- *
- * `fotosPorProduto[p.id] ?? []` cria um array NOVO a cada render — e o
- * `FotosDoProduto` tem `useEffect(..., [fotosIniciais])`, que compara
- * IDENTIDADE. O efeito então dispara a cada render do pai e chama `setFotos`,
- * o que renderiza o filho de novo.
- *
- * Medido nesta instalação: 641 produtos, e a imensa maioria sem foto. Abrir a
- * edição de um produto re-renderiza o pai, e os 641 filhos faziam o ciclo
- * inteiro de novo. Uma constante resolve sem tocar no filho: é a mesma
- * referência sempre, e o efeito não tem o queComparar.
- */
 const FOTOS_NENHUMA: Foto[] = [];
+const VAZIO: Rascunho = RASCUNHO_VAZIO;
 
 interface Textos {
   titulo: string;
@@ -91,62 +110,175 @@ interface ResumoDaImportacao {
   colunas_ignoradas: string[];
 }
 
-/** O formulário e o formulário vazio vivem em `_ficha.tsx` — um só, para os dois lados. */
-const VAZIO: Rascunho = RASCUNHO_VAZIO;
+/** O mapa do que a API devolve em `details` para o campo da ficha. */
+const CAMPO_DO_ERRO_SERVIDOR: Record<string, CampoDoProduto> = {
+  nome: "nome",
+  ean: "ean",
+  categoria: "categoria",
+  unidade: "unidade",
+  marca: "marca",
+  preco_cents: "preco",
+  custo_cents: "custo",
+  quantidade: "quantidade",
+  multiplo: "multiplo",
+  preco_promocional_cents: "precoPromocional",
+  promocao_ate: "promocaoAte",
+  ncm: "ncm",
+  ipi_pct: "ipi",
+  comissao_pct: "comissao",
+  observacoes: "observacoes",
+  moeda: "moeda",
+  peso_bruto_kg: "pesoBruto",
+  largura_cm: "largura",
+  altura_cm: "altura",
+  comprimento_cm: "comprimento",
+  caixa_peso_bruto_kg: "caixaPeso",
+  caixa_largura_cm: "caixaLargura",
+  caixa_altura_cm: "caixaAltura",
+  caixa_comprimento_cm: "caixaComprimento",
+  cst_ibscbs: "rtcCst",
+  cclass_trib: "rtcCclassTrib",
+  cativsn: "rtcCativsn",
+  p_red_ibs: "rtcPRedIbs",
+  p_red_cbs: "rtcPRedCbs",
+};
 
-/**
- * O NCM que a busca devolveu, ou `null`.
- *
- * Só serve enquanto o campo continua VAZIO: se a pessoa digitar antes da
- * resposta chegar, o valor dela ganha (a busca nunca sobrescreve o que já
- * está escrito) — a guarda está em `rascunhoRef`/`rascunhoEdicaoRef`.
- */
-async function buscarSugestaoDeNcm(nome: string): Promise<CandidatoDeNcm | null> {
-  try {
-    const corpo = await apiClient.get<{ data: { sugestao: CandidatoDeNcm | null } | null }>(
-      `/api/v1/products/ncm-sugestao?nome=${encodeURIComponent(nome)}`,
-    );
-    return corpo?.data?.sugestao ?? null;
-  } catch {
-    // Sem tabela IBPT importada, sem rede, sem permissão: a tela não muda.
-    return null;
-  }
+function eanTemFormatoDeDigitos(texto: string): boolean {
+  return /^[\d\s.-]+$/.test(texto.trim());
 }
 
-export function doRascunho(
+/** Valida e normaliza o EAN no cliente (o servidor repete a mesma régua). */
+export function validarEan(
+  texto: string,
+  t: (s: string) => string,
+): { valor: string | null; erro?: string } {
+  const bruto = texto.trim();
+  if (bruto === "") return { valor: null };
+  if (!eanTemFormatoDeDigitos(bruto)) {
+    return { valor: null, erro: t("Código de barras inválido. Use 8, 12, 13 ou 14 números.") };
+  }
+  const digitos = normalizarEan(bruto);
+  if (![8, 12, 13, 14].includes(digitos.length)) {
+    return { valor: null, erro: t("Código de barras inválido. Use 8, 12, 13 ou 14 números.") };
+  }
+  if (!eanValido(digitos)) {
+    return { valor: null, erro: t("Código de barras inválido. Confira os números digitados.") };
+  }
+  return { valor: digitos };
+}
+
+/**
+ * Valida o rascunho campo a campo. Devolve `erros` por chave e, só quando não
+ * há nenhum, o corpo da API — sem `codigo` (gerado no POST e imutável no PATCH).
+ */
+export function validarRascunho(
   r: Rascunho,
   t: (s: string) => string,
   origemDoNcm: OrigemDoNcm | null,
   padraoRtc?: PadraoRtcEmpresa | null,
-): Record<string, unknown> | { erro: string } {
-  const preco_cents = precoParaCentavos(r.preco);
-  if (preco_cents === null) return { erro: t("Preço inválido. Escreva assim: 5.499,00") };
-  const custo_cents = r.custo.trim() === "" ? null : precoParaCentavos(r.custo);
-  if (r.custo.trim() !== "" && custo_cents === null) return { erro: t("Custo inválido.") };
+): { erros: ErrosDoProduto; corpo?: Record<string, unknown> } {
+  const erros: ErrosDoProduto = {};
+
+  const nome = r.nome.trim();
+  if (nome === "") erros.nome = t("Informe o nome do produto.");
+  else if (nome.length < 2) erros.nome = t("O nome do produto precisa de ao menos 2 letras.");
+
+  const ean = validarEan(r.ean, t);
+  if (ean.erro) erros.ean = ean.erro;
+
+  let preco_cents: number | null = null;
+  if (r.preco.trim() === "") {
+    erros.preco = t("Informe o preço de venda.");
+  } else {
+    preco_cents = precoParaCentavos(r.preco);
+    if (preco_cents === null) erros.preco = t("Preço inválido. Escreva assim: 5.499,00.");
+  }
+
+  const custoVazio = r.custo.trim() === "";
+  const custo_cents = custoVazio ? null : precoParaCentavos(r.custo);
+  if (!custoVazio && custo_cents === null) {
+    erros.custo = t("Custo inválido. Escreva assim: 4.100,00.");
+  }
+
+  const unidade = r.unidade.trim();
+  if (unidade.length > 10) {
+    erros.unidade = t("Unidade de medida: use no máximo 10 caracteres.");
+  }
+
+  const quantidadeTexto = r.quantidade.trim();
+  const quantidade = Number(quantidadeTexto);
+  if (!/^\d+$/.test(quantidadeTexto) || !Number.isInteger(quantidade) || quantidade < 0) {
+    erros.quantidade = t("Estoque deve ser um número inteiro maior ou igual a zero.");
+  }
+
+  const multiploTexto = r.multiplo.trim();
+  const multiplo = Number(multiploTexto);
+  if (!/^\d+$/.test(multiploTexto) || !Number.isInteger(multiplo) || multiplo < 1) {
+    erros.multiplo = t("Use 1 ou mais.");
+  }
+
+  let promo: Record<string, unknown> = { preco_promocional_cents: null, promocao_ate: null };
+  if (r.emPromocao) {
+    if (r.precoPromocional.trim() === "") {
+      erros.precoPromocional = t("Informe o preço promocional.");
+    } else {
+      const promoCents = precoParaCentavos(r.precoPromocional);
+      if (promoCents === null) erros.precoPromocional = t("Preço promocional inválido.");
+      else {
+        promo = {
+          preco_promocional_cents: promoCents,
+          promocao_ate: r.promocaoAte.trim() === "" ? null : r.promocaoAte.trim(),
+        };
+      }
+    }
+    const validade = r.promocaoAte.trim();
+    if (validade !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(validade)) {
+      erros.promocaoAte = t("Validade da promoção usa AAAA-MM-DD.");
+    }
+  }
 
   const ncm = r.ncm.replace(/\D/g, "");
-  if (ncm !== "" && !/^\d{8}$/.test(ncm)) return { erro: t("NCM tem 8 dígitos (só números).") };
+  if (r.ncm.trim() !== "" && !/^\d{8}$/.test(ncm)) {
+    erros.ncm = t("NCM tem 8 dígitos (só números).");
+  }
 
-  // RTC/IBS-CBS do item (S3-A): vazio = null = herda o padrão da empresa.
+  const ipiTexto = r.ipi.trim();
+  let ipi_pct: number | null = null;
+  if (ipiTexto !== "") {
+    ipi_pct = pctParaNumero(ipiTexto);
+    if (ipi_pct === null || ipi_pct < 0 || ipi_pct > 100) {
+      erros.ipi = t("IPI inválido: use um número de 0 a 100.");
+    }
+  }
+
+  const comissaoTexto = r.comissao.trim();
+  let comissao_pct: number | null = null;
+  if (comissaoTexto !== "") {
+    comissao_pct = pctParaNumero(comissaoTexto);
+    if (comissao_pct === null || comissao_pct < 0 || comissao_pct > 100) {
+      erros.comissao = t("Comissão inválida: use um número de 0 a 100.");
+    }
+  }
+
   const rtcCst = r.rtcCst.trim();
   if (rtcCst !== "" && !/^\d{3}$/.test(rtcCst)) {
-    return { erro: t("CST do IBS/CBS tem 3 dígitos.") };
+    erros.rtcCst = t("CST do IBS/CBS tem 3 dígitos.");
   }
   const rtcCclass = r.rtcCclassTrib.trim();
   if (rtcCclass !== "" && !/^\d{6}$/.test(rtcCclass)) {
-    return { erro: t("cClassTrib do IBS/CBS tem 6 dígitos.") };
+    erros.rtcCclassTrib = t("cClassTrib do IBS/CBS tem 6 dígitos.");
   }
   if (rtcCst !== "" && rtcCclass !== "" && rtcCclass.slice(0, 3) !== rtcCst) {
-    return {
-      erro: t("O cClassTrib precisa começar com o CST (ex.: CST 200 e cClassTrib 200035)."),
-    };
+    erros.rtcCclassTrib = t(
+      "O cClassTrib precisa começar com o CST (ex.: CST 200 e cClassTrib 200035).",
+    );
   }
   const rtcCativsn = r.rtcCativsn.trim();
   if (
     rtcCativsn !== "" &&
     !CATIVSN_NA_TELA.includes(rtcCativsn as (typeof CATIVSN_NA_TELA)[number])
   ) {
-    return { erro: t("cAtivSN inválido: use 01 a 04 (mercadoria) ou 90 (não tributável).") };
+    erros.rtcCativsn = t("cAtivSN inválido: use 01 a 04 (mercadoria) ou 90 (não tributável).");
   }
   const cclassEfetivo = rtcCclass !== "" ? rtcCclass : (padraoRtc?.cclassTrib ?? "");
   if (
@@ -154,107 +286,68 @@ export function doRascunho(
     cclassEfetivo !== "" &&
     conflitoCativsn90(rtcCativsn, cclassEfetivo)
   ) {
-    return { erro: t(MENSAGEM_CATIVSN_90) };
+    erros.rtcCativsn = t(MENSAGEM_CATIVSN_90);
   }
-  const percentualRtc = (texto: string, rotulo: string): number | null => {
+
+  const pRed = (campo: "rtcPRedIbs" | "rtcPRedCbs", texto: string, rotulo: string): number | null => {
     const limpo = texto.trim();
     if (limpo === "") return null;
     const n = pctParaNumero(limpo);
     if (n === null || n < 0 || n > 99.99) {
-      throw new Error(t(`${rotulo} deve ficar entre 0 e 99,99%.`));
+      erros[campo] = t(`${rotulo} deve ficar entre 0 e 99,99%.`);
+      return null;
     }
     return n;
   };
-  let pRedIbs: number | null = null;
-  let pRedCbs: number | null = null;
-  try {
-    pRedIbs = percentualRtc(r.rtcPRedIbs, t("Redução do IBS"));
-    pRedCbs = percentualRtc(r.rtcPRedCbs, t("Redução da CBS"));
-  } catch (e) {
-    return { erro: e instanceof Error ? e.message : t("Número inválido.") };
-  }
-
-  // 0275 — percentuais e dimensões. Vazio é `null` (não informado), e não 0:
-  // "isento de IPI" e "ninguém preencheu" são coisas diferentes na nota.
-  // Texto que não é número é ERRO, não null silencioso — a pessoa digitou algo.
-  const percentual = (texto: string, rotulo: string): number | null => {
-    const limpo = texto.trim();
-    if (limpo === "") return null;
-    const n = pctParaNumero(limpo);
-    if (n === null || n < 0 || n > 100) {
-      throw new Error(t(`${rotulo} inválido: use um número de 0 a 100.`));
-    }
-    return n;
-  };
+  const pRedIbs = pRed("rtcPRedIbs", r.rtcPRedIbs, t("Redução do IBS"));
+  const pRedCbs = pRed("rtcPRedCbs", r.rtcPRedCbs, t("Redução da CBS"));
 
   const pesos: Record<string, number | null> = {};
-  let ipi_pct: number | null = null;
-  let comissao_pct: number | null = null;
-  try {
-    ipi_pct = percentual(r.ipi, t("IPI"));
-    comissao_pct = percentual(r.comissao, t("Comissão"));
-    const dimensoes: Array<[string, string, string]> = [
-      ["peso_bruto_kg", r.pesoBruto, t("Peso bruto")],
-      ["largura_cm", r.largura, t("Largura")],
-      ["altura_cm", r.altura, t("Altura")],
-      ["comprimento_cm", r.comprimento, t("Comprimento")],
-      ["caixa_peso_bruto_kg", r.caixaPeso, t("Peso da caixa")],
-      ["caixa_largura_cm", r.caixaLargura, t("Largura da caixa")],
-      ["caixa_altura_cm", r.caixaAltura, t("Altura da caixa")],
-      ["caixa_comprimento_cm", r.caixaComprimento, t("Comprimento da caixa")],
-    ];
-    for (const [campo, texto, rotulo] of dimensoes) {
-      if (texto.trim() === "") {
-        pesos[campo] = null;
-        continue;
-      }
-      const n = numeroDecimal(texto);
-      if (n === null || n < 0) throw new Error(t(`${rotulo} inválido.`));
-      pesos[campo] = n;
+  const dimensoes: Array<[CampoDoProduto, string, string, string]> = [
+    ["pesoBruto", "peso_bruto_kg", r.pesoBruto, t("Peso bruto")],
+    ["largura", "largura_cm", r.largura, t("Largura")],
+    ["altura", "altura_cm", r.altura, t("Altura")],
+    ["comprimento", "comprimento_cm", r.comprimento, t("Comprimento")],
+    ["caixaPeso", "caixa_peso_bruto_kg", r.caixaPeso, t("Peso da caixa")],
+    ["caixaLargura", "caixa_largura_cm", r.caixaLargura, t("Largura da caixa")],
+    ["caixaAltura", "caixa_altura_cm", r.caixaAltura, t("Altura da caixa")],
+    ["caixaComprimento", "caixa_comprimento_cm", r.caixaComprimento, t("Comprimento da caixa")],
+  ];
+  for (const [campo, chave, texto, rotulo] of dimensoes) {
+    if (texto.trim() === "") {
+      pesos[chave] = null;
+      continue;
     }
-  } catch (e) {
-    return { erro: e instanceof Error ? e.message : t("Número inválido.") };
+    const n = numeroDecimal(texto);
+    if (n === null || n < 0) {
+      erros[campo] = t(`${rotulo} inválido.`);
+    } else {
+      pesos[chave] = n;
+    }
   }
 
-  // Cores e tamanhos: lista curta e aberta. Sem nada, `null` (produto simples).
   const cores = listaDeTexto(r.cores);
   const tamanhos = listaDeTexto(r.tamanhos);
   const variacoes = cores.length > 0 || tamanhos.length > 0 ? { cores, tamanhos } : null;
 
-  const multiplo = Math.trunc(Number(r.multiplo) || 1);
-  if (multiplo < 1) return { erro: t("Venda em múltiplos de: mínimo 1.") };
-
-  let promo: Record<string, unknown> = {};
-  if (r.emPromocao) {
-    const promoCents = precoParaCentavos(r.precoPromocional);
-    if (promoCents === null) return { erro: t("Preço promocional inválido.") };
-    if (r.promocaoAte.trim() !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(r.promocaoAte.trim())) {
-      return { erro: t("Validade da promoção usa AAAA-MM-DD.") };
-    }
-    promo = {
-      preco_promocional_cents: promoCents,
-      ...(r.promocaoAte.trim() ? { promocao_ate: r.promocaoAte.trim() } : { promocao_ate: null }),
-    };
-  } else {
-    promo = { preco_promocional_cents: null, promocao_ate: null };
+  if (camposComErro(erros).length > 0) {
+    return { erros };
   }
 
-  return {
-    codigo: r.codigo.trim(),
-    nome: r.nome.trim(),
+  const corpo: Record<string, unknown> = {
+    ean: ean.valor,
+    nome,
     ...(r.marca.trim() ? { marca: r.marca.trim() } : {}),
     ...(r.categoria.trim() ? { categoria: r.categoria.trim() } : {}),
     moeda: r.moeda || "BRL",
     preco_cents,
     custo_cents,
     controla_estoque: r.controla_estoque,
-    quantidade: Number(r.quantidade) || 0,
+    quantidade,
     destaque: r.destaque,
     ...promo,
-    // 0256: a origem do NCM viaja junto (sugerido x manual). Sem NCM não há
-    // origem a dizer — a coluna fica NULL, como numa linha anterior à 0256.
     ...(ncm !== "" ? { ncm, ncm_origem: origemDoNcm } : {}),
-    ...(r.unidade.trim() ? { unidade: r.unidade.trim().toUpperCase().slice(0, 10) } : {}),
+    ...(unidade !== "" ? { unidade: unidade.toUpperCase() } : {}),
     ipi_pct,
     comissao_pct,
     multiplo,
@@ -267,94 +360,323 @@ export function doRascunho(
     p_red_ibs: pRedIbs,
     p_red_cbs: pRedCbs,
   };
+
+  return { erros, corpo };
 }
 
-/** "70,00 %" — ou "---", como o Mercos mostra quando não há valor. */
-function comoPorcentagem(n: number | null): string {
-  if (n == null) return "---";
-  return `${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+/** Compatibilidade com o contrato antigo: corpo ou `{ erro }` com o primeiro erro. */
+export function doRascunho(
+  r: Rascunho,
+  t: (s: string) => string,
+  origemDoNcm: OrigemDoNcm | null,
+  padraoRtc?: PadraoRtcEmpresa | null,
+): Record<string, unknown> | { erro: string } {
+  const resultado = validarRascunho(r, t, origemDoNcm, padraoRtc);
+  if (resultado.corpo) return resultado.corpo;
+  const primeiro = camposComErro(resultado.erros)[0];
+  return { erro: primeiro ? (resultado.erros[primeiro.campo] ?? t("Revise os campos.")) : t("Revise os campos.") };
 }
 
-/**
- * O "+" da coluna "Preço de Tabela" (no Mercos: "Adicionar preço").
- *
- * ⚠️ A rota de itens é PUT que TROCA o conjunto inteiro. Mandar só o produto
- * novo apagaria todos os outros da tabela — por isso lemos a tabela antes e
- * reenviamos a lista completa. É a diferença entre "adicionar" e "substituir
- * tudo por um item".
- */
-function AdicionarATabela({ produto, tabelas }: { produto: Produto; tabelas: TabelaDePreco[] }) {
+function rascunhoDeProduto(p: Produto): Rascunho {
+  const promoAtiva =
+    p.preco_promocional_cents != null &&
+    (!p.promocao_ate || new Date().toISOString().slice(0, 10) <= p.promocao_ate);
+  return {
+    ean: p.ean ?? "",
+    nome: p.nome,
+    marca: p.marca ?? "",
+    categoria: p.categoria ?? "",
+    moeda: p.moeda || "BRL",
+    preco: (p.preco_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
+    custo:
+      p.custo_cents == null
+        ? ""
+        : (p.custo_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
+    quantidade: String(p.quantidade),
+    controla_estoque: p.controla_estoque,
+    ncm: p.ncm ?? "",
+    unidade: p.unidade ?? "",
+    multiplo: String(p.multiplo ?? 1),
+    ipi: numeroParaTexto(p.ipi_pct),
+    comissao: numeroParaTexto(p.comissao_pct),
+    observacoes: p.observacoes ?? "",
+    pesoBruto: numeroParaTexto(p.peso_bruto_kg),
+    largura: numeroParaTexto(p.largura_cm),
+    altura: numeroParaTexto(p.altura_cm),
+    comprimento: numeroParaTexto(p.comprimento_cm),
+    caixaPeso: numeroParaTexto(p.caixa_peso_bruto_kg),
+    caixaLargura: numeroParaTexto(p.caixa_largura_cm),
+    caixaAltura: numeroParaTexto(p.caixa_altura_cm),
+    caixaComprimento: numeroParaTexto(p.caixa_comprimento_cm),
+    cores: textoDeLista(p.variacoes?.cores),
+    tamanhos: textoDeLista(p.variacoes?.tamanhos),
+    destaque: p.destaque,
+    emPromocao: promoAtiva,
+    precoPromocional:
+      p.preco_promocional_cents == null
+        ? ""
+        : (p.preco_promocional_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
+    promocaoAte: p.promocao_ate ?? "",
+    rtcCst: p.cst_ibscbs ?? "",
+    rtcCclassTrib: p.cclass_trib ?? "",
+    rtcCativsn: p.cativsn ?? "",
+    rtcPRedIbs: numeroParaTexto(p.p_red_ibs ?? null),
+    rtcPRedCbs: numeroParaTexto(p.p_red_cbs ?? null),
+  };
+}
+
+function rascunhosIguais(a: Rascunho, b: Rascunho): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+async function buscarSugestaoDeNcm(nome: string): Promise<CandidatoDeNcm | null> {
+  try {
+    const corpo = await apiClient.get<{ data: { sugestao: CandidatoDeNcm | null } | null }>(
+      `/api/v1/products/ncm-sugestao?nome=${encodeURIComponent(nome)}`,
+    );
+    return corpo?.data?.sugestao ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function extrairBrutos(detalhes: unknown): Record<string, string> {
+  const saida: Record<string, string> = {};
+  if (!detalhes || typeof detalhes !== "object") return saida;
+  const raiz = detalhes as Record<string, unknown>;
+  const campoErros =
+    raiz.fieldErrors && typeof raiz.fieldErrors === "object"
+      ? (raiz.fieldErrors as Record<string, unknown>)
+      : raiz;
+  for (const [chave, valor] of Object.entries(campoErros)) {
+    if (Array.isArray(valor) && valor.length > 0) saida[chave] = String(valor[0]);
+    else if (typeof valor === "string" && valor.trim() !== "") saida[chave] = valor;
+  }
+  return saida;
+}
+
+/** Traduz 409/422 da API em erro de campo; o resto vira aviso persistente. */
+function errosDeApi(
+  erro: unknown,
+  t: (s: string) => string,
+): { campos: ErrosDoProduto; geral: string | null } {
+  const campos: ErrosDoProduto = {};
+  if (!(erro instanceof ApiError)) {
+    return { campos, geral: t("Não foi possível salvar o produto. Tente de novo.") };
+  }
+  const brutos = extrairBrutos(erro.details);
+  for (const [chave, mensagem] of Object.entries(brutos)) {
+    if (chave === "ean") {
+      const duplicado =
+        erro.status === 409 ||
+        /existe|já existe|ja existe/i.test(`${mensagem} ${erro.message ?? ""}`);
+      campos.ean = duplicado
+        ? t("Já existe um produto com este código de barras.")
+        : t("Código de barras inválido. Confira os números digitados.");
+      continue;
+    }
+    const campo = CAMPO_DO_ERRO_SERVIDOR[chave];
+    if (campo) {
+      campos[campo] = mensagem;
+    }
+  }
+  if (
+    Object.keys(campos).length === 0 &&
+    erro.status === 409 &&
+    /ean/i.test(`${erro.details ? JSON.stringify(erro.details) : ""} ${erro.message ?? ""}`)
+  ) {
+    campos.ean = t("Já existe um produto com este código de barras.");
+  }
+  return {
+    campos,
+    geral:
+      Object.keys(campos).length > 0
+        ? null
+        : t("Não foi possível salvar o produto. Tente de novo."),
+  };
+}
+
+function AcoesDoProduto({
+  produto,
+  tabelas,
+  onEditar,
+  onAlternarAtivo,
+  onAlternarDestaque,
+  onAdicionarATabela,
+  testId,
+}: {
+  produto: Produto;
+  tabelas: TabelaDePreco[];
+  onEditar: (p: Produto) => void;
+  onAlternarAtivo: (p: Produto) => void | Promise<void>;
+  onAlternarDestaque: (p: Produto) => void | Promise<void>;
+  onAdicionarATabela: (p: Produto, tabela: TabelaDePreco) => void | Promise<void>;
+  testId: string;
+}) {
   const t = useT();
-  const [aberto, setAberto] = React.useState(false);
-  const [salvando, setSalvando] = React.useState<string | null>(null);
+  const [salvandoTabela, setSalvandoTabela] = React.useState<string | null>(null);
+  const [portal, setPortal] = React.useState<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    // Menu portal dentro do <main> da casca: mantém o conteúdo dentro de um
+    // landmark para leitores de tela/axe (não muda o posicionamento do popper).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPortal(document.querySelector("main"));
+  }, []);
 
   async function adicionar(tabela: TabelaDePreco) {
-    setSalvando(tabela.id);
+    setSalvandoTabela(tabela.id);
     try {
-      const atual = await apiClient.get<{
-        data: { itens?: Array<{ product_id: string; preco_cents: number | null }> };
-      }>(`/api/v1/price-tables/${tabela.id}`);
-      const itens = atual?.data?.itens ?? [];
-      if (itens.some((i) => i.product_id === produto.id)) {
-        toast.success(t(`Já está em ${tabela.nome}`));
-        setAberto(false);
-        return;
-      }
-      await apiClient.put(`/api/v1/price-tables/${tabela.id}/items`, {
-        itens: [
-          ...itens.map((i) => ({ product_id: i.product_id, preco_cents: i.preco_cents })),
-          // `null` = usa o desconto padrão da tabela (ver `lib/schemas/precos.ts`).
-          { product_id: produto.id, preco_cents: null },
-        ],
-      });
-      toast.success(t(`Adicionado em ${tabela.nome}`));
-      setAberto(false);
-    } catch (e) {
-      showApiError(e);
+      await onAdicionarATabela(produto, tabela);
     } finally {
-      setSalvando(null);
+      setSalvandoTabela(null);
     }
   }
 
-  if (tabelas.length === 0) {
-    return (
-      <span
-        className="text-xs text-muted-foreground"
-        title={t("Nenhuma tabela de preço cadastrada")}
-      >
-        +
-      </span>
-    );
-  }
-
   return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label={t("Adicionar a uma tabela de preço")}
-        aria-expanded={aberto}
-        data-testid={`add-tabela-${produto.codigo}`}
-        onClick={() => setAberto((v) => !v)}
-        className="inline-flex h-7 w-7 items-center justify-center rounded-md border text-muted-foreground hover:text-foreground"
-      >
-        <Plus className="h-4 w-4" />
-      </button>
-      {aberto ? (
-        <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg border bg-popover p-1 shadow-md">
-          <p className="px-2 py-1 text-xs text-muted-foreground">{t("Adicionar em")}</p>
-          {tabelas.map((tabela) => (
-            <button
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid={testId}
+          aria-label={t(`Ações de ${produto.nome}`)}
+        >
+          <MoreHorizontal aria-hidden="true" />
+          {t("Ações")}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64" container={portal}>
+        <DropdownMenuItem
+          data-testid={`acao-editar-${produto.codigo}`}
+          className="min-h-11 lg:min-h-6"
+          onSelect={() => onEditar(produto)}
+        >
+          {t("Editar produto")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`acao-ativo-${produto.codigo}`}
+          className="min-h-11 lg:min-h-6"
+          onSelect={() => void onAlternarAtivo(produto)}
+        >
+          {t(produto.ativo ? "Inativar produto" : "Reativar produto")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`acao-destaque-${produto.codigo}`}
+          className="min-h-11 lg:min-h-6"
+          onSelect={() => void onAlternarDestaque(produto)}
+        >
+          {t(produto.destaque ? "Remover destaque" : "Destacar")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t("Adicionar à tabela de preço")}</DropdownMenuLabel>
+        {tabelas.length === 0 ? (
+          <>
+            <DropdownMenuItem disabled className="min-h-11 lg:min-h-6">
+              {t("Nenhuma tabela de preço cadastrada")}
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className="min-h-11 lg:min-h-6">
+              <Link href="/app/products?config=tabelas">{t("Criar em Categorias e tabelas")}</Link>
+            </DropdownMenuItem>
+          </>
+        ) : (
+          tabelas.map((tabela) => (
+            <DropdownMenuItem
               key={tabela.id}
-              type="button"
-              disabled={salvando !== null}
-              onClick={() => void adicionar(tabela)}
-              className="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+              disabled={salvandoTabela !== null}
+              className="min-h-11 lg:min-h-6"
+              onSelect={() => void adicionar(tabela)}
             >
-              {salvando === tabela.id ? t("Salvando…") : tabela.nome}
-            </button>
-          ))}
-        </div>
+              {salvandoTabela === tabela.id ? t("Salvando…") : tabela.nome}
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function SelosDoProduto({
+  produto,
+  emPromocao,
+  statusRtc,
+}: {
+  produto: Produto;
+  emPromocao: boolean;
+  statusRtc: StatusRtcProduto | null;
+}) {
+  const t = useT();
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {emPromocao ? (
+        <StatusPill tone="warning" icon={<Tag className="h-3 w-3" aria-hidden="true" />}>
+          {t("Promoção")}
+        </StatusPill>
       ) : null}
+      {produto.destaque ? (
+        <StatusPill tone="info" icon={<Star className="h-3 w-3" aria-hidden="true" />}>
+          {t("Destaque")}
+        </StatusPill>
+      ) : null}
+      {statusRtc && !statusRtc.completo ? (
+        <span
+          data-testid={`rtc-pendente-${produto.codigo}`}
+          title={statusRtc.pendencias.map((x) => x.motivo).join(" ")}
+        >
+          <StatusPill tone="warning" icon={<AlertTriangle className="h-3 w-3" aria-hidden="true" />}>
+            {t("RTC pendente")}
+          </StatusPill>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function SituacaoDoProduto({ ativo }: { ativo: boolean }) {
+  const t = useT();
+  return (
+    <StatusPill
+      tone={ativo ? "success" : "neutral"}
+      icon={
+        ativo ? (
+          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+        ) : (
+          <CircleOff className="h-3 w-3" aria-hidden="true" />
+        )
+      }
+    >
+      {t(ativo ? "Ativo" : "Inativo")}
+    </StatusPill>
+  );
+}
+
+function textoDeEstoque(p: Produto, t: (s: string) => string): string {
+  return p.controla_estoque ? `${p.quantidade} ${t("em estoque")}` : t("sem controle de estoque");
+}
+
+function ErroPersistente({
+  mensagem,
+  onRetry,
+  salvando,
+  testId,
+}: {
+  mensagem: string;
+  onRetry: () => void;
+  salvando: boolean;
+  testId: string;
+}) {
+  const t = useT();
+  return (
+    <div
+      role="alert"
+      data-testid={testId}
+      className="space-y-2 rounded-lg border border-error/30 bg-error-bg p-3 text-sm text-error-fg"
+    >
+      <p className="font-medium">{mensagem}</p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry} loading={salvando}>
+        {t("Tentar de novo")}
+      </Button>
     </div>
   );
 }
@@ -364,17 +686,7 @@ export function ProdutosClient({
   fotosIniciais = {},
   podeEditar,
   textos,
-  /**
-   * Embutido nas abas do catálogo: pula o contêiner e o cabeçalho próprios,
-   * que a concha das abas já provê. Default mantém o comportamento atual —
-   * nenhuma tela existente muda.
-   */
   esconderCabecalho,
-  /**
-   * Termo que veio na URL (`/app/products?busca=`), o caminho de quem clicou
-   * num produto na busca global (§17): o campo já nasce com o que a pessoa
-   * digitou, em vez de pedir para digitar de novo na lista inteira.
-   */
   buscaInicial,
   semFotoInicial,
   categoriaInicial,
@@ -386,55 +698,40 @@ export function ProdutosClient({
   porPagina,
   categorias = [],
   tabelas = [],
+  semFotoTotal,
+  catalogoVazio,
 }: {
   inicial: Produto[];
-  /**
-   * Fotos prontas, montadas pelo servidor e chegam no HTML inicial. Sem isto a
-   * coluna aparecia vazia e preenchia depois — ver o bloco `fotosPorProduto`.
-   */
   fotosIniciais?: Record<string, Foto[]>;
   podeEditar: boolean;
   textos: Textos;
   esconderCabecalho?: boolean;
   buscaInicial?: string;
-  /** Aba ativa vinda da URL (`?sem_foto=1`): filtra no SERVIDOR, não na página. */
   semFotoInicial?: boolean;
-  /** Categoria escolhida na barra (`?categoria=`), do SERVIDOR. */
   categoriaInicial?: string;
-  /** Situação (`?status=ativos|inativos`), do SERVIDOR. Default: todos. */
   statusInicial?: "todos" | "ativos" | "inativos";
-  /** Aba Promoções (`?promo=1`), do SERVIDOR. */
   promoInicial?: boolean;
-  /** Aba Destaques (`?destaque=1`), do SERVIDOR. */
   destaqueInicial?: boolean;
-  /**
-   * Total EXATO do servidor (tamanho da lista de ids, com busca e aba
-   * aplicados). Nunca amostra — é o que permite afirmar "não há" com a
-   * busca vazia.
-   */
   total: number;
-  /** Página que o servidor entregou (1-based). */
   pagina: number;
-  /** Itens por página — 50, para o navegador não receber o catálogo inteiro. */
   porPagina: number;
-  /** As categorias da loja — a coluna "Categoria" da ficha é uma lista, não texto. */
   categorias?: Categoria[];
-  /** As tabelas de preço — o "+" da linha adiciona o produto a uma delas. */
   tabelas?: TabelaDePreco[];
+  /** Quantos produtos do recorte estão sem imagem (rótulo "Sem foto (N)"). */
+  semFotoTotal?: number;
+  /** A consulta sem filtros confirmou zero produtos na organização. */
+  catalogoVazio?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
-  const confirmar = useConfirmar();
   const [busca, setBusca] = React.useState(buscaInicial ?? "");
 
-  /** Os filtros que vivem na URL, num lugar só: toda navegação os preserva. */
   const filtrosDaUrl = {
     busca: buscaInicial,
     categoria: categoriaInicial,
     status: statusInicial,
   };
 
-  /** Qual das quatro abas está acesa — a URL é a única fonte. */
   const aba: "todos" | "promocoes" | "destaques" | "sem_fotos" = semFotoInicial
     ? "sem_fotos"
     : promoInicial
@@ -443,11 +740,6 @@ export function ProdutosClient({
         ? "destaques"
         : "todos";
 
-  // A busca da TELA vira busca do SERVIDOR (?busca=): a página entrega 50 por
-  // vez e o filtro local nunca alcançaria o resto do catálogo (medido: "saco
-  // de lixo" mora nas posições 904–958 de 1141). Nova busca recomeça da
-  // página 1, preservando a aba. O hook com debounce já existe para isso — o
-  // estado reflete na hora, a ida ao servidor espera a pessoa parar de digitar.
   const levarBuscaAoServidor = useDebouncedCallback((termo: string) => {
     const atual = termo.trim();
     if (atual === (buscaInicial ?? "").trim()) return;
@@ -459,21 +751,10 @@ export function ProdutosClient({
     levarBuscaAoServidor(valor);
   }
 
-  // Troca de página preserva o termo JÁ confirmado na URL (buscaInicial), não
-  // o que está meio digitado no campo — senão um clique no meio da digitação
-  // congela o rascunho como busca. E preserva os filtros todos.
   function irParaPagina(p: number) {
     router.replace(urlDoCatalogo({ ...filtrosDaUrl, pagina: p }));
   }
 
-  /**
-   * As QUATRO abas do Mercos são navegação, não estado local.
-   *
-   * Antes, "Promoções" e "Destaques" filtravam a fatia de 50 já baixada — a
-   * mesma mentira que a busca contava antes de virar servidor: dizia "nenhuma
-   * promoção" com o catálogo cheio delas. Agora cada aba escreve o filtro na
-   * URL, e quem filtra é o banco.
-   */
   function aoMudarAba(valor: string) {
     const comum = {
       busca: buscaInicial,
@@ -495,26 +776,52 @@ export function ProdutosClient({
     router.replace(urlDoCatalogo({ ...comum, pagina: 1 }));
   }
 
-  /** Troca de categoria/situação: mesmo caminho, do servidor. */
   function aoMudarFiltro(campo: "categoria" | "status", valor: string) {
     router.replace(
       urlDoCatalogo({
         busca: buscaInicial,
         categoria: campo === "categoria" ? valor : categoriaInicial,
-        status: campo === "status" ? (valor as "todos" | "ativos" | "inativos") : statusInicial,
+        status:
+          campo === "status"
+            ? ((valor === "" ? "todos" : valor) as "todos" | "ativos" | "inativos")
+            : statusInicial,
         promo: promoInicial,
         destaque: destaqueInicial,
         pagina: 1,
       }),
     );
   }
+
+  function limparFiltros() {
+    setBusca("");
+    router.replace(urlDoCatalogo({}));
+  }
+
+  // ── Sheets de cadastro/edição ─────────────────────────────────────────────
   const [criando, setCriando] = React.useState(false);
   const [rascunho, setRascunho] = React.useState<Rascunho>(VAZIO);
+  const [baseCriar, setBaseCriar] = React.useState<Rascunho>(VAZIO);
+  const [errosCriar, setErrosCriar] = React.useState<ErrosDoProduto>({});
+  const [erroServidorCriar, setErroServidorCriar] = React.useState<string | null>(null);
+  const [versaoCriar, setVersaoCriar] = React.useState(0);
   const [salvando, setSalvando] = React.useState(false);
+  const criarTituloRef = React.useRef<HTMLHeadingElement>(null);
+  const gatilhoCriarRef = React.useRef<HTMLElement | null>(null);
+
   const [editando, setEditando] = React.useState<Produto | null>(null);
   const [rascunhoEdicao, setRascunhoEdicao] = React.useState<Rascunho>(VAZIO);
+  const [baseEdicao, setBaseEdicao] = React.useState<Rascunho>(VAZIO);
+  const [errosEdicao, setErrosEdicao] = React.useState<ErrosDoProduto>({});
+  const [erroServidorEditar, setErroServidorEditar] = React.useState<string | null>(null);
+  const [versaoEditar, setVersaoEditar] = React.useState(0);
   const [salvandoEdicao, setSalvandoEdicao] = React.useState(false);
+  const editarTituloRef = React.useRef<HTMLHeadingElement>(null);
+  const gatilhoEditarRef = React.useRef<HTMLElement | null>(null);
+
+  const [dialogoDescarte, setDialogoDescarte] = React.useState<"criar" | "editar" | null>(null);
+  const [excluindoDialogo, setExcluindoDialogo] = React.useState(false);
   const [excluindo, setExcluindo] = React.useState(false);
+
   const [importando, setImportando] = React.useState(false);
   const [resumo, setResumo] = React.useState<ResumoDaImportacao | null>(null);
   const [completandoNcm, setCompletandoNcm] = React.useState(false);
@@ -544,6 +851,7 @@ export function ProdutosClient({
   }, []);
 
   React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega a prontidão RTC uma vez ao abrir a tela
     void carregarRtc();
   }, [carregarRtc]);
 
@@ -556,15 +864,11 @@ export function ProdutosClient({
   }
 
   const [resumoNcm, setResumoNcm] = React.useState<{
-    /** Quantos a REGRA sozinha fechou. */
     aplicados: number;
-    /** Quantos a regra e a IA fecharam juntas (concordância). */
     aplicadosComIa: number;
     para_revisar: { id: string; nome: string; motivo: string }[];
-    /** O passe de IA batou no teto por chamada e sobrou item cinzento. */
     continuar: boolean;
     iaChamadas: number;
-    /** Qual chave o passe de IA usou — ou `null` se ele nem rodou. */
     iaOrigem: {
       origem: "credencial_da_organizacao" | "chave_da_instalacao";
       rotulo: string | null;
@@ -572,10 +876,6 @@ export function ProdutosClient({
     } | null;
   } | null>(null);
 
-  /**
-   * Completa o NCM em lote (0267): auto-aplica o casamento certo, devolve o
-   * resto para revisar na edição (que já mostra sugestão por produto).
-   */
   async function completarNcm(): Promise<void> {
     setCompletandoNcm(true);
     setResumoNcm(null);
@@ -622,7 +922,6 @@ export function ProdutosClient({
     rascunhoEdicaoRef.current = rascunhoEdicao;
   }, [rascunho, rascunhoEdicao]);
 
-  /** Deixa o campo vazio um tempinho, e a busca só escreve se ele SEGUE vazio. */
   const sugerirNcmNoCriar = useDebouncedCallback((nome: string) => {
     void buscarSugestaoDeNcm(nome).then((candidato) => {
       const atual = rascunhoRef.current;
@@ -644,13 +943,12 @@ export function ProdutosClient({
   }, 500);
 
   function nomeNoCriar(nome: string) {
-    setRascunho({ ...rascunho, nome });
+    setRascunho((atual) => ({ ...atual, nome }));
     if (rascunho.ncm.trim() === "" && nome.trim().length >= 3) sugerirNcmNoCriar(nome.trim());
   }
 
-  /** Digitou NCM à mão → é `manual`; apagou → volta a poder ser sugerido. */
   function ncmNoCriar(ncm: string) {
-    setRascunho({ ...rascunho, ncm });
+    setRascunho((atual) => ({ ...atual, ncm }));
     const vazio = ncm.trim() === "";
     setSugestaoCriar(null);
     setOrigemNcmCriar(vazio ? null : "manual");
@@ -658,21 +956,22 @@ export function ProdutosClient({
   }
 
   function nomeNaEdicao(nome: string) {
-    setRascunhoEdicao({ ...rascunhoEdicao, nome });
-    if (rascunhoEdicao.ncm.trim() === "" && nome.trim().length >= 3)
+    setRascunhoEdicao((atual) => ({ ...atual, nome }));
+    if (rascunhoEdicao.ncm.trim() === "" && nome.trim().length >= 3) {
       sugerirNcmNaEdicao(nome.trim());
+    }
   }
 
   function ncmNaEdicao(ncm: string) {
-    setRascunhoEdicao({ ...rascunhoEdicao, ncm });
+    setRascunhoEdicao((atual) => ({ ...atual, ncm }));
     const vazio = ncm.trim() === "";
     setSugestaoEditar(null);
     setOrigemNcmEditar(vazio ? (editando?.ncm_origem ?? null) : "manual");
-    if (vazio && rascunhoEdicao.nome.trim().length >= 3)
+    if (vazio && rascunhoEdicao.nome.trim().length >= 3) {
       sugerirNcmNaEdicao(rascunhoEdicao.nome.trim());
+    }
   }
 
-  /** O badge só fica de pé enquanto o valor da busca é o que está no campo. */
   function badgeDeNcm(
     sugestao: CandidatoDeNcm | null,
     valor: string,
@@ -680,192 +979,195 @@ export function ProdutosClient({
   ): React.ReactNode {
     if (!sugestao || valor.trim() !== sugestao.ncm) return null;
     return (
-      <span
-        className="mt-1 flex items-start gap-1 text-[12px] leading-4 text-muted-foreground"
-        data-testid={teste}
-      >
-        <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-accent-ink">
-          {t("Sugerido")}
-        </span>
-        <span className="min-w-0 break-words">{sugestao.descricao ?? sugestao.ncm}</span>
+      <span data-testid={teste} className="inline-flex flex-wrap items-center gap-1">
+        <span>{t("NCM sugerido — confira")}</span>
+        {sugestao.descricao ? (
+          <span className="font-normal text-muted-foreground">· {sugestao.descricao}</span>
+        ) : null}
       </span>
     );
   }
 
   const hoje = new Date().toISOString().slice(0, 10);
-  // O filtro de verdade — busca, categoria, situação, promoção, destaque — roda
-  // no SERVIDOR (page.tsx). Aqui resta o eco do campo de busca enquanto o
-  // debounce não dispara: a lista responde na hora ao que está sendo digitado,
-  // sem afirmar ausência (quem responde "não existe" é o servidor, quando o
-  // termo chega lá).
   const filtrados = React.useMemo(() => {
     const q = busca.trim().toLowerCase();
     if (q === "") return inicial;
     return inicial.filter((p) =>
-      [p.nome, p.codigo, p.marca ?? "", p.categoria ?? ""].join(" ").toLowerCase().includes(q),
+      [p.nome, p.codigo, p.ean ?? "", p.marca ?? "", p.categoria ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
     );
   }, [inicial, busca]);
 
-  // As fotos JÁ CHEGAM no HTML inicial, montadas pelo servidor
-  // (`fotosDosProdutos`, em `page.tsx`). Aqui não há mais nenhuma requisição.
-  //
-  // Antes este bloco buscava o lote num efeito, DEPOIS da página desenhada: a
-  // lista aparecia inteira sem foto e as imagens preenchiam segundos depois —
-  // o piscar que o dono descreveu ("aparece os produtos sem foto e depois de
-  // alguns segundos carrega as imagens"). Buscar no servidor não custou uma
-  // requisição a mais: a página já ia ao banco pelos produtos.
   const [fotosPorProduto, setFotosPorProduto] =
     React.useState<Record<string, Foto[]>>(fotosIniciais);
 
-  // Só quem EDITA precisa recarregar: enviar ou apagar foto. Buscar e apagar
-  // devolvem o registro novo ao componente, que manda de volta para o mapa
-  // inteiro — assim a linha atualiza na hora sem esperar a próxima navegação.
   const recarregarFotos = React.useCallback(async (productId: string) => {
     try {
       const r = await apiClient.get<{ data: Foto[] }>(`/api/v1/products/${productId}/images`);
       setFotosPorProduto((atual) => ({ ...atual, [productId]: r.data ?? [] }));
     } catch {
-      // Sem a nova lista, a foto continua como está. Não é motivo para
-      // apagar o que já aparece na tela.
+      // Mantém a foto atual.
     }
   }, []);
 
-  async function salvar(opcoes?: { eCadastrarOutro?: boolean }) {
-    const corpo = doRascunho(rascunho, t, origemNcmCriar, padraoRtc);
-    if ("erro" in corpo) {
-      toast.error(corpo.erro as string);
+  function abrirCriar() {
+    const ativo = document.activeElement;
+    gatilhoCriarRef.current =
+      ativo instanceof HTMLElement && ativo !== document.body ? ativo : null;
+    setRascunho(VAZIO);
+    setBaseCriar(VAZIO);
+    setErrosCriar({});
+    setErroServidorCriar(null);
+    setSugestaoCriar(null);
+    setOrigemNcmCriar(null);
+    setVersaoCriar((v) => v + 1);
+    setCriando(true);
+  }
+
+  function fecharAgora(qual: "criar" | "editar") {
+    const codigoEditando = editando?.codigo;
+    const gatilho =
+      qual === "criar"
+        ? (gatilhoCriarRef.current ??
+          document.querySelector<HTMLElement>('[data-testid="novo-produto"]'))
+        : (gatilhoEditarRef.current ??
+          (codigoEditando
+            ? document.querySelector<HTMLElement>(
+                `[data-testid="editar-${codigoEditando}"], [data-testid="editar-cartao-${codigoEditando}"]`,
+              )
+            : null));
+    if (qual === "criar") {
+      setCriando(false);
+      setRascunho(VAZIO);
+      setBaseCriar(VAZIO);
+      setErrosCriar({});
+      setErroServidorCriar(null);
+      setSugestaoCriar(null);
+      setOrigemNcmCriar(null);
+    } else {
+      setEditando(null);
+      setRascunhoEdicao(VAZIO);
+      setBaseEdicao(VAZIO);
+      setErrosEdicao({});
+      setErroServidorEditar(null);
+      setSugestaoEditar(null);
+      setOrigemNcmEditar(null);
+    }
+    // O Radix tenta devolver o foco ao gatilho; fazemos explicitamente para
+    // não cair no body quando a ficha é fechada por cancelar/descartar/salvar.
+    window.setTimeout(() => {
+      const alvo = gatilho?.isConnected ? gatilho : null;
+      alvo?.focus();
+    }, 0);
+  }
+
+  function pedirFechar(qual: "criar" | "editar") {
+    if (qual === "criar" && salvando) return;
+    if (qual === "editar" && salvandoEdicao) return;
+    const sujo =
+      qual === "criar"
+        ? !rascunhosIguais(rascunho, baseCriar)
+        : !rascunhosIguais(rascunhoEdicao, baseEdicao);
+    if (sujo) {
+      setDialogoDescarte(qual);
       return;
     }
+    fecharAgora(qual);
+  }
+
+  async function salvar(opcoes?: { eCadastrarOutro?: boolean }) {
+    const resultado = validarRascunho(rascunho, t, origemNcmCriar, padraoRtc);
+    setErrosCriar(resultado.erros);
+    setErroServidorCriar(null);
+    if (!resultado.corpo) return;
     setSalvando(true);
     try {
-      await apiClient.post("/api/v1/products", corpo);
-      toast.success(t("Produto cadastrado"));
+      const resposta = await apiClient.post<{ data?: { codigo?: string } }>(
+        "/api/v1/products",
+        resultado.corpo,
+      );
+      const codigoGerado = resposta?.data?.codigo;
+      toast.success(
+        codigoGerado
+          ? t(`Produto cadastrado com o código ${codigoGerado}.`)
+          : t("Produto cadastrado"),
+      );
       void carregarRtc();
       if (opcoes?.eCadastrarOutro) {
-        // "Salvar e cadastrar outro" (Mercos): limpa a ficha e mantém o que
-        // costuma se repetir no próximo item — unidade, categoria e marca.
-        setRascunho({
+        const base = {
           ...VAZIO,
           unidade: rascunho.unidade,
           categoria: rascunho.categoria,
           marca: rascunho.marca,
-        });
+        };
+        setRascunho(base);
+        setBaseCriar(base);
+        setErrosCriar({});
+        setErroServidorCriar(null);
         setSugestaoCriar(null);
         setOrigemNcmCriar(null);
+        setVersaoCriar((v) => v + 1);
+        if (criarTituloRef.current) criarTituloRef.current.focus();
       } else {
-        setRascunho(VAZIO);
-        setSugestaoCriar(null);
-        setOrigemNcmCriar(null);
-        setCriando(false);
+        fecharAgora("criar");
       }
       router.refresh();
     } catch (e) {
-      showApiError(e);
+      const { campos, geral } = errosDeApi(e, t);
+      if (Object.keys(campos).length > 0) setErrosCriar(campos);
+      if (geral) setErroServidorCriar(geral);
     } finally {
       setSalvando(false);
     }
   }
 
   function abrirEdicao(p: Produto) {
-    const promoAtiva =
-      p.preco_promocional_cents != null &&
-      (!p.promocao_ate || new Date().toISOString().slice(0, 10) <= p.promocao_ate);
-    setRascunhoEdicao({
-      codigo: p.codigo,
-      nome: p.nome,
-      marca: p.marca ?? "",
-      categoria: p.categoria ?? "",
-      moeda: p.moeda || "BRL",
-      preco: (p.preco_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
-      custo:
-        p.custo_cents == null
-          ? ""
-          : (p.custo_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
-      quantidade: String(p.quantidade),
-      controla_estoque: p.controla_estoque,
-      ncm: p.ncm ?? "",
-      unidade: p.unidade ?? "",
-      multiplo: String(p.multiplo ?? 1),
-      ipi: numeroParaTexto(p.ipi_pct),
-      comissao: numeroParaTexto(p.comissao_pct),
-      observacoes: p.observacoes ?? "",
-      pesoBruto: numeroParaTexto(p.peso_bruto_kg),
-      largura: numeroParaTexto(p.largura_cm),
-      altura: numeroParaTexto(p.altura_cm),
-      comprimento: numeroParaTexto(p.comprimento_cm),
-      caixaPeso: numeroParaTexto(p.caixa_peso_bruto_kg),
-      caixaLargura: numeroParaTexto(p.caixa_largura_cm),
-      caixaAltura: numeroParaTexto(p.caixa_altura_cm),
-      caixaComprimento: numeroParaTexto(p.caixa_comprimento_cm),
-      cores: textoDeLista(p.variacoes?.cores),
-      tamanhos: textoDeLista(p.variacoes?.tamanhos),
-      destaque: p.destaque,
-      emPromocao: promoAtiva,
-      precoPromocional:
-        p.preco_promocional_cents == null
-          ? ""
-          : (p.preco_promocional_cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
-      promocaoAte: p.promocao_ate ?? "",
-      rtcCst: p.cst_ibscbs ?? "",
-      rtcCclassTrib: p.cclass_trib ?? "",
-      rtcCativsn: p.cativsn ?? "",
-      rtcPRedIbs: numeroParaTexto(p.p_red_ibs ?? null),
-      rtcPRedCbs: numeroParaTexto(p.p_red_cbs ?? null),
-    });
-    // A origem do NCM atual viaja na abertura: se a pessoa não mexer no
-    // campo, o PATCH reenvia o mesmo valor em vez de marcar tudo como manual.
+    const ativo = document.activeElement;
+    gatilhoEditarRef.current =
+      ativo instanceof HTMLElement && ativo !== document.body ? ativo : null;
+    const base = rascunhoDeProduto(p);
+    setRascunhoEdicao(base);
+    setBaseEdicao(base);
     setOrigemNcmEditar(p.ncm_origem ?? null);
     setSugestaoEditar(null);
+    setErrosEdicao({});
+    setErroServidorEditar(null);
+    setVersaoEditar((v) => v + 1);
     setEditando(p);
   }
 
   async function salvarEdicao() {
     if (!editando) return;
-    const corpo = doRascunho(rascunhoEdicao, t, origemNcmEditar, padraoRtc);
-    if ("erro" in corpo) {
-      toast.error(corpo.erro as string);
-      return;
-    }
-    // Código é identidade do upsert: não muda na edição.
-    const { codigo: _codigo, ...patch } = corpo as Record<string, unknown>;
-    void _codigo;
+    const resultado = validarRascunho(rascunhoEdicao, t, origemNcmEditar, padraoRtc);
+    setErrosEdicao(resultado.erros);
+    setErroServidorEditar(null);
+    if (!resultado.corpo) return;
     setSalvandoEdicao(true);
     try {
-      await apiClient.patch(`/api/v1/products/${editando.id}`, patch);
-      toast.success(t("Produto atualizado"));
-      setEditando(null);
+      await apiClient.patch(`/api/v1/products/${editando.id}`, resultado.corpo);
+      toast.success(t("Produto atualizado."));
+      fecharAgora("editar");
       void carregarRtc();
       router.refresh();
     } catch (e) {
-      showApiError(e);
+      const { campos, geral } = errosDeApi(e, t);
+      if (Object.keys(campos).length > 0) setErrosEdicao(campos);
+      if (geral) setErroServidorEditar(geral);
     } finally {
       setSalvandoEdicao(false);
     }
   }
 
-  /**
-   * Excluir produto (o Mercos oferece dentro da ficha, não na lista).
-   *
-   * A confirmação é a `useConfirmar` do design system — o produto não abre mais
-   * caixa do navegador. Exclusão de catálogo é irreversível pela tela e o item
-   * pode estar em pedido: se a FK barrar, o erro da rota é mostrado e nada é
-   * apagado.
-   */
   async function excluirProduto() {
     if (!editando) return;
-    const confirmou = await confirmar({
-      title: t("Excluir este produto?"),
-      description: t(`${editando.nome} sai do catálogo. Isso não pode ser desfeito.`),
-      confirmLabel: t("Excluir produto"),
-      cancelLabel: t("Cancelar"),
-      danger: true,
-    });
-    if (!confirmou) return;
     setExcluindo(true);
     try {
       await apiClient.delete(`/api/v1/products/${editando.id}`);
       toast.success(t("Produto excluído"));
-      setEditando(null);
+      setExcluindoDialogo(false);
+      fecharAgora("editar");
       router.refresh();
     } catch (e) {
       showApiError(e);
@@ -882,14 +1184,13 @@ export function ProdutosClient({
       form.append("file", arquivo);
       const res = await fetch("/api/v1/products/import", { method: "POST", body: form });
       const json = (await res.json()) as
-        { data: ResumoDaImportacao } | { error?: { message?: string } };
+        | { data: ResumoDaImportacao }
+        | { error?: { message?: string } };
       if (!res.ok || !("data" in json)) {
         const msg = "error" in json ? json.error?.message : undefined;
         toast.error(msg ?? t("Não consegui ler essa planilha."));
         return;
       }
-      // O resumo fica NA TELA, não num toast que some em 4 segundos: quem
-      // importou 300 produtos precisa ler quais linhas foram recusadas e por quê.
       setResumo(json.data);
       router.refresh();
     } catch {
@@ -903,7 +1204,7 @@ export function ProdutosClient({
   async function alternarAtivo(p: Produto) {
     try {
       await apiClient.patch(`/api/v1/products/${p.id}`, { ativo: !p.ativo });
-      toast.success(t(p.ativo ? "Produto desativado" : "Produto reativado"));
+      toast.success(t(p.ativo ? "Produto inativado." : "Produto reativado."));
       router.refresh();
     } catch (e) {
       showApiError(e);
@@ -913,8 +1214,30 @@ export function ProdutosClient({
   async function alternarDestaque(p: Produto) {
     try {
       await apiClient.patch(`/api/v1/products/${p.id}`, { destaque: !p.destaque });
-      toast.success(t(p.destaque ? "Destaque removido" : "Produto em destaque"));
+      toast.success(t(p.destaque ? "Destaque removido." : "Produto em destaque."));
       router.refresh();
+    } catch (e) {
+      showApiError(e);
+    }
+  }
+
+  async function adicionarATabela(produto: Produto, tabela: TabelaDePreco) {
+    try {
+      const atual = await apiClient.get<{
+        data: { itens?: Array<{ product_id: string; preco_cents: number | null }> };
+      }>(`/api/v1/price-tables/${tabela.id}`);
+      const itens = atual?.data?.itens ?? [];
+      if (itens.some((i) => i.product_id === produto.id)) {
+        toast.success(t(`Já está em ${tabela.nome}`));
+        return;
+      }
+      await apiClient.put(`/api/v1/price-tables/${tabela.id}/items`, {
+        itens: [
+          ...itens.map((i) => ({ product_id: i.product_id, preco_cents: i.preco_cents })),
+          { product_id: produto.id, preco_cents: null },
+        ],
+      });
+      toast.success(t(`Adicionado em ${tabela.nome}`));
     } catch (e) {
       showApiError(e);
     }
@@ -924,9 +1247,20 @@ export function ProdutosClient({
     <NexusPageHeader title={textos.titulo} subtitle={textos.subtitulo} />
   );
 
+  const filtrosAtivos =
+    busca.trim() !== "" ||
+    (categoriaInicial ?? "").trim() !== "" ||
+    (statusInicial !== undefined && statusInicial !== "todos") ||
+    Boolean(promoInicial) ||
+    Boolean(destaqueInicial);
+  const semFotoSemFiltro = Boolean(semFotoInicial) && !filtrosAtivos;
+  const catalogoVazioReal =
+    catalogoVazio ?? (!filtrosAtivos && !semFotoInicial && total === 0);
+  const listaVazia = filtrados.length === 0;
+
   const corpo = (
     <div className="space-y-4">
-      <input
+      <Input
         ref={arquivoRef}
         type="file"
         accept=".csv,text/csv"
@@ -944,59 +1278,37 @@ export function ProdutosClient({
             label={t("Buscar")}
             value={busca}
             onChange={aoMudarBusca}
-            placeholder={t("Pesquise por código ou nome")}
+            placeholder={t("Buscar por nome, código, marca ou EAN")}
             dataTestId="busca-produto"
           />
-          {/* As duas listas do Mercos. Nativas de propósito: o valor vai para a
-              URL e o `select` nativo já é navegável por teclado sem portal. */}
-          <label className="text-sm" htmlFor="filtro-categoria">
-            <span className="sr-only">{t("Categoria")}</span>
-            <select
-              id="filtro-categoria"
-              data-testid="filtro-categoria"
-              value={categoriaInicial ?? ""}
-              onChange={(e) => aoMudarFiltro("categoria", e.target.value)}
-              className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
-            >
-              <option value="">{t("Todas as categorias")}</option>
-              {categorias.map((c) => (
-                <option key={c.id} value={c.nome}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm" htmlFor="filtro-status">
-            <span className="sr-only">{t("Situação")}</span>
-            <select
-              id="filtro-status"
-              data-testid="filtro-status"
-              value={statusInicial ?? "todos"}
-              onChange={(e) => aoMudarFiltro("status", e.target.value)}
-              className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
-            >
-              <option value="todos">{t("Todos os produtos")}</option>
-              <option value="ativos">{t("Exibir produtos ativos")}</option>
-              <option value="inativos">{t("Exibir produtos inativos")}</option>
-            </select>
-          </label>
+          <FilterSelect
+            id="filtro-categoria"
+            label={t("Categoria")}
+            value={categoriaInicial ?? ""}
+            onChange={(valor) => aoMudarFiltro("categoria", valor)}
+            allLabel={t("Todas as categorias")}
+            options={categorias.map((c) => ({ value: c.nome, label: c.nome }))}
+          />
+          <FilterSelect
+            id="filtro-status"
+            label={t("Situação")}
+            value={statusInicial && statusInicial !== "todos" ? statusInicial : ""}
+            onChange={(valor) => aoMudarFiltro("status", valor)}
+            allLabel={t("Todos")}
+            options={[
+              { value: "ativos", label: t("Ativos") },
+              { value: "inativos", label: t("Inativos") },
+            ]}
+          />
         </FilterPrimary>
         {podeEditar ? (
-          // A ordem é a do Mercos: Cadastrar produto · Importar produtos ·
-          // Mais opções. O que é NOSSO e lá não existe (sugestão de NCM em
-          // lote e planilha modelo) vive dentro de "Mais opções" — nada some,
-          // só deixa de competir com a ação principal.
-          //
-          // Este bloco vivia no cabeçalho, que o catálogo em abas esconde
-          // (esconderCabecalho): o botão de novo produto sumia em
-          // /app/products inteiro. Aqui o FilterBar é renderizado sempre.
           <FilterActions>
             <Button
               className="w-full sm:w-auto"
-              onClick={() => setCriando((v) => !v)}
+              onClick={abrirCriar}
               data-testid="novo-produto"
             >
-              {t(criando ? "Cancelar" : "Cadastrar produto")}
+              {t("Cadastrar produto")}
             </Button>
             <Button
               variant="outline"
@@ -1007,36 +1319,43 @@ export function ProdutosClient({
             >
               {t(importando ? "Importando…" : "Importar produtos")}
             </Button>
-            <details className="relative w-full sm:w-auto">
-              <summary className="inline-flex h-9 w-full cursor-pointer list-none items-center justify-between rounded-lg border border-input px-3 text-sm sm:w-auto sm:justify-start [&::-webkit-details-marker]:hidden">
-                {t("Mais opções")}
-              </summary>
-              <div className="absolute right-0 z-20 mt-1 w-64 rounded-lg border bg-popover p-1 shadow-md">
-                <button
-                  type="button"
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  data-testid="mais-opcoes"
+                >
+                  {t("Mais opções")}
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuItem
                   disabled={completandoNcm}
-                  onClick={() => void completarNcm()}
+                  onSelect={() => void completarNcm()}
                   data-testid="completar-ncm"
-                  title={t(
-                    "Preenche o NCM dos produtos sem código: casamento certo pela regra e, na dúvida, a IA desempata. O resto volta para revisar",
-                  )}
-                  className="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
                 >
-                  {t(completandoNcm ? "Completando…" : "Completar NCM")}
-                </button>
-                {/* Rota de API que devolve o arquivo com `content-disposition:
-                    attachment` — é download, não navegação de página, e `<Link>`
-                    do Next faria navegação de cliente para algo que não é tela. */}
-                <a
-                  href="/api/v1/products/import"
-                  download="modelo-catalogo.csv"
-                  data-testid="modelo-planilha"
-                  className="block rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
-                >
-                  {t("Baixar planilha modelo")}
-                </a>
-              </div>
-            </details>
+                  <span className="flex flex-col items-start gap-0.5 whitespace-normal">
+                    <span>{t(completandoNcm ? "Completando…" : "Completar NCM")}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t(
+                        "Preenche o NCM dos produtos sem NCM: casamento certo pela regra e, na dúvida, a IA desempata. O resto volta para revisar",
+                      )}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a
+                    href="/api/v1/products/import"
+                    download="modelo-catalogo.csv"
+                    data-testid="modelo-planilha"
+                  >
+                    {t("Baixar planilha modelo")}
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </FilterActions>
         ) : null}
       </FilterBar>
@@ -1065,20 +1384,18 @@ export function ProdutosClient({
           {resumoNcm.continuar ? (
             <>
               {" "}
-              <button
+              <Button
                 type="button"
-                className="underline"
+                variant="link"
+                className="h-auto min-h-11 p-0 text-sm lg:min-h-6"
                 disabled={completandoNcm}
                 onClick={() => void completarNcm()}
                 data-testid="continuar-ncm"
               >
                 {t("Rodar de novo para o resto")}
-              </button>
+              </Button>
             </>
           ) : null}
-          {/* As incoerências que NÃO impedem a chamada, mas alguém precisa ver.
-              Ex.: com duas chaves Google ativas o desempate é pela mais antiga
-              — se isso não for dito, o dono acha que a chave nova está valendo. */}
           {resumoNcm.iaOrigem?.avisos.map((aviso) => (
             <span key={aviso} className="block text-xs text-muted-foreground">
               {aviso}
@@ -1087,61 +1404,47 @@ export function ProdutosClient({
         </p>
       ) : null}
 
-      {/*
-        A segunda fileira do Mercos, dentro de "Produtos": Produtos e tabelas ·
-        Gerenciar estoque · Importar fotos.
-
-        "Importar fotos" não é um importador de arquivo em lote — é a lista dos
-        produtos SEM foto, que é onde a foto entra (uma por produto, pela coluna
-        Fotos da tabela). O nome é o de lá porque o destino é o mesmo: deixar o
-        catálogo com imagem.
-      */}
-      {/* A fileira de baixo só existe DENTRO de "Produtos", como no Mercos:
-          em Promoções/Destaques ela não é o contexto da tela. */}
       <nav
-        className="flex flex-wrap items-center gap-1 border-b"
+        className="flex flex-wrap items-center gap-1 border-b border-border"
         aria-label={t("Seções de produtos")}
         hidden={Boolean(promoInicial || destaqueInicial)}
       >
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={() => aoMudarAba("todos")}
           aria-current={aba === "todos" ? "page" : undefined}
-          className={`shrink-0 px-3 py-2 text-sm ${
+          data-testid="aba-todos"
+          className={`shrink-0 rounded-none border-b-2 px-3 ${
             aba === "todos"
-              ? "border-b-2 border-accent font-medium text-foreground"
-              : "text-muted-foreground hover:text-foreground"
+              ? "border-accent font-medium text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Table2 className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
-          {t("Produtos e tabelas")}
-        </button>
-        <Link
-          href="/app/estoque"
-          className="inline-flex shrink-0 items-center px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <Boxes className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("Gerenciar estoque")}
-        </Link>
-        <button
+          {t("Todos")}
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
           onClick={() => aoMudarAba("sem_fotos")}
           aria-current={aba === "sem_fotos" ? "page" : undefined}
           data-testid="aba-sem-fotos"
-          className={`shrink-0 px-3 py-2 text-sm ${
+          className={`shrink-0 rounded-none border-b-2 px-3 ${
             aba === "sem_fotos"
-              ? "border-b-2 border-accent font-medium text-foreground"
-              : "text-muted-foreground hover:text-foreground"
+              ? "border-accent font-medium text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <ImageUp className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
-          {t("Importar fotos")}
-          {aba === "sem_fotos" ? ` (${total})` : ""}
-        </button>
+          {t("Sem foto")}
+          {semFotoTotal !== undefined ? ` (${semFotoTotal})` : ""}
+        </Button>
+        <Button asChild variant="ghost" className="shrink-0 px-3 text-muted-foreground">
+          <Link href="/app/estoque">{t("Gerenciar estoque")}</Link>
+        </Button>
       </nav>
 
       {resumo ? (
-        <div className="mb-6 rounded-lg border p-4 text-sm" data-testid="resumo-importacao">
+        <div className="rounded-lg border p-4 text-sm" data-testid="resumo-importacao">
           <p className="font-medium">
             {resumo.criados} {t("novos")} · {resumo.atualizados} {t("atualizados")} ·{" "}
             {resumo.total_linhas} {t("linhas na planilha")}
@@ -1168,340 +1471,557 @@ export function ProdutosClient({
               ) : null}
             </div>
           ) : null}
-          <button className="mt-3 text-xs underline" onClick={() => setResumo(null)}>
-            {t("Fechar")}
-          </button>
-        </div>
-      ) : null}
-
-      {criando && podeEditar ? (
-        <div className="mb-6 rounded-lg border p-4" data-testid="form-produto">
-          <FichaDoProduto
-            prefixo="produto"
-            rascunho={rascunho}
-            setRascunho={setRascunho}
-            categorias={categorias}
-            aoMudarNome={nomeNoCriar}
-            aoMudarNcm={ncmNoCriar}
-            badgeNcm={badgeDeNcm(sugestaoCriar, rascunho.ncm, "ncm-sugerido-criar")}
-            padraoRtc={padraoRtc}
-          />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => void salvar()} disabled={salvando} data-testid="salvar-produto">
-              {t(salvando ? "Salvando…" : "Salvar")}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => void salvar({ eCadastrarOutro: true })}
-              disabled={salvando}
-              data-testid="salvar-e-novo"
-            >
-              {t("Salvar e cadastrar outro")}
-            </Button>
-            <Button variant="ghost" onClick={() => setCriando(false)}>
-              {t("Cancelar")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {filtrados.length === 0 ? (
-        busca.trim() ? (
-          <EmptyFilterResults
-            primary={{ label: t("Limpar filtros"), onClick: () => aoMudarBusca("") }}
-          />
-        ) : semFotoInicial && total === 0 ? (
-          <div
-            className="rounded-lg border border-dashed p-8 text-center"
-            data-testid="sem-fotos-vazio"
+          <Button
+            type="button"
+            variant="link"
+            className="mt-3 h-auto p-0 text-xs"
+            onClick={() => setResumo(null)}
           >
-            <p className="font-medium">{t("Nenhum produto sem foto")}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{t("Todo o catálogo tem imagem.")}</p>
+            {t("Fechar")}
+          </Button>
+        </div>
+      ) : null}
+
+      {listaVazia ? (
+        catalogoVazioReal ? (
+          <div data-testid="produtos-vazio">
+            <EmptyState
+              icon={<Package aria-hidden="true" />}
+              title={textos.vazio}
+              description={textos.vazioDica}
+              action={
+                podeEditar ? (
+                  <Button type="button" onClick={abrirCriar}>
+                    {t("Cadastrar produto")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : semFotoSemFiltro ? (
+          <div data-testid="sem-fotos-vazio">
+            <EmptyState
+              icon={<ImageIcon aria-hidden="true" />}
+              title={t("Todo o catálogo tem foto")}
+              description={t("Nenhum produto está sem imagem agora.")}
+            />
           </div>
         ) : (
-          <div
-            className="rounded-lg border border-dashed p-8 text-center"
-            data-testid="produtos-vazio"
-          >
-            <p className="font-medium">{textos.vazio}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{textos.vazioDica}</p>
+          <div data-testid="produtos-sem-resultado">
+            <EmptyState
+              icon={<Search aria-hidden="true" />}
+              kind="sem-resultado"
+              title={t("Nenhum produto encontrado")}
+              description={t("Tente outro termo ou limpe os filtros para ver o catálogo inteiro.")}
+              action={
+                <Button type="button" variant="secondary" onClick={limparFiltros}>
+                  {t("Limpar filtros")}
+                </Button>
+              }
+            />
           </div>
         )
       ) : (
-        <div className="overflow-x-auto rounded-lg border" data-testid="lista-produtos">
-          <Table>
-            {/* Ordem fixa do servidor (ativo desc, nome asc). Sem `aria-sort`
-                porque as colunas não ordenam ao clique — a legenda diz a ordem
-                que existe, e não promete uma interação que não há. */}
-            <TableCaption className="sr-only">
-              {t("Produtos, ativos primeiro e depois por nome.")}
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <span className="sr-only">{t("Ativo")}</span>
-                </TableHead>
-                <TableHead className="hidden w-16 xl:table-cell">{t("Fotos")}</TableHead>
-                <TableHead className="w-20">{t("Código")}</TableHead>
-                <TableHead className="min-w-[10rem]">{t("Nome")}</TableHead>
-                <TableHead className="hidden w-16 xl:table-cell">{t("IPI")}</TableHead>
-                <TableHead className="hidden w-20 xl:table-cell">{t("Unidade")}</TableHead>
-                <TableHead className="hidden w-20 xl:table-cell">{t("Comissão")}</TableHead>
-                <TableHead className="w-28 text-right">{t("Preço de Tabela")}</TableHead>
-                <TableHead className="w-10">
-                  <span className="sr-only">{t("Adicionar a uma tabela de preço")}</span>
-                </TableHead>
-                <TableHead className="w-10">
-                  <span className="sr-only">{t("Ações")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtrados.map((p) => {
-                const vitrine = precoDeVitrine(p, hoje);
-                const statusRtc = statusRtcDoProduto(p.id, p.ativo);
-                return (
-                  <TableRow
-                    key={p.id}
-                    className="even:bg-muted/30"
-                    data-testid={`produto-${p.codigo}`}
-                  >
-                    {/* O olho do Mercos: clicado, ativa/inativa o produto. */}
-                    <TableCell className="align-middle">
-                      <button
-                        type="button"
-                        disabled={!podeEditar}
-                        onClick={() => {
-                          if (podeEditar) void alternarAtivo(p);
-                        }}
-                        title={t(p.ativo ? "Clique para inativar" : "Clique para ativar")}
-                        aria-label={t(p.ativo ? "Inativar" : "Ativar")}
-                        data-testid={`alternar-${p.codigo}`}
-                        className="rounded-md p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
-                      >
-                        {p.ativo ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                      </button>
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell">
+        <>
+          <div
+            className="hidden overflow-x-auto rounded-xl border border-border md:block"
+            data-testid="lista-produtos"
+          >
+            <Table>
+              <TableCaption className="sr-only">
+                {t("Produtos, ativos primeiro e depois por nome.")}
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("Produto")}</TableHead>
+                  <TableHead>{t("Código do produto")}</TableHead>
+                  <TableHead className="text-right">{t("Preço")}</TableHead>
+                  <TableHead>{t("Estoque")}</TableHead>
+                  <TableHead>{t("Situação")}</TableHead>
+                  <TableHead className="text-right">{t("Ações")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtrados.map((p) => {
+                  const vitrine = precoDeVitrine(p, hoje);
+                  const statusRtc = statusRtcDoProduto(p.id, p.ativo);
+                  return (
+                    <TableRow key={p.id} data-testid={`produto-${p.codigo}`}>
+                      <TableCell className="min-w-[12rem]">
+                        <div className="flex items-center gap-3">
+                          <FotosDoProduto
+                            productId={p.id}
+                            podeEditar={podeEditar}
+                            fotosIniciais={fotosPorProduto[p.id] ?? FOTOS_NENHUMA}
+                            aoMudar={recarregarFotos}
+                          />
+                          <div className="min-w-0 space-y-1">
+                            <Button
+                              type="button"
+                              variant="link"
+                              disabled={!podeEditar}
+                              onClick={() => abrirEdicao(p)}
+                              data-testid={`editar-${p.codigo}`}
+                              className={`h-auto min-h-11 justify-start whitespace-normal p-0 text-left text-sm font-medium lg:min-h-6 ${
+                                p.ativo ? "" : "text-muted-foreground line-through"
+                              }`}
+                            >
+                              {p.nome}
+                            </Button>
+                            {p.marca ? (
+                              <p className="text-xs text-muted-foreground">{p.marca}</p>
+                            ) : null}
+                            <SelosDoProduto produto={p} emPromocao={vitrine.emPromocao} statusRtc={statusRtc} />
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums">
+                        {p.codigo}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                        {vitrine.emPromocao ? (
+                          <span className="mr-1 text-xs text-muted-foreground line-through">
+                            {comoMoeda(p.preco_cents, p.moeda)}
+                          </span>
+                        ) : null}
+                        <span className="font-medium">{comoMoeda(vitrine.cents, p.moeda)}</span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {textoDeEstoque(p, t)}
+                      </TableCell>
+                      <TableCell>
+                        <SituacaoDoProduto ativo={p.ativo} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {podeEditar ? (
+                          <AcoesDoProduto
+                            produto={p}
+                            tabelas={tabelas}
+                            onEditar={abrirEdicao}
+                            onAlternarAtivo={alternarAtivo}
+                            onAlternarDestaque={alternarDestaque}
+                            onAdicionarATabela={adicionarATabela}
+                            testId={`acoes-${p.codigo}`}
+                          />
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="space-y-3 md:hidden" data-testid="lista-produtos-cartoes">
+            {filtrados.map((p) => {
+              const vitrine = precoDeVitrine(p, hoje);
+              const statusRtc = statusRtcDoProduto(p.id, p.ativo);
+              return (
+                <Card key={p.id} data-testid={`cartao-produto-${p.codigo}`}>
+                  <CardHeader className="space-y-2 p-4">
+                    <div className="flex items-start gap-3">
                       <FotosDoProduto
                         productId={p.id}
                         podeEditar={podeEditar}
                         fotosIniciais={fotosPorProduto[p.id] ?? FOTOS_NENHUMA}
                         aoMudar={recarregarFotos}
                       />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">{p.codigo}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <button
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Button
                           type="button"
+                          variant="link"
                           disabled={!podeEditar}
                           onClick={() => abrirEdicao(p)}
-                          data-testid={`editar-${p.codigo}`}
-                          title={t("Abrir a ficha do produto")}
-                          className={`min-w-0 text-left break-words underline-offset-2 hover:underline disabled:no-underline ${
+                          data-testid={`editar-cartao-${p.codigo}`}
+                          className={`h-auto min-h-11 justify-start whitespace-normal p-0 text-left text-sm font-medium ${
                             p.ativo ? "" : "text-muted-foreground line-through"
                           }`}
                         >
                           {p.nome}
-                        </button>
-                        {p.destaque ? (
-                          <Star
-                            className="h-3.5 w-3.5 shrink-0 fill-current text-amber-500"
-                            aria-label={t("Destaque")}
-                          />
+                        </Button>
+                        {p.marca ? (
+                          <p className="text-xs text-muted-foreground">{p.marca}</p>
                         ) : null}
-                        {vitrine.emPromocao ? (
-                          <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[12px] font-medium text-green-800">
-                            {t("Promoção")}
-                          </span>
-                        ) : null}
-                        {statusRtc && !statusRtc.completo ? (
-                          <span
-                            data-testid={`rtc-pendente-${p.codigo}`}
-                            title={statusRtc.pendencias.map((x) => x.motivo).join(" ")}
-                            className="shrink-0 rounded-full border border-warning/40 bg-warning-bg px-2 py-0.5 text-[12px] font-medium text-warning-fg"
-                          >
-                            {t("RTC pendente")}
-                          </span>
-                        ) : null}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <SituacaoDoProduto ativo={p.ativo} />
+                          <SelosDoProduto produto={p} emPromocao={vitrine.emPromocao} statusRtc={statusRtc} />
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {p.marca ? `${p.marca} · ` : ""}
-                        {p.controla_estoque
-                          ? `${p.quantidade} ${t("em estoque")}`
-                          : t("sem controle de estoque")}
-                      </p>
-                    </TableCell>
-                    <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">
-                      {comoPorcentagem(p.ipi_pct)}
-                    </TableCell>
-                    <TableCell className="hidden whitespace-nowrap xl:table-cell">
-                      {p.unidade ?? "---"}
-                    </TableCell>
-                    <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">
-                      {comoPorcentagem(p.comissao_pct)}
-                    </TableCell>
-                    <TableCell className="text-right whitespace-nowrap tabular-nums">
-                      {vitrine.emPromocao ? (
-                        <span className="mr-1 text-xs text-muted-foreground line-through">
-                          {comoMoeda(p.preco_cents, p.moeda)}
-                        </span>
-                      ) : null}
-                      <span className="font-medium">{comoMoeda(vitrine.cents, p.moeda)}</span>
-                    </TableCell>
-                    <TableCell>
-                      {podeEditar ? <AdicionarATabela produto={p} tabelas={tabelas} /> : null}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {podeEditar ? (
-                        // A coluna é de ícone, como as do Mercos: o rótulo
-                        // "Destacar" mede ~80px e empurrava as colunas de
-                        // número para fora da tela em 1440px.
-                        <button
-                          type="button"
-                          onClick={() => void alternarDestaque(p)}
-                          data-testid={`destaque-${p.codigo}`}
-                          title={t(p.destaque ? "Tirar destaque" : "Destacar")}
-                          aria-label={t(p.destaque ? "Tirar destaque" : "Destacar")}
-                          aria-pressed={p.destaque}
-                          className="rounded-md p-1 hover:bg-muted"
-                        >
-                          <Star
-                            className={`h-4 w-4 ${
-                              p.destaque ? "fill-current text-accent-ink" : "text-muted-foreground"
-                            }`}
-                          />
-                        </button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3 p-4 pt-0">
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                      <div className="col-span-2">
+                        <dt className="text-xs text-muted-foreground">{t("Código do produto")}</dt>
+                        <dd className="font-mono text-xs">{p.codigo}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{t("Preço")}</dt>
+                        <dd className="tabular-nums">
+                          {vitrine.emPromocao ? (
+                            <span className="mr-1 text-xs text-muted-foreground line-through">
+                              {comoMoeda(p.preco_cents, p.moeda)}
+                            </span>
+                          ) : null}
+                          <span className="font-medium">{comoMoeda(vitrine.cents, p.moeda)}</span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{t("Estoque")}</dt>
+                        <dd className="tabular-nums">{textoDeEstoque(p, t)}</dd>
+                      </div>
+                    </dl>
+                    {podeEditar ? (
+                      <AcoesDoProduto
+                        produto={p}
+                        tabelas={tabelas}
+                        onEditar={abrirEdicao}
+                        onAlternarAtivo={alternarAtivo}
+                        onAlternarDestaque={alternarDestaque}
+                        onAdicionarATabela={adicionarATabela}
+                        testId={`acoes-cartao-${p.codigo}`}
+                      />
+                    ) : null}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
-      {(() => {
-        // 50 por página: o navegador não recebe o catálogo inteiro, e a troca
-        // de página é navegação (?pagina=) para o servidor entregar a fatia.
-        // O total é EXATO (tamanho da lista de ids) — nunca amostra.
-        const totalPaginas = totalDePaginas(total, porPagina) ?? 1;
-        // O rodapé do Mercos aparece SEMPRE ("Resultados 1 - 15"), mesmo com
-        // uma página só: é ele que responde "quantos produtos existem?" sem
-        // obrigar a pessoa a somar páginas. Só os botões somem.
-        const de = total === 0 ? 0 : (pagina - 1) * porPagina + 1;
-        // O fim é o último item DESTA página, não o fim da fatia: na última
-        // página cheia pela metade, "1 - 50" mentiria sobre o que está na tela.
-        const ate = total === 0 ? 0 : Math.min(de + inicial.length - 1, total);
-        const numeros = janelaDePaginas(pagina, totalPaginas);
-        const temAnterior = pagina > 1;
-        const temProxima = pagina < totalPaginas;
-        return (
-          <nav
-            className="flex flex-wrap items-center justify-between gap-3 pt-2"
-            aria-label={t("Paginação do catálogo")}
-            data-testid="paginacao"
-          >
-            <p className="text-sm text-muted-foreground" role="status" data-testid="resultados">
-              {total === 0
-                ? t("Nenhum resultado")
-                : `${t("Resultados")} ${de} - ${ate} ${t("de")} ${total}`}
-              {totalPaginas > 1 ? ` · ${t("Página")} ${pagina} ${t("de")} ${totalPaginas}` : ""}
-            </p>
-            <div className="flex flex-wrap items-center gap-1" hidden={totalPaginas <= 1}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!temAnterior}
-                onClick={() => irParaPagina(pagina - 1)}
-                data-testid="pagina-anterior"
-              >
-                {t("Anterior")}
-              </Button>
-              {numeros.map((n, i) =>
-                n === "…" ? (
-                  <span key={`vazio-${i}`} className="px-1 text-sm text-muted-foreground">
-                    …
-                  </span>
-                ) : (
-                  <Button
-                    key={n}
-                    type="button"
-                    variant={n === pagina ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => irParaPagina(n)}
-                    aria-current={n === pagina ? "page" : undefined}
-                    data-testid={`pagina-${n}`}
-                  >
-                    {n}
-                  </Button>
-                ),
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!temProxima}
-                onClick={() => irParaPagina(pagina + 1)}
-                data-testid="pagina-proxima"
-              >
-                {t("Próxima")}
-              </Button>
-            </div>
-          </nav>
-        );
-      })()}
-
-      {editando && podeEditar ? (
-        <div className="rounded-lg border p-4" data-testid="form-editar-produto">
-          <p className="mb-3 font-medium">
-            {t("Editar")} · {editando.codigo} — {editando.nome}
-          </p>
-          <FichaDoProduto
-            prefixo="editar"
-            rascunho={rascunhoEdicao}
-            setRascunho={setRascunhoEdicao}
-            categorias={categorias}
-            aoMudarNome={nomeNaEdicao}
-            aoMudarNcm={ncmNaEdicao}
-            badgeNcm={badgeDeNcm(sugestaoEditar, rascunhoEdicao.ncm, "ncm-sugerido-editar")}
-            padraoRtc={padraoRtc}
-            statusRtc={editando ? statusRtcDoProduto(editando.id, editando.ativo) : null}
-            fotoSlot={
-              <FotosDoProduto
-                productId={editando.id}
-                podeEditar={podeEditar}
-                fotosIniciais={fotosPorProduto[editando.id] ?? FOTOS_NENHUMA}
-                aoMudar={recarregarFotos}
-              />
-            }
-          />
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button
-              onClick={() => void salvarEdicao()}
-              disabled={salvandoEdicao}
-              data-testid="salvar-edicao"
+      {total > 0 && !listaVazia ? (
+        (() => {
+          const totalPaginas = totalDePaginas(total, porPagina) ?? 1;
+          const de = total === 0 ? 0 : (pagina - 1) * porPagina + 1;
+          const ate = total === 0 ? 0 : Math.min(de + inicial.length - 1, total);
+          const numeros = janelaDePaginas(pagina, totalPaginas);
+          const temAnterior = pagina > 1;
+          const temProxima = pagina < totalPaginas;
+          return (
+            <nav
+              className="flex flex-wrap items-center justify-between gap-3 pt-2"
+              aria-label={t("Paginação do catálogo")}
+              data-testid="paginacao"
             >
-              {t(salvandoEdicao ? "Salvando…" : "Salvar")}
-            </Button>
-            <Button variant="outline" onClick={() => setEditando(null)}>
+              <p className="text-sm text-muted-foreground" role="status" data-testid="resultados">
+                {`${t("Resultados")} ${de} - ${ate} ${t("de")} ${total}`}
+                {totalPaginas > 1 ? ` · ${t("Página")} ${pagina} ${t("de")} ${totalPaginas}` : ""}
+              </p>
+              <div className="flex flex-wrap items-center gap-1" hidden={totalPaginas <= 1}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!temAnterior}
+                  onClick={() => irParaPagina(pagina - 1)}
+                  data-testid="pagina-anterior"
+                >
+                  {t("Anterior")}
+                </Button>
+                {numeros.map((n, i) =>
+                  n === "…" ? (
+                    <span key={`vazio-${i}`} className="px-1 text-sm text-muted-foreground">
+                      …
+                    </span>
+                  ) : (
+                    <Button
+                      key={n}
+                      type="button"
+                      variant={n === pagina ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => irParaPagina(n)}
+                      aria-current={n === pagina ? "page" : undefined}
+                      data-testid={`pagina-${n}`}
+                    >
+                      {n}
+                    </Button>
+                  ),
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!temProxima}
+                  onClick={() => irParaPagina(pagina + 1)}
+                  data-testid="pagina-proxima"
+                >
+                  {t("Próxima")}
+                </Button>
+              </div>
+            </nav>
+          );
+        })()
+      ) : null}
+
+      <Sheet
+        open={criando}
+        onOpenChange={(aberto) => {
+          if (!aberto) pedirFechar("criar");
+        }}
+      >
+        <SheetContent
+          side="right"
+          busy={salvando}
+          className="flex h-dvh w-full flex-col gap-0 p-0 sm:max-w-2xl"
+          data-testid="form-produto"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            criarTituloRef.current?.focus();
+          }}
+        >
+          <SheetHeader className="shrink-0 space-y-1 border-b border-border px-4 py-4 pr-14 text-left sm:px-6">
+            <SheetTitle
+              ref={criarTituloRef}
+              tabIndex={-1}
+              className="rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {t("Cadastrar produto")}
+            </SheetTitle>
+            <SheetDescription>
+              {t("Preencha o essencial. O resto fica em Mais informações.")}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            <form
+              id="form-produto"
+              noValidate
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void salvar();
+              }}
+            >
+              {erroServidorCriar ? (
+                <ErroPersistente
+                  mensagem={erroServidorCriar}
+                  onRetry={() => void salvar()}
+                  salvando={salvando}
+                  testId="erro-servidor-produto"
+                />
+              ) : null}
+              <FichaDoProduto
+                key={`criar-${versaoCriar}`}
+                prefixo="produto"
+                rascunho={rascunho}
+                setRascunho={setRascunho}
+                categorias={categorias}
+                aoMudarNome={nomeNoCriar}
+                aoMudarNcm={ncmNoCriar}
+                badgeNcm={badgeDeNcm(sugestaoCriar, rascunho.ncm, "ncm-sugerido-criar")}
+                padraoRtc={padraoRtc}
+                erros={errosCriar}
+              />
+            </form>
+          </div>
+          <SheetFooter
+            className="flex shrink-0 flex-col gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:justify-end sm:px-6"
+            style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full sm:w-auto"
+              onClick={() => pedirFechar("criar")}
+              disabled={salvando}
+            >
               {t("Cancelar")}
             </Button>
             <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => void salvar({ eCadastrarOutro: true })}
+              disabled={salvando}
+              data-testid="salvar-e-novo"
+            >
+              {t("Salvar e cadastrar outro")}
+            </Button>
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              onClick={() => void salvar()}
+              disabled={salvando}
+              loading={salvando}
+              data-testid="salvar-produto"
+            >
+              {t(salvando ? "Salvando…" : "Salvar produto")}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet
+        open={editando !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) pedirFechar("editar");
+        }}
+      >
+        <SheetContent
+          side="right"
+          busy={salvandoEdicao || excluindo}
+          className="flex h-dvh w-full flex-col gap-0 p-0 sm:max-w-2xl"
+          data-testid="form-editar-produto"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            editarTituloRef.current?.focus();
+          }}
+        >
+          <SheetHeader className="shrink-0 space-y-1 border-b border-border px-4 py-4 pr-14 text-left sm:px-6">
+            <SheetTitle
+              ref={editarTituloRef}
+              tabIndex={-1}
+              className="rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {t("Editar produto")}
+            </SheetTitle>
+            <SheetDescription>
+              {editando ? `${editando.codigo} — ${editando.nome}` : ""}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            <form
+              id="form-editar-produto"
+              noValidate
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void salvarEdicao();
+              }}
+            >
+              {erroServidorEditar ? (
+                <ErroPersistente
+                  mensagem={erroServidorEditar}
+                  onRetry={() => void salvarEdicao()}
+                  salvando={salvandoEdicao}
+                  testId="erro-servidor-edicao"
+                />
+              ) : null}
+              {editando ? (
+                <FichaDoProduto
+                  key={`editar-${editando.id}-${versaoEditar}`}
+                  prefixo="editar"
+                  rascunho={rascunhoEdicao}
+                  setRascunho={setRascunhoEdicao}
+                  categorias={categorias}
+                  aoMudarNome={nomeNaEdicao}
+                  aoMudarNcm={ncmNaEdicao}
+                  badgeNcm={badgeDeNcm(sugestaoEditar, rascunhoEdicao.ncm, "ncm-sugerido-editar")}
+                  padraoRtc={padraoRtc}
+                  statusRtc={statusRtcDoProduto(editando.id, editando.ativo)}
+                  erros={errosEdicao}
+                  codigo={editando.codigo}
+                  fotoSlot={
+                    <FotosDoProduto
+                      productId={editando.id}
+                      podeEditar={podeEditar}
+                      fotosIniciais={fotosPorProduto[editando.id] ?? FOTOS_NENHUMA}
+                      aoMudar={recarregarFotos}
+                    />
+                  }
+                />
+              ) : null}
+            </form>
+          </div>
+          <SheetFooter
+            className="flex shrink-0 flex-col gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+            style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+          >
+            <Button
+              type="button"
               variant="ghost"
-              className="ml-auto text-destructive"
-              disabled={excluindo}
-              onClick={() => void excluirProduto()}
+              className="w-full text-destructive hover:text-destructive sm:mr-auto sm:w-auto"
+              disabled={excluindo || salvandoEdicao}
+              onClick={() => setExcluindoDialogo(true)}
               data-testid="excluir-produto"
             >
-              {t(excluindo ? "Excluindo…" : "Excluir produto")}
+              {t("Excluir produto")}
             </Button>
-          </div>
-        </div>
-      ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full sm:w-auto"
+                onClick={() => pedirFechar("editar")}
+                disabled={salvandoEdicao || excluindo}
+              >
+                {t("Cancelar")}
+              </Button>
+              <Button
+                type="button"
+                className="w-full sm:w-auto"
+                onClick={() => void salvarEdicao()}
+                disabled={salvandoEdicao || excluindo}
+                loading={salvandoEdicao}
+                data-testid="salvar-edicao"
+              >
+                {t(salvandoEdicao ? "Salvando…" : "Salvar alterações")}
+              </Button>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog
+        open={dialogoDescarte !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) setDialogoDescarte(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Descartar alterações?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("As alterações que você digitou não foram salvas.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Continuar editando")}</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={(e) => {
+                e.preventDefault();
+                const qual = dialogoDescarte;
+                setDialogoDescarte(null);
+                if (qual) fecharAgora(qual);
+              }}
+            >
+              {t("Descartar")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={excluindoDialogo}
+        onOpenChange={(aberto) => {
+          if (!aberto && !excluindo) setExcluindoDialogo(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Excluir este produto?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {editando
+                ? t(`${editando.nome} sai do catálogo. Isso não pode ser desfeito.`)
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={excluindo}>{t("Cancelar")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={excluindo}
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={(e) => {
+                e.preventDefault();
+                void excluirProduto();
+              }}
+            >
+              {t(excluindo ? "Excluindo…" : "Excluir produto")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 
@@ -1510,7 +2030,7 @@ export function ProdutosClient({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6" data-testid="tela-produtos">
+    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6" data-testid="tela-produtos">
       {cabecalho}
       {corpo}
     </div>

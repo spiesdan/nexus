@@ -1,0 +1,7 @@
+---
+impacto: capacidade_nova
+secao: adicionado
+titulo: Ficha de produto sem abas, com EAN, código automático e lista mais clara
+---
+
+A tela de Produtos ficou mais direta para quem cadastra e mantém o catálogo. A ficha deixou as cinco abas empilhadas e virou uma coluna só: Identificação, Preço e estoque, Promoção e destaque ficam visíveis, e dados fiscais, comissão e observações, peso e dimensões e variações moram em quatro blocos independentes de "Mais informações", fechados por padrão. No cadastro não existe mais campo Código (o servidor gera P-000001, P-000002… por organização e o toast mostra o código); lista e edição exibem "Código do produto" somente leitura. O novo campo opcional "Código de barras (EAN)" valida GTIN-8/12/13/14 com dígito verificador e a busca da tela também encontra por EAN. Cadastrar e editar abrem num painel lateral no desktop e em tela cheia no celular, com rodapé fixo, confirmação antes de descartar alterações e foco no título. Erros agora aparecem junto do campo, com resumo no topo e foco no primeiro inválido (erro em bloco recolhido abre o bloco); falha do servidor fica persistente no topo com "Tentar de novo". A lista mostra Produto, Código do produto, Preço, Estoque, Situação e um menu Ações com texto, vira cartões no celular em vez de tabela com rolagem horizontal, e os vazios distinguem catálogo vazio, filtro sem resultado e "Sem foto" vazio. A aba Configurações do catálogo passou a se chamar "Categorias e tabelas". Nenhuma regra fiscal, de preço ou de estoque mudou.

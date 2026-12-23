@@ -138,10 +138,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("NCM pelo nome no formulário de produto", () => {
-  it("preenche sozinho ao digitar o nome e salva com origem sugerido", async () => {
+  it("preenche sozinho ao digitar o nome e salva com origem sugerido (sem campo de código)", async () => {
     montar();
     fireEvent.click(screen.getByTestId("novo-produto"));
-    fireEvent.change(campo("produto-codigo"), { target: { value: "PAR-001" } });
+    expect(screen.queryByTestId("produto-codigo")).toBeNull();
     fireEvent.change(campo("produto-nome"), { target: { value: "Parafuso sextavado inox" } });
     fireEvent.change(campo("produto-preco"), { target: { value: "10,00" } });
 
@@ -150,14 +150,17 @@ describe("NCM pelo nome no formulário de produto", () => {
     expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith(
       "/api/v1/products/ncm-sugestao?nome=Parafuso%20sextavado%20inox",
     );
+    // O bloco fica fechado; o cabeçalho anuncia a sugestão em texto.
+    expect(screen.getByTestId("ncm-sugerido-criar")).toHaveTextContent("NCM sugerido — confira");
+    fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
     expect(campo("produto-ncm").value).toBe("73181500");
-    expect(screen.getByTestId("ncm-sugerido-criar")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("salvar-produto"));
     await waitFor(() => expect(vi.mocked(apiClient.post)).toHaveBeenCalled());
 
     const corpo = vi.mocked(apiClient.post).mock.calls[0]![1] as Record<string, unknown>;
     expect(corpo).toMatchObject({ ncm: "73181500", ncm_origem: "sugerido" });
+    expect(corpo).not.toHaveProperty("codigo");
   });
 
   it("não sobrescreve o NCM digitado à mão — a origem vira manual", async () => {
@@ -171,7 +174,6 @@ describe("NCM pelo nome no formulário de produto", () => {
 
     montar();
     fireEvent.click(screen.getByTestId("novo-produto"));
-    fireEvent.change(campo("produto-codigo"), { target: { value: "PAR-002" } });
     fireEvent.change(campo("produto-nome"), { target: { value: "Porca sextavada" } });
     fireEvent.change(campo("produto-preco"), { target: { value: "2,50" } });
 
@@ -179,6 +181,7 @@ describe("NCM pelo nome no formulário de produto", () => {
       timeout: 3000,
     });
 
+    fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
     const ncm = campo("produto-ncm");
     fireEvent.change(ncm, { target: { value: "84146000" } });
 
@@ -224,14 +227,17 @@ describe("NCM pelo nome no formulário de produto", () => {
     fireEvent.change(campo("editar-nome"), { target: { value: "Parafuso sextavado inox" } });
     await espera(1500);
 
+    expect(screen.getByTestId("ncm-sugerido-editar")).toHaveTextContent("NCM sugerido — confira");
+    const blocoFiscais = screen.getByTestId("editar-bloco-fiscais");
+    if (blocoFiscais.getAttribute("aria-expanded") === "false") fireEvent.click(blocoFiscais);
     expect(campo("editar-ncm").value).toBe("73181500");
-    expect(screen.getByTestId("ncm-sugerido-editar")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("salvar-edicao"));
     await waitFor(() => expect(vi.mocked(apiClient.patch)).toHaveBeenCalled());
 
     const patch = vi.mocked(apiClient.patch).mock.calls[0]![1] as Record<string, unknown>;
     expect(patch).toMatchObject({ ncm: "73181500", ncm_origem: "sugerido" });
+    expect(patch).not.toHaveProperty("codigo");
   });
 
   it("rota indisponível degrada em silêncio: sem badge, sem NCM e save sem origem", async () => {
@@ -239,7 +245,6 @@ describe("NCM pelo nome no formulário de produto", () => {
 
     montar();
     fireEvent.click(screen.getByTestId("novo-produto"));
-    fireEvent.change(campo("produto-codigo"), { target: { value: "PAR-003" } });
     fireEvent.change(campo("produto-nome"), { target: { value: "Cabo flexível" } });
     fireEvent.change(campo("produto-preco"), { target: { value: "9,90" } });
 
@@ -248,8 +253,9 @@ describe("NCM pelo nome no formulário de produto", () => {
     });
     await espera(100);
 
-    expect(campo("produto-ncm").value).toBe("");
     expect(screen.queryByTestId("ncm-sugerido-criar")).toBeNull();
+    fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
+    expect(campo("produto-ncm").value).toBe("");
 
     fireEvent.click(screen.getByTestId("salvar-produto"));
     await waitFor(() => expect(vi.mocked(apiClient.post)).toHaveBeenCalled());

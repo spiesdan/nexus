@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
-import { Boxes, ImageUp, Package, Settings2, Star, Table2, Tags } from "lucide-react";
+import { Package, Settings2, Star, Tags } from "lucide-react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NexusPageHeader } from "@/components/nexus-ui/layout/NexusPageHeader";
@@ -20,12 +20,12 @@ import { TabelasClient } from "./_tabelas";
 /**
  * O CATÁLOGO EM ABAS — a fileira de cima é a do Mercos.
  *
- * Produtos · Promoções · Destaques · Configurações. As três primeiras são o
- * MESMO catálogo com um filtro diferente, e por isso viajam na URL
+ * Produtos · Promoções · Destaques · Categorias e tabelas. As três primeiras
+ * são o MESMO catálogo com um filtro diferente, e por isso viajam na URL
  * (`?promo=1`, `?destaque=1`): filtro que mora em `useState` filtra a fatia de
  * 50 já baixada e responde "nenhuma promoção" com o catálogo cheio delas.
- * "Configurações" guarda o que o Mercos separa da listagem: categorias e
- * tabelas de preço.
+ * "Categorias e tabelas" guarda o que o Mercos separa da listagem: categorias
+ * e tabelas de preço.
  *
  * Sem entrada nova na sidebar de propósito: catálogo é um módulo só, e o
  * grupo CRM já tem Funis, Contatos, Produtos e Pedidos na dobra.
@@ -39,6 +39,8 @@ export function CatalogoClient({
   textosProdutos,
   buscaInicial,
   semFoto,
+  semFotoTotal,
+  catalogoVazio,
   categoriaInicial,
   statusInicial,
   promoInicial,
@@ -56,8 +58,10 @@ export function CatalogoClient({
   podeEditar: boolean;
   textosProdutos: React.ComponentProps<typeof ProdutosClient>["textos"];
   buscaInicial?: string;
-  /** Vem da lista de ids (exata, sem depender do `count`): a aba "Importar fotos". */
+  /** Vem da lista de ids (exata, sem depender do `count`): a aba "Sem foto". */
   semFoto?: boolean;
+  semFotoTotal?: number;
+  catalogoVazio?: boolean;
   /** Os filtros da barra, todos do SERVIDOR (ver `page.tsx` e `urlDoCatalogo`). */
   categoriaInicial?: string;
   statusInicial?: "todos" | "ativos" | "inativos";
@@ -104,7 +108,7 @@ export function CatalogoClient({
     router.replace(urlDoCatalogo({ ...filtros, semFoto: false, pagina: 1 }));
   }
 
-  const produtosEmAba = (aba: "produtos" | "promocoes" | "destaques") => (
+  const produtosEmAba = () => (
     <ProdutosClient
       inicial={produtos}
       fotosIniciais={fotosPorProduto}
@@ -113,6 +117,8 @@ export function CatalogoClient({
       esconderCabecalho
       buscaInicial={buscaInicial}
       semFotoInicial={semFoto}
+      semFotoTotal={semFotoTotal}
+      catalogoVazio={catalogoVazio}
       categoriaInicial={categoriaInicial}
       statusInicial={statusInicial}
       promoInicial={promoInicial}
@@ -150,7 +156,7 @@ export function CatalogoClient({
           </TabsTrigger>
           <TabsTrigger value="configuracoes">
             <Settings2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            {t("Configurações")}
+            {t("Categorias e tabelas")}
           </TabsTrigger>
         </TabsList>
 
@@ -160,13 +166,13 @@ export function CatalogoClient({
           três catálogos escondidos consumindo estado.
         */}
         <TabsContent value="produtos" className="mt-4">
-          {abaSuperior === "produtos" ? produtosEmAba("produtos") : null}
+          {abaSuperior === "produtos" ? produtosEmAba() : null}
         </TabsContent>
         <TabsContent value="promocoes" className="mt-4">
-          {abaSuperior === "promocoes" ? produtosEmAba("promocoes") : null}
+          {abaSuperior === "promocoes" ? produtosEmAba() : null}
         </TabsContent>
         <TabsContent value="destaques" className="mt-4">
-          {abaSuperior === "destaques" ? produtosEmAba("destaques") : null}
+          {abaSuperior === "destaques" ? produtosEmAba() : null}
         </TabsContent>
         <TabsContent value="configuracoes" className="mt-4">
           <Tabs
@@ -182,7 +188,7 @@ export function CatalogoClient({
             }
           >
             <TabsList
-              aria-label={t("Configurações do catálogo")}
+              aria-label={t("Abas de Categorias e tabelas")}
               className="h-auto flex-wrap overflow-x-visible"
             >
               <TabsTrigger value="categorias">{t("Categorias")}</TabsTrigger>

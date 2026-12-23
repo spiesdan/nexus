@@ -768,7 +768,9 @@ describe("RTC/IBS-CBS — ficha do produto", () => {
     padrao?: PadraoRtcEmpresa | null;
     status?: StatusRtcProduto | null;
   }) {
-    return render(<WrapperFicha inicial={inicial} padrao={padrao} status={status} />);
+    const resultado = render(<WrapperFicha inicial={inicial} padrao={padrao} status={status} />);
+    fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
+    return resultado;
   }
 
   it("mostra a herança do padrão da empresa e as opções de cAtivSN sem códigos de serviço", () => {
@@ -827,7 +829,7 @@ describe("RTC/IBS-CBS — ficha do produto", () => {
 
   it("doRascunho envia os campos RTC (vazios viram null/herda) e recusa 90 com 000001", () => {
     const t = (s: string) => s;
-    const base: Rascunho = { ...RASCUNHO_VAZIO, codigo: "P1", nome: "Sabão", preco: "10,00" };
+    const base: Rascunho = { ...RASCUNHO_VAZIO, nome: "Sabão", preco: "10,00" };
 
     const herda = doRascunho(base, t, null, PADRAO_EMPRESA);
     expect("erro" in herda).toBe(false);
