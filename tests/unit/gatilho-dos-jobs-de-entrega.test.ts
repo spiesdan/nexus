@@ -183,13 +183,20 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "sair sem ninguém notar: o PR passaria verde e o link de download " +
       "morreria de velho.",
   },
-  "e2e.yml::e2e": {
+  "e2e.yml::e2e-parte": {
     condicao: null,
     efeito:
-      "Este é o check obrigatório `e2e` em job ÚNICO (setup, Supabase, build e " +
-      "as duas partes do Playwright no mesmo runner). Era a fachada da matrix " +
-      "`e2e-parte` com `always()`; com um job só, não há fachada — o veredito " +
-      "sai do passo de gate interno. SEM `if:` de job de propósito.",
+      "Roda a suíte do evento: smoke/critical em um elemento de matrix; full em " +
+      "dois (SPECS_PARTE_1 e SPECS_PARTE_2 em runners e bancos separados). " +
+      "SEM `if:` de propósito — se não rodar, o agregador `e2e` reprova pelo " +
+      "resultado de `needs`.",
+  },
+  "e2e.yml::e2e": {
+    condicao: "always()",
+    efeito:
+      "Este é o check obrigatório `e2e`: agregador da matrix `e2e-parte`. " +
+      "`always()` é obrigatório para rodar mesmo com `needs` em failure/cancelled " +
+      "e reprovar; desligado, o job fica skipped e a branch protection lê como verde.",
   },
   "e2e-pos-deploy.yml::e2e-pos-deploy": {
     condicao: null,
