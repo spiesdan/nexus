@@ -38018,6 +38018,100 @@ grant execute on function public.fn_api_metricas_expurgar(integer, integer)
 
 notify pgrst, 'reload schema';
 
+-- ---- Produto: EAN/GTIN e código automático P-000001 (migration 0395) ----
+--
+-- `catalog_products.ean` é opcional (GTIN-8/12/13/14, só dígitos; dígito
+-- verificador validado na aplicação) e único por organização quando preenchido.
+-- `catalog_product_counters` é o sequencial por org do código automático
+-- `P-000001`, service-role-only; `fn_proximo_codigo_produto` confere a org do
+-- chamador, pula código já existente e devolve o próximo. O índice único de
+-- `(organization_id, codigo)` continua sendo a identidade/fonte de verdade.
+alter table public.catalog_products add column if not exists ean text;
+
+alter table public.catalog_products
+  drop constraint if exists catalog_products_ean_formato;
+alter table public.catalog_products
+  add constraint catalog_products_ean_formato
+  check (
+    ean is null
+    or ean ~ '^([0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$'
+  );
+
+create unique index if not exists catalog_products_org_ean_key
+  on public.catalog_products (organization_id, ean)
+  where ean is not null;
+
+create table if not exists public.catalog_product_counters (
+  organization_id uuid primary key references public.organizations (id) on delete cascade,
+  ultimo_numero integer not null default 0,
+  updated_at timestamptz not null default now(),
+  constraint catalog_product_counters_ultimo_nao_negativo check (ultimo_numero >= 0)
+);
+
+alter table public.catalog_product_counters enable row level security;
+
+revoke all on table public.catalog_product_counters from public;
+revoke all on table public.catalog_product_counters from anon;
+revoke all on table public.catalog_product_counters from authenticated;
+grant select, insert, update, delete on table public.catalog_product_counters to service_role;
+
+create or replace function public.fn_proximo_codigo_produto(p_org uuid)
+returns text
+  language plpgsql
+  security definer
+  set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_numero integer;
+  v_codigo text;
+begin
+  if p_org is null
+     or (
+       (auth.jwt() ->> 'role') is distinct from 'service_role'
+       and not exists (select 1 from public.fn_user_org_ids() where fn_user_org_ids = p_org)
+       and not public.fn_is_platform_admin()
+     ) then
+    raise exception 'produto_codigo_org_invalida' using errcode = '42501';
+  end if;
+
+  loop
+    insert into public.catalog_product_counters (organization_id, ultimo_numero, updated_at)
+    values (p_org, 1, now())
+    on conflict (organization_id)
+    do update set ultimo_numero = public.catalog_product_counters.ultimo_numero + 1,
+                  updated_at = now()
+    returning ultimo_numero into v_numero;
+
+    v_codigo := 'P-' || case
+      when v_numero < 1000000 then lpad(v_numero::text, 6, '0')
+      else v_numero::text
+    end;
+
+    exit when not exists (
+      select 1 from public.catalog_products cp
+       where cp.organization_id = p_org
+         and cp.codigo = v_codigo
+    );
+  end loop;
+
+  return v_codigo;
+end;
+$$;
+
+alter function public.fn_proximo_codigo_produto(uuid) owner to postgres;
+
+revoke execute on function public.fn_proximo_codigo_produto(uuid) from public, anon;
+grant execute on function public.fn_proximo_codigo_produto(uuid) to authenticated, service_role;
+
+comment on table public.catalog_product_counters is
+  'Sequencial por organização do código automático de produto (P-000001...). Service-role-only; avança só por fn_proximo_codigo_produto.';
+comment on column public.catalog_products.ean is
+  'EAN/GTIN do produto (só dígitos; 8, 12, 13 ou 14 com dígito verificador na aplicação). Único por organização quando preenchido.';
+comment on function public.fn_proximo_codigo_produto(uuid) is
+  'Avança atomicamente o contador de códigos de produto da org e devolve P-000001...; confere membership/plataforma/service_role e pula código já existente no catálogo.';
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES

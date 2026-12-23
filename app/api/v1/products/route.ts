@@ -9,6 +9,8 @@
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
@@ -16,11 +18,54 @@ import {
   filtroIlikeDeCandidatosNoBanco,
   ordenarProdutosDaBusca,
 } from "@/lib/catalogo/busca-para-pedido";
+import { eanValido, normalizarEan } from "@/lib/catalogo/ean";
 import { pendenciasParaFieldErrors, problemasDoProdutoRtc } from "@/lib/fiscal/rtc-produto";
 import { COLUNAS_DO_PRODUTO, produtoCreateSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+interface LinhaDoCatalogo {
+  id: string;
+  codigo: string;
+  ean?: string | null;
+  nome: string;
+  marca?: string | null;
+  categoria?: string | null;
+}
+
+const TENTATIVAS_CODIGO_AUTOMATICO = 5;
+
+/**
+ * O PostgREST devolve o nome do índice no `message` do 23505. O índice de EAN
+ * é o único que devolve a mensagem própria de EAN; o de código continua sendo
+ * a identidade por `(organization_id, codigo)`.
+ */
+function ehConflitoDeEan(erro: { message?: string | null }): boolean {
+  return (erro.message ?? "").includes("catalog_products_org_ean_key");
+}
+
+type ResultadoInsercao =
+  | { ok: true; data: unknown }
+  | { ok: false; conflito: "codigo" | "ean" | null };
+
+async function inserirProduto(
+  supabase: SupabaseClient,
+  dados: Record<string, unknown>,
+  codigo: string,
+): Promise<ResultadoInsercao> {
+  const { data, error } = await supabase
+    .from("catalog_products")
+    .insert({ ...dados, codigo })
+    .select(COLUNAS_DO_PRODUTO)
+    .single();
+
+  if (!error) return { ok: true, data };
+  if (error.code === "23505") {
+    return { ok: false, conflito: ehConflitoDeEan(error) ? "ean" : "codigo" };
+  }
+  return { ok: false, conflito: null };
+}
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -49,20 +94,36 @@ export async function GET(req: NextRequest): Promise<Response> {
    * o produto do código bipado poderia ficar FORA dos 12 — então a tela diria
    * "nenhum produto encontrado" para um produto que existe.
    *
-   * `.eq("codigo", busca)` bate no índice único `(organization_id, codigo)`,
-   * então é uma leitura por chave, não uma varredura. Não existe coluna `ean`
-   * em `catalog_products`: o EAN mora em `codigo`, que é a identidade do
-   * produto (é por ela que o leitor e a planilha reconhecem o mesmo item).
+   * `.eq("codigo", busca)` bate no índice único `(organization_id, codigo)` e
+   * `.eq("ean", busca)` no parcial `(organization_id, ean)`; são leituras por
+   * chave, não varredura. O EAN legado continua morando em `codigo` — os dois
+   * campos casam, e a resposta deduplica pelo id.
    */
-  let exato: unknown = null;
+  let exatos: LinhaDoCatalogo[] = [];
   if (busca !== "") {
-    const { data } = await supabase
-      .from("catalog_products")
-      .select(COLUNAS_DO_PRODUTO)
-      .eq("organization_id", authz.org.orgId)
-      .eq("codigo", busca)
-      .maybeSingle();
-    exato = data ?? null;
+    const eanDaBusca = eanValido(busca) ? normalizarEan(busca) : null;
+    const [porCodigo, porEan] = await Promise.all([
+      supabase
+        .from("catalog_products")
+        .select(COLUNAS_DO_PRODUTO)
+        .eq("organization_id", authz.org.orgId)
+        .eq("codigo", busca)
+        .maybeSingle(),
+      eanDaBusca === null
+        ? Promise.resolve({ data: null, error: null })
+        : supabase
+            .from("catalog_products")
+            .select(COLUNAS_DO_PRODUTO)
+            .eq("organization_id", authz.org.orgId)
+            .eq("ean", eanDaBusca)
+            .maybeSingle(),
+    ]);
+    const porId = new Map<string, LinhaDoCatalogo>();
+    for (const resposta of [porCodigo, porEan]) {
+      const linha = (resposta.error ? null : resposta.data) as LinhaDoCatalogo | null;
+      if (linha) porId.set(linha.id, linha);
+    }
+    exatos = [...porId.values()];
   }
 
   /**
@@ -99,21 +160,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   const { data, error } = await q;
 
   if (error) return fail("internal_error", "Erro ao listar os produtos.", 500, { requestId });
-  const linhas = (data ?? []) as unknown as {
-    id: string;
-    codigo: string;
-    nome: string;
-    marca?: string | null;
-    categoria?: string | null;
-  }[];
+  const linhas = (data ?? []) as unknown as LinhaDoCatalogo[];
   if (busca === "") return ok(linhas, { requestId });
 
-  const exatoComId = exato as unknown as (typeof linhas)[number] | null;
-  const ordenada = ordenarProdutosDaBusca(
-    linhas,
-    busca,
-    exatoComId ? [exatoComId] : [],
-  ).slice(0, limite);
+  const ordenada = ordenarProdutosDaBusca(linhas, busca, exatos).slice(0, limite);
   return ok(ordenada, { requestId });
 }
 
@@ -142,27 +192,83 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("catalog_products")
-    .insert({ ...parsed.data, organization_id: authz.org.orgId, origem: "manual" })
-    .select(COLUNAS_DO_PRODUTO)
-    .single();
+  const { codigo: codigoInformado, ...dadosDoProduto } = parsed.data;
+  const dadosBase = {
+    ...dadosDoProduto,
+    organization_id: authz.org.orgId,
+    origem: "manual",
+  };
 
-  if (error) {
-    // 23505 = já existe produto com este código nesta organização. A recusa
-    // nomeia o campo porque quem lê é quem digitou.
-    if (error.code === "23505") {
-      return fail("conflict", "Já existe um produto com esse código.", 409, { requestId });
+  // Código omitido/vazio → o banco avança o contador da org e devolve
+  // P-000001, P-000002... (atômico, nunca reutiliza). Código informado continua
+  // sendo a identidade explícita (compatibilidade/importação/API). Em ambos o
+  // índice único `(organization_id, codigo)` é a fonte de verdade; se um código
+  // P-xxxxxx já existia manualmente, o RPC pula e, numa corrida, o laço tenta o
+  // próximo número.
+  let data: unknown = null;
+  if (codigoInformado !== undefined) {
+    const resultado = await inserirProduto(supabase, dadosBase, codigoInformado);
+    if (!resultado.ok) {
+      if (resultado.conflito === "ean") {
+        return fail("conflict", "Já existe um produto com esse EAN.", 409, {
+          requestId,
+          details: { ean: ["Já existe um produto com esse EAN."] },
+        });
+      }
+      if (resultado.conflito === "codigo") {
+        return fail("conflict", "Já existe um produto com esse código.", 409, {
+          requestId,
+          details: { codigo: ["Já existe um produto com esse código."] },
+        });
+      }
+      return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
     }
-    return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
+    data = resultado.data;
+  } else {
+    for (let tentativa = 0; tentativa < TENTATIVAS_CODIGO_AUTOMATICO; tentativa += 1) {
+      const { data: codigoGerado, error: erroCodigo } = await supabase.rpc(
+        "fn_proximo_codigo_produto",
+        { p_org: authz.org.orgId },
+      );
+      if (
+        erroCodigo ||
+        typeof codigoGerado !== "string" ||
+        !/^P-\d{6,}$/.test(codigoGerado)
+      ) {
+        return fail("internal_error", "Erro ao gerar o código do produto.", 500, { requestId });
+      }
+      const resultado = await inserirProduto(supabase, dadosBase, codigoGerado);
+      if (resultado.ok) {
+        data = resultado.data;
+        break;
+      }
+      if (resultado.conflito === "ean") {
+        return fail("conflict", "Já existe um produto com esse EAN.", 409, {
+          requestId,
+          details: { ean: ["Já existe um produto com esse EAN."] },
+        });
+      }
+      if (resultado.conflito === "codigo") continue;
+      return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
+    }
+    if (data === null) {
+      return fail(
+        "conflict",
+        "Não foi possível gerar um código único para o produto. Tente novamente.",
+        409,
+        { requestId },
+      );
+    }
   }
+
+  const produtoId = (data as unknown as { id: string }).id;
 
   await audit({
     organizationId: authz.org.orgId,
     actorUserId: authz.user.id,
     action: "catalog_product.created",
     resourceType: "catalog_products",
-    resourceId: (data as unknown as { id: string }).id,
+    resourceId: produtoId,
     requestId,
   });
 
@@ -175,7 +281,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       actorUserId: authz.user.id,
       action: "catalog_product.ncm_sugerido",
       resourceType: "catalog_products",
-      resourceId: (data as unknown as { id: string }).id,
+      resourceId: produtoId,
       requestId,
     });
   }
