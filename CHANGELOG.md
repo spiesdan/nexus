@@ -15,6 +15,22 @@ O cruzamento das 332 tags `v*` remotas com as 294 GitHub Releases do repositóri
 
 ## [Não lançado]
 
+## [5.5.3] — 2026-12-22
+
+### Corrigido
+
+- **Cidades com nome colado deixam de aparecer duplicadas** No resumo Pedidos por cidade, uma grafia sem espaço do nome do município (como "majorvieira" em SC) agora é reconhecida quando existe uma única cidade com esse nome na mesma UF e se junta à grafia correta na mesma linha. Homônimos legítimos continuam separados e nomes que não existem na UF seguem em revisão.
+
+- **Pedidos por cidade separa homônimos e sinaliza cidades para revisar** No painel Indicadores, a tabela Pedidos por cidade agora mostra a UF em destaque
+  em todas as linhas e identifica quando duas linhas são municípios diferentes com
+  o mesmo nome, como Irati/PR e Irati/SC e Palmeira/PR e Palmeira/SC.
+
+  Linhas cuja grafia não foi reconhecida no IBGE, como RIO NEGRO/SC, ganham o selo
+  "revisar" e um link que abre os clientes daquela cidade e UF para conferência.
+  Grafias coladas reconhecidas na mesma UF, como "majorvieira" e "Major vieira" em
+  SC, continuam juntas e o link leva as duas grafias. Em telas pequenas a UF, os
+  selos e os links continuam visíveis, sem rolagem lateral.
+
 ## [5.5.2] — 2026-12-21
 
 ### Corrigido
@@ -11445,7 +11461,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.2...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.5.3...HEAD
+[5.5.3]: https://github.com/spiesdan/nexus/compare/v5.5.2...v5.5.3
 [5.5.2]: https://github.com/spiesdan/nexus/compare/v5.5.1...v5.5.2
 [5.5.1]: https://github.com/spiesdan/nexus/compare/v5.5.0...v5.5.1
 [5.5.0]: https://github.com/spiesdan/nexus/compare/v5.4.0...v5.5.0
