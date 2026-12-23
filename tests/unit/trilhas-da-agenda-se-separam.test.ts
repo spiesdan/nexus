@@ -190,6 +190,25 @@ describe("a trilha como gráfico e as iniciais como texto", () => {
     }
   });
 
+  it("a vitrine da Agenda afirma o par mais próximo medido no tema claro", () => {
+    const vitrine = fs.readFileSync(
+      path.join(RAIZ, "app", "vitrine-agenda", "_client.tsx"),
+      "utf8",
+    );
+    const descricao = /id="paleta"[\s\S]*?descricao="([^"]+)"/.exec(vitrine)?.[1] ?? "";
+    const afirmado = /0,(\d{3})/.exec(descricao);
+    expect(afirmado, "a vitrine deixou de afirmar o par mais próximo").not.toBeNull();
+    const lista = cores("claro");
+    let menor = 9;
+    for (let i = 0; i < lista.length; i += 1)
+      for (let j = i + 1; j < lista.length; j += 1)
+        menor = Math.min(menor, deltaEOklab(lista[i]!, lista[j]!));
+    expect(
+      Number(`0.${afirmado![1]}`),
+      `a vitrine afirma ${afirmado![0]} e mede ${menor.toFixed(5)}`,
+    ).toBeCloseTo(Number(menor.toFixed(3)), 3);
+  });
+
   it("o avatar usa a frente POR TRILHA, e o helper devolve a variável", () => {
     expect(AVATAR).toContain("frenteDaTrilha");
     expect(PALETA).toMatch(
