@@ -88,6 +88,7 @@ beforeAll(() => {
     insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
       ('${USER_A}', '${ORG_A}', 'admin', now()),
       ('${USER_A}', '${ORG_SEQ}', 'admin', now()),
+      ('${USER_A}', '${ORG_SKIP}', 'admin', now()),
       ('${USER_A}', '${ORG_CONC}', 'admin', now()),
       ('${USER_B}', '${ORG_B}', 'admin', now()),
       ('${USER_B}', '${ORG_SEQ_B}', 'admin', now())
