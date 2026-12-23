@@ -202,13 +202,17 @@ test("E.1/E.2 — busca por código, nome e scanner; volume sem truncar em silê
     timeout: 15_000,
   });
 
-  // EAN/GTIN não existe: a API não devolve a chave (prova de ausência).
+  // O contrato 0395 acrescentou `ean` (nullable) às colunas do produto e o GET
+  // passou a devolvê-lo. A chave existe com null para produto sem EAN; os
+  // apelidos antigos do leitor (gtin/barcode/codigo_barras) continuam ausentes.
   const resposta = await page.request.get(
     `/api/v1/products?busca=${encodeURIComponent(alvoCodigo)}&limite=1`,
   );
   const corpo = (await resposta.json()) as { data: Array<Record<string, unknown>> };
   expect(corpo.data[0]).toBeTruthy();
-  for (const chave of ["ean", "gtin", "barcode", "codigo_barras"]) {
+  expect(corpo.data[0]).toHaveProperty("ean");
+  expect(corpo.data[0]!.ean).toBeNull();
+  for (const chave of ["gtin", "barcode", "codigo_barras"]) {
     expect(corpo.data[0]!).not.toHaveProperty(chave);
   }
 

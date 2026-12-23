@@ -129,7 +129,9 @@ test("RTC/IBS-CBS — pendência bloqueia ativação, produto mostra o que falta
     expect(pendente, "o produto semeado deve entrar em produtos_pendentes").toBeTruthy();
     expect(pendente!.pendencias.map((p) => p.motivo).join(" ")).toContain("não combina");
 
-    // 2. Na lista ele aparece marcado; na ficha, o status e a herança.
+    // 2. Na lista ele aparece marcado; em "Mais informações > Dados fiscais",
+    // o status e a herança. A ficha deixou de ter abas: os dados fiscais viram
+    // um Accordion (abre sozinho quando o produto já tem dado fiscal/status).
     await page.goto(`/app/products?busca=${encodeURIComponent(codigoProduto)}`);
     await expect(page.getByTestId(`produto-${codigoProduto}`)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId(`rtc-pendente-${codigoProduto}`)).toBeVisible({
@@ -137,7 +139,12 @@ test("RTC/IBS-CBS — pendência bloqueia ativação, produto mostra o que falta
     });
     await page.getByTestId(`editar-${codigoProduto}`).click();
     await expect(page.getByTestId("form-editar-produto")).toBeVisible();
-    await page.getByRole("tab", { name: "IBS/CBS (RTC)" }).click();
+    const blocoFiscais = page.getByTestId("editar-bloco-fiscais");
+    await expect(blocoFiscais).toBeVisible();
+    if ((await blocoFiscais.getAttribute("aria-expanded")) !== "true") {
+      await blocoFiscais.click();
+    }
+    await expect(blocoFiscais).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("editar-rtc-status")).toContainText(
       "produto com pendência para ativar",
     );

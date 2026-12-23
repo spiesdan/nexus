@@ -92,6 +92,7 @@ olhar-telas-do-epico.spec.ts
 password-recovery.spec.ts
 pedido-idempotencia.spec.ts
 pipelines-gestao.spec.ts
+produto-codigo-ean.spec.ts
 prospeccao-mapa.spec.ts
 prospeccao-radar.spec.ts
 prova-painel-provedores.spec.ts
