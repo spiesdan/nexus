@@ -344,7 +344,7 @@ export function FichaDoProduto({
       rascunho.rtcCativsn.trim() ||
       rascunho.rtcPRedIbs.trim() ||
       rascunho.rtcPRedCbs.trim() ||
-      statusRtc != null
+      statusRtc?.completo === false
     ) {
       iniciais.push("fiscais");
     }
@@ -363,16 +363,17 @@ export function FichaDoProduto({
   });
 
   /**
-   * A prontidão RTC chega depois do primeiro render (fetch do cliente): quando
-   * ela existe na edição, Dados fiscais abre para o status ficar visível.
+   * A prontidão RTC chega depois do primeiro render (fetch do cliente):
+   * Dados fiscais abre só quando há pendência real (`completo === false`),
+   * não em todo produto ativo sem dado fiscal.
    */
   React.useEffect(() => {
-    if (prefixo !== "editar" || statusRtc == null) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- abre o bloco quando a prontidão chega do fetch
+    if (prefixo !== "editar" || statusRtc?.completo !== false) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- abre o bloco quando a pendência real chega do fetch
     setAbertos((atuais) =>
       atuais.includes("fiscais") ? atuais : [...atuais, "fiscais"],
     );
-  }, [prefixo, statusRtc]);
+  }, [prefixo, statusRtc?.completo]);
 
   /** Erro em bloco fechado abre o bloco; o foco vai ao primeiro inválido. */
   React.useEffect(() => {
@@ -513,7 +514,7 @@ export function FichaDoProduto({
               onChange={(v) => setRascunho((r) => ({ ...r, ean: v }))}
               erro={erros.ean}
               inputMode="numeric"
-              placeholder={t("Opcional. Ex.: 7891234567890")}
+              placeholder={t("Opcional. Ex.: 7891234567895")}
               descricao={t("Aceita GTIN-8, 12, 13 ou 14. O último dígito é conferido automaticamente.")}
             />
           </div>
@@ -1066,7 +1067,7 @@ export function FichaDoProduto({
             <AccordionContent className="space-y-4">
               <p className="text-xs text-muted-foreground">
                 {t(
-                  "Cores e tamanhos deste produto. Não gera um código por combinação — o produto continua sendo um só.",
+                  "Cores e tamanhos. Não gera um código por combinação: o produto continua sendo um só.",
                 )}
               </p>
               <div className="grid gap-4 sm:grid-cols-2">

@@ -152,6 +152,15 @@ describe("EAN e validação local", () => {
     expect(validarEan("789123456789A", t).erro).toContain("Use 8, 12, 13 ou 14 números");
   });
 
+  it("o exemplo do placeholder do EAN é um GTIN válido (não reprova na própria régua)", async () => {
+    renderProdutos();
+    fireEvent.click(screen.getByTestId("novo-produto"));
+    const ean = await screen.findByTestId("produto-ean");
+    const exemplo = ean.getAttribute("placeholder")?.match(/\d{8,14}/)?.[0] ?? "";
+    expect(exemplo).not.toBe("");
+    expect(validarEan(exemplo, t)).toEqual({ valor: exemplo });
+  });
+
   it("valida custo, estoque, múltiplo, unidade e devolve todos os erros de uma vez", () => {
     const r = {
       ...RASCUNHO_VAZIO,
@@ -166,8 +175,8 @@ describe("EAN e validação local", () => {
     expect(corpo).toBeUndefined();
     expect(erros.custo).toContain("Custo inválido");
     expect(erros.quantidade).toContain("Estoque deve ser um número inteiro");
-    expect(erros.multiplo).toBe("Use 1 ou mais.");
-    expect(erros.unidade).toContain("no máximo 10 caracteres");
+    expect(erros.multiplo).toBe("Use um número inteiro, 1 ou mais.");
+    expect(erros.unidade).toBe("Use no máximo 10 caracteres.");
     expect(erros.nome).toContain("2 letras");
   });
 });
@@ -245,6 +254,69 @@ describe("cadastro e edição sem campo Código", () => {
     fireEvent.click(screen.getByTestId("editar-2"));
     // Bloco com moeda fora do padrão já abre na edição.
     expect((screen.getByTestId("editar-moeda") as HTMLSelectElement).value).toBe("USD");
+  });
+
+  it("na edição, Dados fiscais fica fechado quando a prontidão RTC chega completa e não há valor fiscal", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (path: string) => {
+      if (String(path).includes("/fiscal-rtc/prontidao")) {
+        return { data: { produtos_pendentes: [], produtos_ativos: 1 } } as never;
+      }
+      return { data: null } as never;
+    });
+    renderProdutos({ inicial: [produto()], total: 1 });
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith("/api/v1/fiscal-rtc/prontidao"),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith("/api/v1/fiscal-settings"),
+    );
+
+    fireEvent.click(screen.getByTestId("editar-2"));
+    expect(screen.getByTestId("editar-bloco-fiscais")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("editar-ncm")).toBeNull();
+  });
+
+  it("na edição, Dados fiscais abre quando a prontidão RTC aponta pendência real do produto", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (path: string) => {
+      if (String(path).includes("/fiscal-rtc/prontidao")) {
+        return {
+          data: {
+            produtos_pendentes: [
+              { id: "id-2", pendencias: [{ campo: "ncm", motivo: "Sem NCM" }] },
+            ],
+          },
+        } as never;
+      }
+      return { data: null } as never;
+    });
+    renderProdutos({ inicial: [produto()], total: 1 });
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith("/api/v1/fiscal-rtc/prontidao"),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith("/api/v1/fiscal-settings"),
+    );
+
+    fireEvent.click(screen.getByTestId("editar-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("editar-bloco-fiscais")).toHaveAttribute("aria-expanded", "true"),
+    );
+  });
+
+  it("ao fechar a edição aberta pelo menu Ações, o foco volta para o botão Ações", async () => {
+    renderProdutos({ inicial: [produto()], total: 1 });
+    fireEvent.pointerDown(screen.getByTestId("acoes-2"), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    const editar = await screen.findByRole("menuitem", { name: "Editar produto" });
+    fireEvent.click(editar);
+    expect(screen.getByTestId("form-editar-produto")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId("form-editar-produto")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("acoes-2")).toHaveFocus());
   });
 });
 

@@ -165,21 +165,27 @@ describe("NCM pelo nome no formulário de produto", () => {
 
   it("não sobrescreve o NCM digitado à mão — a origem vira manual", async () => {
     let chega: (v: unknown) => void = () => {};
-    vi.mocked(apiClient.get).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
+    vi.mocked(apiClient.get).mockImplementation((path: string) => {
+      if (String(path).includes("/products/ncm-sugestao")) {
+        return new Promise((resolve) => {
           chega = resolve;
-        }) as never,
-    );
+        }) as never;
+      }
+      return Promise.resolve({ data: null }) as never;
+    });
 
     montar();
     fireEvent.click(screen.getByTestId("novo-produto"));
     fireEvent.change(campo("produto-nome"), { target: { value: "Porca sextavada" } });
     fireEvent.change(campo("produto-preco"), { target: { value: "2,50" } });
 
-    await waitFor(() => expect(vi.mocked(apiClient.get)).toHaveBeenCalled(), {
-      timeout: 3000,
-    });
+    await waitFor(
+      () =>
+        expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith(
+          "/api/v1/products/ncm-sugestao?nome=Porca%20sextavada",
+        ),
+      { timeout: 3000 },
+    );
 
     fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
     const ncm = campo("produto-ncm");
@@ -241,17 +247,26 @@ describe("NCM pelo nome no formulário de produto", () => {
   });
 
   it("rota indisponível degrada em silêncio: sem badge, sem NCM e save sem origem", async () => {
-    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("42P01") as never);
+    vi.mocked(apiClient.get).mockImplementation((path: string) => {
+      if (String(path).includes("/products/ncm-sugestao")) {
+        return Promise.reject(new Error("42P01")) as never;
+      }
+      return Promise.resolve({ data: null }) as never;
+    });
 
     montar();
     fireEvent.click(screen.getByTestId("novo-produto"));
     fireEvent.change(campo("produto-nome"), { target: { value: "Cabo flexível" } });
     fireEvent.change(campo("produto-preco"), { target: { value: "9,90" } });
 
-    await waitFor(() => expect(vi.mocked(apiClient.get)).toHaveBeenCalled(), {
-      timeout: 3000,
-    });
-    await espera(100);
+    await waitFor(
+      () =>
+        expect(vi.mocked(apiClient.get)).toHaveBeenCalledWith(
+          "/api/v1/products/ncm-sugestao?nome=Cabo%20flex%C3%ADvel",
+        ),
+      { timeout: 3000 },
+    );
+    await espera(50);
 
     expect(screen.queryByTestId("ncm-sugerido-criar")).toBeNull();
     fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));

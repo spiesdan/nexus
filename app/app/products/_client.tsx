@@ -202,7 +202,7 @@ export function validarRascunho(
 
   const unidade = r.unidade.trim();
   if (unidade.length > 10) {
-    erros.unidade = t("Unidade de medida: use no máximo 10 caracteres.");
+    erros.unidade = t("Use no máximo 10 caracteres.");
   }
 
   const quantidadeTexto = r.quantidade.trim();
@@ -214,7 +214,7 @@ export function validarRascunho(
   const multiploTexto = r.multiplo.trim();
   const multiplo = Number(multiploTexto);
   if (!/^\d+$/.test(multiploTexto) || !Number.isInteger(multiplo) || multiplo < 1) {
-    erros.multiplo = t("Use 1 ou mais.");
+    erros.multiplo = t("Use um número inteiro, 1 ou mais.");
   }
 
   let promo: Record<string, unknown> = { preco_promocional_cents: null, promocao_ate: null };
@@ -507,7 +507,7 @@ function AcoesDoProduto({
 }: {
   produto: Produto;
   tabelas: TabelaDePreco[];
-  onEditar: (p: Produto) => void;
+  onEditar: (p: Produto, gatilho?: HTMLElement | null) => void;
   onAlternarAtivo: (p: Produto) => void | Promise<void>;
   onAlternarDestaque: (p: Produto) => void | Promise<void>;
   onAdicionarATabela: (p: Produto, tabela: TabelaDePreco) => void | Promise<void>;
@@ -516,6 +516,7 @@ function AcoesDoProduto({
   const t = useT();
   const [salvandoTabela, setSalvandoTabela] = React.useState<string | null>(null);
   const [portal, setPortal] = React.useState<HTMLElement | null>(null);
+  const gatilhoAcoesRef = React.useRef<HTMLButtonElement | null>(null);
 
   React.useEffect(() => {
     // Menu portal dentro do <main> da casca: mantém o conteúdo dentro de um
@@ -537,6 +538,7 @@ function AcoesDoProduto({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={gatilhoAcoesRef}
           type="button"
           variant="outline"
           size="sm"
@@ -551,7 +553,7 @@ function AcoesDoProduto({
         <DropdownMenuItem
           data-testid={`acao-editar-${produto.codigo}`}
           className="min-h-11 lg:min-h-6"
-          onSelect={() => onEditar(produto)}
+          onSelect={() => onEditar(produto, gatilhoAcoesRef.current)}
         >
           {t("Editar produto")}
         </DropdownMenuItem>
@@ -1028,16 +1030,6 @@ export function ProdutosClient({
 
   function fecharAgora(qual: "criar" | "editar") {
     const codigoEditando = editando?.codigo;
-    const gatilho =
-      qual === "criar"
-        ? (gatilhoCriarRef.current ??
-          document.querySelector<HTMLElement>('[data-testid="novo-produto"]'))
-        : (gatilhoEditarRef.current ??
-          (codigoEditando
-            ? document.querySelector<HTMLElement>(
-                `[data-testid="editar-${codigoEditando}"], [data-testid="editar-cartao-${codigoEditando}"]`,
-              )
-            : null));
     if (qual === "criar") {
       setCriando(false);
       setRascunho(VAZIO);
@@ -1058,7 +1050,34 @@ export function ProdutosClient({
     // O Radix tenta devolver o foco ao gatilho; fazemos explicitamente para
     // não cair no body quando a ficha é fechada por cancelar/descartar/salvar.
     window.setTimeout(() => {
-      const alvo = gatilho?.isConnected ? gatilho : null;
+      let alvo: HTMLElement | null = null;
+      if (qual === "criar") {
+        const ref = gatilhoCriarRef.current;
+        alvo = ref?.isConnected
+          ? ref
+          : document.querySelector<HTMLElement>('[data-testid="novo-produto"]');
+      } else {
+        const ref = gatilhoEditarRef.current;
+        if (ref?.isConnected) {
+          alvo = ref;
+        } else if (codigoEditando) {
+          // Aberta pelo item do menu Ações: o item é desmontado ao fechar,
+          // então o foco volta para o botão Ações (linha ou cartão) ou o nome.
+          const seletores = [
+            `[data-testid="acoes-${codigoEditando}"]`,
+            `[data-testid="acoes-cartao-${codigoEditando}"]`,
+            `[data-testid="editar-${codigoEditando}"]`,
+            `[data-testid="editar-cartao-${codigoEditando}"]`,
+          ];
+          for (const seletor of seletores) {
+            const el = document.querySelector<HTMLElement>(seletor);
+            if (el) {
+              alvo = el;
+              break;
+            }
+          }
+        }
+      }
       alvo?.focus();
     }, 0);
   }
@@ -1123,10 +1142,15 @@ export function ProdutosClient({
     }
   }
 
-  function abrirEdicao(p: Produto) {
+  function abrirEdicao(p: Produto, gatilho?: HTMLElement | null) {
     const ativo = document.activeElement;
     gatilhoEditarRef.current =
-      ativo instanceof HTMLElement && ativo !== document.body ? ativo : null;
+      gatilho ??
+      (ativo instanceof HTMLElement &&
+      ativo !== document.body &&
+      !ativo.closest('[role="menu"]')
+        ? ativo
+        : null);
     const base = rascunhoDeProduto(p);
     setRascunhoEdicao(base);
     setBaseEdicao(base);
