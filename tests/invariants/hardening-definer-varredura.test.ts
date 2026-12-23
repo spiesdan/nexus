@@ -118,6 +118,14 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "lib/assistente/propostas.ts:116. A função confere membership via auth.uid().",
   },
   {
+    fn: "fn_proximo_codigo_produto(uuid)",
+    razao:
+      "POST /api/v1/products chama com o client de sessão (createClient, rpc com " +
+      "p_org de authz.org.orgId dentro de requireRole('admin') em " +
+      "app/api/v1/products/route.ts). A função confere membership via auth.uid() " +
+      "e só avança o contador da própria organização (ou platform admin/service_role).",
+  },
+  {
     fn: "fn_proximo_numero_compra(uuid)",
     razao:
       "POST /api/v1/purchase-orders chama com a sessão do usuário (createClient, " +

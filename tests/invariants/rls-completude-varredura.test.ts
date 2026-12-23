@@ -593,6 +593,17 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "policy), e que service_role enxerga as duas organizações. Fora de TABLES " +
       "porque não há policy nem grant de leitura/escrita para o usuário semeado.",
   },
+  {
+    tabela: "catalog_product_counters",
+    razao:
+      "tests/invariants/produto-codigo-ean.test.ts (0395) prova, com `set role " +
+      "authenticated` + JWT simulado, que authenticated/anon não leem, não " +
+      "inserem, não atualizam e não apagam (permission denied por grant — a " +
+      "tabela é service-role-only, RLS ligada e zero policy), que service_role " +
+      "lê e avança, e que fn_proximo_codigo_produto nega usuário de outra org. " +
+      "Fora de TABLES porque não há policy nem grant de leitura/escrita para o " +
+      "usuário semeado.",
+  },
 ];
 
 /**

@@ -17,7 +17,7 @@
  */
 import {
   buscarComRelaxamento,
-  mesmoCodigo,
+  mesmoCodigoOuEan,
   normalizar,
   pontuar,
   tokenizar,
@@ -133,8 +133,8 @@ export function filtroIlikeDeCandidatosNoBanco(consulta: string): string | null 
   }
   for (const codigo of codigos) {
     // "código 3" / "ref 3513": o número é identidade; a referência também pode
-    // estar escrita no nome ("COD. 3513"), então texto + coluna `codigo`.
-    adicionar(["nome", "marca", "categoria", "codigo"], padroesDeNumero(codigo));
+    // estar escrita no nome ("COD. 3513"), então texto + colunas `codigo`/`ean`.
+    adicionar(["nome", "marca", "categoria", "codigo", "ean"], padroesDeNumero(codigo));
   }
 
   return condicoes.size > 0 ? [...condicoes].join(",") : null;
@@ -158,7 +158,7 @@ export function ordenarProdutosDaBusca<T extends ProdutoBuscavelNaRota>(
   };
   for (const produto of exatos) adicionar(produto);
   for (const produto of produtos) {
-    if (mesmoCodigo(produto.codigo, alvo)) adicionar(produto);
+    if (mesmoCodigoOuEan(produto, alvo)) adicionar(produto);
   }
 
   const achados = buscarComRelaxamento(produtos, consulta).achados;
@@ -167,7 +167,7 @@ export function ordenarProdutosDaBusca<T extends ProdutoBuscavelNaRota>(
   achados.forEach((achado, indice) => {
     const produto = achado.produto;
     if (porId.has(produto.id)) return;
-    if (mesmoCodigo(produto.codigo, alvo)) {
+    if (mesmoCodigoOuEan(produto, alvo)) {
       adicionar(produto);
       return;
     }

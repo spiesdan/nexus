@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { eanValido, normalizarEan } from "@/lib/catalogo/ean";
 import { cativsnValido } from "@/lib/fiscal/rtc";
 
 /**
@@ -92,6 +93,40 @@ const codigo = z
   .transform((v) => v.replace(/\s+/g, " "));
 
 /**
+ * O código pode ser OMITIDO no POST: o servidor gera `P-000001` crescente por
+ * organização. Vazio/nulo também cai no caminho automático — a tela nova não
+ * mostra o campo, e um cliente antigo que mande `codigo: ""` não pode receber
+ * 422 por um valor que ele não quer preencher.
+ */
+const codigoOpcional = z.preprocess((valor) => {
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor === "string" && valor.trim() === "") return undefined;
+  return valor;
+}, codigo.optional());
+
+const AVISO_EAN_INVALIDO =
+  "EAN/GTIN inválido: informe 8, 12, 13 ou 14 dígitos com dígito verificador";
+
+/**
+ * `ean` opcional: aceita nulo/vazio (limpa), normaliza separadores para
+ * dígitos e valida o dígito verificador ANTES de chegar ao banco.
+ */
+const ean = z.preprocess(
+  (valor) => {
+    if (valor === undefined || valor === null) return valor;
+    if (typeof valor !== "string") return valor;
+    const texto = valor.trim();
+    if (texto === "") return null;
+    return normalizarEan(texto);
+  },
+  z
+    .string()
+    .nullable()
+    .optional()
+    .refine((v) => v === undefined || v === null || eanValido(v), AVISO_EAN_INVALIDO),
+);
+
+/**
  * Quem escolheu o NCM do produto (0256) — o vocabulário do CHECK
  * `catalog_products_ncm_origem_check`, espelhado aqui e coberto por
  * `tests/invariants/vocabulario-banco-x-typescript.test.ts`.
@@ -102,7 +137,8 @@ export type OrigemDoNcm = (typeof ORIGENS_DO_NCM)[number];
 const nome = z.string().trim().min(2, "o nome precisa de ao menos 2 letras").max(200);
 
 export const produtoCreateSchema = z.object({
-  codigo,
+  codigo: codigoOpcional,
+  ean,
   nome,
   descricao: z.string().trim().max(2000).optional(),
   marca: z.string().trim().max(80).optional(),
@@ -214,7 +250,20 @@ export const produtoCreateSchema = z.object({
 });
 
 /** Tudo opcional: o PATCH muda o que veio e não encosta no resto. */
-export const produtoPatchSchema = produtoCreateSchema.partial();
+/**
+ * PATCH nunca altera o código: ele é a identidade que a importação, o Mercos e
+ * a NF-e já usam. Quem mandar `codigo` recebe 422 nomeando o campo em vez de
+ * ter o valor descartado em silêncio.
+ */
+export const produtoPatchSchema = produtoCreateSchema
+  .omit({ codigo: true })
+  .partial()
+  .extend({
+    codigo: z
+      .unknown()
+      .optional()
+      .refine((v) => v === undefined, "o código não pode ser alterado depois do cadastro"),
+  });
 
 export type ProdutoCreate = z.infer<typeof produtoCreateSchema>;
 export type ProdutoPatch = z.infer<typeof produtoPatchSchema>;
@@ -222,6 +271,7 @@ export type ProdutoPatch = z.infer<typeof produtoPatchSchema>;
 export interface Produto {
   id: string;
   codigo: string;
+  ean: string | null;
   nome: string;
   descricao: string | null;
   marca: string | null;
@@ -273,7 +323,7 @@ export interface VariacoesDoProduto {
 
 /** As colunas que a tela e a rota leem — uma lista, não duas. */
 export const COLUNAS_DO_PRODUTO =
-  "id, codigo, nome, descricao, marca, categoria, preco_cents, moeda, custo_cents, " +
+  "id, codigo, ean, nome, descricao, marca, categoria, preco_cents, moeda, custo_cents, " +
   "controla_estoque, quantidade, ativo, origem, imagem_url, ncm, ncm_origem, unidade, cfop, " +
   "cst_ibscbs, cclass_trib, p_red_ibs, p_red_cbs, cativsn, " +
   "destaque, preco_promocional_cents, promocao_ate, ipi_pct, comissao_pct, multiplo, " +

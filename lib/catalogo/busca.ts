@@ -178,6 +178,19 @@ export function mesmoCodigo(codigoDoProduto: string, procurado: string): boolean
 }
 
 /**
+ * A identidade exata do produto é `codigo` OU `ean`. O EAN legado continua
+ * morando em `codigo` (planilha/leitor antigo), então o código tem de casar do
+ * mesmo jeito; o campo novo `ean` entra com a mesma régua.
+ */
+export function mesmoCodigoOuEan(
+  produto: { codigo: string; ean?: string | null },
+  procurado: string,
+): boolean {
+  if (mesmoCodigo(produto.codigo, procurado)) return true;
+  return typeof produto.ean === "string" && produto.ean !== "" && mesmoCodigo(produto.ean, procurado);
+}
+
+/**
  * O número aparece neste texto como NÚMERO?
  *
  * `256` casa "256gb" e "256 gb"; NÃO casa "1256" nem "153ml" quando o número é
@@ -201,6 +214,8 @@ function temONumeroSolto(alvoNormalizado: string, numero: string): boolean {
 export interface ProdutoBuscavel {
   nome: string;
   codigo: string;
+  /** EAN/GTIN normalizado (só dígitos). Opcional: produtos antigos não têm. */
+  ean?: string | null;
   marca?: string | null;
   categoria?: string | null;
 }
@@ -380,7 +395,9 @@ export function pontuar(produto: ProdutoBuscavel, tokens: TokensDaBusca): number
     [produto.nome, produto.marca ?? "", produto.categoria ?? ""].join(" "),
   );
   const alvo =
-    tokens.palavras.length === 0 ? normalizar(`${atributos} ${produto.codigo}`) : atributos;
+    tokens.palavras.length === 0
+      ? normalizar(`${atributos} ${produto.codigo} ${produto.ean ?? ""}`)
+      : atributos;
 
   // ── CÓDIGO DECLARADO: é identidade, não atributo ──────────────────────────
   //
@@ -395,7 +412,7 @@ export function pontuar(produto: ProdutoBuscavel, tokens: TokensDaBusca): number
   // os dois, o código interno ganhe; e exige o número SOLTO, porque com a
   // regra de unidade "3" casaria "3L" de novo.
   if (tokens.codigos.length > 0) {
-    const peloCampo = tokens.codigos.some((c) => mesmoCodigo(produto.codigo, c));
+    const peloCampo = tokens.codigos.some((c) => mesmoCodigoOuEan(produto, c));
     if (!peloCampo) {
       const pelaReferencia = tokens.codigos.some((c) => temONumeroSolto(alvo, c));
       if (!pelaReferencia) return null;
