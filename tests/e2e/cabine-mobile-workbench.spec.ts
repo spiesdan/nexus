@@ -33,9 +33,13 @@ test("cabine 390: abas do workbench e modo motorista continuam utilizáveis", as
 
   await page.goto(`/app/expedicao/${carga.id}/rota`);
   // Em 390 o mapa nasce RECOLHIDO (`hidden lg:block`, `_roteirizador.tsx:1643-1650`)
-  // e o estado do GPS mora dentro dele. Abrir é o caminho do operador; esperar o
-  // testid com o bloco fechado seria esperar um elemento que a tela esconde.
-  await page.getByRole("button", { name: "Abrir mapa" }).click();
+  // e o estado do GPS mora dentro dele. O seletor atual é o grupo "Ver" com
+  // Lista/Mapa (`_bancada-rota.tsx:617-639`); clicar em "Mapa" é o caminho do
+  // operador, e o `aria-pressed` confirma que a visão trocou.
+  const verMapa = page.getByTestId("alternar-mapa");
+  await expect(verMapa).toBeVisible({ timeout: 30_000 });
+  await verMapa.click();
+  await expect(verMapa).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("gps-estado")).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/app/expedicao/${carga.id}/motorista`);

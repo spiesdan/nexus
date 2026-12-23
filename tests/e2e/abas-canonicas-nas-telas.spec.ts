@@ -10,11 +10,12 @@ test.describe.configure({ mode: "serial" });
 let creds: CredsE2E = lerCreds();
 
 /**
- * Fase 5c - abas canônicas: as 6 telas que ainda montavam `role="tab"` manual
- * (produtos, radar, histórico da agenda, tipo de pessoa nos 2 dialogs de
- * contato, papéis do agente) passaram a montar `ui/tabs`; a sub-nav do detalhe
- * de tenant virou `TabsTrigger asChild` sobre `Link` (navegação é URL - href,
- * ctrl+click e botão voltar continuam - e o valor controlado sai do `pathname`).
+ * Fase 5c - controles canônicos: produtos, tipo de pessoa nos dialogs de
+ * contato e papéis do agente montam `ui/tabs`; radar e histórico da agenda são
+ * FILTRO, não aba (`role="group"` + botões com `aria-pressed`, decisão de axe
+ * para não deixar `aria-controls` apontando para painel inexistente); a sub-nav
+ * do detalhe de tenant é `<nav>` com links e `aria-current` (navegação é URL -
+ * href, ctrl+click e botão voltar continuam - e o ativo sai do `pathname`).
  *
  * As precondições são semeadas AQUI, não pressupostas (mesmo molde de
  * `agente-papeis-operador`): `seed-e2e-capacidades` para o `mcp_agent` (a tela
@@ -33,7 +34,7 @@ async function saudavel(page: Page) {
   await expect(page.getByText(/Erro ao (carregar|listar)/)).toHaveCount(0);
 }
 
-test("abas canônicas: 6 telas em ui/tabs + sub-nav do tenant com href", async ({ page }) => {
+test("controles canônicos: abas em ui/tabs, filtros em group e sub-nav do tenant com href", async ({ page }) => {
   await loginComoDono(page, creds);
 
   // 1. produtos - abas do catalogo
@@ -45,22 +46,26 @@ test("abas canônicas: 6 telas em ui/tabs + sub-nav do tenant com href", async (
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-tabs-unicas/1-produtos-abas-desktop.png" });
 
-  // 2. radar - categorias (subtela própria desde que a landing foi fatiada)
+  // 2. radar - categorias (subtela própria desde que a landing foi fatiada).
+  // É filtro em grupo de botões: o recorte é o mesmo bloco, não há tabpanel.
   await page.goto("/app/radar/categorias");
-  const categorias = page.getByRole("tablist", { name: "Categorias" });
+  const categorias = page.getByRole("group", { name: "Categorias" });
   await expect(categorias).toBeVisible({ timeout: 15_000 });
-  await categorias.getByRole("tab", { name: /^Oportunidade/ }).click();
-  await expect(categorias.getByRole("tab", { name: /^Oportunidade/ })).toHaveAttribute("data-state", "active");
+  const oportunidade = categorias.getByRole("button", { name: /^Oportunidade/ });
+  await oportunidade.click();
+  await expect(oportunidade).toHaveAttribute("aria-pressed", "true");
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-tabs-unicas/2-radar-categorias-desktop.png" });
 
-  // 3. historico da agenda (vitrine - nao toca banco)
+  // 3. historico da agenda (vitrine - nao toca banco). Filtro em grupo de
+  // botões com aria-pressed; o conteúdo é a mesma lista recortada.
   await page.goto("/vitrine-agenda");
   const hist = page.getByTestId("historico-da-agenda");
   await expect(hist).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId("aba-cancelados").click();
+  const cancelados = hist.getByTestId("aba-cancelados");
+  await cancelados.click();
   await expect(hist).toHaveAttribute("data-aba", "cancelados");
-  await expect(page.getByRole("tab", { name: /Cancelados/ })).toBeVisible();
+  await expect(cancelados).toHaveAttribute("aria-pressed", "true");
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-tabs-unicas/3-agenda-historico-desktop.png" });
 
@@ -83,14 +88,15 @@ test("abas canônicas: 6 telas em ui/tabs + sub-nav do tenant com href", async (
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-tabs-unicas/5-agente-papeis-desktop.png" });
 
-  // 6. sub-nav do detalhe de tenant (tabs com href - navegacao e' URL)
+  // 6. sub-nav do detalhe de tenant: navegacao e' URL; o controle atual e' um
+  // <nav> com links e aria-current, nao tablist (sem painel de abas).
   await page.goto("/admin/tenants");
   await page.locator('a[href^="/admin/tenants/"]:not([href="/admin/tenants/new"])').first().click();
   await expect(page).toHaveURL(/\/admin\/tenants\/[0-9a-f-]{36}/, { timeout: 15_000 });
-  const subnav = page.getByRole("tablist").first();
-  await expect(subnav.getByRole("tab", { name: "Visão Geral" })).toBeVisible();
-  await expect(subnav.getByRole("tab", { name: "Saúde" })).toHaveAttribute("href", /\/health$/);
-  await expect(subnav.getByRole("tab", { name: /em breve/ })).toHaveCount(2);
+  const subnav = page.getByRole("navigation", { name: "Seções do tenant" });
+  await expect(subnav.getByRole("link", { name: "Visão Geral" })).toBeVisible();
+  await expect(subnav.getByRole("link", { name: "Saúde" })).toHaveAttribute("href", /\/health$/);
+  await expect(subnav.getByRole("link", { name: /em breve/ })).toHaveCount(2);
   await saudavel(page);
   await page.screenshot({ path: "evidence/fase5-tabs-unicas/6-admin-tenant-abas-desktop.png" });
 });

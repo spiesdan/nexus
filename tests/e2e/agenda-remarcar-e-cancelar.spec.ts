@@ -137,12 +137,15 @@ test("cancelar pela tela: o motivo é exigido, e o compromisso sai dos próximos
   // ⚠️ A CONTAGEM É LIDA ANTES DE ABRIR A FOLHA, e isso não é estilo.
   //
   // O Sheet do Radix marca o resto da página com `aria-hidden` enquanto está
-  // aberto, e `getByRole` IGNORA subárvore escondida — o locator do `tab` nunca
-  // resolve. A primeira versão lia o contador com o painel aberto e estourava o
-  // teto do teste em `locator.textContent`, o que aparece como "timeout" e é
+  // aberto, e `getByRole` IGNORA subárvore escondida — o locator nunca resolve.
+  // A primeira versão lia o contador com o painel aberto e estourava o teto do
+  // teste em `locator.textContent`, o que aparece como "timeout" e é
   // indistinguível de produto quebrado. Levei duas execuções (30s e 120s) para
   // ver que o problema não era orçamento.
-  const antesCancelados = await historico.getByRole("tab", { name: /Cancelados/ }).textContent();
+  //
+  // O filtro do histórico é `role="group"` + botões com `aria-pressed` (não é
+  // `role="tab"`): o contador Cancelados é `data-testid="contador-cancelados"`.
+  const antesCancelados = await historico.getByTestId("contador-cancelados").textContent();
 
   await cancelarBotao.click();
   await expect(page.getByTestId("painel-de-cancelamento")).toBeVisible({ timeout: 10_000 });
@@ -161,7 +164,7 @@ test("cancelar pela tela: o motivo é exigido, e o compromisso sai dos próximos
 
   // Sem `reload()`: a mutação invalida `["agenda"]` e o histórico repinta.
   await expect
-    .poll(async () => historico.getByRole("tab", { name: /Cancelados/ }).textContent(), {
+    .poll(async () => historico.getByTestId("contador-cancelados").textContent(), {
       timeout: 20_000,
       message: "a aba Cancelados não mudou — a tela não repintou depois do DELETE",
     })

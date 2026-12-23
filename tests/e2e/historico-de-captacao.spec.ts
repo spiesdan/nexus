@@ -167,7 +167,9 @@ test.describe("histórico de leads captados", () => {
       await page.keyboard.press("Escape");
 
       // ── O filtro funciona (e é o que torna a tela usável com volume) ─────
-      await page.getByRole("combobox", { name: "Filtrar por resultado" }).click();
+      // O SelectTrigger aponta `aria-labelledby` para o rótulo visível "Resultado"
+      // (`CapturasTab.tsx:158-161`), não para "Filtrar por resultado".
+      await page.getByRole("combobox", { name: "Resultado" }).click();
       await page.getByRole("option", { name: "Não entrou" }).click();
       await expect(page.getByRole("row", { name: new RegExp(LEAD_NAME) })).toHaveCount(0);
       await expect(page.getByRole("row", { name: /Não entrou/ }).first()).toBeVisible();
