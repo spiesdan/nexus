@@ -155,11 +155,16 @@ function barra(pct: number | null, cor: string, rotulo?: string) {
 const CORES_CARTEIRA = ["#16a34a", "#eab308", "#dc2626", "#9ca3af"];
 
 /**
- * Cores do widget de Positivação, lidas no Mercos (2026-12-03): novos lilás,
- * ativos verde, inativos recentes amarelo e inativos antigos vermelho. A cor
- * não é decoração: é a mesma chave da legenda, então manter a ordem.
+ * Séries do widget de Positivação: os quatro papéis oficiais de gráfico
+ * (`--color-chart-1..4`), que mudam com o tema. A cor não é decoração: é a
+ * mesma chave do gráfico e da legenda, então manter a ordem.
  */
-const CORES_POSITIVACAO = ["#B47AC6", "#57D680", "#FFD54F", "#E57373"];
+const CORES_POSITIVACAO = [
+  "var(--color-chart-1)",
+  "var(--color-chart-2)",
+  "var(--color-chart-3)",
+  "var(--color-chart-4)",
+];
 
 /** Rótulos curtos do mês, com a primeira letra maiúscula. */
 function nomeDoMes(mes: string, tagDoIdioma: string): string {
