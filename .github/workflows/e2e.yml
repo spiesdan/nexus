@@ -11,12 +11,16 @@ name: e2e
 #
 # TRÊS SUÍTES, escolhidas por evento (env SUITE do job): `pull_request` roda o
 # SMOKE (ciclo de desenvolvimento rápido), `push` na main roda o CRITICAL (a
-# régua do "dá para publicar?"), `schedule`/`workflow_dispatch` rodam o FULL (as
-# 88). As listas moram em `tests/e2e/suites/*.txt`, uma fonte por suíte.
-# No modo full a execução continua dividida em DUAS invocações do playwright de
-# propósito: o limitador de login do produto é por IP (60/300s) e no CI todos os
-# specs vêm do mesmo 127.0.0.1. Ver o comentário do passo "E2E — a suíte do
-# evento".
+# régua do "dá para publicar?"), `schedule`/`workflow_dispatch` rodam o FULL
+# (SPECS_PARTE_1 + SPECS_PARTE_2). As listas moram em `tests/e2e/suites/*.txt`,
+# uma fonte por suíte.
+# No modo full a execução é dividida em DUAS PARTES, cada uma em seu próprio
+# job da matrix (SPECS_PARTE_1 e SPECS_PARTE_2), com runner, Supabase, build e
+# banco frescos. Assim o full cabe com folga no teto: medido em 22-23/12/2026
+# (runs 51027676526 e 51300507149), a parte 1 leva 22-28 min e a parte 2 foi
+# cortada aos 47 min pelo teto antigo de 70 min com ~55 testes ainda restantes.
+# Smoke e critical continuam em um único runner (matrix de um só elemento). Ver
+# o comentário do passo "E2E — a suíte do evento".
 #
 # É CHECK OBRIGATÓRIO. A régua, para reconferir em vez de acreditar nesta linha:
 #   $ gh api repos/spiesdan/nexus/branches/main/protection \
@@ -41,8 +45,8 @@ on:
     branches: [main]
   push:
     branches: [main]
-  # Suíte FULL de madrugada: cobre as 88 sem segurar o ciclo de desenvolvimento.
-  # O que cada evento executa está em SUITE, no env do job.
+  # Suíte FULL de madrugada: cobre todas as specs do CI sem segurar o ciclo de
+  # desenvolvimento. O que cada evento executa está em SUITE, no env do job.
   schedule:
     - cron: "0 3 * * *"
   # Manual, para re-rodar sem push (ex.: após um 429 do GHCR que não tem nada
@@ -50,7 +54,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Suíte a executar (full = as 88, critical = deployável, smoke = o essencial)"
+        description: "Suíte a executar (full = todas as specs do CI, critical = deployável, smoke = o essencial)"
         type: choice
         options:
           - full
@@ -89,69 +93,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # JOB ÚNICO, e o motivo é medido, não estético.
+  # O FULL RODA EM PARTES PARALELAS; SMOKE E CRITICAL, EM UM SÓ RUNNER.
   #
-  # Antes eram dois runners em matrix, cada um pagando o setup inteiro:
-  # 2× pnpm install, 2× supabase start (2× pulls Docker), 2× baseline,
-  # 2× build, 2× Chromium, 2× seeds. Além do tempo, a pressão dobrada no GHCR
-  # virou `toomanyrequests` com o stack morrendo ainda no setup (2026-09-23).
+  # Até 23/12/2026 o job era único: 1 runner, 1 install, 1 Supabase, 1 build,
+  # 1 Chromium (com cache) e 1 conjunto de seeds, com as duas invocações do
+  # Playwright em sequência no mesmo banco. Essa junção nasceu em 2026-09-23
+  # para cortar o custo dobrado do matrix e a pressão no GHCR (que virou
+  # `toomanyrequests` antes do login autenticado). O modelo funcionou enquanto
+  # a suíte cabia em ~50 min, mas o full cresceu: nos runs 51027676526 (22/12,
+  # head 36865933) e 51300507149 (23/12, head 989b91c0), a parte 1 (159
+  # testes) levou 22,2-28,1 min e a parte 2 (225-227 testes) foi morta pelo
+  # teto de 70 min do step aos 47 min de execução, ainda com ~55 testes por
+  # rodar (172/227 concluídos). Pela projeção a partir do ritmo medido (P1
+  # 22-28 min + P2 ~44-52 min + setup ~6 min), o full já passaria de 70 min
+  # mesmo em verde — o job único não cabia mais no teto antigo.
   #
-  # Agora: 1 runner, 1 install, 1 Supabase, 1 build, 1 Chromium (com cache),
-  # 1 conjunto de seeds. No modo full, as DUAS invocações do Playwright
-  # continuam existindo dentro do passo "E2E — a suíte do evento", contra o
-  # MESMO banco.
+  # Agora `e2e-parte` é uma matrix: no full, `parte = 1` e `parte = 2` rodam
+  # em DOIS runners em paralelo, cada um com Supabase, baseline, build,
+  # Chromium e seeds próprios (banco fresco por parte). Em pull_request/push
+  # (smoke/critical) e dispatch de smoke/critical, a matrix tem UM elemento
+  # (`parte = 0`), então o custo e o comportamento continuam os de um runner
+  # só. O custo do full noturno cresce um setup (~5-6 min de runner) e uma
+  # segunda sequência de pulls autenticados no GHCR (o login com GITHUB_TOKEN
+  # já está neste workflow desde 2026-09-23; a cota autenticada é por conta,
+  # não por IP) — o preço de o full terminar em ~55-65 min de parede em vez
+  # de estourar o teto sem terminar.
   #
-  # O que NÃO muda com a junção, e por quê é seguro:
+  # O que NÃO muda com a matrix:
   #
   # - Cobertura: as listas SPECS_PARTE_1/2 e FORA_DO_CI continuam as únicas
   #   fontes, e `e2e-cobertura-completa.test.ts` continua cobrando. As suítes
   #   de arquivo (tests/e2e/suites/*.txt) são SUBCONJUNTOS desse conjunto,
-  #   cobrados por `e2e-suices-aderentes.test.ts`.
+  #   cobrados por `e2e-suices-aderentes.test.ts`. O full continua sendo
+  #   exatamente SPECS_PARTE_1 ∪ SPECS_PARTE_2.
   # - Login por IP: o teto segue em 1000 no CI (ver passo da suíte), e cada
-  #   invocação do Playwright sobe o SEU `next start` (webServer do
-  #   playwright.config.ts, `reuseExistingServer: false`) — ou seja, cada
-  #   parte roda num processo novo, com o contador em memória zerado, como
-  #   antes. O restart do Next entre as partes SAI DE GRAÇA daí: não há PID
-  #   para gerenciar, e um `next start` manual brigaria pela mesma porta
-  #   (EADDRINUSE) com o que o Playwright sobe sozinho.
-  # - TOTP/workers: `--workers=1` continua; partes sequenciais não disputam
-  #   a mesma janela de 30s.
+  #   runner/parte sobe o SEU `next start` (webServer do
+  #   playwright.config.ts, `reuseExistingServer: false`), com contador em
+  #   memória próprio. Além disso, cada runner tem o seu Supabase/GoTrue, então
+  #   as partes não disputam a mesma janela de MFA nem o mesmo TOTP.
+  # - TOTP/workers: `--workers=1` continua dentro de cada parte; os dois jobs
+  #   do full rodam em bancos separados, sem compartilhar usuário/segredo.
+  # - Isolamento: antes a parte 2 via sobras da parte 1 no mesmo banco; agora
+  #   cada parte nasce de um banco fresco (baseline + seeds), como acontecia
+  #   antes da junção de 2026-09-23.
   #
-  # O preço: as partes dividem o MESMO banco (antes cada runner tinha o seu).
-  # Dentro de cada parte isso já era verdade (workers=1, sequencial), e as
-  # specs se isolam por nomes únicos + limpeza própria; a parte 2 passa a ver
-  # sobras da parte 1. Se uma spec presumia banco fresco por parte, o vermelho
-  # dirá qual — e o conserto é na spec, não aqui.
+  # O CHECK OBRIGATÓRIO CONTINUA SE CHAMANDO `e2e`: a branch protection da
+  # `main` exige exatamente `e2e` (verify, build-and-size, invariants, e2e,
+  # imagens-ok). Com a matrix, `e2e-parte` gera checks `e2e-parte (0/1/2)`,
+  # então o job `e2e` no fim do arquivo é o AGREGADOR com `if: always()` que
+  # só passa se TODAS as partes matrix passarem. `skipped` não pode valer
+  # como verde: por isso o agregador lê `needs.e2e-parte.result` e reprova
+  # qualquer resultado que não seja `success` (mesmo padrão de `imagens-ok`
+  # em publish-image.yml).
   #
-  # O teto: 60 min no job, 50 min no passo da suíte. O full mede ~44 min de
-  # passo (partes somadas; setup ~6 min), então 50 é fôlego com margem para a
-  # suíte crescer, e o teto do JOB (60) é o canário que reclama primeiro quando
-  # ela crescer demais. Smoke/critical são ordens de magnitude menores — as
-  # medidas de cada um ficam no summary do job.
-  #
-  # O NOME DESTE JOB É O CHECK OBRIGATÓRIO: a branch protection da `main`
-  # exige um check chamado exatamente `e2e` (verify, build-and-size,
-  # invariants, e2e, imagens-ok). Antes havia um agregador com este nome por
-  # causa da matrix (`e2e-parte (1)`/`(2)`); com um job só, o nome mora aqui.
-  e2e:
-    # Runner FIXO em ubuntu-24.04 desde 2026-11-11 — e NÃO como cura de falha:
-    # medido no log do run 43055433534, o runner já era `noble` (24.04) quando
-    # esta linha ainda dizia `ubuntu-latest`, então o pin não mudou o SO nem
-    # consertou nada. O que ele compra é não trocar de SO sozinho no meio de um
-    # ciclo de release (o `ubuntu-latest` migra quando o GitHub decide). O
-    # defeito daquele dia era o apt/mirror do runner, tratado em
-    # `scripts/ci/instalar-chromium.sh` — a doutrina está em CLAUDE.md,
-    # § "O `e2e` vermelho no SETUP".
+  # Os tetos: 90 min no step da suíte e 100 min no JOB. Medido nos runs
+  # 51027676526/51300507149: a parte 1 fecha em 22-28 min; a parte 2 estava
+  # aos 47 min com ~55 testes restantes e ~8,5 min gastos só em timeouts de
+  # 120s e 300s de falhas (projeção do verde da parte 2: ~44-52 min pelo ritmo
+  # dos testes concluídos; com 3 janelas de MFA saturadas, até ~17 min a mais,
+  # como já medido em 48896782530). 90/100 dão margem para a parte 2 crescer
+  # e para esperas de MFA sem matar o job antes do step; o teto do job fica
+  # 10 min acima do step para o GitHub não matar o job no lugar do step.
+  e2e-parte:
+    # Runner FIXO em ubuntu-24.04 desde 2026-11-11: não troca de SO sozinho no
+    # meio de um ciclo de release (ubuntu-latest migra quando o GitHub decide);
+    # a falha de apt/mirror de 2026-11-11 mora em scripts/ci/instalar-chromium.sh
+    # (doutrina em CLAUDE.md § "O `e2e` vermelho no SETUP").
     runs-on: ubuntu-24.04
-    # Teto do JOB, maior que o do step da suíte (70) de propósito: o step pode
-    # esperar janelas de MFA saturadas, e o GitHub mata o job pelo teto DELE
-    # antes de o step chegar ao limite. Medido: suíte verde de 38m26s–38m54s
-    # (runs 48887235932, 48877398930, 48867995188) com job de 45m24s na mesma
-    # suíte (overhead ~6m38s); cada janela saturada custou até 346s de suíte
-    # parada (attempt 2 de 48896782530), então 3 esperas levam a suíte a
-    # ~56m12s e o job a ~62m50s. 80 dá ~17 min de margem; 60 matava o job
-    # antes de o step em 70 valer de alguma coisa.
-    timeout-minutes: 80
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      # full (schedule, ou dispatch com suite=full) abre 2 partes; smoke e
+      # critical rodam num único runner (parte 0). A expressão repete o mesmo
+      # critério de SUITE, porque `strategy` não enxerga o env do job.
+      matrix:
+        parte: ${{ fromJSON(((github.event_name == 'schedule') || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'full' || inputs.suite == ''))) && '["1", "2"]' || '["0"]') }}
     # ─────────────────────────────────────────────────────────────────────────
     # A COBERTURA DEIXA DE SER PROSA DIGITADA À MÃO.
     #
@@ -234,11 +250,14 @@ jobs:
       E2E_PORT: "3001"
       # Qual SUÍTE este evento executa. PR = smoke (ciclo de desenvolvimento
       # rápido), push na main = critical (a régua do "dá para publicar?"),
-      # schedule = full (as 88), dispatch = o input escolhido. As listas vivem
-      # em `tests/e2e/suites/*.txt` — uma fonte por suíte, consumida aqui e no
-      # `package.json`, e cobrada por `tests/unit/e2e-suices-aderentes.test.ts`.
+      # schedule = full (todas as specs cobertas), dispatch = o input escolhido.
+      # As listas vivem em `tests/e2e/suites/*.txt` — uma fonte por suíte,
+      # consumida aqui e no `package.json`, e cobrada por
+      # `tests/unit/e2e-suices-aderentes.test.ts`.
       SUITE: >-
         ${{ (github.event_name == 'pull_request' && 'smoke') || (github.event_name == 'push' && 'critical') || (github.event_name == 'schedule' && 'full') || inputs.suite || 'full' }}
+      # Qual elemento da matrix: "1" ou "2" no full; "0" em smoke/critical.
+      PARTE: ${{ matrix.parte }}
       SPECS_PARTE_1: >-
         smoke.spec.ts auth.spec.ts error-pages.spec.ts
         campanhas-pesquisas.spec.ts
@@ -302,10 +321,12 @@ jobs:
       # spec, que passou a limpar as DUAS camadas de marca e por isso as specs
       # seguintes deixaram de ver logo gravado.
       #
-      # O que continua verdade: as duas partes rodam como passos do MESMO job,
-      # contra o MESMO banco, sem reset entre elas — o que uma spec deixa
-      # gravado, as seguintes enxergam. Quem protege contra isso é a limpeza da
-      # spec, não a posição dela nesta lista.
+      # O que continua verdade dentro de cada parte: as specs de uma mesma parte
+      # rodam em sequência contra o MESMO banco, sem reset entre elas — o que uma
+      # spec deixa gravado, as seguintes enxergam. Quem protege contra isso é a
+      # limpeza da spec, não a posição dela nesta lista. Desde 2026-12-23 as
+      # partes 1 e 2 rodam em jobs/runner separados, cada uma com o seu banco
+      # fresco; uma não vê as sobras da outra.
       #
       # ⚠️ Ela esteve no TOPO desta lista por três commits, pela razão errada.
       # Eu media "carga de login por parte" com um regex que contava a PALAVRA
@@ -344,11 +365,11 @@ jobs:
       #
       # Por que isso não quebra ninguém, medido e não presumido: as specs que
       # criam enrollment e depois conferem `current_node_id` são
-      # `followup-journey`, `followup-queue` e `followup-dossie` (PARTE_2, outro
-      # processo, depois) e `followup-ramos` (PARTE_1). A ordem de execução é por
-      # CAMINHO — ver o bloco acima —, e `followup-ramos` < `relogio-http-...`,
-      # então ela já terminou quando o tick roda. Nenhuma spec posterior da
-      # PARTE_1 depende de enrollment parado.
+      # `followup-journey`, `followup-queue` e `followup-dossie` (PARTE_2, em
+      # job/banco próprios) e `followup-ramos` (PARTE_1). A ordem de execução é
+      # por CAMINHO — ver o bloco acima —, e `followup-ramos` <
+      # `relogio-http-...`, então ela já terminou quando o tick roda. Nenhuma
+      # spec posterior da PARTE_1 depende de enrollment parado.
       #
       # Se um dia uma spec de follow-up entrar na PARTE_1 com nome depois de
       # `relogio-`, é aqui que se olha: ou ela vai para a PARTE_2, ou esta vai.
@@ -428,12 +449,13 @@ jobs:
       #   (1) 17 linhas dependem de WAHA/Resend/Nuvemshop/Redis
       #       (`grep -ciE "waha|resend|nuvemshop|redis"` → 17 linhas, 22 ocorrências).
       #
-      #   (2) `orgRow()` (`:41-43`) faz `.limit(1).single()` em `organizations` —
-      #       pressupõe banco de UMA organização só. O banco do CI é compartilhado
-      #       entre as duas partes do job, e `signup-journey.spec.ts:32` cria uma
-      #       segunda org sem cleanup: quando a parte 2 começa há ≥2, e o `.single()`
-      #       falha. Esta razão NÃO se resolve com variável de ambiente — é o desenho
-      #       do rig, e é por isso que "basta dar as credenciais" não destrava.
+      #   (2) (histórico) `orgRow()` (`:41-43`) faz `.limit(1).single()` em
+      #       `organizations` — pressupõe banco de UMA organização só; quando as
+      #       partes dividiam o mesmo banco, `signup-journey.spec.ts:32` (PARTE_1)
+      #       criava uma segunda org sem cleanup e o `.single()` falhava na
+      #       PARTE_2. Desde a matrix com banco fresco por parte (2026-12-23) essa
+      #       razão deixou de existir, mas a (1) continua: não há WAHA/Redis/
+      #       Resend/Nuvemshop no CI, então a spec segue FORA_DO_CI.
       #
       # Continua sendo a P0 da doutrina de QA Visual: `e2e` verde NÃO prova a
       # jornada de instalação fresca, que é o produto que se vende.
@@ -847,29 +869,19 @@ jobs:
       # variáveis SPECS_PARTE_1/2 deste workflow, que `e2e-cobertura-completa`
       # lê como a definição de "tudo que o CI cobre".
       #
-      # No modo full são DUAS invocações sequenciais do Playwright, e não uma —
-      # o motivo é medido, não estético.
+      # No modo full cada parte roda em SEU PRÓPRIO job da matrix (parte 1 =
+      # SPECS_PARTE_1, parte 2 = SPECS_PARTE_2), cada um com runner, Supabase,
+      # baseline, seeds, build e servidor próprios. Não há mais duas invocações
+      # sequenciais no mesmo runner/banco: os dois jobs rodam em paralelo e o
+      # full termina em ~max(parte 1, parte 2) + setup em vez de somar as duas.
       #
-      # `lib/auth/rate-limit.ts` limita login a 60 por IP a cada 300s. No CI todo
-      # spec loga do mesmo 127.0.0.1, e ao subir a suíte de 15 para 29 specs o
-      # pico passou a ser 69–73 tentativas na janela: a suíte estourava o próprio
-      # teto do produto. O sintoma não é honeste — o login simplesmente não
-      # redireciona, e a spec sorteada pelo momento da saturação é a que falha.
-      # Foi assim que `risk-radar` caiu na main e `rbac-roles` num PR, sem
-      # nenhuma das duas ter mudado.
-      #
-      # Sem Upstash configurado, o limitador cai para memória DO PROCESSO (o log
-      # diz: "redis incr failed; falling back to in-memory"), e o
-      # `reuseExistingServer: false` do playwright.config.ts faz cada invocação
-      # subir o SEU `next start`. Duas invocações = dois processos = dois
-      # contadores, e o pico por processo volta para ~40. É também por isto que
-      # NÃO há `next start` manual neste job: o Playwright sobe um servidor por
-      # invocação, espera a URL (health check com timeout de 120s no config) e
-      # o derruba no fim — o restart do Next entre as invocações sai daí, sem PID
-      # para gerenciar e sem brigar pela porta.
-      #
-      # A alternativa seria afrouxar o teto por env — mexer num controle de
-      # segurança para acomodar o teste, que é a troca errada.
+      # O motivo histórico de dividir em partes continua de pé (o limitador de
+      # login do produto é por IP, 60/300s, e no CI todos os specs vêm do mesmo
+      # 127.0.0.1); a diferença é que agora cada parte tem o seu próprio
+      # `next start` (reuseExistingServer: false) e o seu próprio banco, então
+      # o contador em memória e o TOTP/MFA de uma parte não encostam na outra.
+      # O teto por IP no CI segue em 1000 (env abaixo) — não afrouxamos regra
+      # de segurança do produto para caber teste.
       #
       # `--workers=1` não é preciosismo: os specs compartilham UMA conta admin
       # com MFA, e código TOTP é de uso único por janela no GoTrue. Com dois
@@ -879,18 +891,22 @@ jobs:
       # Entre arquivos a interferência também foi medida (2026-07-31: 10 a 15
       # specs vermelhas com workers>1, todas verdes isoladas) — paralelismo só
       # entra depois de isolar DADO por spec, não antes.
-      # O step tem teto próprio (70), menor que o do job (80). A suíte verde
-      # medida é 38m26s–38m54s; até 3 janelas de MFA saturadas custam 346s de
-      # suíte parada cada (attempt 2 de 48896782530), o que leva o pior caso a
-      # ~56m12s. Sem subir o teto do JOB junto, o GitHub mataria o job em 60
-      # antes de este step chegar ao limite.
+      #
+      # Teto: step em 90 min, job em 100 min. Medido em 22-23/12/2026 (runs
+      # 51027676526 e 51300507149): parte 1 fechou em 22,2-28,1 min (159
+      # testes); parte 2 estava aos 47 min com 172/227 testes concluídos, sendo
+      # ~8,5 min só de timeouts de falhas (120s e 300s), e o verde projetado
+      # dela fica em ~50-55 min; até 3 janelas de MFA saturadas somam até
+      # ~17 min (3 × 346s medidos no attempt 2 de 48896782530). 90/100 dão
+      # margem para a parte 2 crescer e para as esperas de MFA sem repetir o
+      # corte prematuro do teto antigo (70/80).
       - name: E2E — a suíte do evento
         id: suite
-        timeout-minutes: 70
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           echo "INICIO_SUITE=$(date +%s)" >> "$GITHUB_ENV"
-          echo "suíte do evento: $SUITE"
+          echo "suíte do evento: $SUITE (parte: $PARTE)"
           case "$SUITE" in
             smoke|critical)
               # A lista entra COMO ARGUMENTO, nunca `@arquivo`: esta sintaxe não
@@ -909,20 +925,19 @@ jobs:
             full)
               # A lista continua vindo da variável do job: `e2e-cobertura-completa`
               # lê DELA a cobertura, e ler por indireção aqui (não duplicar a
-              # lista) mantém UMA fonte por parte.
-              LISTA="$SPECS_PARTE_1"
-              # Falha alto se a variável vier vazia: sem isto, um typo no nome faria
-              # o playwright rodar a suíte INTEIRA (ou nenhuma) e o job ficaria
-              # verde medindo outra coisa.
-              [ -n "$LISTA" ] || { echo "::error::lista da parte 1 vazia"; exit 1; }
-              echo "INICIO_P1=$(date +%s)" >> "$GITHUB_ENV"
+              # lista) mantém UMA fonte por parte. Cada elemento da matrix roda
+              # só a sua parte; a parte 0 não existe no full (matrix abre 1 e 2).
+              case "$PARTE" in
+                1) LISTA="$SPECS_PARTE_1" ;;
+                2) LISTA="$SPECS_PARTE_2" ;;
+                *) echo "::error::parte '$PARTE' inválida para a suíte full"; exit 1 ;;
+              esac
+              # Falha alto se a variável vier vazia: sem isto, um typo no nome
+              # faria o playwright rodar a suíte INTEIRA (ou nenhuma) e o job
+              # ficaria verde medindo outra coisa.
+              [ -n "$LISTA" ] || { echo "::error::lista da parte $PARTE vazia"; exit 1; }
+              echo "suíte full, parte $PARTE: $(printf '%s\n' "$LISTA" | grep -c .) specs"
               pnpm exec playwright test --workers=1 $LISTA
-              echo "FIM_P1=$(date +%s)" >> "$GITHUB_ENV"
-              LISTA="$SPECS_PARTE_2"
-              [ -n "$LISTA" ] || { echo "::error::lista da parte 2 vazia"; exit 1; }
-              echo "INICIO_P2=$(date +%s)" >> "$GITHUB_ENV"
-              pnpm exec playwright test --workers=1 $LISTA
-              echo "FIM_P2=$(date +%s)" >> "$GITHUB_ENV"
               ;;
             *)
               echo "::error::SUITE desconhecida: '$SUITE' — opções: smoke, critical, full"
@@ -952,10 +967,13 @@ jobs:
 
       # `always()`: as specs de captura (capturas-*) precisam das imagens no
       # verde; o trace só existe na falha, mas o relatório e os PNGs são baratos.
+      # Nome único por parte da matrix: dois uploads com o mesmo nome no mesmo
+      # run colidem (`playwright-report` duplicado). Em PR/push (parte 0) o
+      # nome histórico `playwright-report` continua valendo.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: playwright-report
+          name: ${{ matrix.parte == '0' && 'playwright-report' || format('playwright-report-parte-{0}', matrix.parte) }}
           path: |
             playwright-report/
             test-results/
@@ -1013,8 +1031,9 @@ jobs:
               RODEI="suíte \`critical\` (\`tests/e2e/suites/critical.txt\`)"
               ;;
             full)
-              RODOU=$INVENTARIO
-              RODEI="suíte \`full\` — as SPECS_PARTE_1+2, em duas invocações (parte 1: $(duracao "${INICIO_P1:-}" "${FIM_P1:-}"), parte 2: $(duracao "${INICIO_P2:-}" "${FIM_P2:-}"))"
+              RODOU=$(bloco "SPECS_PARTE_${PARTE}" | wc -l | tr -d " ")
+              [ "$RODOU" -gt 0 ] || { echo "::error::parte ${PARTE} sem specs no recorte do workflow"; exit 1; }
+              RODEI="suíte \`full\`, parte ${PARTE} (\`SPECS_PARTE_${PARTE}\`), em job próprio; a outra parte roda em paralelo em outro runner"
               ;;
             *)
               RODOU=0
@@ -1024,10 +1043,37 @@ jobs:
           {
             echo "## E2E — cobertura deste job"
             echo ""
-            echo "**Rodou: ${RODOU} de ${NO_DISCO} specs do disco** — ${RODEI}. Duração da suíte: $(duracao "${INICIO_SUITE:-}" "${FIM_SUITE:-}")."
+            echo "**Rodou: ${RODOU} de ${NO_DISCO} specs do disco** — ${RODEI}. Duração desta execução: $(duracao "${INICIO_SUITE:-}" "${FIM_SUITE:-}")."
             echo ""
-            echo "**Não rodou nesta suíte (${FORA} fora do CI + as que não pertencem à suíte do evento).** Fora do CI, com o motivo:"
+            echo "**Não rodou nesta execução (${FORA} fora do CI + as que não pertencem à suíte/parte do evento).** Fora do CI, com o motivo:"
             for s in $FORA_LISTA; do echo "- \`${s}\` — precisa de WAHA + Redis + Resend + Nuvemshop (P0 da doutrina de QA Visual)"; done
             echo ""
-            echo "As 88 specs cobertas pelo CI somam \`SPECS_PARTE_1 + SPECS_PARTE_2\`; a aderência das suítes smoke/critical/full a esse conjunto é conferida por \`tests/unit/e2e-suices-aderentes.test.ts\`, e a completude do conjunto por \`tests/unit/e2e-cobertura-completa.test.ts\`."
+            echo "O conjunto coberto pelo CI soma \`SPECS_PARTE_1 + SPECS_PARTE_2\`; a aderência das suítes smoke/critical/full a esse conjunto é conferida por \`tests/unit/e2e-suices-aderentes.test.ts\`, e a completude do conjunto por \`tests/unit/e2e-cobertura-completa.test.ts\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # AGREGADOR DO CHECK OBRIGATÓRIO `e2e`.
+  #
+  # A branch protection da `main` exige o context `e2e` (verify, build-and-size,
+  # invariants, e2e, imagens-ok). Com a matrix, os jobs de teste viram
+  # `e2e-parte (0/1/2)`; este job é quem devolve o nome exato `e2e`. `if:
+  # always()` é obrigatório: sem ele, um `needs` que falhou faria este job ser
+  # PULADO (`skipped`), e a branch protection leria skipped como check
+  # satisfeito. O passo lê `needs.e2e-parte.result` e só aceita `success` —
+  # `failure`, `cancelled` ou qualquer outro valor reprovam o check.
+  e2e:
+    name: e2e
+    if: always()
+    needs: e2e-parte
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Veredito das partes do e2e
+        env:
+          RESULTADO: ${{ needs.e2e-parte.result }}
+        run: |
+          set -euo pipefail
+          echo "resultado de e2e-parte: $RESULTADO"
+          if [ "$RESULTADO" != "success" ]; then
+            echo "::error::e2e-parte terminou como '$RESULTADO' — o check e2e reprova."
+            exit 1
+          fi
