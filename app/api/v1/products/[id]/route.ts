@@ -38,7 +38,8 @@ export async function PATCH(
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
   }
-  if (Object.keys(parsed.data).length === 0) {
+  const { codigo: _codigoImutavel, ...alteracoes } = parsed.data;
+  if (Object.keys(alteracoes).length === 0) {
     return fail("validation_failed", "Nada para alterar.", 422, { requestId });
   }
 
@@ -60,7 +61,7 @@ export async function PATCH(
 
   const problemasRtc = problemasDoProdutoRtc({
     ...(atualRtc as unknown as Record<string, unknown>),
-    ...parsed.data,
+    ...alteracoes,
   });
   if (problemasRtc.length > 0) {
     return fail("validation_failed", "Dados inválidos.", 422, {
@@ -71,7 +72,7 @@ export async function PATCH(
 
   const { data, error } = await supabase
     .from("catalog_products")
-    .update(parsed.data)
+    .update(alteracoes)
     .eq("organization_id", authz.org.orgId)
     .eq("id", id)
     .select(COLUNAS_DO_PRODUTO)
@@ -79,7 +80,16 @@ export async function PATCH(
 
   if (error) {
     if (error.code === "23505") {
-      return fail("conflict", "Já existe um produto com esse código.", 409, { requestId });
+      if ((error.message ?? "").includes("catalog_products_org_ean_key")) {
+        return fail("conflict", "Já existe um produto com esse EAN.", 409, {
+          requestId,
+          details: { ean: ["Já existe um produto com esse EAN."] },
+        });
+      }
+      return fail("conflict", "Já existe um produto com esse código.", 409, {
+        requestId,
+        details: { codigo: ["Já existe um produto com esse código."] },
+      });
     }
     return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
   }

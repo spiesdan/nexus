@@ -262,6 +262,7 @@ function precoLegivel(cents: number, moeda: string): string {
 interface LinhaDoCatalogo {
   id: string;
   codigo: string;
+  ean?: string | null;
   nome: string;
   descricao: string | null;
   marca: string | null;
@@ -546,7 +547,7 @@ export const crmSearchProducts: McpToolDefinition<typeof produtosInputShape> = {
       const { data: lote, error, count } = await ctx.supabase
         .from("catalog_products")
         .select(
-          "id, codigo, nome, descricao, marca, categoria, preco_cents, moeda, controla_estoque, quantidade, ativo, destaque, preco_promocional_cents, promocao_ate",
+          "id, codigo, ean, nome, descricao, marca, categoria, preco_cents, moeda, controla_estoque, quantidade, ativo, destaque, preco_promocional_cents, promocao_ate",
           { count: "exact" },
         )
         .eq("organization_id", ctx.organizationId)

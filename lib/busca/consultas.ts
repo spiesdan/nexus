@@ -356,13 +356,14 @@ async function buscarProdutos(
     id: string;
     nome: string;
     codigo: string;
+    ean: string | null;
     marca: string | null;
     ativo: boolean;
   }
-  const base = (coluna: "nome" | "marca" | "codigo") => {
+  const base = (coluna: "nome" | "marca" | "codigo" | "ean") => {
     let q = supabase
       .from("catalog_products")
-      .select("id, nome, codigo, marca, ativo")
+      .select("id, nome, codigo, ean, marca, ativo")
       .eq("organization_id", orgId)
       .textSearch(coluna, c.q, FTS);
     if (c.de) q = q.gte("created_at", inicioDoDia(c.de));
@@ -372,7 +373,7 @@ async function buscarProdutos(
       .order("nome")
       .limit(TETO_HITS_INTERMEDIARIOS);
   };
-  const resultados = await Promise.all([base("nome"), base("marca"), base("codigo")]);
+  const resultados = await Promise.all([base("nome"), base("marca"), base("codigo"), base("ean")]);
   const falha = erroDe(resultados);
   if (falha) throw new Error(falha);
   const linhas = resultados.flatMap((r) => (r.data ?? []) as unknown as ProdutoHit[]);

@@ -87,6 +87,7 @@ function produto(parcial: Partial<Produto> & Pick<Produto, "id" | "nome">): Prod
     variacoes: null,
     updated_at: "2026-10-23T00:00:00.000Z",
     ...parcial,
+    ean: parcial.ean ?? null,
   };
 }
 

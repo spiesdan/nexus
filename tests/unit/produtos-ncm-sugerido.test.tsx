@@ -95,6 +95,7 @@ function produto(over: Partial<Produto> = {}): Produto {
     variacoes: null,
     updated_at: "2026-10-04T12:00:00Z",
     ...over,
+    ean: over.ean ?? null,
   };
 }
 
