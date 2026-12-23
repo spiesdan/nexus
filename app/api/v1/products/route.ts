@@ -261,14 +261,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
-  const idCriado = (data as unknown as { id: string }).id;
+  const produtoId = (data as unknown as { id: string }).id;
 
   await audit({
     organizationId: authz.org.orgId,
     actorUserId: authz.user.id,
     action: "catalog_product.created",
     resourceType: "catalog_products",
-    resourceId: idCriado,
+    resourceId: produtoId,
     requestId,
   });
 
@@ -281,7 +281,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       actorUserId: authz.user.id,
       action: "catalog_product.ncm_sugerido",
       resourceType: "catalog_products",
-      resourceId: idCriado,
+      resourceId: produtoId,
       requestId,
     });
   }
