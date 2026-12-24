@@ -102,6 +102,8 @@ export const TRANSVERSAIS: Record<string, string> = {
   "expedicao-clique-para-pino-28":
     "o mesmo contrato do clique com a carga de 28 pinos (Carga 062), medindo p95 do clique até o fim — roda em critical/full por custo de semeadura",
   "abas-canonicas-nas-telas": "contrato de abas (6 telas) — vale para todas",
+  "produto-codigo-ean":
+    "contrato do cadastro mestre de produto (catálogo): código automático, EAN válido/recusado/duplicado, busca e ficha em 1440/390 — mede o cadastro e a edição, não a jornada de venda",
   "error-pages": "404/403/500/503 + documentos legais",
   "filterbar-unica-nas-listas": "contrato de barra de filtros (compras/estoque/carteira)",
   "form-field-canonico": "contrato de formulário nos 7 forms de configuração",

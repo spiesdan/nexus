@@ -37,10 +37,13 @@ async function saudavel(page: Page) {
 test("controles canônicos: abas em ui/tabs, filtros em group e sub-nav do tenant com href", async ({ page }) => {
   await loginComoDono(page, creds);
 
-  // 1. produtos - abas do catalogo
+  // 1. produtos - abas do catalogo (a antiga "Configurações" virou
+  // "Categorias e tabelas" na F1; a tablist externa continua "Abas do catálogo")
   await page.goto("/app/products");
   const catalogo = page.getByRole("tablist", { name: "Abas do catálogo" });
   await expect(catalogo).toBeVisible({ timeout: 15_000 });
+  await expect(catalogo.getByRole("tab", { name: "Categorias e tabelas" })).toBeVisible();
+  await expect(catalogo.getByRole("tab", { name: "Configurações" })).toHaveCount(0);
   await catalogo.getByRole("tab", { name: "Promoções" }).click();
   await expect(catalogo.getByRole("tab", { name: "Promoções" })).toHaveAttribute("data-state", "active");
   await saudavel(page);
