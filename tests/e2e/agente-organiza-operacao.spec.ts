@@ -94,11 +94,11 @@ const FONTE = `Entrada do agente ${ts}`;
  * Bearer, e é o Bearer que carrega `actor:ai_agent`. Chamar o handler direto
  * pularia justamente a etapa que decide a autoria que a tela vai mostrar.
  */
-async function agenteChama(
+async function chamarMcp(
   bearer: string,
   tool: string,
   args: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<{ texto: string; isError: boolean }> {
   const res = await fetch(`${APP_URL}/api/mcp`, {
     method: "POST",
     headers: {
@@ -125,8 +125,62 @@ async function agenteChama(
 
   if (json.error) throw new Error(`MCP ${tool} → ${JSON.stringify(json.error)}`);
   const conteudo = json.result?.content?.[0]?.text;
-  if (json.result?.isError) throw new Error(`MCP ${tool} devolveu erro: ${conteudo}`);
-  return conteudo ? (JSON.parse(conteudo) as Record<string, unknown>) : {};
+  return {
+    texto: typeof conteudo === "string" ? conteudo : "",
+    isError: Boolean(json.result?.isError),
+  };
+}
+
+/**
+ * Chama uma capacidade que responde JSON.
+ *
+ * B-7: capability `critico` chamada por ator de IA não executa — devolve texto
+ * puro (`acao critica enviada para aprovacao humana; ...; id=<uuid>`). Aqui
+ * texto puro vira erro claro em vez de `SyntaxError`; quem espera o pedido de
+ * aprovação usa `agentePedeAprovacao`.
+ */
+async function agenteChama(
+  bearer: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const { texto, isError } = await chamarMcp(bearer, tool, args);
+  if (isError) throw new Error(`MCP ${tool} devolveu erro: ${texto}`);
+  if (!texto) return {};
+  let dados: unknown;
+  try {
+    dados = JSON.parse(texto);
+  } catch {
+    throw new Error(
+      `MCP ${tool} devolveu texto puro em vez de JSON (capability crítica pede aprovação?): ${texto.slice(0, 300)}`,
+    );
+  }
+  if (!dados || typeof dados !== "object" || Array.isArray(dados)) {
+    throw new Error(`MCP ${tool} devolveu JSON que não é objeto: ${texto.slice(0, 300)}`);
+  }
+  return dados as Record<string, unknown>;
+}
+
+/**
+ * Chama uma capability `critico` como agente e exige o recibo do B-7: o pedido
+ * pendente de aprovação humana (texto puro) e o id que o humano vai aprovar.
+ */
+async function agentePedeAprovacao(
+  bearer: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<string> {
+  const { texto, isError } = await chamarMcp(bearer, tool, args);
+  if (isError) throw new Error(`MCP ${tool} devolveu erro ao pedir aprovação: ${texto}`);
+  const id = /^acao critica enviada para aprovacao humana; nao executada; id=([0-9a-f-]{36})$/i.exec(
+    texto.trim(),
+  )?.[1];
+  if (!id) {
+    throw new Error(
+      `MCP ${tool} não devolveu pedido de aprovação humana pendente: ${texto.slice(0, 300)}`,
+    );
+  }
+  return id;
 }
 
 /**
@@ -260,10 +314,40 @@ test.describe("o agente organiza a operação e a tela conta quem foi", () => {
       // O agente vê O QUE a regra faz, nunca PARA ONDE ela manda.
       expect(JSON.stringify(vistaPeloAgente)).not.toContain("127.0.0.1");
 
-      await agenteChama(agente.bearer, "crm_set_automation_rule_active", {
-        rule_id: ruleId,
-        is_active: true,
-      });
+      // B-7: ligar regra é capability CRÍTICA para ator de IA. O agente só abre
+      // o pedido de aprovação humana; NÃO liga sozinho, e a tela de aprovações
+      // exige uma decisão humana por passo. Antes de aprovar, a regra continua
+      // pausada — aprovação não é carimbo.
+      const aprovacaoRegra = await agentePedeAprovacao(
+        agente.bearer,
+        "crm_set_automation_rule_active",
+        { rule_id: ruleId, is_active: true },
+      );
+      const depoisDoPedido = (await agenteChama(
+        agente.bearer,
+        "crm_list_automation_rules",
+        {},
+      )) as {
+        regras: Array<{ id: string; is_active: boolean }>;
+      };
+      expect(
+        depoisDoPedido.regras.find((r) => r.id === ruleId)?.is_active,
+        "a regra ligou sem aprovação humana",
+      ).toBe(false);
+
+      // O humano com papel manager aprova pela rota real (`/api/v1/ai/approvals`),
+      // que executa o handler UMA vez com `actor:ai_agent` — é dessa execução
+      // que sai a autoria `ai` que a tela mostra.
+      const aprovada = await page.request.post(
+        `${APP_URL}/api/v1/ai/approvals/${aprovacaoRegra}/approve`,
+        { data: {} },
+      );
+      expect(aprovada.status(), await aprovada.text()).toBe(200);
+      const corpoAprovacao = (await aprovada.json()) as {
+        data: { id: string; status: string };
+      };
+      expect(corpoAprovacao.data.id).toBe(aprovacaoRegra);
+      expect(corpoAprovacao.data.status).toBe("executed");
 
       // ---- a tela mostra "Ativa" COM a autoria do assistente ----
       await page.goto(`${APP_URL}/app/webhooks`);
@@ -323,19 +407,25 @@ test.describe("o agente organiza a operação e a tela conta quem foi", () => {
       // sessões e um rerun tem que encontrar a casa como a deixou.
       if (ruleId) await page.request.delete(`${APP_URL}/api/v1/automation-rules/${ruleId}`);
       if (sourceId) await page.request.delete(`${APP_URL}/api/v1/webhook-sources/${sourceId}`);
-      // A etapa sai do quadro pela própria capacidade que o teste entregou —
-      // limpar por dentro do banco deixaria a operação de arquivamento sem
-      // exercício e o quadro do E2E crescendo uma coluna por rodada.
+      // A etapa sai do quadro pela rota humana de arquivamento (sessão manager),
+      // não pela capability do agente: `crm_archive_stage` também é crítica e,
+      // pelo B-7, pediria aprovação em vez de limpar. A rota DELETE é o mesmo
+      // caminho da tela e não deixa a coluna do E2E crescer a cada rodada.
       if (stageId && funilId) {
-        await agenteChama(agente.bearer, "crm_archive_stage", {
-          pipeline_id: funilId,
-          stage_id: stageId,
-          move_leads_to_stage_id: null,
-        }).catch((err: unknown) => {
-          // Falha aqui não invalida o que já foi provado — mas some em silêncio
-          // seria deixar a próxima rodada tropeçar sem saber por quê.
-          console.error("[e2e] limpeza da etapa falhou:", err);
-        });
+        await page.request
+          .delete(`${APP_URL}/api/v1/pipelines/${funilId}/stages/${stageId}`)
+          .then((resposta) => {
+            if (!resposta.ok()) {
+              console.error(
+                `[e2e] limpeza da etapa falhou: HTTP ${resposta.status()} ${resposta.statusText()}`,
+              );
+            }
+          })
+          .catch((err: unknown) => {
+            // Falha aqui não invalida o que já foi provado — mas some em silêncio
+            // seria deixar a próxima rodada tropeçar sem saber por quê.
+            console.error("[e2e] limpeza da etapa falhou:", err);
+          });
       }
     }
   });
