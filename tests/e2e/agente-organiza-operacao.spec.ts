@@ -365,14 +365,57 @@ test.describe("o agente organiza a operação e a tela conta quem foi", () => {
       });
 
       // ---- 3) a regra ligada pelo agente dispara: o egress continua barrado ----
-      const fonte = (await agenteChama(agente.bearer, "crm_create_webhook_source", {
-        name: FONTE,
-        default_pipeline_id: funil.id,
-        default_stage_id: criada.etapas[0]!.id,
-      })) as { id: string; path_token: string };
-      sourceId = fonte.id;
+      // B-7: criar entrada automática também é capability CRÍTICA (`apenasHumano`).
+      // O agente só abre o pedido — NÃO cria sozinho. Antes da aprovação humana,
+      // a fonte não pode existir na lista da org; é a aprovação que executa o
+      // handler uma vez, com `actor:ai_agent`, como na regra acima.
+      const aprovacaoFonte = await agentePedeAprovacao(
+        agente.bearer,
+        "crm_create_webhook_source",
+        {
+          name: FONTE,
+          default_pipeline_id: funil.id,
+          default_stage_id: criada.etapas[0]!.id,
+        },
+      );
+      const fontesAntes = await page.request.get(`${APP_URL}/api/v1/webhook-sources`);
+      expect(fontesAntes.status(), await fontesAntes.text()).toBe(200);
+      const listaAntes = (
+        (await fontesAntes.json()) as {
+          data: Array<{ id: string; name: string; path_token: string }>;
+        }
+      ).data;
+      expect(
+        listaAntes.some((f) => f.name === FONTE),
+        "a entrada automática foi criada sem aprovação humana",
+      ).toBe(false);
 
-      const entrega = await fetch(`${APP_URL}/api/v1/webhooks/in/${fonte.path_token}`, {
+      const aprovadaFonte = await page.request.post(
+        `${APP_URL}/api/v1/ai/approvals/${aprovacaoFonte}/approve`,
+        { data: {} },
+      );
+      expect(aprovadaFonte.status(), await aprovadaFonte.text()).toBe(200);
+      const corpoAprovacaoFonte = (await aprovadaFonte.json()) as {
+        data: { id: string; status: string };
+      };
+      expect(corpoAprovacaoFonte.data.id).toBe(aprovacaoFonte);
+      expect(corpoAprovacaoFonte.data.status).toBe("executed");
+
+      // O `path_token` é a identidade pública da URL de captação e sai pela
+      // lista da org (GET /api/v1/webhook-sources), o mesmo caminho que a tela
+      // usa para montar o endereço — não por um atalho do teste.
+      const fontesDepois = await page.request.get(`${APP_URL}/api/v1/webhook-sources`);
+      expect(fontesDepois.status(), await fontesDepois.text()).toBe(200);
+      const listaDepois = (
+        (await fontesDepois.json()) as {
+          data: Array<{ id: string; name: string; path_token: string }>;
+        }
+      ).data;
+      const fonte = listaDepois.find((f) => f.name === FONTE);
+      expect(fonte, "a entrada automática aprovada não apareceu na lista da org").toBeTruthy();
+      sourceId = fonte!.id;
+
+      const entrega = await fetch(`${APP_URL}/api/v1/webhooks/in/${fonte!.path_token}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: `Lead W4 ${ts}`, phone: `+5511${String(ts).slice(-9)}` }),

@@ -133,8 +133,12 @@ test("RTC/IBS-CBS — pendência bloqueia ativação, produto mostra o que falta
     // o status e a herança. A ficha deixou de ter abas: os dados fiscais viram
     // um Accordion (abre sozinho quando o produto já tem dado fiscal/status).
     await page.goto(`/app/products?busca=${encodeURIComponent(codigoProduto)}`);
-    await expect(page.getByTestId(`produto-${codigoProduto}`)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId(`rtc-pendente-${codigoProduto}`)).toBeVisible({
+    const linhaDoProduto = page.getByTestId(`produto-${codigoProduto}`);
+    await expect(linhaDoProduto).toBeVisible({ timeout: 20_000 });
+    // A lista nova renderiza tabela (desktop) E cartões (390) no DOM; o mesmo
+    // selo `rtc-pendente-<codigo>` aparece nos dois. Escopar na linha evita a
+    // violação de strict mode sem depender de qual dos dois está visível.
+    await expect(linhaDoProduto.getByTestId(`rtc-pendente-${codigoProduto}`)).toBeVisible({
       timeout: 20_000,
     });
     await page.getByTestId(`editar-${codigoProduto}`).click();
