@@ -50,6 +50,7 @@ import * as zlib from "node:zlib";
 
 import { test, expect, type Page, type Browser, type Locator } from "@playwright/test";
 
+import { loginComoAdmin } from "./helpers/login-admin";
 import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
@@ -59,7 +60,7 @@ interface E2ECreds {
   password: string;
   org_id: string;
   users: Record<string, { id: string; email: string; role: string }>;
-  admin_totp?: { factor_id: string; secret: string };
+  admin_totp?: { factor_id?: string; secret: string };
   dono_totp?: { factor_id: string; secret: string };
 }
 
@@ -221,6 +222,19 @@ async function loginComTotp(page: Page, email: string, secret: string): Promise<
     await page.waitForTimeout(msUntilNextTotpWindow() + 200);
   }
   throw new Error(`MFA falhou depois de 2 tentativas para ${email} (url=${page.url()})`);
+}
+
+/**
+ * Login do admin pelo helper comum: a suíte compartilha a conta `admin` e o
+ * teto de 10 verificações TOTP por usuário/300s. O helper reconhece o
+ * `mfa_locked`, espera a janela indicada e estende o timeout do caso; também
+ * pode re-semear o fator, então o segredo em memória é atualizado. O login do
+ * dono (outro usuário/balde) segue no helper local acima.
+ */
+async function loginAdmin(page: Page): Promise<void> {
+  const atualizadas = await loginComoAdmin(page, creds);
+  creds.password = atualizadas.password;
+  if (atualizadas.admin_totp) creds.admin_totp = atualizadas.admin_totp;
 }
 
 type Escopo = "instalacao" | "organizacao";
@@ -552,9 +566,8 @@ test.describe("o logo subido pela tela chega à tela", () => {
     page,
     browser,
   }) => {
-    const secret = creds.admin_totp?.secret;
-    expect(secret, "sem `admin_totp` no .e2e-creds.json").toBeTruthy();
-    await loginComTotp(page, creds.users.admin!.email, secret!);
+    expect(creds.admin_totp?.secret, "sem `admin_totp` no .e2e-creds.json").toBeTruthy();
+    await loginAdmin(page);
 
     await page.goto("/app/settings/marca");
     await expect(page.locator("#logo-organizacao")).toBeVisible();
@@ -582,7 +595,7 @@ test.describe("o logo subido pela tela chega à tela", () => {
   });
 
   test("(4) SVG renomeado para .png é recusado pelos BYTES, com a razão dita", async ({ page }) => {
-    await loginComTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    await loginAdmin(page);
 
     await page.goto("/app/inbox");
     const antes = await logoDaBarra(page);
@@ -645,7 +658,7 @@ test.describe("o logo subido pela tela chega à tela", () => {
   });
 
   test("(5) remover devolve o logo da camada de baixo", async ({ page }) => {
-    await loginComTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    await loginAdmin(page);
 
     await page.goto("/app/settings/marca");
     // O botão só existe quando ESTA camada tem logo próprio (`CampoDeLogo.tsx:252`):

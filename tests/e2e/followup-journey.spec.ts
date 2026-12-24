@@ -39,8 +39,8 @@ import * as path from "node:path";
 
 import { test, expect, type Page } from "@playwright/test";
 
+import { loginComoAdmin } from "./helpers/login-admin";
 import { afirmarAdminDeTenantPuro } from "./utils/precondicao";
-import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
@@ -103,30 +103,9 @@ function runHelper(args: string[]): unknown {
   return JSON.parse(lastLine);
 }
 
-async function loginWithTotp(page: Page, email: string, secretTotp: string): Promise<void> {
-  await page.goto("/login");
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(creds.password);
-  await page.getByRole("button", { name: /entrar/i }).click();
-  await page.waitForURL(/\/login\/mfa/);
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (msUntilNextTotpWindow() < 3_000) {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-    const code = generateTotp(secretTotp);
-    const firstDigit = page.locator('input[aria-label="Dígito 1"]');
-    await firstDigit.click();
-    await page.keyboard.type(code, { delay: 40 });
-    try {
-      await page.waitForURL(/\/app\//, { timeout: 8_000 });
-      return;
-    } catch {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-  }
-  throw new Error("MFA challenge failed after 2 TOTP attempts");
-}
+// O login TOTP do admin usa o helper comum (`login-admin`), que reconhece o
+// `mfa_locked` do teto por usuário (10 verificações/300s), espera a janela e
+// estende o timeout do caso — a parte 2 loga a mesma conta em várias specs.
 
 // ---------------------------------------------------------------------------
 // Helpers de canvas — mesmo padrão de tests/e2e/followup-builder.spec.ts
@@ -229,7 +208,10 @@ test.describe("followup — jornada completa (Task 8.3)", () => {
     test.setTimeout(300_000);
     expect(creds.admin_totp?.secret, "seed deve gravar admin_totp em .e2e-creds.json").toBeTruthy();
     expect(creds.followup_agent_fixtures, "seed-e2e-followup-agent.ts deve gravar followup_agent_fixtures").toBeTruthy();
-    await loginWithTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    await loginComoAdmin(page, creds);
+    // O helper pode re-semear as credenciais (fator rotacionado) no meio do
+    // login; reler mantém `org_id` e fixtures em sincronia com o arquivo.
+    creds = JSON.parse(fs.readFileSync(CREDS_PATH, "utf8")) as Creds;
 
     const stamp = Date.now();
 

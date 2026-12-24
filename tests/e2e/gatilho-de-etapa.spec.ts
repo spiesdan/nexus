@@ -23,10 +23,10 @@ import { execNpx } from "./utils/npx";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 
+import { loginComoAdmin } from "./helpers/login-admin";
 import { afirmarAdminDeTenantPuro } from "./utils/precondicao";
-import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
@@ -88,28 +88,6 @@ function segredoInterno(): string {
   return secret;
 }
 
-async function loginComTotp(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto("/login");
-  await expect(page.locator("#email")).toBeVisible({ timeout: ESPERA });
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(creds.password);
-  await page.getByRole("button", { name: /entrar/i }).click();
-  await page.waitForURL(/\/login\/mfa/, { timeout: ESPERA });
-
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    if (msUntilNextTotpWindow() < 3_000) await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    await page.locator('input[aria-label="Dígito 1"]').click();
-    await page.keyboard.type(generateTotp(secret), { delay: 40 });
-    try {
-      await page.waitForURL(/\/app\//, { timeout: 20_000 });
-      return;
-    } catch {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-  }
-  throw new Error("MFA falhou depois de 2 tentativas de TOTP");
-}
-
 const GRAFO_MINIMO = {
   nodes: [
     { id: "trigger-1", type: "trigger", label: "Início", position: { x: 0, y: 0 }, config: {} },
@@ -142,7 +120,10 @@ test.describe("gatilho de etapa do funil", () => {
     expect(creds.admin_totp?.secret, "seed deve gravar admin_totp").toBeTruthy();
     expect(creds.followup_agent_fixtures, "seed-e2e-followup-agent.ts deve gravar as fixtures").toBeTruthy();
 
-    await loginComTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    // Helper comum: reconhece o `mfa_locked` do teto por usuário (10/300s),
+    // espera a janela e estende o timeout do caso.
+    await loginComoAdmin(page, creds);
+    creds = loadCreds();
 
     const marca = Date.now();
     const nomeDoFluxo = `E2E Gatilho Etapa ${marca}`;

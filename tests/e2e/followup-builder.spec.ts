@@ -13,8 +13,8 @@ import * as path from "node:path";
 
 import { test, expect, type Page } from "@playwright/test";
 
+import { loginComoAdmin } from "./helpers/login-admin";
 import { afirmarAdminDeTenantPuro } from "./utils/precondicao";
-import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 // test-results/ é limpo pelo outputDir do Playwright a cada run — preserva a
@@ -67,36 +67,12 @@ async function login(page: Page, email: string): Promise<void> {
 }
 
 /**
- * Login com MFA TOTP (mesmo padrão de rbac-roles.spec.ts). Necessário pro
- * admin: o editor de agente (`AgentForm.tsx`) passa `readOnly` quando
- * `role<admin` (page.tsx §RBAC — manager só VÊ o formulário, não salva), e a
- * Task 7.2 precisa salvar o rascunho.
+ * Necessário pro admin: o editor de agente (`AgentForm.tsx`) passa `readOnly`
+ * quando `role<admin` (page.tsx §RBAC — manager só VÊ o formulário, não
+ * salva), e a Task 7.2 precisa salvar o rascunho. O login TOTP usa o helper
+ * comum (`login-admin`), que reconhece o `mfa_locked` do teto por usuário
+ * (10 verificações/300s), espera a janela e estende o timeout do caso.
  */
-async function loginWithTotp(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto("/login");
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(creds.password);
-  await page.getByRole("button", { name: /entrar/i }).click();
-  await page.waitForURL(/\/login\/mfa/);
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (msUntilNextTotpWindow() < 3_000) {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-    const code = generateTotp(secret);
-    const firstDigit = page.locator('input[aria-label="Dígito 1"]');
-    await firstDigit.click();
-    await page.keyboard.type(code, { delay: 40 });
-    try {
-      await page.waitForURL(/\/app\//, { timeout: 8_000 });
-      return;
-    } catch {
-      await page.waitForTimeout(msUntilNextTotpWindow() + 200);
-    }
-  }
-  throw new Error("MFA challenge failed after 2 TOTP attempts");
-}
-
 test.describe("followup flows — lista + criação (Task 6.1)", () => {
   test("manager cria um fluxo e ele aparece na lista com badge Rascunho", async ({ page }) => {
     await login(page, creds.users.manager!.email);
@@ -655,7 +631,10 @@ test.describe("followup flow selector no editor do agente (Task 7.2)", () => {
       creds.followup_agent_fixtures,
       "seed-e2e-followup-agent.ts deve gravar followup_agent_fixtures",
     ).toBeTruthy();
-    await loginWithTotp(page, creds.users.admin!.email, creds.admin_totp!.secret);
+    await loginComoAdmin(page, creds);
+    // O helper pode re-semear as credenciais (fator rotacionado) no meio do
+    // login; reler mantém as fixtures em sincronia com o arquivo.
+    creds = JSON.parse(fs.readFileSync(CREDS_PATH, "utf8")) as Creds;
 
     // --- 1. publica um fluxo mínimo trigger→end via API ---
     const stamp = Date.now();
