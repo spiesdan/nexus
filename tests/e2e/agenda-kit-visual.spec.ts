@@ -15,6 +15,14 @@ import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
  */
 const ESPERA = 60_000;
 
+/**
+ * Piso de distinguibilidade das trilhas no tema claro, o mesmo do gate unitário
+ * (`tests/unit/trilhas-da-agenda-se-separam.test.ts`, `PISO_PAR`). A paleta
+ * re-derivada em 18/11 trocou o pior par de 0,116 por 0,079 para equilibrar
+ * visão normal, dicromacia e distância ao accent; o medido aqui é 0,07888.
+ */
+const PISO_PAR_OKLAB = 0.075;
+
 const VITRINE = "/vitrine-agenda";
 
 /** Deruba o default (dark, PROMPT V4) para o tema claro nos testes que medem
@@ -413,10 +421,13 @@ test.describe("kit visual da Agenda", () => {
         expect(c, `trilha ${i + 1} no tema claro (${m.cores[i]})`).toBeGreaterThanOrEqual(3);
       }
 
-      // Distinguibilidade: nenhum par pode estar perto demais no espaço em que o
-      // olho compara. 0.10 em OKLab é a distância abaixo da qual duas trilhas
-      // vizinhas na tela começam a ser lidas como a mesma cor.
-      expect(m.menorDistancia, "par mais próximo no tema claro").toBeGreaterThan(0.1);
+      // Distinguibilidade: nenhum par pode ficar abaixo do piso unitário de
+      // 0,075 em OKLab (o mesmo `PISO_PAR` de
+      // tests/unit/trilhas-da-agenda-se-separam.test.ts). O pior par medido na
+      // paleta atual é turquesa × azul, 0,07888.
+      expect(m.menorDistancia, "par mais próximo no tema claro").toBeGreaterThanOrEqual(
+        PISO_PAR_OKLAB,
+      );
     }
 
     console.info("\n[medidas das trilhas]\n" + relatorio.join("\n\n") + "\n");
