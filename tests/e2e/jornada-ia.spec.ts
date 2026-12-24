@@ -77,10 +77,11 @@ test("jornada 3 (ia) — proposta do Brain vira aprovação e a ação é honest
   await expect(card.getByText("Nível: 1")).toBeVisible();
   await expect(card.getByText("Política: autonomia-nivel-1")).toBeVisible();
 
-  // 3. Aprovar — registrado, não executado: a aba já decididas ganha a linha
-  //    com badge "Aprovada" e o botão "Executar".
+  // 3. Aprovar — registrado, não executado: o recorte "Já decididas" (agora
+  //    SegmentedControl — role group, botão com aria-pressed; não é tab) ganha
+  //    a linha com badge "Aprovada" e o botão "Executar".
   await card.getByRole("button", { name: "Aprovar" }).click();
-  await page.getByRole("tab", { name: /Já decididas/ }).click();
+  await page.getByRole("button", { name: /Já decididas/ }).click();
   // O histórico vem da auditoria em ordem DESC: a linha com botão "Executar"
   // mais recente é a que acabou de nascer.
   const historico = page
