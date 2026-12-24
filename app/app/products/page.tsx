@@ -81,8 +81,8 @@ export default async function ProdutosPage({
   //
   // A busca filtra no SERVIDOR pelo mesmo motivo: a página entrega 50 por vez
   // e o filtro local nunca alcançaria o resto (medido: "saco de lixo" mora
-  // nas posições 904–958 de 1141). O predicado é o mesmo da rota
-  // GET /api/v1/products — nome, código ou marca como substring.
+  // nas posições 904–958 de 1141). O predicado acompanha a rota
+  // GET /api/v1/products — nome, código, marca ou EAN como substring.
   const termo = sanitizarBuscaParaIlike(busca ?? "");
   const semFoto = semFotoBruto === "1";
   // A barra de filtros do Mercos, do lado do SERVIDOR: com 50 por página, filtro
@@ -106,7 +106,7 @@ export default async function ProdutosPage({
       .order("nome");
     if (termo !== "") {
       consulta = consulta.or(
-        `nome.ilike.%${termo}%,codigo.ilike.%${termo}%,marca.ilike.%${termo}%`,
+        `nome.ilike.%${termo}%,codigo.ilike.%${termo}%,marca.ilike.%${termo}%,ean.ilike.%${termo}%`,
       );
     }
     if (categoria !== "") consulta = consulta.eq("categoria", categoria);
@@ -121,20 +121,35 @@ export default async function ProdutosPage({
   // tela afirmar que o catálogo está vazio. O `error.tsx` do /app mostra o
   // "Algo deu errado" com "Tentar de novo".
   if (erroIds) throw new Error(`catalog_products: ${erroIds.message}`);
-  let ids = ((linhasDeIds ?? []) as unknown as { id: string }[]).map((l) => l.id);
 
-  if (semFoto) {
-    const { data: comFoto } = await supabase
-      .from("product_images")
-      .select("product_id")
-      .eq("organization_id", orgId);
-    const temFoto = new Set(
-      ((comFoto ?? []) as unknown as { product_id: string }[]).map((r) => r.product_id),
-    );
-    ids = ids.filter((id) => !temFoto.has(id));
-  }
+  // As fotos entram JUNTAS com os produtos, no HTML inicial. Buscá-las depois,
+  // no client, fazia a coluna aparecer vazia e só preencher segundos mais
+  // tarde — o piscar que o dono descreveu ("aparece os produtos sem foto e
+  // depois carrega as imagens"). Aqui é o mesmo lote, feito antes da página
+  // existir, e sem uma requisição a mais. A lista de ids com foto também
+  // alimenta o contador "Sem foto (N)" e a aba de mesmo nome.
+  const { data: comFoto, error: erroFotos } = await supabase
+    .from("product_images")
+    .select("product_id")
+    .eq("organization_id", orgId);
+  if (erroFotos) throw new Error(`product_images: ${erroFotos.message}`);
+  const temFoto = new Set(
+    ((comFoto ?? []) as unknown as { product_id: string }[]).map((r) => r.product_id),
+  );
+  let ids = ((linhasDeIds ?? []) as unknown as { id: string }[]).map((l) => l.id);
+  const semFotoTotal = ids.filter((id) => !temFoto.has(id)).length;
+  if (semFoto) ids = ids.filter((id) => !temFoto.has(id));
 
   const total = ids.length;
+  let catalogoVazio = false;
+  if (total === 0) {
+    const { count, error: erroContagem } = await supabase
+      .from("catalog_products")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId);
+    if (erroContagem) throw new Error(`catalog_products (contagem): ${erroContagem.message}`);
+    catalogoVazio = (count ?? 0) === 0;
+  }
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA_DO_CATALOGO));
   // URL com página além do fim (digitado à mão): volta para a última em vez
   // de mostrar lista vazia sem saída.
@@ -198,6 +213,8 @@ export default async function ProdutosPage({
       podeEditar={podeEditar}
       buscaInicial={busca ?? ""}
       semFoto={semFoto}
+      semFotoTotal={semFotoTotal}
+      catalogoVazio={catalogoVazio}
       categoriaInicial={categoria}
       statusInicial={status}
       promoInicial={promo}
@@ -213,7 +230,7 @@ export default async function ProdutosPage({
         ),
         vazio: t("Nenhum produto cadastrado ainda"),
         vazioDica: t(
-          "Enquanto o catálogo estiver vazio, o atendente responde que não encontrou o produto — mesmo que a loja tenha.",
+          "Cadastre o primeiro produto para o atendente de IA saber o preço e responder aos clientes.",
         ),
       }}
     />

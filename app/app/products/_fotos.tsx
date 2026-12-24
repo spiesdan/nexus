@@ -114,7 +114,7 @@ export function FotosDoProduto({
 
   if (fotos === null || fotos.length === 0) {
     return podeEditar ? (
-      <label className="cursor-pointer text-xs text-muted-foreground underline">
+      <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2 text-xs text-muted-foreground underline lg:min-h-6 lg:min-w-6">
         {t("＋ foto")}
         <input
           type="file"
@@ -136,7 +136,7 @@ export function FotosDoProduto({
         onClick={() => setAmpliada(0)}
         aria-label={t("Ampliar foto")}
         title={t("Ampliar foto")}
-        className="rounded-lg transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary lg:min-h-6 lg:min-w-6"
       >
         {/* A URL vem pronta da rota: quem decide o caminho é o servidor, porque só
             ele sabe se a instalação tem o redimensionador de imagem. Ver
@@ -155,7 +155,7 @@ export function FotosDoProduto({
         <button
           type="button"
           onClick={() => setAmpliada(0)}
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-muted-foreground underline-offset-2 hover:underline lg:min-h-6 lg:min-w-6"
           aria-label={t("Ver todas as fotos")}
         >
           +{fotos.length - 1}
@@ -163,7 +163,7 @@ export function FotosDoProduto({
       )}
       {podeEditar && (
         <>
-          <label className="cursor-pointer text-xs text-muted-foreground underline">
+          <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground underline lg:min-h-6 lg:min-w-6">
             {t("＋")}
             <input
               type="file"
@@ -178,7 +178,7 @@ export function FotosDoProduto({
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-1 text-xs"
+            className="h-auto min-h-11 min-w-11 px-1 text-xs lg:min-h-6 lg:min-w-6"
             onClick={() => void apagar(fotos[0]!.id)}
             aria-label={t("Apagar foto")}
           >

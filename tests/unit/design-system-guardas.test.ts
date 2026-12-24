@@ -65,17 +65,13 @@ describe("D1-09 — ratchet de controles crus fora de components/ui e sem testes
     }
   }
 
-  it("não passa do baseline da main absorvida (567 em 186 arquivos; pós-F1 era 558 em 185)", () => {
-    // A main 22d23f9b0 (#1342/#1341) entrou no QW durante a absorção do G-DS1
-    // e trouxe controles crus de features novas, fora do escopo desta camada:
-    // AssistenteChat +3 button; busca +2 input e +2 select; ScheduleDialog
-    // (novo) +1 select; ResumirHistorico (novo) +2 button; e AttendantsClient
-    // perdeu 1 select (-1). Saldo: +9 controles e +1 arquivo sobre 558/185.
-    // Os fluxos P1 abaixo seguem com zero; o ratchet continua travado neste
-    // novo piso até F2–F7 migrar as famílias.
-    expect(contagem).toEqual({ button: 340, input: 123, select: 87, textarea: 17 });
-    expect(arquivos.size).toBe(186);
-    expect(Object.values(contagem).reduce((a, b) => a + b, 0)).toBe(567);
+  it("não passa do baseline da main absorvida (545 em 184 arquivos após a F1 de Produtos)", () => {
+    // A F1 de Produtos tirou os controles crus de _ficha.tsx e _client.tsx
+    // (sheet/accordion/field/dropdown/button/input primitivos): 567 → 545 e
+    // 186 → 184 arquivos. O ratchet segue travado neste piso.
+    expect(contagem).toEqual({ button: 329, input: 118, select: 82, textarea: 16 });
+    expect(arquivos.size).toBe(184);
+    expect(Object.values(contagem).reduce((a, b) => a + b, 0)).toBe(545);
   });
 
   it.each([
@@ -83,6 +79,8 @@ describe("D1-09 — ratchet de controles crus fora de components/ui e sem testes
     "app/app/notas/_components/EmitirNota.tsx",
     "components/filters/FilterBar.tsx",
     "components/contacts/ContactsTable.tsx",
+    "app/app/products/_ficha.tsx",
+    "app/app/products/_client.tsx",
   ])("%s não tem controle cru no código (fora de comentário)", (f) => {
     const codigo = semComentarios(ler(f));
     expect(codigo).not.toMatch(/<(button|input|select|textarea)([ >/]|$)/);

@@ -99,40 +99,67 @@ describe("cores e tamanhos", () => {
   });
 });
 
-describe("as abas da ficha", () => {
-  it("mantém os campos das QUATRO abas no DOM (é o que a sugestão de NCM exige)", () => {
+describe("a ficha sem abas e com Mais informações recolhido", () => {
+  it("não tem abas e nasce com os campos essenciais visíveis e os avançados fechados", () => {
     montar();
 
-    // Aba "Tabelas de preço" (a que abre).
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByTestId("produto-nome")).toBeInTheDocument();
+    expect(screen.getByTestId("produto-ean")).toBeInTheDocument();
     expect(screen.getByTestId("produto-preco")).toBeInTheDocument();
-    // Aba "Informações gerais" — onde o NCM sugerido é escrito.
+    expect(screen.getByTestId("produto-quantidade")).toBeInTheDocument();
+    expect(screen.getByTestId("produto-em-promocao")).toBeInTheDocument();
+    expect(screen.queryByTestId("produto-ncm")).toBeNull();
+    expect(screen.queryByTestId("produto-peso-bruto")).toBeNull();
+    const gatilho = screen.getByTestId("produto-bloco-fiscais");
+    expect(gatilho).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("abre os quatro blocos de forma independente e mostra todos os campos", () => {
+    montar();
+
+    fireEvent.click(screen.getByTestId("produto-bloco-fiscais"));
+    expect(screen.getByTestId("produto-bloco-fiscais")).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("produto-ncm")).toBeInTheDocument();
     expect(screen.getByTestId("produto-ipi")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("produto-bloco-comissao"));
     expect(screen.getByTestId("produto-comissao")).toBeInTheDocument();
     expect(screen.getByTestId("produto-observacoes")).toBeInTheDocument();
-    // Aba "Peso e dimensões", unidade e caixa master.
+    expect(screen.getByTestId("produto-ncm")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("produto-bloco-peso"));
     expect(screen.getByTestId("produto-peso-bruto")).toBeInTheDocument();
     expect(screen.getByTestId("produto-comprimento")).toBeInTheDocument();
     expect(screen.getByTestId("produto-caixa-peso")).toBeInTheDocument();
     expect(screen.getByTestId("produto-caixa-comprimento")).toBeInTheDocument();
-  });
 
-  it("cores e tamanhos nascem escondidos, atrás do botão do Mercos", () => {
-    montar();
-    // Antes de definir, o campo nem existe — é o "Definir cores e tamanhos".
-    expect(screen.queryByTestId("produto-cores")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Definir cores e tamanhos/ }));
+    fireEvent.click(screen.getByTestId("produto-bloco-variacoes"));
     expect(screen.getByTestId("produto-cores")).toBeInTheDocument();
     expect(screen.getByTestId("produto-tamanhos")).toBeInTheDocument();
   });
 
-  it("o prefixo `editar` gera os testids que a edição já usava", () => {
-    montar("editar");
+  it("o prefixo `editar` gera os testids da edição e mostra o Código do produto somente leitura", () => {
+    render(
+      <FichaDoProduto
+        prefixo="editar"
+        rascunho={{ ...RASCUNHO_VAZIO }}
+        setRascunho={() => {}}
+        categorias={CATEGORIAS}
+        aoMudarNome={() => {}}
+        aoMudarNcm={() => {}}
+        badgeNcm={null}
+        codigo="P-000123"
+      />,
+    );
     expect(screen.getByTestId("editar-nome")).toBeInTheDocument();
-    expect(screen.getByTestId("editar-ncm")).toBeInTheDocument();
     expect(screen.getByTestId("editar-preco")).toBeInTheDocument();
     expect(screen.getByTestId("editar-unidade")).toBeInTheDocument();
     expect(screen.getByTestId("editar-categoria")).toBeInTheDocument();
+    expect(screen.getByTestId("editar-codigo")).toHaveTextContent("P-000123");
+    expect(screen.queryByTestId("editar-ean")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("editar-bloco-fiscais"));
+    expect(screen.getByTestId("editar-ncm")).toBeInTheDocument();
   });
 
   it("a categoria é uma lista com as da loja, e não texto solto", () => {
