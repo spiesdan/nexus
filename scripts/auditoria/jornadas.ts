@@ -110,6 +110,7 @@ export const TRANSVERSAIS: Record<string, string> = {
   "icone-da-marca": "marca: ícone/favicon/PWA",
   "marca-logo": "marca: logo e tema",
   navegacao: "shell, menu, ⌘K, gaveta no celular",
+  "medir-dobra": "contrato transversal do menu lateral shadcn (spec DESIGN-SIDEBAR-SHADCN): dobra em 900 px, rail, gaveta, breakpoint, alvos, overflow, foco e axe na casca real — não é uma jornada de usuário",
   "olhar-telas-do-epico": "varredura visual de telas do épico",
   "qa-telas-descobertas-w4": "varredura de telas descobertas",
   "qa-selo-no-funil-usado": "selo de qualidade do funil em uso",

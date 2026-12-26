@@ -34,8 +34,8 @@ export function VersionFooter({
     return (
       <p
         className={cn(
-          "px-3 py-1 text-[12px] text-muted-foreground",
-          collapsed && "px-0 text-center",
+          collapsed ? "px-0 py-0 text-center" : "px-3 py-0.5",
+          "text-[12px] leading-4 text-sidebar-label tabular-nums",
         )}
         title={`${t("Versão")} ${label}`}
       >
@@ -51,7 +51,7 @@ export function VersionFooter({
       onClick={onNavigate}
       title={`${t("Nova versão")} ${novo} ${t("disponível")}`}
       className={cn(
-        "flex items-center gap-2 rounded-full px-3 py-2 text-xs text-foreground hover:bg-accent/50",
+        "flex h-[30px] items-center gap-2 rounded-full px-3 py-0 text-[12px] leading-4 text-foreground hover:bg-accent/50",
         collapsed && "justify-center px-2",
       )}
     >

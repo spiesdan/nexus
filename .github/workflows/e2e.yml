@@ -283,7 +283,7 @@ jobs:
         relogio-http-cron-externo.spec.ts
         compras-do-rascunho-ao-estoque.spec.ts estoque-entrada-saida-e-saldo.spec.ts
         meu-dia.spec.ts
-        navegacao.spec.ts olhar-telas-do-epico.spec.ts pipelines-gestao.spec.ts
+        navegacao.spec.ts medir-dobra.spec.ts olhar-telas-do-epico.spec.ts pipelines-gestao.spec.ts
         qa-agente-usa-as-maos.spec.ts qa-selo-no-funil-usado.spec.ts
         qa-telas-descobertas-w4.spec.ts responsividade-nas-rotas.spec.ts
         imprimir-pedidos-mesma-aba.spec.ts

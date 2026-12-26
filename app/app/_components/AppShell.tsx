@@ -1,7 +1,9 @@
 "use client";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/shell/Sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { toggleSidebar } from "@/app/actions/shell/toggleSidebar";
 import { DockPresenceProvider } from "@/components/shell/DockPresence";
 import { MobileDock, dockPresente } from "@/components/shell/MobileDock";
 import { TopBar } from "@/components/shell/TopBar";
@@ -38,6 +40,14 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
     activeOrg?.role ?? null,
     caminho ?? "",
   );
+  // Estado controlado do sidebar desktop; o cookie via server action persiste
+  // em paralelo, sem revalidar a árvore (a gaveta mobile não chama isto).
+  const [collapsed, setCollapsed] = useState(sidebarCollapsed);
+  useEffect(() => setCollapsed(sidebarCollapsed), [sidebarCollapsed]);
+  const mudarSidebarAberta = useCallback((aberta: boolean) => {
+    setCollapsed(!aberta);
+    void toggleSidebar(!aberta);
+  }, []);
 
   if (motorista) {
     // A CABINE (`/app/expedicao/[id]/motorista`) NÃO tem barra: o mapa vai de
@@ -84,7 +94,11 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
   return (
     <DockPresenceProvider presente={comDock}>
     <AssistenteProvider>
-      <div className="flex h-dvh w-full overflow-hidden bg-background" data-dock={comDock ? "presente" : "ausente"}>
+      <SidebarProvider
+        open={!collapsed}
+        onOpenChange={mudarSidebarAberta}
+        dataDock={comDock ? "presente" : "ausente"}
+      >
         {/* Primeiro alvo do Tab. A casca tem TopBar + Sidebar antes do conteúdo, e
           sem este atalho quem navega por teclado atravessa a navegação inteira
           em TODA tela. `focus:not-sr-only` o revela só quando recebe foco. */}
@@ -94,17 +108,8 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
         >
           {t("Pular para o conteúdo")}
         </a>
-        {/*
-        Casca travada no viewport: `h-dvh overflow-hidden` em vez de
-        `min-h-screen`. Antes a casca crescia com o conteúdo e a rolagem era do
-        body — o TopBar (`sticky`) ficava para cima e sumia da tela nas páginas
-        longas. Agora só o `main` rola; TopBar e Sidebar ficam sempre visíveis.
-        `dvh` (e não `vh`) acompanha a barra dinâmica do navegador no celular:
-        `100vh` é o viewport grande e deixa o documento mais alto que o visível.
-      */}
-        <div className="hidden lg:block print:hidden">
-          <Sidebar collapsed={sidebarCollapsed} />
-        </div>
+        {/* Sidebar desktop (>=1024px) e Sheet embutida (<1024px). */}
+        <Sidebar />
         {/*
         `min-w-0` é o que permite a coluna de conteúdo ENCOLHER. Um flex item
         nasce com `min-width: auto`, ou seja, nunca fica menor que o conteúdo —
@@ -162,7 +167,7 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
         {/* Assistente: o gatilho mora na TopBar; este é o painel que ele abre —
           aba de altura cheia à direita, abaixo da barra. Só na área logada. */}
         <AssistentePainel />
-      </div>
+      </SidebarProvider>
     </AssistenteProvider>
     </DockPresenceProvider>
   );
