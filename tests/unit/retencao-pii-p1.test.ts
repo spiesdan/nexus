@@ -213,6 +213,10 @@ describe("P-1 — houveEfeito e documentação da política", () => {
     auditoria_tem_resto: false,
     nonces_apagados: 0,
     metricas_apagadas: 0,
+    expedicao_sso_apagados: 0,
+    lotes_expedicao_sso: 0,
+    expedicao_sso_tem_resto: false,
+    retencao_expedicao_sso_dias: 7,
     espelho_apagado: 0,
     lotes_espelho: 0,
     espelho_tem_resto: false,
@@ -244,6 +248,7 @@ describe("P-1 — houveEfeito e documentação da política", () => {
     expect(houveEfeito({ ...base(), idempotency_keys_apagadas: 1 })).toBe(true);
     expect(houveEfeito({ ...base(), aprovacoes_expiradas: 1 })).toBe(true);
     expect(houveEfeito({ ...base(), aprovacoes_apagadas: 1 })).toBe(true);
+    expect(houveEfeito({ ...base(), expedicao_sso_apagados: 1 })).toBe(true);
   });
 
   it("documento da política cobre todos os artefatos da spec §9.1 e prazos", () => {

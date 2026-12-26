@@ -61,6 +61,8 @@ import {
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
+  RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO,
+  RETENCAO_EXPEDICAO_SSO_DIAS_PISO,
   RETENCAO_FILA_DIAS_PADRAO,
   RETENCAO_FILA_DIAS_PISO,
   RETENCAO_TELEMETRIA_IA_DIAS_PADRAO,
@@ -117,6 +119,11 @@ export interface ResultadoDaRetencao {
   idempotency_keys_apagadas: number;
   lotes_idempotency_keys: number;
   idempotency_keys_tem_resto: boolean;
+  /** Expurgo L5 do SSO da Expedição (0399): jti/sessões com expira_em vencido. */
+  expedicao_sso_apagados: number;
+  lotes_expedicao_sso: number;
+  expedicao_sso_tem_resto: boolean;
+  retencao_expedicao_sso_dias: number;
   /** agent_step_approvals: pendentes expirados (24h) e linhas resumidas (30d). */
   aprovacoes_expiradas: number;
   aprovacoes_apagadas: number;
@@ -148,7 +155,8 @@ export interface PodaDb {
       | "fn_expurgar_auditoria_vencida"
       | "fn_expurgar_espelho_da_agenda"
       | "fn_expurgar_nonces_de_oauth"
-      | "fn_api_metricas_expurgar",
+      | "fn_api_metricas_expurgar"
+      | "fn_expedicao_sso_expurgar",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -179,7 +187,8 @@ async function drenar(
     | "fn_expurgar_auditoria_vencida"
     | "fn_expurgar_espelho_da_agenda"
     | "fn_expurgar_nonces_de_oauth"
-    | "fn_api_metricas_expurgar",
+    | "fn_api_metricas_expurgar"
+    | "fn_expedicao_sso_expurgar",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -247,6 +256,7 @@ export async function podarHistorico(
     CALENDAR_MIRROR_RETENTION_DAYS?: string;
     AI_TELEMETRY_RETENTION_DAYS?: string;
     AGENT_APPROVALS_RETENTION_DAYS?: string;
+    EXPEDICAO_SSO_RETENTION_DAYS?: string;
   },
 ): Promise<ResultadoDaRetencao> {
   const fila = interpretarRetencao(ambiente.JOB_QUEUE_RETENTION_DAYS, {
@@ -275,6 +285,11 @@ export async function podarHistorico(
     padrao: RETENCAO_APROVACOES_IA_DIAS_PADRAO,
     piso: RETENCAO_APROVACOES_IA_DIAS_PISO,
   });
+  const sso = interpretarRetencao(ambiente.EXPEDICAO_SSO_RETENTION_DAYS, {
+    chave: "EXPEDICAO_SSO_RETENTION_DAYS",
+    padrao: RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO,
+    piso: RETENCAO_EXPEDICAO_SSO_DIAS_PISO,
+  });
 
   const jobs = await drenar(db, "fn_podar_fila_de_jobs", fila.dias);
   const linhas = await drenar(db, "fn_expurgar_auditoria_vencida", auditoria.dias);
@@ -287,6 +302,8 @@ export async function podarHistorico(
   // Série de API: o SLO olha 7 dias; a poda mantém exatamente a janela e nada
   // além dela. Piso de 7 está no corpo da função.
   const metricas = await drenar(db, "fn_api_metricas_expurgar", 7);
+  // L5 do SSO da Expedição (0399): jti/sessões vencidos além do prazo, em lotes.
+  const ssoExpedicao = await drenar(db, "fn_expedicao_sso_expurgar", sso.dias);
 
   // P-1 (Plano 04): derivados de IA/logs com prazo. Admin client em lotes por
   // idade; a varredura é global por idade (não escolhe tenant) e a decisão
@@ -319,6 +336,10 @@ export async function podarHistorico(
     espelho_apagado: eventos.apagadas,
     nonces_apagados: nonces.apagadas,
     metricas_apagadas: metricas.apagadas,
+    expedicao_sso_apagados: ssoExpedicao.apagadas,
+    lotes_expedicao_sso: ssoExpedicao.lotes,
+    expedicao_sso_tem_resto: ssoExpedicao.temResto,
+    retencao_expedicao_sso_dias: sso.dias,
     knowledge_searches_apagadas: ks.apagadas,
     lotes_knowledge_searches: ks.lotes,
     knowledge_searches_tem_resto: ks.temResto,
@@ -349,6 +370,7 @@ export async function podarHistorico(
       espelho.aviso,
       telemetria.aviso,
       aprovacoes.aviso,
+      sso.aviso,
     ].filter((a): a is string => a !== null),
   };
 }
@@ -377,7 +399,8 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.flywheel_apagados > 0 ||
     resultado.idempotency_keys_apagadas > 0 ||
     resultado.aprovacoes_expiradas > 0 ||
-    resultado.aprovacoes_apagadas > 0
+    resultado.aprovacoes_apagadas > 0 ||
+    resultado.expedicao_sso_apagados > 0
   );
 }
 
@@ -529,6 +552,7 @@ async function handle(req: NextRequest): Promise<Response> {
       AUDIT_LOG_RETENTION_DAYS: env.AUDIT_LOG_RETENTION_DAYS,
       AI_TELEMETRY_RETENTION_DAYS: env.AI_TELEMETRY_RETENTION_DAYS,
       AGENT_APPROVALS_RETENTION_DAYS: env.AGENT_APPROVALS_RETENTION_DAYS,
+      EXPEDICAO_SSO_RETENTION_DAYS: env.EXPEDICAO_SSO_RETENTION_DAYS,
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

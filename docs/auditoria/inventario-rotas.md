@@ -94,6 +94,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/api/v1/titulos` | 2 |
 | `/api/auth/signout` | 1 |
 | `/api/internal/agents` | 1 |
+| `/api/internal/expedicao` | 1 |
 | `/api/internal/observabilidade` | 1 |
 | `/api/mcp` | 1 |
 | `/api/v1/atividades` | 1 |
@@ -335,12 +336,13 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/app/titulos` | redirect | 14 | `app/app/titulos/page.tsx` |
 | `/onboarding` | redirect, force-dynamic | 26 | `app/onboarding/page.tsx` |
 
-## APIs (513)
+## APIs (514)
 
 | Rota | Métodos | Flags | Linhas | Arquivo |
 |---|---|---|---|---|
 | `/api/auth/signout` | POST | redirect | 48 | `app/api/auth/signout/route.ts` |
 | `/api/internal/agents/run` | POST | force-dynamic | 115 | `app/api/internal/agents/run/route.ts` |
+| `/api/internal/expedicao/sso/exchange` | POST | force-dynamic | 312 | `app/api/internal/expedicao/sso/exchange/route.ts` |
 | `/api/internal/observabilidade/sonda` | POST | force-dynamic | 65 | `app/api/internal/observabilidade/sonda/route.ts` |
 | `/api/mcp` | GET/POST/DELETE | force-dynamic | 75 | `app/api/mcp/route.ts` |
 | `/api/v1/admin/audit` | GET | platform-admin, service-role | 177 | `app/api/v1/admin/audit/route.ts` |
@@ -794,13 +796,14 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 514)
+## Delta de handlers desde o baseline de 17/11 (419 → 515)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
 | Área | Novas | Por que entraram | Rotas |
 |---|---:|---|---|
 | Observabilidade | 1 | Sonda sem cookie para o instrumento de métricas. | `/api/internal/observabilidade/sonda` |
+| Expedição — ponte MIT (P1) | 1 | Troca interna da asserção SSO curta Nexus→Expedição por sessão curta do BFF (A-03/C-01/C-03): segredo de serviço, JWT assimétrico EdDSA/ES256 com `exp` ≤60 s, anti-replay one-time do `jti` e claims conferidos contra o banco; serviço-a-serviço, sem cookie. | `/api/internal/expedicao/sso/exchange` |
 | Observabilidade — painel | 1 | Painel de SLOs lido por platform_admin, alimentado pela série 0330–0332. | `/api/v1/admin/observabilidade` |
 | Outros | 1 | Sem razão declarada. | `/api/v1/commercial-orders/orcamentos-parados` |
 | Contatos | 2 | Crédito do cliente e busca de cidades — apoio à venda. | `/api/v1/contacts/:id/credito`<br>`/api/v1/contacts/cidades` |

@@ -193,6 +193,34 @@ const schema = z.object({
    */
   EXPEDICAO_CRED_AES_KEYS: z.string().optional().default(""),
   EXPEDICAO_CRED_AES_KID: z.string().optional().default(""),
+  /**
+   * SSO da Expedição (P1, A-03): chaves privadas assimétricas para a
+   * asserção JWT curta Nexus→zona. JSON `{ "<kid>": { "alg": "EdDSA"|"ES256",
+   * "private_key_pem": "..." } }`; a chave privada fica só no servidor e fora
+   * do banco. `EXPEDICAO_SSO_JWT_KID` é o `kid` ativo (default `v1`). Opcional
+   * e vazio por padrão: `lib/expedicao-bff/sso.ts` falha fechado (503) quando
+   * falta chave, sem derrubar o boot da instalação que não usa a Expedição.
+   */
+  EXPEDICAO_SSO_JWT_KEYS: z.string().optional().default(""),
+  EXPEDICAO_SSO_JWT_KID: z.string().optional().default(""),
+  /**
+   * Segredo de serviço (servidor-a-servidor) do endpoint interno de troca SSO
+   * `POST /api/internal/expedicao/sso/exchange`. Mínimo 32 caracteres; vazio
+   * ou curto = endpoint fechado (503), nunca cai para INTERNAL_SECRET.
+   */
+  EXPEDICAO_SSO_SERVICE_SECRET: z.string().optional().default(""),
+  /**
+   * Segredo anterior aceito SÓ na verificação durante a janela de rotação
+   * (F-6, ≤24 h): se presente, também precisa ter >=32 caracteres; nunca
+   * substitui o atual ausente/curto (que segue 503 fail-closed).
+   */
+  EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS: z.string().optional().default(""),
+  /**
+   * Retenção L5 (dias após `expira_em`) para o expurgo de
+   * `expedicao_sso_replay` e `expedicao_sso_sessoes` pelo cron data-retention.
+   * Vazio = padrão da política (`lib/retencao/politica.ts`).
+   */
+  EXPEDICAO_SSO_RETENTION_DAYS: z.string().optional().default(""),
 
   // Postgres direto do Supabase (Settings → Database) — só as rotas de skills
   // instaláveis (import/install) usam `pg` cru (mesmo pool do agent-engine).

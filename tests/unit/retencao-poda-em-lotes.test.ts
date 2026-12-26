@@ -216,6 +216,10 @@ describe("houveEfeito — as duas direções", () => {
     // Quarta poda (migration 0190): os nonces de OAuth do Google já queimados.
     nonces_apagados: 0,
     metricas_apagadas: 0,
+    expedicao_sso_apagados: 0,
+    lotes_expedicao_sso: 1,
+    expedicao_sso_tem_resto: false,
+    retencao_expedicao_sso_dias: 7,
     lotes_espelho: 0,
     espelho_tem_resto: false,
     knowledge_searches_apagadas: 0,

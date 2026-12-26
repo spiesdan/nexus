@@ -45,14 +45,14 @@ describe("recontagem de rotas da API", () => {
     // passo do B-7/T4-8 (approvals, approve e reject) e as 3 rotas do Plano 05/G-IA1
     // (resumo-historico, indicadores/perguntar e settings/ia-fase1).
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1).
-    expect(agora.length - baseline.length).toBe(95);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1).
+    expect(agora.length - baseline.length).toBe(96);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 (57 + 8 + 3 + 1 + 2 + 4 + 3 + 3 + 2 + 1 = 100).
-    expect(novas).toHaveLength(100);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 (57 + 8 + 3 + 1 + 2 + 4 + 3 + 3 + 2 + 1 + 1 = 101).
+    expect(novas).toHaveLength(101);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -71,6 +71,7 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("Expedição — mapa e timeline (F1)");
     expect(secao).toContain("Expedição — ponte MIT (P1)");
     expect(secao).toContain("/api/v1/expedicao/webhooks/fleetbase/:rota");
+    expect(secao).toContain("/api/internal/expedicao/sso/exchange");
     expect(secao).toContain("/api/v1/shipments/mapa");
     expect(secao).toContain("/api/v1/shipments/:id/timeline");
     expect(secao).toContain("Expedição — checagem Google Maps");

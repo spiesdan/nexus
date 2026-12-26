@@ -639,6 +639,19 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "escrita é exclusiva do service role e só a correspondência tem SELECT para " +
       "authenticated.",
   })),
+  ...(
+    ["expedicao_sso_replay", "expedicao_sso_sessoes"] as const
+  ).map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/expedicao-sso-jwt.test.ts (0399/P1) prova, com `set role " +
+      "authenticated`/`anon` e JWT simulado, que leitura e escrita são negadas por " +
+      "grant (permission denied — tabela service-role-only, RLS ligada e zero policy), " +
+      "que service_role lê e grava, que o jti é único global (replay em outra org " +
+      "colide), que token_hash é único/hex64, papel/scope/TTL são CHECK fechados e " +
+      "que revogação exige motivo. Fora de TABLES porque não há policy nem grant " +
+      "para o usuário semeado.",
+  })),
 ];
 
 /**

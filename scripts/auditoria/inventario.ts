@@ -362,6 +362,12 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
     razao: "Gatilho agendado da rodada; organização suspensa é ignorada na origem (0329).",
   },
   {
+    prefixo: "app/api/internal/expedicao/sso/exchange/",
+    area: "Expedição — ponte MIT (P1)",
+    razao:
+      "Troca interna da asserção SSO curta Nexus→Expedição por sessão curta do BFF (A-03/C-01/C-03): segredo de serviço, JWT assimétrico EdDSA/ES256 com exp ≤60 s, anti-replay one-time do jti e claims conferidos contra o banco; serviço-a-serviço, sem cookie.",
+  },
+  {
     prefixo: "app/api/internal/observabilidade/",
     area: "Observabilidade",
     razao: "Sonda sem cookie para o instrumento de métricas.",

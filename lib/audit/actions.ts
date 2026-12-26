@@ -737,6 +737,7 @@ export const AUDIT_ACTIONS = [
   "motorista_app.proof_uploaded",
   "motorista_app.route_confirmed",
   /**
+  /**
    * Ponte MIT da Expedição (P1, C-05): ingress de webhook da zona. Auditoria
    * sem PII/segredo — só tipo do evento/motivo da rejeição/conflito.
    */
@@ -744,6 +745,14 @@ export const AUDIT_ACTIONS = [
   "expedicao.webhook_invalid_signature",
   "expedicao.webhook_conflito",
   "expedicao.webhook_divergencia_empresa",
+  /**
+   * SSO da Expedição (P1, A-03): troca de asserção JWT curta por sessão do
+   * BFF. Metadata só com kid/papel/motivo; nunca token, asserção ou jti.
+   */
+  "expedicao.sso_token_emitido",
+  "expedicao.sso_assertion_invalid",
+  "expedicao.sso_replay",
+  "expedicao.sso_claim_mismatch",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

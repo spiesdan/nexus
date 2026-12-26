@@ -54,6 +54,9 @@ const SEM_FUNCAO_NO_SQL: Record<string, string> = {
   CAPTACAO: "admin client",
   TELEMETRIA_IA: "admin client",
   APROVACOES_IA: "admin client",
+  // 0399: o piso/padrão mora no TypeScript (interpretarRetencao) e a função
+  // SQL recebe o prazo do cron, rejeitando nulo/<=0 (fail-closed).
+  EXPEDICAO_SSO: "fail-closed",
 };
 
 function paresDeclarados(): string[] {

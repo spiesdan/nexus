@@ -97,13 +97,14 @@ function assinaturaEmVigor(texto: string, fn: string): string[] {
 }
 
 describe("a poda da série de métricas de API aceita os nomes das irmãs (0394)", () => {
-  it("o laço drenar do cron lista as cinco podas, incluindo fn_api_metricas_expurgar", () => {
+  it("o laço drenar do cron lista as seis podas, incluindo fn_api_metricas_expurgar e a do SSO (0399)", () => {
     expect(new Set(PODAS)).toEqual(
       new Set([
         "fn_podar_fila_de_jobs",
         "fn_expurgar_auditoria_vencida",
         "fn_expurgar_espelho_da_agenda",
         "fn_expurgar_nonces_de_oauth",
+        "fn_expedicao_sso_expurgar",
         ALVO,
       ]),
     );

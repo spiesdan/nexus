@@ -113,6 +113,15 @@ export const RETENCAO_TELEMETRIA_IA_DIAS_PISO = 30;
 export const RETENCAO_APROVACOES_IA_DIAS_PADRAO = 30;
 export const RETENCAO_APROVACOES_IA_DIAS_PISO = 30;
 
+/**
+ * Retenção L5 das tabelas de SSO da Expedição (`expedicao_sso_replay` e
+ * `expedicao_sso_sessoes`): 7 dias após `expira_em` (o jti vale 60 s e a
+ * sessão 20 min; a janela curta evita guardar IP/hash além do necessário).
+ * Piso 1 dia; o expurgo SQL rejeita prazo <= 0/nulo (fail-closed).
+ */
+export const RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO = 7;
+export const RETENCAO_EXPEDICAO_SSO_DIAS_PISO = 1;
+
 /** Prazo de vida de um pedido de aprovação pendente (B-7): 24 horas. */
 export const PRAZO_APROVACAO_PENDENTE_HORAS = 24;
 
