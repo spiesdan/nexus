@@ -619,6 +619,26 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "Fora de TABLES porque não há policy nem grant de leitura/escrita para o " +
       "usuário semeado.",
   },
+  ...(
+    [
+      "expedicao_conexoes",
+      "expedicao_correspondencia",
+      "expedicao_webhook_endpoints",
+      "expedicao_webhook_inbox",
+      "expedicao_outbox",
+    ] as const
+  ).map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/expedicao-ponte-base.test.ts (0398/P1) prova, com `set role " +
+      "authenticated` + JWT simulado (viewer de A/B e motorista de A) e `anon`, que " +
+      "RLS está ligada nas 5 tabelas, que conexão/endpoint/inbox/outbox negam " +
+      "authenticated e anon por grant (permission denied, service-role-only), que a " +
+      "correspondência é lida só pelo membro da própria org (motorista fora) e negada " +
+      "a escrita, além das uniques por org e FKs compostas. Fora de TABLES porque a " +
+      "escrita é exclusiva do service role e só a correspondência tem SELECT para " +
+      "authenticated.",
+  })),
 ];
 
 /**

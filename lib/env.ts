@@ -184,6 +184,15 @@ const schema = z.object({
    * é tolerada — `lib/crypto/aes_gcm.ts` lança se a key não bate em runtime.
    */
   AI_CRED_AES_KEY: required("AI_CRED_AES_KEY"),
+  /**
+   * Cifra das credenciais/segredos da ponte MIT da Expedição (P1, C-11).
+   * JSON `{ "<kid>": "<32 bytes em base64>" }`, chave FORA do banco; o `kid`
+   * ativo sai de `EXPEDICAO_CRED_AES_KID`. Opcional e vazio por padrão para
+   * não derrubar instalação que ainda não usa a Expedição: `lib/expedicao-bff/
+   * cripto.ts` falha fechado (lança) quando a chave falta.
+   */
+  EXPEDICAO_CRED_AES_KEYS: z.string().optional().default(""),
+  EXPEDICAO_CRED_AES_KID: z.string().optional().default(""),
 
   // Postgres direto do Supabase (Settings → Database) — só as rotas de skills
   // instaláveis (import/install) usam `pg` cru (mesmo pool do agent-engine).
