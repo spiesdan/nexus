@@ -219,6 +219,25 @@
   --sidebar-label: #6b6b6b;
   --sidebar-divider: #efedea;
 
+  --map-bg: #f1f0ec;
+  --map-road: #ffffff;
+  --map-road-major: #f7f1dc;
+  --map-water: #d6e4ea;
+  --map-park: #e4eadf;
+  --map-label: #525252;
+  --map-block: #e8e5de;
+  --map-route: #171717;
+  --map-route-halo: #ffffff;
+  --map-route-secondary: #7d7a74;
+  --map-state-queued: #475569;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #ffffff;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(255, 255, 255, 0.92);
+
   /* Agenda · cor de pessoa (8 trilhas) — mantidas; iniciais escuras = #0a0a0a */
   --agenda-pessoa-1: #974034;
   --agenda-pessoa-2: #ba7e2c;
@@ -336,6 +355,26 @@
   --sidebar-icon: #737373;
   --sidebar-label: #6b6b6b;
   --sidebar-divider: #efedea;
+
+
+  --map-bg: #f1f0ec;
+  --map-road: #ffffff;
+  --map-road-major: #f7f1dc;
+  --map-water: #d6e4ea;
+  --map-park: #e4eadf;
+  --map-label: #525252;
+  --map-block: #e8e5de;
+  --map-route: #171717;
+  --map-route-halo: #ffffff;
+  --map-route-secondary: #7d7a74;
+  --map-state-queued: #475569;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #ffffff;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(255, 255, 255, 0.92);
   --agenda-pessoa-1: #974034;
   --agenda-pessoa-2: #ba7e2c;
   --agenda-pessoa-3: #7f7000;
@@ -469,6 +508,25 @@
   --sidebar-icon: #8b8b8b;
   --sidebar-label: #8b8b8b;
   --sidebar-divider: rgba(255, 255, 255, 0.06);
+
+  --map-bg: #17191b;
+  --map-road: #282b2e;
+  --map-road-major: #3b362b;
+  --map-water: #16262d;
+  --map-park: #1a241c;
+  --map-label: #a8a8a8;
+  --map-block: #202326;
+  --map-route: #e5e5e5;
+  --map-route-halo: #0a0a0a;
+  --map-route-secondary: #83888d;
+  --map-state-queued: #5f7189;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #fafafa;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(23, 23, 23, 0.92);
   --agenda-pessoa-1: #c96d5f;
   --agenda-pessoa-2: #e2a356;
   --agenda-pessoa-3: #daca68;
@@ -720,6 +778,24 @@
   --color-sidebar-icon: var(--sidebar-icon);
   --color-sidebar-label: var(--sidebar-label);
   --color-sidebar-divider: var(--sidebar-divider);
+  --color-map-bg: var(--map-bg);
+  --color-map-road: var(--map-road);
+  --color-map-road-major: var(--map-road-major);
+  --color-map-water: var(--map-water);
+  --color-map-park: var(--map-park);
+  --color-map-label: var(--map-label);
+  --color-map-block: var(--map-block);
+  --color-map-route: var(--map-route);
+  --color-map-route-halo: var(--map-route-halo);
+  --color-map-route-secondary: var(--map-route-secondary);
+  --color-map-state-queued: var(--map-state-queued);
+  --color-map-state-next: var(--map-state-next);
+  --color-map-state-active: var(--map-state-active);
+  --color-map-state-done: var(--map-state-done);
+  --color-map-state-issue: var(--map-state-issue);
+  --color-map-pin-ring: var(--map-pin-ring);
+  --color-map-pin-text: var(--map-pin-text);
+  --color-map-attribution-bg: var(--map-attribution-bg);
 
   /* Aliases shadcn (consumers ainda não migrados). Espelham 1:1 o que o
      `tailwind.config.ts` mapeava — inclusive `ring`, que apontava para a
