@@ -1014,7 +1014,7 @@ export function LiveOpsPreview({
                               }
                               onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
                               className={cn(
-                                "flex h-auto min-h-11 w-full flex-col items-stretch justify-start gap-0.5 rounded-xl border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full flex-col items-stretch justify-start gap-0.5 rounded-xl lg:h-auto border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 selecionada
                                   ? "border-accent bg-accent-soft"
                                   : "border-border bg-surface hover:bg-muted/60",
@@ -1105,7 +1105,7 @@ export function LiveOpsPreview({
                               }
                               onClick={(ev) => selecionarParada(parada, carga, ev.currentTarget)}
                               className={cn(
-                                "flex h-auto min-h-11 w-full items-start justify-start gap-2.5 rounded-xl border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full items-start justify-start gap-2.5 rounded-xl lg:h-auto border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 selecionada
                                   ? "border-accent bg-accent-soft"
                                   : "border-border bg-surface hover:bg-muted/60",
@@ -1173,7 +1173,7 @@ export function LiveOpsPreview({
                                 }))
                               }
                               className={cn(
-                                "flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-xl border px-2.5 py-2 text-left text-[13px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-xl lg:h-auto border px-2.5 py-2 text-left text-[13px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 ativo
                                   ? "border-accent bg-accent-soft text-text"
                                   : "border-border bg-surface text-text hover:bg-muted/60",
@@ -1200,7 +1200,7 @@ export function LiveOpsPreview({
                                           : undefined
                                       }
                                       onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
-                                      className="flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-lg px-2 py-1.5 text-left text-[13px] font-normal text-text hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                                      className="flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-lg lg:h-auto px-2 py-1.5 text-left text-[13px] font-normal text-text hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                     >
                                       <span className="truncate">
                                         Carga {String(carga.numero).padStart(3, "0")} ·{" "}

@@ -282,7 +282,7 @@ export function DetalheCarga({
                       type="button"
                       aria-current={selecionada ? "true" : undefined}
                       onClick={(ev) => aoSelecionarParada(parada, ev.currentTarget)}
-                      className="flex h-auto min-h-11 w-full items-start justify-start gap-2 rounded-xl px-2.5 py-2 text-left font-normal whitespace-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden"
+                      className="flex h-auto min-h-11 w-full items-start justify-start gap-2 rounded-xl lg:h-auto px-2.5 py-2 text-left font-normal whitespace-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden"
                     >
                       <span
                         aria-hidden

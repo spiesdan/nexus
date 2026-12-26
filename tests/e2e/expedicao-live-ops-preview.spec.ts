@@ -303,6 +303,11 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   expect(m1440Fechado.minBotaoW).toBeGreaterThanOrEqual(24);
   expect(m1440Fechado.minBotaoH).toBeGreaterThanOrEqual(24);
   await expect(preview(page)).toHaveAttribute("data-f1-total", "4");
+  const alturasCards = await fila(page)
+    .locator("[data-f1-carga-id]")
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+  expect(Math.min(...alturasCards), `alturas dos cartões: ${alturasCards.join(",")}`).toBeGreaterThanOrEqual(56);
+  out.estados["1440-claro-cards"] = { alturas: alturasCards };
   await expect(card(page, 103)).toContainText("Sem sinal · nenhuma posição recebida");
   await expect(card(page, 104)).toContainText("Na doca · sem rastreio");
   await expect(page.getByTestId("f1-contagens")).toContainText("3 na rua · 1 na doca");
@@ -341,6 +346,17 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   await expect
     .poll(() => page.evaluate(() => ({ tag: document.activeElement?.tagName, text: (document.activeElement?.textContent ?? "").trim() })))
     .toMatchObject({ tag: "H2" });
+  const primeiraParadaDrawer = drawer.locator("ul").first().locator("button").first();
+  const medidaParada = await primeiraParadaDrawer.evaluate((el) => ({
+    altura: Math.round(el.getBoundingClientRect().height),
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+  }));
+  expect(medidaParada.altura, "parada do drawer ≥44 px no desktop").toBeGreaterThanOrEqual(44);
+  expect(medidaParada.scrollHeight, "parada do drawer sem transbordo").toBeLessThanOrEqual(
+    medidaParada.clientHeight + 1,
+  );
+  out.estados["1440-claro-drawer-parada"] = medidaParada;
   await expect(drawer.getByText("Publicação não registrada (F1)")).toBeVisible();
   await expect(drawer.getByText("Confirmada pelo motorista: v3")).toBeVisible();
   await expect(drawer.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
@@ -411,6 +427,11 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   await page.waitForTimeout(250);
   const m1280Fechado = await medirDesktop(page);
   out.estados["1280-claro-fechado"] = m1280Fechado;
+  const alturasCards1280 = await fila(page)
+    .locator("[data-f1-carga-id]")
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+  expect(Math.min(...alturasCards1280)).toBeGreaterThanOrEqual(56);
+  out.estados["1280-claro-cards"] = { alturas: alturasCards1280 };
   expect(m1280Fechado.mapRatio).toBeGreaterThanOrEqual(0.6);
   expect(m1280Fechado.overflowX).toBe(false);
   await capture(page, "f1-1280-claro-fechado");
