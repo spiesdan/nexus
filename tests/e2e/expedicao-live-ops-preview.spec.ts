@@ -498,6 +498,9 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await card(page, 103).click();
   const detalheMobile = page.locator('[data-f1-detalhe-mobile="true"]');
   await expect(detalheMobile).toBeVisible();
+  // P5: com o detalhe aberto o alternador some (não fica controle mentiroso
+  // pressionado sem a vista correspondente).
+  await expect(page.locator("[data-f1-alternar-vista]")).toHaveCount(0);
   await expect(card(page, 103)).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, 103)).toHaveAttribute("aria-controls", /f1-detalhe-mobile/);
   const regiaoDetalhe = page.getByRole("region", { name: /Carla Mendes/ });
@@ -533,6 +536,9 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await expect(detalheMobile).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-f1-carga-numero"))).toBe("103");
   await expect(card(page, 103)).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("[data-f1-alternar-vista]")).toHaveCount(1);
+  await expect(page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Mapa" })).toHaveAttribute("aria-pressed", "false");
 
   // Escuro: mapa, lista e detalhe.
   await setTheme(page, "dark");
@@ -544,11 +550,14 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await sheet.getByRole("button", { name: "Ver detalhes" }).click();
   await expect(detalheMobile).toBeVisible();
   await expect(page.locator('[data-f1-mapa-area="true"]')).toBeHidden();
+  await expect(page.locator("[data-f1-alternar-vista]")).toHaveCount(0);
   await capture(page, "f1-390-escuro-detalhe");
   await axe(page, "390-escuro-detalhe");
   await page.keyboard.press("Escape");
   await expect(detalheMobile).toHaveCount(0);
   await expect(page.locator('[data-f1-mapa-area="true"]')).toBeVisible();
+  await expect(page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Mapa" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" })).toHaveAttribute("aria-pressed", "false");
 
   // 320×700: reflow sem rolagem horizontal no mapa, na lista e no detalhe.
   await page.setViewportSize({ width: 320, height: 700 });
@@ -567,6 +576,7 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await page.locator('[data-f1-sheet="recolhido"]').getByRole("button", { name: "Ver detalhes" }).click();
   await expect(detalheMobile).toBeVisible();
   await expect(page.locator('[data-f1-mapa-area="true"]')).toBeHidden();
+  await expect(page.locator("[data-f1-alternar-vista]")).toHaveCount(0);
   const m320Detalhe = await medirMobile(page);
   out.estados["320-claro-detalhe"] = m320Detalhe;
   expect(m320Detalhe.mapVisivel).toBe(false);
@@ -576,6 +586,9 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await capture(page, "f1-320-claro-detalhe");
   await axe(page, "320-claro-detalhe");
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-f1-alternar-vista]")).toHaveCount(1);
+  await expect(page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Mapa" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-f1-mapa-area="true"]')).toBeVisible();
   await page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" }).click();
   const m320Lista = await medirMobile(page);
   out.estados["320-claro-lista"] = m320Lista;
@@ -802,6 +815,7 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   await axe(page, "390-fallback-claro");
   await setTheme(page, "dark");
   await capture(page, "f1-390-fallback-escuro");
+  await axe(page, "390-fallback-escuro");
   out.estados["fallback-capturas"] = [
     "f1-1440-fallback-claro",
     "f1-1440-fallback-escuro",
@@ -837,6 +851,7 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   await expect(drawer.getByRole("link", { name: "Abrir pedido para corrigir o endereço" })).toBeVisible();
   await expect(page.locator('[data-pino][aria-label*="Posto Serra Azul"]')).toHaveCount(0);
   await capture(page, "f1-1440-fora-do-mapa");
+  await axe(page, "1440-fora-do-mapa");
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
 

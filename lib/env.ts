@@ -358,7 +358,7 @@ const schema = z.object({
   EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(""),
   // Prévia F1 Live Ops (/app/expedicao/preview): 1 liga, 0/ausente = 404
   // (fail-closed). Validada no schema (DoD 9) e lida só no servidor.
-  EXPEDICAO_F1_PREVIEW: z.enum(["0", "1"]).optional().default("0"),
+  EXPEDICAO_F1_PREVIEW: z.enum(["0", "1"]).optional().default("0").catch("0"),
   // URL de tiles/fallback declarada para o mapa do app motorista (opcional).
   MOTORISTA_APP_TILES_URL: z.string().optional().default(""),
   // Identidade de fonte/versão do app AGPL exposta em config (link nunca vazio).

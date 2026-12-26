@@ -2,7 +2,8 @@
  * FLAG DA PRÉVIA F1 — a UI antiga continua sendo a de produção (G9/F1.QA10).
  *
  * A rota `/app/expedicao/preview` só existe quando `EXPEDICAO_F1_PREVIEW=1`.
- * A flag é lida no servidor; padrão ausente/qualquer outro valor = 404. O
+ * A flag é lida no servidor via lib/env.ts (enum 0/1 com .catch("0") para não
+ * derrubar o boot com valor inválido/vazio); ausente/inválido/0 = 404. O
  * `.env.example` documenta a variável desligada por padrão.
  */
 export function previewF1Habilitada(valor: string | undefined): boolean {

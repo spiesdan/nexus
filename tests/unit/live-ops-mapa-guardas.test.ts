@@ -138,7 +138,7 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     expect(page).toContain('if (activeOrg.motorista === true) redirect("/app/expedicao");');
     expect(page).not.toContain("createAdminClient");
     const envTs = fs.readFileSync(path.join(RAIZ, "lib/env.ts"), "utf8");
-    expect(envTs).toContain("EXPEDICAO_F1_PREVIEW: z.enum([\"0\", \"1\"]).optional().default(\"0\")");
+    expect(envTs).toContain("EXPEDICAO_F1_PREVIEW: z.enum([\"0\", \"1\"]).optional().default(\"0\").catch(\"0\")");
     expect(envTs).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(\"\")");
     const exemplo = fs.readFileSync(path.join(RAIZ, ".env.example"), "utf8");
     expect(exemplo).toContain("EXPEDICAO_F1_PREVIEW=0");

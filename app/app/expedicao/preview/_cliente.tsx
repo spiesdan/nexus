@@ -309,16 +309,17 @@ export function LiveOpsPreview({
           return;
         }
         // Gatilho desmontado (ex.: "Ver detalhes" do sheet recolhido): tenta a
-        // linha da carga selecionada e, por fim, o alternador Mapa/Lista.
+        // linha da carga selecionada e, por fim, o alternador Mapa/Lista —
+        // sempre checando que o alvo está visível de fato (não só no DOM).
         const linha = cargaSelecionadaId
           ? document.querySelector<HTMLElement>(`[data-f1-carga-id="${CSS.escape(cargaSelecionadaId)}"]`)
           : null;
-        if (linha && linha.isConnected && linha.offsetParent !== null) {
+        if (linha && linha.isConnected && linha.offsetParent !== null && linha.getBoundingClientRect().height > 0) {
           linha.focus();
           return;
         }
         const alternar = document.querySelector<HTMLElement>("[data-f1-alternar-vista] button");
-        alternar?.focus();
+        if (alternar && alternar.isConnected && alternar.offsetParent !== null) alternar.focus();
       });
     });
   }, [cargaSelecionadaId]);
@@ -599,6 +600,7 @@ export function LiveOpsPreview({
           >
             {textoContagens}
           </span>
+          {detalheAberto ? null : (
           <div
             role="group"
             aria-label="Alternar entre mapa e lista"
@@ -632,6 +634,7 @@ export function LiveOpsPreview({
               );
             })}
           </div>
+          )}
         </div>
       </header>
 
