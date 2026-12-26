@@ -15,7 +15,7 @@ import {
   type ParadaDoMapa,
   type RespostaTimeline,
 } from "@/lib/expedicao/live-ops/contrato";
-import { rotuloDoEventoDaTimeline } from "@/lib/expedicao/live-ops/fixtures";
+
 import type { FonteLiveOps } from "@/lib/expedicao/live-ops/fonte";
 import {
   formatarDataHora,
@@ -25,6 +25,7 @@ import {
   formatarMoeda,
   rotuloDaFonteTimeline,
   rotuloDoMotivoDaLacuna,
+  rotuloDoEventoDaTimeline,
   textoDoDetalheDoEvento,
 } from "@/lib/expedicao/live-ops/formato";
 import {
@@ -70,11 +71,12 @@ interface DetalheCargaProps {
   aoSelecionarParada: (parada: ParadaDoMapa, gatilho?: HTMLElement) => void;
   aoFechar: () => void;
   idSuffix: string;
+  tagIdioma: string;
   aoFocarTitulo?: (el: HTMLHeadingElement | null) => void;
 }
 
-function ListaDeEventos({ evento }: { evento: EventoTimeline }) {
-  const linhas = textoDoDetalheDoEvento(evento);
+function ListaDeEventos({ evento, tagIdioma }: { evento: EventoTimeline; tagIdioma: string }) {
+  const linhas = textoDoDetalheDoEvento(evento, tagIdioma);
   return (
     <li className="flex items-start gap-2.5">
       <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-text-muted">
@@ -92,7 +94,7 @@ function ListaDeEventos({ evento }: { evento: EventoTimeline }) {
           </ul>
         ) : null}
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-text-muted tabular-nums">
-          <span>{formatarDataHora(evento.em)}</span>
+          <span>{formatarDataHora(evento.em, tagIdioma)}</span>
           {evento.ator.nome ? <span>· {evento.ator.nome}</span> : null}
           <span className="inline-flex items-center rounded-full border border-border bg-surface px-1.5 py-0.5 text-[12px] leading-none">
             {rotuloDaFonteTimeline(evento.fonte)}
@@ -112,6 +114,7 @@ export function DetalheCarga({
   aoSelecionarParada,
   aoFechar,
   idSuffix,
+  tagIdioma,
   aoFocarTitulo,
 }: DetalheCargaProps) {
   const [timeline, setTimeline] = React.useState<RespostaTimeline | null>(null);
@@ -170,15 +173,15 @@ export function DetalheCarga({
             {carga.placa ?? ""}
           </h2>
         </div>
-        <button
+        <Button variant="ghost" size="icon"
           type="button"
           aria-label="Fechar detalhes"
           title="Fechar detalhes"
           onClick={aoFechar}
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-text hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden lg:h-9 lg:w-9"
+          className="h-11 w-11 shrink-0 rounded-xl border border-border text-text hover:bg-muted hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden lg:h-9 lg:w-9"
         >
           <X size={17} aria-hidden />
-        </button>
+        </Button>
       </div>
 
       <div
@@ -232,7 +235,7 @@ export function DetalheCarga({
                 <span className="block text-[12px]">
                   {carga.rota_versao_publicada == null
                     ? "Publicação não registrada (F1)"
-                    : `Versão publicada ${carga.rota_versao_publicada}${carga.rota_publicada_em ? ` em ${formatarDataHora(carga.rota_publicada_em)}` : ""}`}
+                    : `Versão publicada ${carga.rota_versao_publicada}${carga.rota_publicada_em ? ` em ${formatarDataHora(carga.rota_publicada_em, tagIdioma)}` : ""}`}
                 </span>
               </div>
             </div>
@@ -245,7 +248,7 @@ export function DetalheCarga({
                 {sinal.texto ?? "Sem rastreio enquanto a carga está na doca."}
                 {carga.ultima_posicao ? (
                   <span className="block text-[12px]">
-                    Última posição às {formatarHora(carga.ultima_posicao.em)}
+                    Última posição às {formatarHora(carga.ultima_posicao.em, tagIdioma)}
                     {carga.ultima_posicao.precisao_m != null
                       ? ` · precisão ${Math.round(carga.ultima_posicao.precisao_m)} m`
                       : ""}
@@ -275,11 +278,11 @@ export function DetalheCarga({
                         : "border-border bg-surface hover:bg-muted/60",
                     )}
                   >
-                    <button
+                    <Button variant="ghost" size="sm"
                       type="button"
                       aria-current={selecionada ? "true" : undefined}
                       onClick={(ev) => aoSelecionarParada(parada, ev.currentTarget)}
-                      className="flex min-h-11 w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden"
+                      className="flex h-auto min-h-11 w-full items-start justify-start gap-2 rounded-xl lg:h-auto px-2.5 py-2 text-left font-normal whitespace-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden"
                     >
                       <span
                         aria-hidden
@@ -309,7 +312,7 @@ export function DetalheCarga({
                                 <span className="truncate">
                                   Pedido {pedido.numero} · {rotuloDoStatusDaParada(pedido.status)}
                                 </span>
-                                <span className="shrink-0 tabular-nums">{formatarMoeda(pedido.total_cents)}</span>
+                                <span className="shrink-0 tabular-nums">{formatarMoeda(pedido.total_cents, tagIdioma)}</span>
                               </span>
                             ))}
                           </span>
@@ -323,7 +326,7 @@ export function DetalheCarga({
                           </span>
                         ) : null}
                       </span>
-                    </button>
+                    </Button>
                     {semCoord && parada.pedidos[0] ? (
                       <Link
                         href={`/app/pedidos/${parada.pedidos[0].order_id}`}
@@ -383,8 +386,8 @@ export function DetalheCarga({
                 >
                   <p className="font-medium text-text">Sem eventos registrados neste período</p>
                   <p className="mt-0.5 tabular-nums">
-                    {lacuna.de ? formatarDataHora(lacuna.de) : "Início"} até{" "}
-                    {lacuna.ate ? formatarDataHora(lacuna.ate) : "agora"}
+                    {lacuna.de ? formatarDataHora(lacuna.de, tagIdioma) : "Início"} até{" "}
+                    {lacuna.ate ? formatarDataHora(lacuna.ate, tagIdioma) : "agora"}
                   </p>
                   <p>{rotuloDoMotivoDaLacuna(lacuna.motivo)}</p>
                 </div>
@@ -398,7 +401,7 @@ export function DetalheCarga({
               ) : (
                 <ol className="mt-2 space-y-2.5">
                   {timeline.eventos.map((evento) => (
-                    <ListaDeEventos key={`${evento.fonte}:${evento.id}`} evento={evento} />
+                    <ListaDeEventos key={`${evento.fonte}:${evento.id}`} evento={evento} tagIdioma={tagIdioma} />
                   ))}
                 </ol>
               )}

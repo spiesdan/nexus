@@ -2,18 +2,18 @@ import type { EventoTimeline, FonteTimeline } from "./contrato";
 
 const FUSO = "America/Sao_Paulo";
 
-export function formatarHora(iso: string | null | undefined): string {
+export function formatarHora(iso: string | null | undefined, tagIdioma: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: FUSO }).format(d);
+  return new Intl.DateTimeFormat(tagIdioma, { hour: "2-digit", minute: "2-digit", timeZone: FUSO }).format(d);
 }
 
-export function formatarHoraComSegundos(iso: string | null | undefined): string {
+export function formatarHoraComSegundos(iso: string | null | undefined, tagIdioma: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
+  return new Intl.DateTimeFormat(tagIdioma, {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -21,11 +21,11 @@ export function formatarHoraComSegundos(iso: string | null | undefined): string 
   }).format(d);
 }
 
-export function formatarDataHora(iso: string | null | undefined): string {
+export function formatarDataHora(iso: string | null | undefined, tagIdioma: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
+  return new Intl.DateTimeFormat(tagIdioma, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -34,15 +34,15 @@ export function formatarDataHora(iso: string | null | undefined): string {
   }).format(d);
 }
 
-export function formatarData(iso: string | null | undefined): string {
+export function formatarData(iso: string | null | undefined, tagIdioma: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: FUSO }).format(d);
+  return new Intl.DateTimeFormat(tagIdioma, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: FUSO }).format(d);
 }
 
-export function formatarMoeda(cents: number): string {
-  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export function formatarMoeda(cents: number, tagIdioma: string): string {
+  return (cents / 100).toLocaleString(tagIdioma, { style: "currency", currency: "BRL" });
 }
 
 export function formatarDistancia(metros: number | null): string {
@@ -60,8 +60,8 @@ export function formatarDuracao(segundos: number | null): string {
   return r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, "0")} min`;
 }
 
-export function formatarCoordenada(lat: number, lng: number): string {
-  return `${lat.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 5 })}, ${lng.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 5 })}`;
+export function formatarCoordenada(lat: number, lng: number, tagIdioma: string): string {
+  return `${lat.toLocaleString(tagIdioma, { minimumFractionDigits: 4, maximumFractionDigits: 5 })}, ${lng.toLocaleString(tagIdioma, { minimumFractionDigits: 4, maximumFractionDigits: 5 })}`;
 }
 
 export function rotuloDaFonteTimeline(fonte: FonteTimeline): string {
@@ -83,7 +83,7 @@ export function rotuloDoMotivoDaLacuna(motivo: string | null): string {
   return motivo;
 }
 
-export function textoDoDetalheDoEvento(evento: EventoTimeline): string[] {
+export function textoDoDetalheDoEvento(evento: EventoTimeline, tagIdioma: string): string[] {
   const linhas: string[] = [];
   const d = evento.detalhes;
   if (typeof d.status_antes === "string" || typeof d.status_depois === "string") {
@@ -95,7 +95,7 @@ export function textoDoDetalheDoEvento(evento: EventoTimeline): string[] {
   if (typeof d.motivo === "string" && d.motivo.trim()) linhas.push(`Motivo: ${d.motivo}`);
   if (typeof d.versao === "number") linhas.push(`Versão ${d.versao}`);
   if (typeof d.latitude === "number" && typeof d.longitude === "number") {
-    linhas.push(`Coordenada ${formatarCoordenada(d.latitude, d.longitude)}`);
+    linhas.push(`Coordenada ${formatarCoordenada(d.latitude, d.longitude, tagIdioma)}`);
   }
   if (evento.tipo === "comprovante" || evento.tipo === "shipment.proof_uploaded") {
     linhas.push("Comprovante registrado");
@@ -104,4 +104,48 @@ export function textoDoDetalheDoEvento(evento: EventoTimeline): string[] {
     linhas.push("Pedido técnico de geocodificação (não confirma que o endereço foi localizado)");
   }
   return linhas;
+}
+
+/** Rótulo curto do evento para a timeline (fonte única de tradução). */
+export function rotuloDoEventoDaTimeline(tipo: string): string {
+  switch (tipo) {
+    case "shipment.created":
+    case "carga_criada":
+      return "Carga criada";
+    case "shipment.updated":
+      return "Carga atualizada";
+    case "shipment_order.separado":
+    case "pedido_separado":
+      return "Pedido separado";
+    case "shipment.separacao_lote":
+      return "Separação em lote";
+    case "shipment_order.status":
+      return "Status do pedido alterado";
+    case "shipment.rota.iniciada":
+    case "rota_iniciada":
+      return "Rota iniciada";
+    case "shipment.rota.finalizada":
+    case "rota_finalizada":
+      return "Rota finalizada";
+    case "shipment.rota.confirmada":
+    case "rota_confirmada_pelo_motorista":
+      return "Rota confirmada pelo motorista";
+    case "shipment.rota.geocodificada":
+      return "Endereço geocodificado";
+    case "geocodificacao_solicitada":
+      return "Pedido de geocodificação";
+    case "shipment.rota.entrada_confirmada":
+    case "entrada_confirmada":
+      return "Entrada confirmada";
+    case "shipment.proof_uploaded":
+    case "comprovante":
+      return "Comprovante registrado";
+    case "pedido_entregue":
+      return "Pedido entregue";
+    case "shipment.fechamento_salvo":
+    case "fechamento_salvo":
+      return "Fechamento salvo";
+    default:
+      return tipo;
+  }
 }

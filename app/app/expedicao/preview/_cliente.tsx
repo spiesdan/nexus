@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import {
   estadoDoPinoDaParada,
   rotuloDoStatusDaCarga,
@@ -146,6 +147,7 @@ export function LiveOpsPreview({
     () => (opcoes.fonte === "api" ? criarFonteApi() : criarFonteFixtures(opcoes)),
     [opcoes],
   );
+  const tagIdioma = useTagDeIdioma();
   const filtrosIniciais = React.useMemo<FiltrosAplicados>(
     () => ({
       ...FILTROS_VAZIOS,
@@ -520,7 +522,7 @@ export function LiveOpsPreview({
           lng: carga.ultima_posicao.longitude,
           em: carga.ultima_posicao.em,
           semSinal,
-          titulo: `Motorista ${carga.motorista_nome ?? "não identificado"} · Carga ${carga.numero} · última posição às ${formatarHora(carga.ultima_posicao.em)}${semSinal ? ` · ${sinal.texto}` : ""}`,
+          titulo: `Motorista ${carga.motorista_nome ?? "não identificado"} · Carga ${carga.numero} · última posição às ${formatarHora(carga.ultima_posicao.em, tagIdioma)}${semSinal ? ` · ${sinal.texto}` : ""}`,
         });
       }
     }
@@ -587,7 +589,7 @@ export function LiveOpsPreview({
       data-fonte={opcoes.fonte}
       data-papel={papel}
       data-f1-total={respostaMapa ? totalMapa : undefined}
-      className="-mx-6 -mt-6 -mb-[39px] flex h-[calc(100%+63px)] w-[calc(100%+3rem)] min-h-0 flex-col overflow-hidden bg-background lg:-mb-6 lg:h-[calc(100%+3rem)]"
+      className="f1-preview-shell flex min-h-0 flex-col overflow-hidden bg-background"
     >
       <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-1.5 lg:px-4">
         <div className="flex min-w-0 items-center gap-2">
@@ -620,7 +622,7 @@ export function LiveOpsPreview({
             ).map(([valor, rotulo, Icone]) => {
               const ativo = abaMobile === valor;
               return (
-                <button
+                <Button variant="ghost" size="sm"
                   key={valor}
                   type="button"
                   aria-label={rotulo}
@@ -635,7 +637,7 @@ export function LiveOpsPreview({
                 >
                   <Icone size={14} aria-hidden />
                   <span className="hidden min-[360px]:inline">{rotulo}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -746,15 +748,17 @@ export function LiveOpsPreview({
                     type="submit"
                     variant="secondary"
                     size="icon"
-                    aria-label="Buscar"
-                    title="Buscar"
+                    aria-label={carregando ? "Buscando…" : "Buscar"}
+                    title={carregando ? "Buscando…" : "Buscar"}
+                    disabled={carregando}
                   >
                     <MagnifyingGlass size={16} aria-hidden />
+                    <span className="sr-only">{carregando ? "Buscando…" : "Buscar"}</span>
                   </Button>
                 </form>
 
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
-                  <button
+                  <Button variant="ghost" size="sm"
                     ref={botaoFiltrosRef}
                     type="button"
                     aria-expanded={filtrosAbertos}
@@ -774,15 +778,15 @@ export function LiveOpsPreview({
                       ].filter(Boolean).length;
                       return ativos > 0 ? ` (${ativos})` : "";
                     })()}
-                  </button>
+                  </Button>
                   {temRecorteAtivo ? (
-                    <button
+                    <Button variant="ghost" size="sm"
                       type="button"
                       onClick={limparFiltros}
                       className="inline-flex min-h-11 items-center rounded-lg px-2 text-[12px] font-medium text-accent-ink underline underline-offset-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-8"
                     >
                       Limpar filtros
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
 
@@ -873,8 +877,8 @@ export function LiveOpsPreview({
                       </p>
                     ) : null}
                     <div className="flex items-center gap-2">
-                      <Button type="submit" size="sm" className="flex-1">
-                        Aplicar filtros
+                      <Button type="submit" size="sm" className="flex-1" disabled={carregando}>
+                        {carregando ? "Aplicando…" : "Aplicar filtros"}
                       </Button>
                       <Button
                         type="button"
@@ -905,7 +909,7 @@ export function LiveOpsPreview({
                   ).map(([valor, rotulo]) => {
                     const ativo = abaFila === valor;
                     return (
-                      <button
+                      <Button variant="ghost" size="sm"
                         key={valor}
                         id={`f1-tab-${valor}`}
                         type="button"
@@ -921,7 +925,7 @@ export function LiveOpsPreview({
                         )}
                       >
                         {rotulo}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -938,13 +942,13 @@ export function LiveOpsPreview({
                 {filtros.excecao ? (
                   <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-2 py-1.5 text-[12px] text-text">
                     <span className="min-w-0 truncate">Exceção: {rotuloExcecaoAtiva}</span>
-                    <button
+                    <Button variant="ghost" size="sm"
                       type="button"
                       onClick={limparExcecao}
                       className="inline-flex min-h-9 items-center rounded-md px-2 font-medium text-accent-ink underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                     >
                       Limpar filtro
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
 
@@ -1002,7 +1006,7 @@ export function LiveOpsPreview({
                         const cidades = Array.from(new Set(carga.paradas.map((p) => p.cidade).filter(Boolean)));
                         return (
                           <li key={carga.id}>
-                            <button
+                            <Button variant="ghost" size="sm"
                               type="button"
                               data-f1-carga-id={carga.id}
                               data-f1-carga-numero={carga.numero}
@@ -1015,7 +1019,7 @@ export function LiveOpsPreview({
                               }
                               onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
                               className={cn(
-                                "flex min-h-11 w-full flex-col gap-0.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full flex-col items-stretch justify-start gap-0.5 rounded-xl lg:h-auto border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 selecionada
                                   ? "border-accent bg-accent-soft"
                                   : "border-border bg-surface hover:bg-muted/60",
@@ -1047,7 +1051,7 @@ export function LiveOpsPreview({
                                     ? sinal.texto
                                     : "Na doca · sem rastreio"}
                                   {carga.ultima_posicao
-                                    ? ` · ${formatarHora(carga.ultima_posicao.em)}`
+                                    ? ` · ${formatarHora(carga.ultima_posicao.em, tagIdioma)}`
                                     : ""}
                                 </span>
                               </span>
@@ -1064,7 +1068,7 @@ export function LiveOpsPreview({
                                   ))}
                                 </span>
                               ) : null}
-                            </button>
+                            </Button>
                           </li>
                         );
                       })}
@@ -1094,7 +1098,7 @@ export function LiveOpsPreview({
                         const valor = parada.pedidos.reduce((soma, p) => soma + p.total_cents, 0);
                         return (
                           <li key={`${carga.id}::${parada.chave}`}>
-                            <button
+                            <Button variant="ghost" size="sm"
                               type="button"
                               data-f1-parada-linha={`${carga.id}::${parada.chave}`}
                               aria-current={selecionada ? "true" : undefined}
@@ -1106,7 +1110,7 @@ export function LiveOpsPreview({
                               }
                               onClick={(ev) => selecionarParada(parada, carga, ev.currentTarget)}
                               className={cn(
-                                "flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full items-start justify-start gap-2.5 rounded-xl lg:h-auto border px-2.5 py-2 text-left font-normal whitespace-normal transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 selecionada
                                   ? "border-accent bg-accent-soft"
                                   : "border-border bg-surface hover:bg-muted/60",
@@ -1125,7 +1129,7 @@ export function LiveOpsPreview({
                                     {parada.cliente_nome}
                                   </span>
                                   <span className="shrink-0 text-[12px] text-text-muted tabular-nums">
-                                    {semCoord ? "Fora do mapa" : formatarMoeda(valor)}
+                                    {semCoord ? "Fora do mapa" : formatarMoeda(valor, tagIdioma)}
                                   </span>
                                 </span>
                                 <span className="block truncate text-[12px] text-text-muted">
@@ -1140,7 +1144,7 @@ export function LiveOpsPreview({
                                 </span>
                               </span>
                               <ArrowRight size={15} aria-hidden className="mt-1 shrink-0 text-text-muted" />
-                            </button>
+                            </Button>
                           </li>
                         );
                       })}
@@ -1164,7 +1168,7 @@ export function LiveOpsPreview({
                         const ativo = filtros.excecao === grupo.chave;
                         return (
                           <li key={grupo.chave}>
-                            <button
+                            <Button variant="ghost" size="sm"
                               type="button"
                               aria-pressed={ativo}
                               onClick={() =>
@@ -1174,7 +1178,7 @@ export function LiveOpsPreview({
                                 }))
                               }
                               className={cn(
-                                "flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
+                                "flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-xl lg:h-auto border px-2.5 py-2 text-left text-[13px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
                                 ativo
                                   ? "border-accent bg-accent-soft text-text"
                                   : "border-border bg-surface text-text hover:bg-muted/60",
@@ -1186,12 +1190,12 @@ export function LiveOpsPreview({
                               <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[12px] tabular-nums">
                                 {grupo.cargas.length} {grupo.cargas.length === 1 ? "carga" : "cargas"}
                               </span>
-                            </button>
+                            </Button>
                             {ativo ? (
                               <ul className="mt-1.5 space-y-1 border-l-2 border-border pl-2">
                                 {grupo.cargas.map((carga) => (
                                   <li key={carga.id}>
-                                    <button
+                                    <Button variant="ghost" size="sm"
                                       type="button"
                                       data-f1-excecao-carga={carga.id}
                                       aria-expanded={detalheAberto && cargaSelecionadaId === carga.id}
@@ -1201,14 +1205,14 @@ export function LiveOpsPreview({
                                           : undefined
                                       }
                                       onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
-                                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] text-text hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                                      className="flex h-auto min-h-11 w-full items-center justify-between gap-2 whitespace-normal rounded-lg lg:h-auto px-2 py-1.5 text-left text-[13px] font-normal text-text hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                     >
                                       <span className="truncate">
                                         Carga {String(carga.numero).padStart(3, "0")} ·{" "}
                                         {carga.motorista_nome ?? "Sem motorista"}
                                       </span>
                                       <ArrowRight size={14} aria-hidden className="shrink-0 text-text-muted" />
-                                    </button>
+                                    </Button>
                                   </li>
                                 ))}
                               </ul>
@@ -1313,6 +1317,7 @@ export function LiveOpsPreview({
                   }
                   aoFechar={fecharDetalhe}
                   idSuffix="desktop"
+                  tagIdioma={tagIdioma}
                 />
               </aside>
             ) : null}
@@ -1341,6 +1346,7 @@ export function LiveOpsPreview({
                   }
                   aoFechar={fecharDetalhe}
                   idSuffix="mobile"
+                  tagIdioma={tagIdioma}
                 />
               </div>
             ) : abaMobile === "mapa" ? (
@@ -1378,7 +1384,7 @@ export function LiveOpsPreview({
                         <p className="truncate text-[12px] leading-snug text-text-muted">
                           {sinalSelecionada?.texto ?? "Na doca · sem rastreio"}
                           {cargaSelecionada.ultima_posicao
-                            ? ` · ${formatarHora(cargaSelecionada.ultima_posicao.em)}`
+                            ? ` · ${formatarHora(cargaSelecionada.ultima_posicao.em, tagIdioma)}`
                             : ""}
                         </p>
                       </div>
