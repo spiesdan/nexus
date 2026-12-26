@@ -56,6 +56,7 @@ expedicao-clique-para-pino.spec.ts
 expedicao-editar-carga.spec.ts
 expedicao-fila-205-elegiveis.spec.ts
 expedicao-lacunas-qa.spec.ts
+expedicao-live-ops-preview.spec.ts
 expedicao-mapa-sem-sobreposicao.spec.ts
 expedicao-nova-barra-mobile.spec.ts
 expedicao-painel-busca-servidor.spec.ts
