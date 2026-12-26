@@ -52,6 +52,14 @@ async function main(): Promise<void> {
   const orgId = org.id as string;
 
   // ── Limpa o que ESTE seed criou (e só isso) ───────────────────────────────
+  // Eventos de auditoria sintéticos do seed (marcados em metadata.origem) — a
+  // timeline real da carga 9002 precisa de um evento legível com detalhes.
+  const { error: erroAuditAntigo } = await db
+    .from("api_audit_log")
+    .delete()
+    .eq("organization_id", orgId)
+    .filter("metadata->>origem", "eq", MARCADOR);
+  if (erroAuditAntigo) throw new Error(`limpar auditoria do seed: ${erroAuditAntigo.message}`);
   const { data: antigas } = await db
     .from("shipments")
     .select("id")
@@ -213,8 +221,52 @@ async function main(): Promise<void> {
     // Sem equipe: uma parada, ainda sem separação — o motivo da equipe é o alvo.
     { shipment_id: idDaSemEquipe, order_id: pedido(PEDIDO_SEM_EQUIPE), sequencia: 1, status: "na_carga" },
   ].map((p) => ({ ...p, organization_id: orgId }));
-  const { error: erroParadas } = await db.from("shipment_orders").insert(paradas);
+  const { data: paradasCriadas, error: erroParadas } = await db
+    .from("shipment_orders")
+    .insert(paradas)
+    .select("id, shipment_id, order_id");
   if (erroParadas) throw new Error(`paradas: ${erroParadas.message}`);
+  const paradaDaPublicada = (paradasCriadas ?? []).find((p) => p.shipment_id === idDaPublicada);
+
+  // ── Auditoria real de exemplo para a timeline (local/e2e apenas) ──────────
+  // Mesmo formato que as rotas reais gravam em api_audit_log: a função SQL
+  // 0396 projeta a whitelist (status_antes/depois, motivo) e a UI traduz a
+  // ação pelo vocabulário de lib/audit/actions.ts.
+  const agora = Date.now();
+  const { error: erroAuditoria } = await db.from("api_audit_log").insert([
+    {
+      organization_id: orgId,
+      action: "shipment.updated",
+      resource_type: "shipments",
+      resource_id: idDaPublicada,
+      metadata: {
+        origem: MARCADOR,
+        shipment_id: idDaPublicada,
+        status_antes: "montando",
+        status_depois: "em_rota",
+        motivo: "Liberada para a rua após conferência",
+        campos: ["status"],
+      },
+      created_at: new Date(agora - 3_400_000).toISOString(),
+    },
+    ...(paradaDaPublicada
+      ? [
+          {
+            organization_id: orgId,
+            action: "shipment_order.separado",
+            resource_type: "shipment_orders",
+            resource_id: paradaDaPublicada.id as string,
+            metadata: {
+              origem: MARCADOR,
+              shipment_id: idDaPublicada,
+              order_id: paradaDaPublicada.order_id as string,
+            },
+            created_at: new Date(agora - 3_450_000).toISOString(),
+          },
+        ]
+      : []),
+  ]);
+  if (erroAuditoria) throw new Error(`auditoria do seed: ${erroAuditoria.message}`);
 
   // ── Saída para o workflow e para o artefato ──────────────────────────────
   // A raiz mostra a carga; o SELO (Proposta/Publicada) mora na subtela /rota.

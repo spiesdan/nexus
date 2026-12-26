@@ -37,6 +37,7 @@ import {
   CaretRight,
   CircleNotch,
   Funnel,
+  Info,
   List,
   MagnifyingGlass,
   MapPin,
@@ -644,6 +645,17 @@ export function LiveOpsPreview({
           )}
         </div>
       </header>
+
+      {opcoes.fonte === "fixtures" ? (
+        <div
+          data-testid="f1-banner-fixtures"
+          data-fonte-efetiva="fixtures"
+          className="flex shrink-0 items-center gap-2 border-b border-warning-fg bg-warning-bg px-3 py-1 text-[12px] leading-4 font-medium text-text lg:px-4"
+        >
+          <Info size={15} weight="fill" aria-hidden className="shrink-0 text-warning-fg" />
+          <span className="min-w-0">Dados de exemplo: esta tela não mostra cargas reais.</span>
+        </div>
+      ) : null}
 
       {estadoTela === "carregando" ? (
         <div

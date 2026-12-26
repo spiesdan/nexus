@@ -76,7 +76,7 @@ describe("fonte real (#1371) — GET /shipments/mapa e /[id]/timeline, sem escri
     expect(r.meta).toEqual({ tem_mais: false, limite: 100, ordem: "desc" });
   });
 
-  it("erro 422/500 do envelope vira Error com a mensagem da API (para o Tentar novamente)", async () => {
+  it("P8: 4xx acionável preserva a mensagem do servidor; 5xx mostra cópia amigável (nunca a crua)", async () => {
     fetchMock.mockResolvedValueOnce(
       respostaJson({ error: { code: "validation_failed", message: "A data inicial não pode ser depois da data final." } }, 422),
     );
@@ -84,7 +84,21 @@ describe("fonte real (#1371) — GET /shipments/mapa e /[id]/timeline, sem escri
       "A data inicial não pode ser depois da data final.",
     );
     fetchMock.mockResolvedValueOnce(new Response("erro interno", { status: 500 }));
-    await expect(criarFonteApi().consultarMapa({})).rejects.toThrow("Mapa: HTTP 500");
+    await expect(criarFonteApi().consultarMapa({})).rejects.toThrow(
+      "Não foi possível carregar as cargas agora. Tente novamente em instantes.",
+    );
+    fetchMock.mockResolvedValueOnce(
+      respostaJson({ error: { code: "internal_error", message: "stack trace sensível do servidor" } }, 503),
+    );
+    await expect(criarFonteApi().consultarMapa({})).rejects.toThrow(
+      "Não foi possível carregar as cargas agora. Tente novamente em instantes.",
+    );
+    fetchMock.mockResolvedValueOnce(
+      respostaJson({ error: { code: "internal_error", message: "detalhe interno" } }, 500),
+    );
+    await expect(criarFonteApi().consultarTimeline("c1")).rejects.toThrow(
+      "Não foi possível carregar as cargas agora. Tente novamente em instantes.",
+    );
   });
 
   it("resposta fora do contrato (sem data) não passa silenciosamente", async () => {

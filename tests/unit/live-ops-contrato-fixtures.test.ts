@@ -112,6 +112,7 @@ describe("contrato B1 — fixtures nucleares (F1.2/F1.3/F1.5)", () => {
     expect([...datas].sort((a, b) => a - b)).toEqual(datas);
     expect(t.cobertura.limitacoes.length).toBeGreaterThan(0);
     expect(rotuloDoEventoDaTimeline("shipment.created")).toBe("Carga criada");
+    expect(rotuloDoEventoDaTimeline("evento.desconhecido")).toBe("Evento registrado");
     // Ator desconhecido nunca é inventado.
     expect(t.eventos.find((e) => e.tipo === "comprovante")!.ator.nome).toBeNull();
   });
@@ -212,10 +213,11 @@ describe("fonte de prévia — hooks de avaliação (QA F1.QA6/QA7/QA10)", () =>
     expect(lerOpcoesDaPrevia({ f1: "carregando" }).atrasoMs).toBe(1800);
     expect(lerOpcoesDaPrevia({ f1: "filtro-vazio" }).filtroVazio).toBe(true);
     expect(lerOpcoesDaPrevia({ f1: "vazio" }).cenario).toBe("vazio");
-    expect(lerOpcoesDaPrevia({}).fonte).toBe("fixtures");
-    expect(lerOpcoesDaPrevia({}, "api").fonte).toBe("api");
+    expect(lerOpcoesDaPrevia({}).fonte).toBe("api");
+    expect(lerOpcoesDaPrevia({}, "fixtures").fonte).toBe("fixtures");
     expect(lerOpcoesDaPrevia({ fonte: "api" }, "fixtures").fonte).toBe("api");
     expect(lerOpcoesDaPrevia({ fonte: "fixtures" }, "api").fonte).toBe("fixtures");
+    expect(lerOpcoesDaPrevia({ fonte: "typo" }, "api").fonte).toBe("api");
   });
 
   it("falha simulada de leitura acontece uma vez e Tentar novamente recupera", async () => {
@@ -244,5 +246,51 @@ describe("fonte de prévia — vazio legítimo", () => {
     const r = await fonte.consultarMapa({});
     expect(r.cargas).toEqual([]);
     expect(r.meta).toMatchObject({ total: 0, tem_mais: false, truncada: false });
+  });
+});
+
+
+describe("P7 — rótulos humanos para TODAS as ações de carga e detalhes reais", () => {
+  it("toda ação de carga/pedido do catálogo de auditoria tem rótulo humano (nunca código cru nem fallback)", async () => {
+    const { AUDIT_ACTIONS } = await import("@/lib/audit/actions");
+    const acoesDeCarga = AUDIT_ACTIONS.filter(
+      (a) => a.startsWith("shipment.") || a.startsWith("shipment_order."),
+    );
+    expect(acoesDeCarga.length).toBeGreaterThanOrEqual(20);
+    for (const acao of acoesDeCarga) {
+      const rotulo = rotuloDoEventoDaTimeline(acao);
+      expect(rotulo, acao).not.toBe(acao);
+      expect(rotulo, acao).not.toBe("Evento registrado");
+      expect(rotulo.length, acao).toBeGreaterThan(4);
+    }
+    expect(rotuloDoEventoDaTimeline("shipment.rota.confirmar")).toBe("Rota confirmada pelo motorista");
+    expect(rotuloDoEventoDaTimeline("shipment.rota.confirmada")).toBe("Rota confirmada pelo motorista");
+    expect(rotuloDoEventoDaTimeline("shipment.rota.ordenada")).toBe("Rota ordenada");
+    expect(rotuloDoEventoDaTimeline("shipment.google_check.registrado")).toBe("Checagem Google Maps registrada");
+    expect(rotuloDoEventoDaTimeline("qualquer.codigo.novo")).toBe("Evento registrado");
+  });
+
+  it("detalhe de evento real mostra status_antes → status_depois legíveis e motivo", async () => {
+    const { textoDoDetalheDoEvento } = await import("@/lib/expedicao/live-ops/formato");
+    const linhas = textoDoDetalheDoEvento(
+      {
+        id: "audit:1",
+        em: "2026-12-26T10:00:00.000Z",
+        tipo: "shipment.updated",
+        fonte: "auditoria",
+        ator: { user_id: null, nome: "Ana" },
+        resource: { tipo: "shipments", id: "c1" },
+        local: null,
+        evidencia: null,
+        detalhes: {
+          status_antes: "montando",
+          status_depois: "em_rota",
+          motivo: "Liberada para a rua após conferência",
+        },
+      },
+      "pt-BR",
+    );
+    expect(linhas).toContain("Montando → Em rota");
+    expect(linhas).toContain("Motivo: Liberada para a rua após conferência");
   });
 });

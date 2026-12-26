@@ -31,10 +31,13 @@ export interface OpcoesDaPrevia {
  * "Tentar novamente"; `?atraso=ms` segura a resposta para medir o esqueleto;
  * `?conjunto=250` usa a massa de 250 cargas; `?f1=filtro-vazio` já abre com
  * uma busca sem resultado; `?f1=vazio` devolve o acervo vazio legítimo.
+ * `?fonte=fixtures` é gancho explícito de QA/prévia; sem parâmetro a fonte
+ * padrão é `"api"` (endpoints reais do #1371) e nunca cai em fixtures em
+ * silêncio.
  */
 export function lerOpcoesDaPrevia(
   parametros: Record<string, string | string[] | undefined>,
-  fontePadrao: FonteDaPrevia = "fixtures",
+  fontePadrao: FonteDaPrevia = "api",
 ): OpcoesDaPrevia {
   const pegar = (nome: string): string | undefined => {
     const v = parametros[nome];

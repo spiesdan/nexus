@@ -45,7 +45,11 @@ export function instalarEstilosDosMarcadores(): void {
   el.id = "f1-marcadores-estilo";
   // Sem hex: os papéis vêm de app/globals.css (`--map-*` e superfícies).
   el.textContent = `
-    .f1-marcador { position: relative; width: 44px; height: 52px; padding: 0; border: 0;
+    /* NÃO fixar position: relative aqui: o .maplibregl-marker posiciona o
+       pino com position:absolute + transform (coordenadas do mapa). Com
+       position:relative o botão entra no fluxo do contêiner e o deslocamento
+       vertical passa a depender da largura/quebra dos marcadores anteriores. */
+    .f1-marcador { width: 44px; height: 52px; padding: 0; border: 0;
       background: transparent; cursor: pointer; display: flex; align-items: flex-start;
       justify-content: center; border-radius: 9999px; }
     .f1-marcador:focus-visible { outline: 2px solid var(--map-state-next); outline-offset: 2px; }

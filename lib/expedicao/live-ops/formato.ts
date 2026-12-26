@@ -83,16 +83,25 @@ export function rotuloDoMotivoDaLacuna(motivo: string | null): string {
   return motivo;
 }
 
+export function rotuloDeStatus(valor: string): string {
+  const texto = valor.replaceAll("_", " ").trim();
+  if (!texto) return "—";
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
 export function textoDoDetalheDoEvento(evento: EventoTimeline, tagIdioma: string): string[] {
   const linhas: string[] = [];
   const d = evento.detalhes;
   if (typeof d.status_antes === "string" || typeof d.status_depois === "string") {
-    const antes = typeof d.status_antes === "string" ? d.status_antes.replaceAll("_", " ") : null;
-    const depois = typeof d.status_depois === "string" ? d.status_depois.replaceAll("_", " ") : null;
+    const antes = typeof d.status_antes === "string" ? rotuloDeStatus(d.status_antes) : null;
+    const depois = typeof d.status_depois === "string" ? rotuloDeStatus(d.status_depois) : null;
     if (antes && depois) linhas.push(`${antes} → ${depois}`);
     else if (depois) linhas.push(`Status: ${depois}`);
+    else if (antes) linhas.push(`Status anterior: ${antes}`);
+  } else if (typeof d.status === "string" && d.status.trim()) {
+    linhas.push(`Status: ${rotuloDeStatus(d.status)}`);
   }
-  if (typeof d.motivo === "string" && d.motivo.trim()) linhas.push(`Motivo: ${d.motivo}`);
+  if (typeof d.motivo === "string" && d.motivo.trim()) linhas.push(`Motivo: ${d.motivo.trim()}`);
   if (typeof d.versao === "number") linhas.push(`Versão ${d.versao}`);
   if (typeof d.latitude === "number" && typeof d.longitude === "number") {
     linhas.push(`Coordenada ${formatarCoordenada(d.latitude, d.longitude, tagIdioma)}`);
@@ -106,46 +115,46 @@ export function textoDoDetalheDoEvento(evento: EventoTimeline, tagIdioma: string
   return linhas;
 }
 
-/** Rótulo curto do evento para a timeline (fonte única de tradução). */
+const ROTULOS_DOS_EVENTOS: Readonly<Record<string, string>> = {
+  // Vocabulário canônico de `lib/audit/actions.ts` (ações de carga/pedido).
+  "shipment.created": "Carga criada",
+  "shipment.updated": "Carga atualizada",
+  "shipment.deleted": "Carga excluída",
+  "shipment.conciliado": "Carga conciliada",
+  "shipment.fechamento_salvo": "Fechamento salvo",
+  "shipment_order.status": "Status do pedido alterado",
+  "shipment_order.removed": "Pedido removido da carga",
+  "shipment_order.added": "Pedido adicionado à carga",
+  "shipment_order.separado": "Pedido separado",
+  "shipment.separacao_lote": "Separação em lote",
+  "shipment_order.reconferido": "Pedido reconferido",
+  "shipment.proof_uploaded": "Comprovante registrado",
+  "shipment.rota.geocodificada": "Endereço geocodificado",
+  "shipment.rota.posicao_manual": "Posição manual registrada",
+  "shipment.rota.ordenada": "Rota ordenada",
+  "shipment.rota.iniciada": "Rota iniciada",
+  "shipment.rota.finalizada": "Rota finalizada",
+  "shipment.rota.distribuida": "Rota distribuída por veículo",
+  "shipment.rota.entrada_marcada": "Entrada marcada",
+  "shipment.rota.entrada_confirmada": "Entrada confirmada",
+  "shipment.google_check.registrado": "Checagem Google Maps registrada",
+  "shipment.google_check.atualizado": "Checagem Google Maps atualizada",
+  // Aliases legados/sintéticos e estados derivados da timeline.
+  "carga_criada": "Carga criada",
+  "pedido_separado": "Pedido separado",
+  "pedido_entregue": "Pedido entregue",
+  "rota_iniciada": "Rota iniciada",
+  "rota_finalizada": "Rota finalizada",
+  "rota_confirmada_pelo_motorista": "Rota confirmada pelo motorista",
+  "shipment.rota.confirmada": "Rota confirmada pelo motorista",
+  "shipment.rota.confirmar": "Rota confirmada pelo motorista",
+  "geocodificacao_solicitada": "Pedido de geocodificação",
+  "entrada_confirmada": "Entrada confirmada",
+  "comprovante": "Comprovante registrado",
+  "fechamento_salvo": "Fechamento salvo",
+};
+
+/** Rótulo humano do evento; nunca devolve o código cru de auditoria. */
 export function rotuloDoEventoDaTimeline(tipo: string): string {
-  switch (tipo) {
-    case "shipment.created":
-    case "carga_criada":
-      return "Carga criada";
-    case "shipment.updated":
-      return "Carga atualizada";
-    case "shipment_order.separado":
-    case "pedido_separado":
-      return "Pedido separado";
-    case "shipment.separacao_lote":
-      return "Separação em lote";
-    case "shipment_order.status":
-      return "Status do pedido alterado";
-    case "shipment.rota.iniciada":
-    case "rota_iniciada":
-      return "Rota iniciada";
-    case "shipment.rota.finalizada":
-    case "rota_finalizada":
-      return "Rota finalizada";
-    case "shipment.rota.confirmada":
-    case "rota_confirmada_pelo_motorista":
-      return "Rota confirmada pelo motorista";
-    case "shipment.rota.geocodificada":
-      return "Endereço geocodificado";
-    case "geocodificacao_solicitada":
-      return "Pedido de geocodificação";
-    case "shipment.rota.entrada_confirmada":
-    case "entrada_confirmada":
-      return "Entrada confirmada";
-    case "shipment.proof_uploaded":
-    case "comprovante":
-      return "Comprovante registrado";
-    case "pedido_entregue":
-      return "Pedido entregue";
-    case "shipment.fechamento_salvo":
-    case "fechamento_salvo":
-      return "Fechamento salvo";
-    default:
-      return tipo;
-  }
+  return ROTULOS_DOS_EVENTOS[tipo] ?? "Evento registrado";
 }

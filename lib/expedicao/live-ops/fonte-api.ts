@@ -8,9 +8,9 @@
  * `cache: "no-store"`, sem service role e sem qualquer método mutante. O
  * envelope `{ data, meta }` de `lib/api/wrappers.ts` é achatado para o mesmo
  * tipo `RespostaDoMapa`/`RespostaTimeline` que a UI já usa — trocar de fonte
- * não muda nenhum componente. Erros do servidor (401/403/404/422/500) viram
- * `Error` com a mensagem do envelope, exibida pelo estado de erro com
- * "Tentar novamente".
+ * não muda nenhum componente. Falhas 5xx viram uma cópia amigável (nunca a
+ * mensagem crua do servidor); 4xx acionáveis preservam a mensagem do envelope
+ * (ex.: filtro inválido). O estado de erro oferece "Tentar novamente".
  */
 import type {
   MetaDoMapa,
@@ -54,13 +54,16 @@ async function lerEnvelope<T>(resposta: Response, contexto: string): Promise<{ d
       ? (corpo as Record<string, unknown>)
       : null;
   if (!resposta.ok) {
+    if (resposta.status >= 500) {
+      throw new Error("Não foi possível carregar as cargas agora. Tente novamente em instantes.");
+    }
     const erro =
       objeto && objeto.error && typeof objeto.error === "object"
         ? (objeto.error as Record<string, unknown>)
         : null;
     const mensagem =
       erro && typeof erro.message === "string" && erro.message.trim()
-        ? erro.message
+        ? erro.message.trim()
         : `${contexto}: HTTP ${resposta.status}`;
     throw new Error(mensagem);
   }

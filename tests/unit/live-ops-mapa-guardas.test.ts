@@ -142,12 +142,44 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     const envTs = fs.readFileSync(path.join(RAIZ, "lib/env.ts"), "utf8");
     expect(envTs).toContain("EXPEDICAO_F1_PREVIEW: z.enum([\"0\", \"1\"]).optional().default(\"0\").catch(\"0\")");
     expect(envTs).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(\"\")");
-    expect(envTs).toContain("EXPEDICAO_F1_FONTE: z.enum([\"api\", \"fixtures\"]).optional().default(\"api\")");
+    expect(envTs).toContain('EXPEDICAO_F1_FONTE: z.enum(["api", "fixtures"]).optional().default("api").catch("api")');
     const exemplo = fs.readFileSync(path.join(RAIZ, ".env.example"), "utf8");
     expect(exemplo).toContain("EXPEDICAO_F1_PREVIEW=0");
     expect(exemplo).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY=");
     expect(exemplo).toContain("EXPEDICAO_F1_FONTE=api");
     expect(exemplo).toContain("NUNCA use GOOGLE_MAPS_API_KEY");
+  });
+
+  it("condição (d): fixtures só no cliente da prévia; nenhum endpoint em app/api serve fixture", () => {
+    const listarTs = (dir: string): string[] => {
+      const saida: string[] = [];
+      for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+        const caminho = path.join(dir, entrada.name);
+        if (entrada.isDirectory()) saida.push(...listarTs(caminho));
+        else if (/\.(ts|tsx)$/.test(entrada.name)) saida.push(caminho);
+      }
+      return saida;
+    };
+    const api = listarTs(path.join(RAIZ, "app", "api"));
+    expect(api.length).toBeGreaterThan(100);
+    for (const arquivo of api) {
+      const texto = fs.readFileSync(arquivo, "utf8");
+      const rel = path.relative(RAIZ, arquivo);
+      expect(texto, rel).not.toContain("live-ops/fixtures");
+      expect(texto, rel).not.toContain("live-ops/fonte");
+      expect(texto, rel).not.toContain("criarFonteFixtures");
+    }
+    const consumidores = [
+      ...listarTs(path.join(RAIZ, "app")),
+      ...listarTs(path.join(RAIZ, "components")),
+    ]
+      .filter((arquivo) => {
+        const texto = fs.readFileSync(arquivo, "utf8");
+        return texto.includes("live-ops/fixtures") || texto.includes("criarFonteFixtures");
+      })
+      .map((arquivo) => path.relative(RAIZ, arquivo))
+      .sort();
+    expect(consumidores).toEqual(["app/app/expedicao/preview/_cliente.tsx"]);
   });
 
   it("O-1: chave de navegador chega por prop do servidor; nenhum NEXT_PUBLIC_ de Google Maps no cliente", () => {

@@ -362,7 +362,9 @@ const schema = z.object({
   // Fonte de leitura da prévia F1: "api" (padrão — endpoints reais do #1371,
   // somente GET/RLS por sessão) ou "fixtures" (dados sintéticos para medição
   // visual/estados; o E2E usa fixtures por padrão e ?fonte=api exercita a API).
-  EXPEDICAO_F1_FONTE: z.enum(["api", "fixtures"]).optional().default("api"),
+  // `.catch("api")`: valor vazio/typo (ex.: "api-real") cai no padrão real,
+  // nunca derruba o boot (mesmo padrão da O-4 em EXPEDICAO_F1_PREVIEW).
+  EXPEDICAO_F1_FONTE: z.enum(["api", "fixtures"]).optional().default("api").catch("api"),
   // URL de tiles/fallback declarada para o mapa do app motorista (opcional).
   MOTORISTA_APP_TILES_URL: z.string().optional().default(""),
   // Identidade de fonte/versão do app AGPL exposta em config (link nunca vazio).

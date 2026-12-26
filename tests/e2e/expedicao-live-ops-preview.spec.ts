@@ -10,7 +10,7 @@
  * Evidências em `.superpowers/evidence/expedicao-live-ops/`.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -24,7 +24,7 @@ mkdirSync(EVIDENCE, { recursive: true });
 const PREVIEW = "/app/expedicao/preview";
 const ID_101 = "c1010000-0000-4000-8000-000000000101";
 
-test.describe.configure({ timeout: 360_000 });
+test.describe.configure({ timeout: 600_000 });
 
 const preview = (page: Page) => page.locator('[data-f1-preview="true"]');
 const mapaArea = (page: Page) => page.locator('[data-f1-mapa-area="true"]');
@@ -68,6 +68,148 @@ async function afirmarTema(page: Page, theme: "light" | "dark") {
   else expect(medido.avg!).toBeLessThan(80);
   return medido;
 }
+
+
+// ── Banner de dados de exemplo (fixtures) + contraste medido (WCAG) ─────────
+const TEXTO_DO_BANNER = "Dados de exemplo: esta tela não mostra cargas reais.";
+
+async function afirmarBannerFixtures(page: Page) {
+  const banner = page.getByTestId("f1-banner-fixtures");
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText(TEXTO_DO_BANNER);
+  await expect(banner).not.toHaveAttribute("aria-hidden", "true");
+  return banner;
+}
+
+async function afirmarSemBannerFixtures(page: Page) {
+  await expect(page.getByTestId("f1-banner-fixtures")).toHaveCount(0);
+  await expect(preview(page)).not.toContainText(TEXTO_DO_BANNER);
+}
+
+async function medirBanner(page: Page) {
+  return page.evaluate((textoEsperado) => {
+    const el = document.querySelector<HTMLElement>('[data-testid="f1-banner-fixtures"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const folha = getComputedStyle(el);
+    const span = el.querySelector<HTMLElement>("span");
+    const svg = el.querySelector<SVGElement>("svg");
+    let ancestral = el.parentElement;
+    let fundoAncestral = "rgb(255, 255, 255)";
+    while (ancestral) {
+      const c = getComputedStyle(ancestral).backgroundColor;
+      if (c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") {
+        fundoAncestral = c;
+        break;
+      }
+      ancestral = ancestral.parentElement;
+    }
+    return {
+      texto: (el.textContent ?? "").trim(),
+      textoEsperado,
+      fundo: folha.backgroundColor,
+      fundoAncestral,
+      corTexto: span ? getComputedStyle(span).color : null,
+      corIcone: svg ? getComputedStyle(svg).color : null,
+      corBorda: folha.borderBottomColor,
+      largura: Math.round(r.width),
+      altura: Math.round(r.height),
+      dentroDaViewport: r.left >= -0.5 && r.right <= window.innerWidth + 0.5,
+      overflowInterno: el.scrollWidth > el.clientWidth + 1,
+      fontSize: span ? getComputedStyle(span).fontSize : null,
+    };
+  }, TEXTO_DO_BANNER);
+}
+
+type Rgba = { r: number; g: number; b: number; a: number };
+function lerRgba(valor: string | null): Rgba | null {
+  if (!valor) return null;
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(valor);
+  if (!m) return null;
+  return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+}
+function misturar(fg: Rgba, bg: Rgba): Rgba {
+  const a = fg.a;
+  return {
+    r: fg.r * a + bg.r * (1 - a),
+    g: fg.g * a + bg.g * (1 - a),
+    b: fg.b * a + bg.b * (1 - a),
+    a: 1,
+  };
+}
+function luminancia(c: Rgba): number {
+  const f = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+function razaoDeContraste(a: Rgba, b: Rgba): number {
+  const la = luminancia(a);
+  const lb = luminancia(b);
+  return Number(((Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)).toFixed(2));
+}
+
+function medirContrasteDoBanner(medida: NonNullable<Awaited<ReturnType<typeof medirBanner>>>) {
+  const fundoAncestral = lerRgba(medida.fundoAncestral);
+  const fundo = lerRgba(medida.fundo);
+  const texto = lerRgba(medida.corTexto);
+  const icone = lerRgba(medida.corIcone);
+  const borda = lerRgba(medida.corBorda);
+  if (!fundoAncestral || !fundo || !texto || !icone || !borda) {
+    throw new Error(`não foi possível ler as cores do banner: ${JSON.stringify(medida)}`);
+  }
+  const fundoEfetivo = fundo.a < 1 ? misturar(fundo, fundoAncestral) : fundo;
+  return {
+    fundoEfetivo: `rgb(${Math.round(fundoEfetivo.r)}, ${Math.round(fundoEfetivo.g)}, ${Math.round(fundoEfetivo.b)})`,
+    texto: razaoDeContraste(texto, fundoEfetivo),
+    icone: razaoDeContraste(icone, fundoEfetivo),
+    borda: razaoDeContraste(borda, fundoAncestral),
+  };
+}
+
+async function setupRoutesApiParaEstado(page: Page, kind: "delay" | "500" | "422", delayMs = 900) {
+  const padrao = "**/api/v1/shipments/mapa*";
+  if (kind === "delay") {
+    await page.route(padrao, async (route) => {
+      await new Promise((r) => setTimeout(r, delayMs));
+      try {
+        await route.continue();
+      } catch {
+        // A navegação seguinte pode já ter descartado a requisição atrasada.
+      }
+    });
+  } else if (kind === "500") {
+    await page.route(padrao, async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "internal_error", message: "stack sensível do servidor" } }),
+      });
+    });
+  } else {
+    await page.route(padrao, async (route) => {
+      await route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "validation_failed", message: "A data inicial não pode ser depois da data final." },
+        }),
+      });
+    });
+  }
+}
+
+async function esperarApiCarregada(page: Page) {
+  await expect(preview(page)).toHaveAttribute("data-fonte", "api");
+  await expect(preview(page)).not.toHaveAttribute("data-f1-estado", "carregando");
+  await expect(page.locator('[data-f1-estado="carregando"]')).toHaveCount(0, { timeout: 20_000 });
+  await expect
+    .poll(async () => Number((await preview(page).getAttribute("data-f1-total")) ?? 0), { timeout: 20_000 })
+    .toBeGreaterThan(0);
+  await esperarMapa(page);
+}
+
 
 async function loginAdmin(page: Page, context: import("@playwright/test").BrowserContext) {
   await context.addCookies([
@@ -283,7 +425,7 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   const { out, capture, axe, axeCompleto } = criarColetor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await loginAdmin(page, context);
-  await page.goto(`${PREVIEW}?mapa=osm`);
+  await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
   await esperarDados(page);
   await esperarMapa(page);
   await setTheme(page, "light");
@@ -387,6 +529,9 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   await expect
     .poll(() => page.locator('[data-pino][data-selecionado="true"]').getAttribute("aria-label"))
     .toContain("Mercado Bom Dia");
+  // O foco da parada anima o mapa (easeTo ~350 ms): espera assentar antes de
+  // medir a posição final — medir no primeiro frame pegaria o pino a caminho.
+  await page.waitForTimeout(600);
   const m1440Pin = await medirDesktop(page);
   out.estados["1440-claro-drawer-pino"] = m1440Pin;
   expect(m1440Pin.pinSelecionado).toMatchObject({ dentroMapa: true, sobreDrawer: 0, sobreControles: 0 });
@@ -463,7 +608,7 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   const { out, capture, axe, axeCompleto } = criarColetor();
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAdmin(page, context);
-  await page.goto(`${PREVIEW}?mapa=osm`);
+  await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
   await esperarDados(page);
   await esperarMapa(page);
   await setTheme(page, "light");
@@ -637,7 +782,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
   for (const combo of combos) {
     await page.setViewportSize({ width: combo.width, height: combo.height });
     // Carregando: esqueleto com forma; nunca "Nenhuma carga".
-    await page.goto(`${PREVIEW}?mapa=osm&f1=carregando&atraso=5000`);
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=carregando&atraso=5000`);
     await expect(page.locator('[data-f1-estado="carregando"]')).toBeVisible();
     await setTheme(page, combo.theme);
     out.estados[`${combo.sufixo}-tema-carregando`] = await afirmarTema(page, combo.theme);
@@ -647,7 +792,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     await axe(page, `${combo.sufixo}-carregando`);
 
     // Erro: título próprio + Tentar novamente; nunca vazio; retry recupera.
-    await page.goto(`${PREVIEW}?mapa=osm&f1=erro`);
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=erro`);
     await expect(page.locator('[data-f1-estado="erro"]')).toBeVisible();
     await setTheme(page, combo.theme);
     out.estados[`${combo.sufixo}-tema-erro`] = await afirmarTema(page, combo.theme);
@@ -663,7 +808,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     }
 
     // Vazio legítimo: distinto de falha.
-    await page.goto(`${PREVIEW}?mapa=osm&f1=vazio`);
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=vazio`);
     await esperarDados(page, 0);
     await setTheme(page, combo.theme);
     out.estados[`${combo.sufixo}-tema-vazio`] = await afirmarTema(page, combo.theme);
@@ -680,7 +825,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     await axe(page, `${combo.sufixo}-vazio`);
 
     // Filtro sem resultado: "Limpar filtros" devolve a lista.
-    await page.goto(`${PREVIEW}?mapa=osm&f1=filtro-vazio`);
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=filtro-vazio`);
     await esperarDados(page, 0);
     await setTheme(page, combo.theme);
     out.estados[`${combo.sufixo}-tema-filtro-vazio`] = await afirmarTema(page, combo.theme);
@@ -705,7 +850,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
   // ── "Sem sinal há X min" com idade real (carga 102: última posição há 30 min)
   for (const combo of combos) {
     await page.setViewportSize({ width: combo.width, height: combo.height });
-    await page.goto(`${PREVIEW}?mapa=osm`);
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
     await esperarDados(page);
     await esperarMapa(page);
     await setTheme(page, combo.theme);
@@ -734,7 +879,7 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
 
   // ── Massa de 250 cargas (F1.4 / F1.QA6) ──────────────────────────────────
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${PREVIEW}?mapa=osm&conjunto=250`);
+  await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&conjunto=250`);
   await esperarDados(page, 250);
   await esperarMapa(page);
   await setTheme(page, "light");
@@ -808,7 +953,7 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   await loginAdmin(page, context);
 
   // Fallback obrigatório sem chave Google: degradação visível + atribuição.
-  await page.goto(PREVIEW);
+  await page.goto(`${PREVIEW}?fonte=fixtures`);
   await esperarDados(page);
   await esperarMapa(page);
   await setTheme(page, "light");
@@ -847,7 +992,7 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
 
   // Força OSM raster para o resto das medições determinísticas.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${PREVIEW}?mapa=osm`);
+  await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
   await esperarDados(page);
   await esperarMapa(page);
   await setTheme(page, "light");
@@ -972,11 +1117,94 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
 });
 
 
-test("API real (#1371): prévia lê /api/v1/shipments/mapa e /timeline somente com GET, sem escrita", async ({
+test("banner fixtures: presente em todos os estados/temas/tamanhos com contraste medido e axe 0", async ({
   page,
   context,
 }) => {
   const { out, capture, axe } = criarColetor();
+  await loginAdmin(page, context);
+  const combos = [
+    { sufixo: "1440-claro", width: 1440, height: 900, theme: "light" as const },
+    { sufixo: "1440-escuro", width: 1440, height: 900, theme: "dark" as const },
+    { sufixo: "390-claro", width: 390, height: 844, theme: "light" as const },
+    { sufixo: "390-escuro", width: 390, height: 844, theme: "dark" as const },
+    { sufixo: "320-claro", width: 320, height: 700, theme: "light" as const },
+    { sufixo: "320-escuro", width: 320, height: 700, theme: "dark" as const },
+  ];
+  const estados: Record<string, unknown> = {};
+  const medirEstado = async (chave: string, combo: (typeof combos)[number]) => {
+    await afirmarTema(page, combo.theme);
+    await afirmarBannerFixtures(page);
+    const medida = await medirBanner(page);
+    if (!medida) throw new Error(`banner ausente em ${chave}`);
+    expect(medida.texto).toBe(TEXTO_DO_BANNER);
+    expect(medida.dentroDaViewport, `${chave}: banner dentro da viewport`).toBe(true);
+    expect(medida.overflowInterno, `${chave}: sem overflow interno`).toBe(false);
+    const contraste = medirContrasteDoBanner(medida);
+    expect(contraste.texto, `${chave}: texto do banner ≥4,5:1`).toBeGreaterThanOrEqual(4.5);
+    expect(contraste.icone, `${chave}: ícone do banner ≥3:1`).toBeGreaterThanOrEqual(3);
+    expect(contraste.borda, `${chave}: borda do banner ≥3:1`).toBeGreaterThanOrEqual(3);
+    estados[chave] = { fonte: "fixtures", bannerPresente: true, medida, contraste };
+  };
+
+  for (const combo of combos) {
+    await page.setViewportSize({ width: combo.width, height: combo.height });
+    // normal
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
+    await esperarDados(page);
+    await esperarMapa(page);
+    await setTheme(page, combo.theme);
+    await medirEstado(`banner-${combo.sufixo}-normal`, combo);
+    await capture(page, `f1-banner-${combo.sufixo}-normal`);
+    await axe(page, `banner-${combo.sufixo}-normal`);
+
+    // drawer / detalhe aberto, com o banner ainda visível
+    if (combo.width < 1024) {
+      await page.locator('[data-f1-sheet="recolhido"]').getByRole("button", { name: "Ver detalhes" }).click();
+      await expect(page.locator('[data-f1-detalhe-mobile="true"]')).toBeVisible();
+    } else {
+      await card(page, 101).click();
+      await expect(page.locator('[data-f1-detalhe-desktop="true"]')).toBeVisible();
+    }
+    await medirEstado(`banner-${combo.sufixo}-drawer`, combo);
+    await capture(page, `f1-banner-${combo.sufixo}-drawer`);
+    await axe(page, `banner-${combo.sufixo}-drawer`);
+    await page.keyboard.press("Escape");
+
+    // carregando
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=carregando&atraso=5000`);
+    await expect(page.locator('[data-f1-estado="carregando"]')).toBeVisible();
+    await setTheme(page, combo.theme);
+    await medirEstado(`banner-${combo.sufixo}-carregando`, combo);
+    await capture(page, `f1-banner-${combo.sufixo}-carregando`);
+    await axe(page, `banner-${combo.sufixo}-carregando`);
+
+    // erro (simulado em fixtures: banner continua porque a fonte efetiva é fixtures)
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=erro`);
+    await expect(page.locator('[data-f1-estado="erro"]')).toBeVisible();
+    await setTheme(page, combo.theme);
+    await medirEstado(`banner-${combo.sufixo}-erro`, combo);
+    await capture(page, `f1-banner-${combo.sufixo}-erro`);
+    await axe(page, `banner-${combo.sufixo}-erro`);
+
+    // vazio
+    await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm&f1=vazio`);
+    await esperarDados(page, 0);
+    await esperarMapa(page);
+    await setTheme(page, combo.theme);
+    await medirEstado(`banner-${combo.sufixo}-vazio`, combo);
+    await capture(page, `f1-banner-${combo.sufixo}-vazio`);
+    await axe(page, `banner-${combo.sufixo}-vazio`);
+  }
+  out.estados = { ...out.estados, bannerFixtures: estados };
+  writeFileSync(path.join(EVIDENCE, "medicoes-banner-fixtures.json"), JSON.stringify(out, null, 2));
+});
+
+test("API real (#1371): padrão sem parâmetro chama o backend real, timeline legível, matriz 1440/390/320 × claro/escuro e erros 5xx/4xx", async ({
+  page,
+  context,
+}) => {
+  const { out, capture, axe, axeCompleto } = criarColetor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await loginAdmin(page, context);
 
@@ -994,48 +1222,173 @@ test("API real (#1371): prévia lê /api/v1/shipments/mapa e /timeline somente c
       rede.push({ method: req.method(), path: `${u.pathname}${u.search}` });
     }
   });
-  const respostasApi: Array<{ url: string; status: number }> = [];
   page.on("response", (res) => {
     const u = new URL(res.url());
     if (u.pathname.startsWith("/api/v1/shipments/")) {
-      respostasApi.push({ url: `${u.pathname}${u.search}`, status: res.status() });
-      const alvo = [...rede].reverse().find((r) => r.path === `${u.pathname}${u.search}`);
+      const alvo = [...rede].reverse().find((r) => r.path === `${u.pathname}${u.search}` && r.status === undefined);
       if (alvo) alvo.status = res.status();
     }
   });
 
   try {
-    await page.goto(`${PREVIEW}?fonte=api&mapa=osm`);
-    await expect(preview(page)).toHaveAttribute("data-fonte", "api");
-    await expect(page.locator('[data-f1-estado="carregando"]')).toHaveCount(0, { timeout: 20_000 });
-    await expect
-      .poll(async () => Number(await preview(page).getAttribute("data-f1-total")), { timeout: 20_000 })
-      .toBeGreaterThanOrEqual(3);
-    await esperarMapa(page);
+    // ── 1. Sem parâmetro `fonte`: a prévia lê o backend real (nunca fixtures) ─
+    await page.goto(`${PREVIEW}?mapa=osm`);
+    await esperarApiCarregada(page);
     await setTheme(page, "light");
-    await expect(card(page, 9002)).toBeVisible({ timeout: 10_000 });
-    await capture(page, "f1-1440-api-real-lista");
+    await afirmarSemBannerFixtures(page);
+    const mapaReqInicial = rede.filter((r) => r.path.startsWith("/api/v1/shipments/mapa"));
+    expect(mapaReqInicial.length, "sem parâmetro: chamou /shipments/mapa").toBeGreaterThan(0);
+    expect(mapaReqInicial.every((r) => r.method === "GET")).toBe(true);
 
+    // Determinístico: o seed fixa 9001/9002/9003 no banco local compartilhado.
     const mapaResp = await page.request.get("/api/v1/shipments/mapa?limite=200");
     expect(mapaResp.status()).toBe(200);
     const mapaBody = (await mapaResp.json()) as {
       data: { cargas: Array<{ id: string; numero: number }> };
       meta: { total: number };
     };
-    expect(Array.isArray(mapaBody.data.cargas)).toBe(true);
-    expect(mapaBody.meta.total).toBeGreaterThanOrEqual(3);
+    const numerosNaApi = mapaBody.data.cargas.map((c) => c.numero);
+    expect(numerosNaApi).toEqual(expect.arrayContaining([9001, 9002, 9003]));
+    await expect(card(page, 9001)).toBeVisible({ timeout: 10_000 });
+    await expect(card(page, 9002)).toBeVisible();
+    await expect(card(page, 9003)).toBeVisible();
 
+    // 422 real do endpoint (validação do servidor) para evidência do contrato.
+    const resp422Real = await page.request.get(
+      "/api/v1/shipments/mapa?de=2026-12-27&ate=2026-12-26",
+    );
+    const corpo422Real = (await resp422Real.json()) as { error?: { message?: string } };
+    expect(resp422Real.status()).toBe(422);
+    const mensagem422Real = corpo422Real.error?.message ?? "";
+    expect(mensagem422Real.length).toBeGreaterThan(5);
+
+    // Drawer real da carga 9002: timeline real carregada, rótulos humanos e
+    // status_antes → status_depois + motivo (P7), sem código cru de auditoria.
     await card(page, 9002).click();
     const drawer = page.locator('[data-f1-detalhe-desktop="true"]');
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
     await expect
-      .poll(() => rede.some((r) => r.path.includes("/timeline")), { timeout: 10_000 })
+      .poll(() => rede.some((r) => r.path.includes("/timeline") && r.method === "GET"), { timeout: 10_000 })
       .toBe(true);
-    await expect(drawer.getByText(/Linha do tempo/i).first()).toBeVisible();
-    await page.waitForTimeout(400);
+    await expect(drawer.getByText("Carga atualizada").first()).toBeVisible({ timeout: 10_000 });
+    await expect(drawer.getByText("Pedido separado").first()).toBeVisible();
+    await expect(drawer.getByText(/Montando → Em rota/).first()).toBeVisible();
+    await expect(drawer.getByText(/Motivo: Liberada para a rua após conferência/).first()).toBeVisible();
+    const textoDrawer = (await drawer.innerText()).toLowerCase();
+    expect(textoDrawer, "timeline sem código cru").not.toMatch(/shipment(\.|_order)/);
     await capture(page, "f1-1440-api-real-drawer");
     await axe(page, "1440-api-real-drawer");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+
+    // ── 2. Matriz real 1440/390/320 × claro/escuro ────────────────────────────
+    const combos = [
+      { sufixo: "1440-claro", width: 1440, height: 900, theme: "light" as const },
+      { sufixo: "1440-escuro", width: 1440, height: 900, theme: "dark" as const },
+      { sufixo: "390-claro", width: 390, height: 844, theme: "light" as const },
+      { sufixo: "390-escuro", width: 390, height: 844, theme: "dark" as const },
+      { sufixo: "320-claro", width: 320, height: 700, theme: "light" as const },
+      { sufixo: "320-escuro", width: 320, height: 700, theme: "dark" as const },
+    ];
+    const estados: Record<string, unknown> = {};
+    const registrar = (chave: string, extra: Record<string, unknown> = {}) => {
+      estados[chave] = { fonte: "api", bannerPresente: false, ...extra };
+    };
+
+    for (const combo of combos) {
+      await page.setViewportSize({ width: combo.width, height: combo.height });
+
+      // carregando (resposta real atrasada na rota do navegador)
+      await setupRoutesApiParaEstado(page, "delay", 900);
+      await page.goto(`${PREVIEW}?mapa=osm`);
+      await expect(page.locator('[data-f1-estado="carregando"]')).toBeVisible({ timeout: 10_000 });
+      await setTheme(page, combo.theme);
+      await afirmarTema(page, combo.theme);
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-carregando`);
+      await axe(page, `api-${combo.sufixo}-carregando`);
+      registrar(`api-${combo.sufixo}-carregando`, { estado: "carregando" });
+      await esperarApiCarregada(page);
+      await page.unroute("**/api/v1/shipments/mapa*");
+
+      // lista
+      if (combo.width < 1024) {
+        await page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" }).click();
+        await expect(fila(page)).toBeVisible();
+      }
+      await expect(card(page, 9002)).toBeVisible({ timeout: 10_000 });
+      await setTheme(page, combo.theme);
+      await afirmarTema(page, combo.theme);
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-lista`);
+      await axe(page, `api-${combo.sufixo}-lista`);
+      if (combo.width === 1440) await axeCompleto(page, `api-${combo.sufixo}-lista`);
+      registrar(`api-${combo.sufixo}-lista`, { estado: "pronto" });
+
+      // drawer/detalhe com timeline real carregada
+      await card(page, 9002).click();
+      const detalhe =
+        combo.width < 1024
+          ? page.locator('[data-f1-detalhe-mobile="true"]')
+          : page.locator('[data-f1-detalhe-desktop="true"]');
+      await expect(detalhe).toBeVisible();
+      await expect(detalhe.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
+      await expect(detalhe.getByText("Carga atualizada").first()).toBeVisible({ timeout: 10_000 });
+      await expect(detalhe.getByText(/Montando → Em rota/).first()).toBeVisible();
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-drawer`);
+      await axe(page, `api-${combo.sufixo}-drawer`);
+      if (combo.width === 1440) await axeCompleto(page, `api-${combo.sufixo}-drawer`);
+      registrar(`api-${combo.sufixo}-drawer`, { estado: "detalhe", timeline: "real" });
+      await page.keyboard.press("Escape");
+      await expect(detalhe).toHaveCount(0);
+
+      // erro real 5xx: mensagem amigável, nunca a crua do servidor; sem banner
+      await setupRoutesApiParaEstado(page, "500");
+      await page.goto(`${PREVIEW}?mapa=osm`);
+      await expect(page.locator('[data-f1-estado="erro"]')).toBeVisible({ timeout: 15_000 });
+      await setTheme(page, combo.theme);
+      const erro5xx = page.locator('[data-f1-estado="erro"]');
+      await expect(erro5xx).toContainText("Não foi possível carregar as cargas agora. Tente novamente em instantes.");
+      await expect(erro5xx).not.toContainText("stack sensível do servidor");
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-erro-5xx`);
+      await axe(page, `api-${combo.sufixo}-erro-5xx`);
+      registrar(`api-${combo.sufixo}-erro-5xx`, { estado: "erro", status: 500 });
+      await page.unroute("**/api/v1/shipments/mapa*");
+
+      // erro real 4xx: mensagem acionável do envelope do servidor; sem banner
+      await setupRoutesApiParaEstado(page, "422");
+      await page.goto(`${PREVIEW}?mapa=osm`);
+      await expect(page.locator('[data-f1-estado="erro"]')).toBeVisible({ timeout: 15_000 });
+      await setTheme(page, combo.theme);
+      const erro4xx = page.locator('[data-f1-estado="erro"]');
+      await expect(erro4xx).toContainText("A data inicial não pode ser depois da data final.");
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-erro-4xx`);
+      await axe(page, `api-${combo.sufixo}-erro-4xx`);
+      registrar(`api-${combo.sufixo}-erro-4xx`, { estado: "erro", status: 422 });
+      await page.unroute("**/api/v1/shipments/mapa*");
+
+      // vazio real: GET real do backend com busca sem resultado
+      await page.goto(`${PREVIEW}?mapa=osm`);
+      await esperarApiCarregada(page);
+      if (combo.width < 1024) {
+        await page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" }).click();
+        await expect(fila(page)).toBeVisible();
+      }
+      await page.locator("#f1-busca").fill(`zzz-sem-resultado-${combo.sufixo}`);
+      await page.locator("#f1-busca").press("Enter");
+      await expect(preview(page)).toHaveAttribute("data-f1-total", "0", { timeout: 15_000 });
+      await expect(page.locator('[data-f1-vazio="filtro"]')).toBeVisible();
+      await setTheme(page, combo.theme);
+      await afirmarTema(page, combo.theme);
+      await afirmarSemBannerFixtures(page);
+      await capture(page, `f1-api-${combo.sufixo}-vazio`);
+      await axe(page, `api-${combo.sufixo}-vazio`);
+      registrar(`api-${combo.sufixo}-vazio`, { estado: "vazio", total: 0, origem: "GET real busca sem resultado" });
+    }
 
     const mapaReq = rede.filter((r) => r.path.startsWith("/api/v1/shipments/mapa"));
     const timelineReq = rede.filter((r) => r.path.includes("/timeline"));
@@ -1046,16 +1399,20 @@ test("API real (#1371): prévia lê /api/v1/shipments/mapa e /timeline somente c
     expect(timelineReq.every((r) => r.method === "GET")).toBe(true);
     expect(mutantes, `métodos mutantes: ${JSON.stringify(mutantes)}`).toEqual([]);
 
-    out.estados["api-real"] = {
-      total: mapaBody.meta.total,
-      mapaReq,
-      timelineReq,
-      mutantes,
+    out.estados = {
+      ...out.estados,
+      apiReal: {
+        fontePadrao: "api",
+        bannerPresente: false,
+        deterministicos: { numerosNoMapa: [9001, 9002, 9003], totalBancoLocal: mapaBody.meta.total },
+        resp5322Real: { status: resp422Real.status(), mensagem: mensagem422Real },
+        matriz: estados,
+      },
     };
-    expect(mapaReq.every((r) => (r.status ?? 200) < 500)).toBe(true);
     writeFileSync(path.join(EVIDENCE, "medicoes-api-real.json"), JSON.stringify(out, null, 2));
   } finally {
     if (idsOriginal !== null) writeFileSync(idsPath, idsOriginal);
+    else if (existsSync(idsPath)) unlinkSync(idsPath);
   }
 });
 
@@ -1079,7 +1436,7 @@ test("viewer: sem nenhuma ação de escrita nem requisição mutante na prévia"
     }
   });
 
-  await page.goto(`${PREVIEW}?mapa=osm`);
+  await page.goto(`${PREVIEW}?fonte=fixtures&mapa=osm`);
   await esperarDados(page);
   await esperarMapa(page);
   await card(page, 101).click();
