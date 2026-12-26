@@ -111,12 +111,13 @@ describe("requireMotoristaApp", () => {
   });
 
   it("sem Bearer, cookie, nod_ ou token malformado → 401 sem Set-Cookie", async () => {
-    for (const headers of [
+    const casos: Array<Record<string, string>> = [
       {},
       { cookie: "sb-nexus-auth=abc" },
       { authorization: "Bearer nod_ab12cd34_segredo" },
       { authorization: "Bearer ndm_invalido" },
-    ]) {
+    ];
+    for (const headers of casos) {
       const auth = await requireMotoristaApp(req(headers), { requestId: "r1" });
       expect(auth.ok).toBe(false);
       if (!auth.ok) {

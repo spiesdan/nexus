@@ -101,6 +101,7 @@ const HASH_2 = "b".repeat(64);
 const HASH_3 = "c".repeat(64);
 const HASH_4 = "d".repeat(64);
 const HASH_5 = "e".repeat(64);
+const HASH_6 = "f".repeat(64);
 const PREFIX = "ndm_0123abcd";
 
 beforeAll(() => {
@@ -169,7 +170,7 @@ describe("papel motorista (N0-2)", () => {
     expect(valorComo(USER_B, `select count(*) from public.fn_user_org_ids()`)).toBe("1");
     expect(
       valorComo(USER_B, `select count(*) from public.shipments where organization_id = '${ORG_A}'`),
-    ).toBe("1");
+    ).toBe("3");
   });
 
   it("fn_role_at_least não está exposta a anon e mantém search_path", () => {
@@ -343,7 +344,7 @@ describe("chegada e expurgo LGPD (N0-7)", () => {
       insert into public.motorista_app_credentials
         (organization_id, user_id, driver_id, token_hash, token_prefix, scope, created_at, expires_at, last_seen_at, last_seen_ip)
       values
-        ('${ORG_A}', '${USER_C}', '${DRIVER_C}', '${HASH_4}', '${PREFIX}', 'motorista:app',
+        ('${ORG_A}', '${USER_C}', '${DRIVER_C}', '${HASH_6}', '${PREFIX}', 'motorista:app',
          now() - interval '1 hour', now() + interval '12 hours', now() - interval '95 days', '198.51.100.7');
     `);
 
@@ -368,7 +369,7 @@ describe("chegada e expurgo LGPD (N0-7)", () => {
       sql(`select count(*) from public.shipment_positions where organization_id = '${ORG_A}' and shipment_id = '${SHIPMENT_RECENT}'`),
     ).toBe("1");
     expect(
-      sql(`select last_seen_ip is null from public.motorista_app_credentials where organization_id = '${ORG_A}' and token_hash = '${HASH_4}'`),
+      sql(`select last_seen_ip is null from public.motorista_app_credentials where organization_id = '${ORG_A}' and token_hash = '${HASH_6}'`),
     ).toBe("t");
     expect(
       sql(`select last_seen_ip is not null from public.motorista_app_credentials where organization_id = '${ORG_A}' and token_hash = '${HASH_1}'`),

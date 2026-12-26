@@ -53,7 +53,7 @@ alter table public.user_organizations
 create or replace function public.fn_role_at_least(p_org uuid, p_min text)
 returns boolean
   language sql stable security definer
-  set search_path to 'public'
+  set search_path to 'public', 'pg_temp'
 as $$
   with levels(role, lvl) as (
     values
@@ -80,7 +80,7 @@ grant execute on function public.fn_role_at_least(uuid, text) to authenticated, 
 create or replace function public.fn_user_org_ids()
 returns setof uuid
   language sql stable security definer
-  set search_path to 'public'
+  set search_path to 'public', 'pg_temp'
 as $$
   select organization_id
     from public.user_organizations

@@ -28,6 +28,8 @@ export interface Operador {
   cnpj: string | null;
   /** Contato do encarregado de dados (LGPD). */
   dpoEmail: string | null;
+  /** Canal declarado quando o controlador é agente de pequeno porte (Res. 18/2024). */
+  contactChannel: string | null;
   /** Política própria do operador, já checada — nunca o valor cru do banco. */
   politicaPropria: string | null;
   /**
