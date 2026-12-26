@@ -52,7 +52,12 @@ test("barra fica acima do dock, dentro da viewport curta e sobe com o teclado", 
   await page.goto("/app/expedicao/nova");
 
   const dock = page.getByRole("navigation", { name: "Navegação rápida" });
-  const barra = page.getByTestId("barra-avancar");
+  // Escopo em #conteudo: o segmento hidden do streaming SSR do React 19
+  // (`<div hidden id="S:N">`) pode conter uma cópia transitória da barra fora
+  // do main durante a hidratação no CI lento; o getByTestId global resolvia
+  // os dois nós (strict mode violation). A cópia oculta não é vista nem focável.
+  const barra = page.locator("#conteudo").getByTestId("barra-avancar");
+  await expect(barra).toHaveCount(1);
   const avancar = page.getByRole("button", { name: /^Continuar:/ });
 
   // Passo 1 → 2, onde vivem a placa e o motorista (o teclado abre ali).
