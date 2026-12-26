@@ -31,7 +31,8 @@ export async function GET(
   const pagina = inteiroPositivo(req.nextUrl.searchParams.get("pagina"), 1, 100000);
   const limite = inteiroPositivo(req.nextUrl.searchParams.get("limite"), 30, 50);
   const admin = createAdminClient();
-  const resultado = await listarManifestos(admin, auth.ctx, { pagina, limite });
+  const orgId = auth.ctx.organizationId;
+  const resultado = await listarManifestos(admin, { ...auth.ctx, organizationId: orgId }, { pagina, limite });
 
   return okApp(resultado.itens, {
     requestId,

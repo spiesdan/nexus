@@ -175,13 +175,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       .from("user_organizations")
       .select("organization_id, role")
       .eq("user_id", userId)
-      .eq("role", "motorista")
       .is("revoked_at", null);
     if (erroMem) {
       logger.error("[motorista-login] falha ao ler membership", { requestId, code: erroMem.code });
       return failApp("internal_error", "Erro ao verificar vínculo.", 500, { requestId });
     }
-    const listaMem = (memberships ?? []) as unknown as Array<{ organization_id: string; role: string }>;
+    const listaMem = ((memberships ?? []) as unknown as Array<{ organization_id: string; role: string }>)
+      .filter((m) => m.role === "motorista");
     if (listaMem.length === 0) {
       await audit({
         action: "auth.login_failed",

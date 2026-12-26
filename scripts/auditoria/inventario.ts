@@ -47,7 +47,12 @@ function rotaDoDiretorio(dir: string): string {
   const partes = relative(join(RAIZ, "app"), dir)
     .split(sep)
     .filter((p) => p && !p.startsWith("(") && !p.startsWith("@"));
-  const segmentos = partes.map((p) => p.replace(/^\[\.\.\.(.+)\]$/, ":$1*").replace(/^\[(.+)\]$/, ":$1"));
+  const segmentos = partes.map((p) =>
+    p
+      .replace(/^\[\[\.\.\.(.+)\]\]$/, ":$1*")
+      .replace(/^\[\.\.\.(.+)\]$/, ":$1*")
+      .replace(/^\[(.+)\]$/, ":$1"),
+  );
   return "/" + segmentos.join("/");
 }
 
@@ -375,6 +380,24 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
     prefixo: "app/api/v1/device/",
     area: "Offline — shell",
     razao: "Catálogo, identidade e pedidos do APK sem cookie de sessão.",
+  },
+  {
+    prefixo: "app/api/v1/motorista-app/",
+    area: "App motorista — N1 (0397)",
+    razao:
+      "Superfície bearer do app motorista: login/logout/me, config público com controlador, manifests derivados das cargas atribuídas, rota/confirmar CAS, chegada/entrega/devolução, foto opcional e posição; demais rotas respondem 501 nomeado.",
+  },
+  {
+    prefixo: "app/api/v1/cron/motorista-app-retencao",
+    area: "App motorista — retenção LGPD",
+    razao:
+      "Cron diário do expurgo técnico: idempotência 7 dias, credencial expirada/revogada 30 dias, posição 90 dias após a conclusão da carga e IP 90 dias.",
+  },
+  {
+    prefixo: "app/api/v1/fleet/drivers/[id]/credentials",
+    area: "App motorista — aparelhos",
+    razao:
+      "Gestão manager+ dos aparelhos ndm_ do motorista: lista com projeção segura (sem hash) e revogação administrativa auditada.",
   },
   {
     prefixo: "app/api/v1/laya/",

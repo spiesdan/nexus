@@ -20023,7 +20023,7 @@ alter table public.user_organizations
 
 alter table public.user_organizations
   add constraint user_organizations_role_check
-  check (role = any (array['viewer'::text, 'agent'::text, 'vendedor'::text,
+  check (role = any (array['motorista'::text, 'viewer'::text, 'agent'::text, 'vendedor'::text,
                        'manager'::text, 'admin'::text]));
 
 -- O comentário vai AQUI, fora do corpo, de propósito: um `--` dentro do
@@ -38112,13 +38112,8 @@ comment on function public.fn_proximo_codigo_produto(uuid) is
 
 
 -- ---- APÊNDICE 0397 — App motorista N1 (papel motorista, credencial ndm_, idempotência por driver, chegada e índices) ----
-
-alter table public.user_organizations
-  drop constraint if exists user_organizations_role_check;
-alter table public.user_organizations
-  add constraint user_organizations_role_check check (
-    role = any (array['motorista', 'viewer', 'agent', 'vendedor', 'manager', 'admin']::text[])
-  );
+-- O CHECK de user_organizations_role_check já é o bloco único com `motorista`
+-- no apêndice anterior; este apêndice não reconstrói a constraint.
 
 create or replace function public.fn_role_at_least(p_org uuid, p_min text)
 returns boolean

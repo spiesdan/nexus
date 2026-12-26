@@ -29,11 +29,15 @@ describe("modo entregador — banco", () => {
     expect(ler("supabase/migrations/MANIFEST.md")).toContain("0292_motorista");
   });
 
-  it("a coluna NÃO é um sexto role — o CHECK de role fica intacto", () => {
+  it("a coluna é flag de UX e convive com o papel dedicado motorista (0397)", () => {
     const baseline = ler("supabase/baseline.sql");
-    // Um sexto papel exigiria revisar todas as policies de "o que ele NÃO
-    // pode"; a flag não entra no vocabulário de role.
-    expect(baseline).not.toMatch(/role_check[^;]*motorista/);
+    // 0292: a flag `motorista` continua só escondendo casca. 0397 criou o papel
+    // humano dedicado `motorista` (rank 0, fora do console/fn_user_org_ids) por
+    // decisão de Segurança/CTO; os dois convivem sem a flag virar autorização.
+    expect(baseline).toMatch(/role_check[^;]*motorista/);
+    expect(ler("supabase/migrations/20261226120000_0397_motorista_app_n1.sql")).toContain(
+      "user_organizations_role_check",
+    );
   });
 });
 
