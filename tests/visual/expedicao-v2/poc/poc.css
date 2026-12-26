@@ -1,0 +1,30 @@
+/* POC F0 — ajustes locais da bancada (não vão para produção). */
+html,
+body,
+#raiz {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+}
+
+/* OpenFreeMap vetorial e Google Maps trazem o tema escuro no próprio estilo;
+   o filtro CSS legado do canvas raster OSM só vale para o fallback raster. */
+[data-poc-mapa="true"]:not([data-provedor-mapa="osm"]) .maplibregl-canvas {
+  filter: none !important;
+}
+
+[data-poc-mapa="true"] .maplibregl-map {
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+[data-poc-mapa="true"] .maplibregl-control-container {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
+}

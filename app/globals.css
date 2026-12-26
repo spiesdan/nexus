@@ -232,6 +232,29 @@
   --agenda-pessoa-6-fg: #ffffff;
   --agenda-pessoa-7-fg: #ffffff;
   --agenda-pessoa-8-fg: #ffffff;
+  /* Expedição v2 · papéis do mapa (direção de design F0, §2.3) — claro.
+     Aliases de leitura para o mapa; o namespace `--color-*` fica só para a
+     ponte do Tailwind. Mesmos papéis em `:root`, `[data-theme="light"]` e
+     `[data-theme="dark"]` para o espelho escopável continuar exato. */
+  --map-bg: #f1f0ec;
+  --map-road: #ffffff;
+  --map-road-major: #f7f1dc;
+  --map-water: #d6e4ea;
+  --map-park: #e4eadf;
+  --map-label: #525252;
+  --map-block: #e8e5de;
+  --map-route: #171717;
+  --map-route-halo: #ffffff;
+  --map-route-secondary: #8a8780;
+  --map-state-queued: #475569;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #ffffff;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(255, 255, 255, 0.92);
+
 }
 
 /* O tema claro continua escopável em subárvore: mesmas chaves que o
@@ -343,6 +366,29 @@
   --agenda-pessoa-6-fg: #ffffff;
   --agenda-pessoa-7-fg: #ffffff;
   --agenda-pessoa-8-fg: #ffffff;
+  /* Expedição v2 · papéis do mapa (direção de design F0, §2.3) — claro.
+     Aliases de leitura para o mapa; o namespace `--color-*` fica só para a
+     ponte do Tailwind. Mesmos papéis em `:root`, `[data-theme="light"]` e
+     `[data-theme="dark"]` para o espelho escopável continuar exato. */
+  --map-bg: #f1f0ec;
+  --map-road: #ffffff;
+  --map-road-major: #f7f1dc;
+  --map-water: #d6e4ea;
+  --map-park: #e4eadf;
+  --map-label: #525252;
+  --map-block: #e8e5de;
+  --map-route: #171717;
+  --map-route-halo: #ffffff;
+  --map-route-secondary: #8a8780;
+  --map-state-queued: #475569;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #ffffff;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(255, 255, 255, 0.92);
+
 }
 
 [data-theme="dark"] {
@@ -471,6 +517,26 @@
   --agenda-pessoa-6-fg: #0a0a0a;
   --agenda-pessoa-7-fg: #0a0a0a;
   --agenda-pessoa-8-fg: #0a0a0a;
+  /* Expedição v2 · papéis do mapa (direção de design F0, §2.3) — escuro. */
+  --map-bg: #17191b;
+  --map-road: #282b2e;
+  --map-road-major: #3b362b;
+  --map-water: #16262d;
+  --map-park: #1a241c;
+  --map-label: #a8a8a8;
+  --map-block: #202326;
+  --map-route: #e5e5e5;
+  --map-route-halo: #0a0a0a;
+  --map-route-secondary: #6b7075;
+  --map-state-queued: #475569;
+  --map-state-next: #2563eb;
+  --map-state-active: #b45309;
+  --map-state-done: #15803d;
+  --map-state-issue: #dc2626;
+  --map-pin-ring: #fafafa;
+  --map-pin-text: #ffffff;
+  --map-attribution-bg: rgba(23, 23, 23, 0.92);
+
 }
 
 
