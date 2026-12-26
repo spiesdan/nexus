@@ -13,7 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { audit } from "@/lib/audit";
 import { MOTIVOS_DEVOLUCAO, type MotivoDevolucao } from "@/lib/schemas/expedicao";
 import type { ContextoMotorista } from "@/lib/motorista-app/guard";
-import { motoristaTemCarga } from "@/lib/motorista-app/expedicao";
+import { resolverEscopoCarga } from "@/lib/motorista-app/expedicao";
 
 export type StatusAtividade = "em_atendimento" | "entregue" | "devolvido";
 
@@ -67,17 +67,11 @@ export async function carregarPedidoDoMotorista(
     .maybeSingle();
   if (!pedido) return null;
   const linha = pedido as unknown as PedidoDoMotorista;
-  if (!(await motoristaTemCarga(admin, ctx.organizationId, ctx.driverId, linha.shipment_id))) {
-    return null;
-  }
-  const { data: carga } = await admin
-    .from("shipments")
-    .select("status")
-    .eq("organization_id", ctx.organizationId)
-    .eq("id", linha.shipment_id)
-    .maybeSingle();
-  if (!carga) return null;
-  return { pedido: linha, cargaStatus: (carga as unknown as { status: string }).status };
+  // O escopo é do PEDIDO dentro da carga: numa carga com 2 motoristas, A não
+  // opera o pedido de B (404 uniforme), só os pedidos atribuídos a A.
+  const escopo = await resolverEscopoCarga(admin, ctx.organizationId, ctx.driverId, linha.shipment_id);
+  if (!escopo || !escopo.pedidosPermitidos.has(linha.id)) return null;
+  return { pedido: linha, cargaStatus: escopo.status };
 }
 
 export type ResultadoAtividade =

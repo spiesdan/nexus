@@ -1,12 +1,19 @@
 /**
  * “Minhas entregas” do app motorista — leitura derivada do domínio Expedição.
  *
- * Não existe tabela `manifests`: o manifest é a CARGA atribuída ao motorista do
- * token. A atribuição é sempre explícita:
- *   1. snapshot ativo `shipment_route_versions.veiculos[].motorista_id`;
- *   2. `shipment_orders.motorista_id`;
- *   3. alias org-scoped em `fleet_driver_aliases` com `driver_id` do token
- *      (nunca comparação de texto livre sem alias).
+ * Não existe tabela `manifests`: o manifest é a CARGA vistas pelo motorista do
+ * token, sempre com escopo DENTRO da carga (não na carga inteira). A atribuição
+ * de cada pedido é resolvida nesta ordem:
+ *   1. `shipment_orders.motorista_id` explícito (prevalece sobre o resto);
+ *   2. `shipment_orders.veiculo_id` → snapshot ativo `veiculos[].motorista_id`;
+ *   3. destino/parada do snapshot ativo (`paradas_detalhe.destination_id` ou
+ *      `paradas` com a chave do destino) → veículo/motorista da parada;
+ *   4. apenas em carga legada SEM nenhuma atribuição explícita: alias
+ *      org-scoped exclusivo em `fleet_driver_aliases` casa `motorista_nome`.
+ * Carga com mais de um motorista: cada um vê apenas as próprias paradas/pedidos
+ * (e itens deles), e mutações de pedido são recusadas em 404 se o pedido for de
+ * outro motorista da mesma organização.
+ *
  * Toda consulta usa service role com `organization_id` explícito e o driver do
  * token; nada de listagem org-wide.
  */
@@ -91,28 +98,48 @@ interface LinhaCarga {
   rota_geojson: { geometria?: [number, number][]; provedor?: string } | null;
 }
 
-interface LinhaPedido {
+export interface PedidoEscopo {
+  id: string;
   shipment_id: string;
+  order_id: string;
   status: string;
   destination_id: string | null;
   motorista_id: string | null;
+  veiculo_id: string | null;
+}
+
+interface VeiculoEscopo {
+  veiculo_id?: string | null;
+  motorista_id?: string | null;
+  placa?: string | null;
+  paradas?: string[];
+  paradas_detalhe?: Array<{
+    chave?: string;
+    destination_id?: string | null;
+  }>;
+  geometria?: [number, number][];
+  distancia_m?: number | null;
+  duracao_s?: number | null;
 }
 
 interface LinhaSnapshot {
   shipment_id: string;
-  veiculos: Array<{
-    veiculo_id?: string | null;
-    motorista_id?: string | null;
-    placa?: string | null;
-    paradas?: string[];
-    geometria?: [number, number][];
-    distancia_m?: number | null;
-    duracao_s?: number | null;
-  }>;
+  veiculos: VeiculoEscopo[];
   distancia_m: number | null;
   duracao_s: number | null;
   criado_em: string;
 }
+
+export interface EscopoCargaMotorista {
+  shipmentId: string;
+  carga: LinhaCarga;
+  status: string;
+  pedidos: PedidoEscopo[];
+  pedidosPermitidos: Set<string>;
+}
+
+const COLUNAS_CARGA =
+  "id, numero, status, placa, veiculo_tipo, motorista_nome, rota_versao, rota_versao_confirmada, rota_confirmada_em, started_at, finished_at, created_at, saida_prevista, distancia_m, duracao_s, rota_geojson";
 
 const STATUS_CARGAS_DO_MOTORISTA = ["montando", "em_rota", "concluida"];
 
@@ -123,11 +150,181 @@ export function statusDoManifesto(status: string): ManifestResumo["status"] {
   return "active";
 }
 
-function veiculoDoMotorista(
-  veiculos: LinhaSnapshot["veiculos"] | undefined,
+/**
+ * Regra pura de atribuição de pedidos dentro de UMA carga.
+ *
+ * Exportada para teste unitário com 2 motoristas: é a fonte única que impede
+ * um motorista de receber parada/item/pedido do veículo do outro.
+ */
+export function calcularPedidosPermitidosDoMotorista(args: {
+  driverId: string;
+  ordens: Array<
+    Pick<PedidoEscopo, "id" | "motorista_id" | "veiculo_id" | "destination_id">
+  >;
+  veiculos: VeiculoEscopo[];
+  chavesPorDestino: Record<string, string | undefined>;
+  aliasMatch: boolean;
+}): Set<string> {
+  const { driverId, ordens, veiculos, chavesPorDestino, aliasMatch } = args;
+  const temExplicita =
+    veiculos.some((v) => v.motorista_id != null) ||
+    ordens.some((o) => o.motorista_id != null);
+
+  const permitidos = new Set<string>();
+  if (!temExplicita) {
+    if (aliasMatch) {
+      for (const o of ordens) permitidos.add(o.id);
+    }
+    return permitidos;
+  }
+
+  const motoristasDoSnapshot = new Set(
+    veiculos.map((v) => v.motorista_id).filter((v): v is string => Boolean(v)),
+  );
+  const motoristasDosPedidos = new Set(
+    ordens.map((o) => o.motorista_id).filter((v): v is string => Boolean(v)),
+  );
+
+  for (const order of ordens) {
+    // 1) Atribuição explícita do pedido prevalece.
+    if (order.motorista_id != null) {
+      if (order.motorista_id === driverId) permitidos.add(order.id);
+      continue;
+    }
+
+    // 2) Veículo do pedido no snapshot ativo.
+    if (order.veiculo_id != null) {
+      const veiculo = veiculos.find((v) => v.veiculo_id === order.veiculo_id);
+      if (veiculo) {
+        if (veiculo.motorista_id === driverId) permitidos.add(order.id);
+        continue;
+      }
+    }
+
+    // 3) Destino/parada atribuída a um veículo do snapshot.
+    const chave = order.destination_id ? chavesPorDestino[order.destination_id] : undefined;
+    const veiculosDaParada = veiculos.filter((v) => {
+      const noDetalhe = (v.paradas_detalhe ?? []).some(
+        (d) => d.destination_id != null && d.destination_id === order.destination_id,
+      );
+      const naParada = Boolean(chave) && Array.isArray(v.paradas) && v.paradas.includes(chave!);
+      return noDetalhe || naParada;
+    });
+    if (veiculosDaParada.length > 0) {
+      if (veiculosDaParada.some((v) => v.motorista_id === driverId)) permitidos.add(order.id);
+      continue;
+    }
+
+    // 4) Fallback só quando há UM motorista no snapshot (distribuição single),
+    //    sem nenhum pedido atribuído a outro motorista.
+    if (
+      motoristasDoSnapshot.size === 1 &&
+      motoristasDoSnapshot.has(driverId) &&
+      [...motoristasDosPedidos].every((m) => m === driverId)
+    ) {
+      permitidos.add(order.id);
+    }
+  }
+
+  return permitidos;
+}
+
+async function carregarLinhaCarga(
+  admin: SupabaseClient,
+  organizationId: string,
+  shipmentId: string,
+): Promise<LinhaCarga | null> {
+  const { data } = await admin
+    .from("shipments")
+    .select(COLUNAS_CARGA)
+    .eq("organization_id", organizationId)
+    .eq("id", shipmentId)
+    .maybeSingle();
+  return (data as unknown as LinhaCarga) ?? null;
+}
+
+/**
+ * Resolve a carga + o conjunto exato de `shipment_orders.id` do motorista do
+ * token. É a porta única para projeções, detalhe, stops e mutações.
+ */
+export async function resolverEscopoCarga(
+  admin: SupabaseClient,
+  organizationId: string,
   driverId: string,
-): LinhaSnapshot["veiculos"][number] | undefined {
-  return (veiculos ?? []).find((v) => v.motorista_id === driverId);
+  shipmentId: string,
+): Promise<EscopoCargaMotorista | null> {
+  const carga = await carregarLinhaCarga(admin, organizationId, shipmentId);
+  if (!carga) return null;
+
+  const [ordensRes, snapRes] = await Promise.all([
+    admin
+      .from("shipment_orders")
+      .select("id, shipment_id, order_id, status, destination_id, motorista_id, veiculo_id")
+      .eq("organization_id", organizationId)
+      .eq("shipment_id", shipmentId),
+    admin
+      .from("shipment_route_versions")
+      .select("veiculos")
+      .eq("organization_id", organizationId)
+      .eq("shipment_id", shipmentId)
+      .eq("ativa", true)
+      .order("criado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const pedidos = (ordensRes.data ?? []) as unknown as PedidoEscopo[];
+  const veiculosRaw = (snapRes.data as unknown as { veiculos?: unknown } | null)?.veiculos;
+  const veiculos = Array.isArray(veiculosRaw) ? (veiculosRaw as VeiculoEscopo[]) : [];
+
+  const idsDestinos = [
+    ...new Set(pedidos.map((p) => p.destination_id).filter((v): v is string => Boolean(v))),
+  ];
+  const chavesPorDestino: Record<string, string | undefined> = {};
+  if (idsDestinos.length > 0) {
+    const { data: destinos } = await admin
+      .from("shipment_destinations")
+      .select("id, chave")
+      .eq("organization_id", organizationId)
+      .in("id", idsDestinos);
+    for (const d of (destinos ?? []) as unknown as Array<{ id: string; chave: string | null }>) {
+      chavesPorDestino[d.id] = d.chave ?? undefined;
+    }
+  }
+
+  const temExplicita =
+    veiculos.some((v) => v.motorista_id != null) ||
+    pedidos.some((o) => o.motorista_id != null);
+  let aliasMatch = false;
+  if (!temExplicita && carga.motorista_nome) {
+    const chave = chaveDaGrafia(carga.motorista_nome);
+    if (chave) {
+      const { data: aliases } = await admin
+        .from("fleet_driver_aliases")
+        .select("chave_normalizada")
+        .eq("organization_id", organizationId)
+        .eq("driver_id", driverId);
+      aliasMatch = ((aliases ?? []) as unknown as Array<{ chave_normalizada: string }>).some(
+        (a) => a.chave_normalizada === chave,
+      );
+    }
+  }
+
+  const pedidosPermitidos = calcularPedidosPermitidosDoMotorista({
+    driverId,
+    ordens: pedidos,
+    veiculos,
+    chavesPorDestino,
+    aliasMatch,
+  });
+
+  return {
+    shipmentId,
+    carga,
+    status: carga.status,
+    pedidos,
+    pedidosPermitidos,
+  };
 }
 
 export async function idsDeCargasDoMotorista(
@@ -153,15 +350,13 @@ export async function idsDeCargasDoMotorista(
       .eq("driver_id", driverId),
   ]);
 
-  const ids = new Set<string>();
+  const candidatos = new Set<string>();
   for (const row of (snaps.data ?? []) as unknown as Array<{ shipment_id: string; veiculos: unknown }>) {
-    const veiculos = Array.isArray(row.veiculos)
-      ? (row.veiculos as Array<{ motorista_id?: string | null }>)
-      : [];
-    if (veiculos.some((v) => v.motorista_id === driverId)) ids.add(row.shipment_id);
+    const veiculos = Array.isArray(row.veiculos) ? (row.veiculos as VeiculoEscopo[]) : [];
+    if (veiculos.some((v) => v.motorista_id === driverId)) candidatos.add(row.shipment_id);
   }
   for (const row of (itens.data ?? []) as unknown as Array<{ shipment_id: string }>) {
-    ids.add(row.shipment_id);
+    candidatos.add(row.shipment_id);
   }
 
   const chavesDeAlias = new Set(
@@ -178,11 +373,18 @@ export async function idsDeCargasDoMotorista(
       .in("status", STATUS_CARGAS_DO_MOTORISTA);
     for (const c of (cargas ?? []) as unknown as Array<{ id: string; motorista_nome: string | null }>) {
       const chave = chaveDaGrafia(c.motorista_nome);
-      if (chave && chavesDeAlias.has(chave)) ids.add(c.id);
+      if (chave && chavesDeAlias.has(chave)) candidatos.add(c.id);
     }
   }
 
-  return [...ids];
+  // Confirma que o motorista tem pelo menos um pedido permitido dentro da
+  // carga — veículo no snapshot sem pedido do driver não abre a carga inteira.
+  const confirmados: string[] = [];
+  for (const id of candidatos) {
+    const escopo = await resolverEscopoCarga(admin, organizationId, driverId, id);
+    if (escopo && escopo.pedidosPermitidos.size > 0) confirmados.push(id);
+  }
+  return confirmados;
 }
 
 export async function motoristaTemCarga(
@@ -191,63 +393,8 @@ export async function motoristaTemCarga(
   driverId: string,
   shipmentId: string,
 ): Promise<boolean> {
-  const { data: carga } = await admin
-    .from("shipments")
-    .select("id, motorista_nome")
-    .eq("organization_id", organizationId)
-    .eq("id", shipmentId)
-    .maybeSingle();
-  if (!carga) return false;
-
-  const [snap, item, aliases] = await Promise.all([
-    admin
-      .from("shipment_route_versions")
-      .select("veiculos")
-      .eq("organization_id", organizationId)
-      .eq("shipment_id", shipmentId)
-      .eq("ativa", true)
-      .order("criado_em", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    admin
-      .from("shipment_orders")
-      .select("id")
-      .eq("organization_id", organizationId)
-      .eq("shipment_id", shipmentId)
-      .eq("motorista_id", driverId)
-      .limit(1)
-      .maybeSingle(),
-    admin
-      .from("fleet_driver_aliases")
-      .select("chave_normalizada")
-      .eq("organization_id", organizationId)
-      .eq("driver_id", driverId),
-  ]);
-
-  if (snap.data) {
-    const veiculos = (snap.data as unknown as { veiculos: unknown }).veiculos;
-    if (
-      Array.isArray(veiculos) &&
-      (veiculos as Array<{ motorista_id?: string | null }>).some((v) => v.motorista_id === driverId)
-    ) {
-      return true;
-    }
-  }
-  if (item.data) return true;
-
-  const nome = (carga as { motorista_nome?: string | null }).motorista_nome;
-  if (nome) {
-    const chave = chaveDaGrafia(nome);
-    if (
-      chave &&
-      ((aliases.data ?? []) as unknown as Array<{ chave_normalizada: string }>).some(
-        (a) => a.chave_normalizada === chave,
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
+  const escopo = await resolverEscopoCarga(admin, organizationId, driverId, shipmentId);
+  return Boolean(escopo && escopo.pedidosPermitidos.size > 0);
 }
 
 async function carregarCargaDoMotorista(
@@ -256,31 +403,28 @@ async function carregarCargaDoMotorista(
   driverId: string,
   shipmentId: string,
 ): Promise<LinhaCarga | null> {
-  if (!(await motoristaTemCarga(admin, organizationId, driverId, shipmentId))) return null;
-  const { data } = await admin
-    .from("shipments")
-    .select(
-      "id, numero, status, placa, veiculo_tipo, motorista_nome, rota_versao, rota_versao_confirmada, rota_confirmada_em, started_at, finished_at, created_at, saida_prevista, distancia_m, duracao_s, rota_geojson",
-    )
-    .eq("organization_id", organizationId)
-    .eq("id", shipmentId)
-    .maybeSingle();
-  return (data as unknown as LinhaCarga) ?? null;
+  const escopo = await resolverEscopoCarga(admin, organizationId, driverId, shipmentId);
+  if (!escopo || escopo.pedidosPermitidos.size === 0) return null;
+  return escopo.carga;
+}
+
+function veiculoDoMotorista(
+  veiculos: VeiculoEscopo[] | undefined,
+  driverId: string,
+): VeiculoEscopo | undefined {
+  return (veiculos ?? []).find((v) => v.motorista_id === driverId);
 }
 
 function resumoDe(
   carga: LinhaCarga,
-  pedidos: LinhaPedido[],
+  pedidosPermitidos: Array<Pick<PedidoEscopo, "shipment_id" | "status" | "destination_id">>,
   snapshots: LinhaSnapshot[],
   ctx: ContextoMotorista,
 ): ManifestResumo {
   const snapshot = snapshots.find((s) => s.shipment_id === carga.id);
   const veiculo = veiculoDoMotorista(snapshot?.veiculos, ctx.driverId);
-  const meusPedidos = pedidos.filter((p) => p.shipment_id === carga.id);
-  const ordens = meusPedidos.length > 0 ? meusPedidos : pedidos.filter(() => false);
-  const stops = new Set(
-    ordens.map((p) => p.destination_id ?? `sem-destino:${p.shipment_id}`),
-  );
+  const ordens = pedidosPermitidos.filter((p) => p.shipment_id === carga.id);
+  const stops = new Set(ordens.map((p) => p.destination_id ?? "sem-destino"));
   const total = ordens.length;
   const entregues = ordens.filter((p) => p.status === "entregue").length;
   const pendentes = ordens.filter((p) =>
@@ -330,9 +474,7 @@ export async function listarManifestos(
 
   const { data: cargasRaw } = await admin
     .from("shipments")
-    .select(
-      "id, numero, status, placa, veiculo_tipo, motorista_nome, rota_versao, rota_versao_confirmada, rota_confirmada_em, started_at, finished_at, created_at, saida_prevista, distancia_m, duracao_s, rota_geojson",
-    )
+    .select(COLUNAS_CARGA)
     .eq("organization_id", ctx.organizationId)
     .in("id", ids)
     .in("status", STATUS_CARGAS_DO_MOTORISTA)
@@ -347,7 +489,7 @@ export async function listarManifestos(
   const [pedidosRes, snapshotsRes] = await Promise.all([
     admin
       .from("shipment_orders")
-      .select("shipment_id, status, destination_id, motorista_id")
+      .select("id, shipment_id, status, destination_id, motorista_id")
       .eq("organization_id", ctx.organizationId)
       .in("shipment_id", idsVisiveis),
     admin
@@ -358,10 +500,25 @@ export async function listarManifestos(
       .eq("ativa", true)
       .order("criado_em", { ascending: false }),
   ]);
-  const pedidos = ((pedidosRes.data ?? []) as unknown as LinhaPedido[]);
-  const snapshots = ((snapshotsRes.data ?? []) as unknown as LinhaSnapshot[]);
+  const pedidos = (pedidosRes.data ?? []) as unknown as Array<
+    Pick<PedidoEscopo, "id" | "shipment_id" | "status" | "destination_id" | "motorista_id">
+  >;
+  const snapshots = (snapshotsRes.data ?? []) as unknown as LinhaSnapshot[];
 
-  const todos = cargas.map((c) => resumoDe(c, pedidos, snapshots, ctx));
+  const permitidosPorCarga = new Map<string, Set<string>>();
+  for (const carga of cargas) {
+    const escopo = await resolverEscopoCarga(admin, ctx.organizationId, ctx.driverId, carga.id);
+    permitidosPorCarga.set(carga.id, escopo?.pedidosPermitidos ?? new Set());
+  }
+  const todos = cargas.map((carga) => {
+    const permitidos = permitidosPorCarga.get(carga.id) ?? new Set<string>();
+    return resumoDe(
+      carga,
+      pedidos.filter((p) => p.shipment_id === carga.id && permitidos.has(p.id)),
+      snapshots,
+      ctx,
+    );
+  });
   const total = todos.length;
   const inicio = (opts.pagina - 1) * opts.limite;
   const itens = todos.slice(inicio, inicio + opts.limite);
@@ -373,8 +530,10 @@ export async function carregarManifestoDetalhe(
   ctx: ContextoMotorista,
   shipmentId: string,
 ): Promise<ManifestDetalhe | null> {
-  const carga = await carregarCargaDoMotorista(admin, ctx.organizationId, ctx.driverId, shipmentId);
-  if (!carga) return null;
+  const escopo = await resolverEscopoCarga(admin, ctx.organizationId, ctx.driverId, shipmentId);
+  if (!escopo || escopo.pedidosPermitidos.size === 0) return null;
+  const carga = escopo.carga;
+  const permitidos = escopo.pedidosPermitidos;
 
   const dados = await carregarCargaComParadas(
     admin as unknown as Parameters<typeof carregarCargaComParadas>[0],
@@ -383,8 +542,67 @@ export async function carregarManifestoDetalhe(
   );
   if (!dados) return null;
 
+  // Itens dos pedidos permitidos (nunca os do outro motorista na mesma parada).
+  const orderIdsPermitidos = [
+    ...new Set(
+      escopo.pedidos
+        .filter((p) => permitidos.has(p.id))
+        .map((p) => p.order_id),
+    ),
+  ];
+  const itensPorPedido = new Map<
+    string,
+    Array<{ produto_codigo: string | null; produto_nome: string | null; quantidade: number }>
+  >();
+  if (orderIdsPermitidos.length > 0) {
+    const { data: itens } = await admin
+      .from("commercial_order_items")
+      .select("order_id, produto_codigo, produto_nome, quantidade")
+      .eq("organization_id", ctx.organizationId)
+      .in("order_id", orderIdsPermitidos)
+      .order("posicao", { ascending: true });
+    for (const it of (itens ?? []) as unknown as Array<{
+      order_id: string;
+      produto_codigo: string | null;
+      produto_nome: string | null;
+      quantidade: number;
+    }>) {
+      const lista = itensPorPedido.get(it.order_id) ?? [];
+      lista.push({
+        produto_codigo: it.produto_codigo,
+        produto_nome: it.produto_nome,
+        quantidade: Number(it.quantidade ?? 0),
+      });
+      itensPorPedido.set(it.order_id, lista);
+    }
+  }
+
+  const paradasFiltradas = dados.paradas
+    .map((parada) => {
+      const pedidosDaParada = parada.pedidos.filter((p) => permitidos.has(p.shipment_order_id));
+      if (pedidosDaParada.length === 0) return null;
+      const itensAgrupados = new Map<string, { codigo: string; nome: string; quantidade: number }>();
+      for (const pedido of pedidosDaParada) {
+        for (const item of itensPorPedido.get(pedido.order_id) ?? []) {
+          const codigo = item.produto_codigo ?? "";
+          const nome = item.produto_nome ?? "";
+          const chave = `${codigo}::${nome}`;
+          const atual = itensAgrupados.get(chave);
+          if (atual) atual.quantidade += item.quantidade;
+          else itensAgrupados.set(chave, { codigo, nome, quantidade: item.quantidade });
+        }
+      }
+      return {
+        ...parada,
+        pedidos: pedidosDaParada,
+        itens: [...itensAgrupados.values()],
+        total_cents: pedidosDaParada.reduce((soma, p) => soma + Number(p.total_cents ?? 0), 0),
+      };
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+
   const idsDestinos = [
-    ...new Set(dados.paradas.map((p) => p.destination_id).filter((v): v is string => Boolean(v))),
+    ...new Set(paradasFiltradas.map((p) => p.destination_id).filter((v): v is string => Boolean(v))),
   ];
   const destinosPorId = new Map<
     string,
@@ -408,7 +626,7 @@ export async function carregarManifestoDetalhe(
     }
   }
 
-  const stops: StopManifesto[] = dados.paradas.map((parada, indice) => {
+  const stops: StopManifesto[] = paradasFiltradas.map((parada, indice) => {
     const stopId =
       parada.destination_id ??
       `legacy_${createHash("sha256").update(parada.chave).digest("hex").slice(0, 16)}`;
@@ -457,14 +675,14 @@ export async function carregarManifestoDetalhe(
     };
   });
 
-  const pedidos: LinhaPedido[] = dados.paradas.flatMap((p) =>
-    p.pedidos.map((ped) => ({
-      shipment_id: shipmentId,
-      status: ped.status,
-      destination_id: p.destination_id ?? null,
-      motorista_id: null,
-    })),
-  );
+  const pedidosPermitidos: Array<Pick<PedidoEscopo, "shipment_id" | "status" | "destination_id">> =
+    paradasFiltradas.flatMap((p) =>
+      p.pedidos.map((ped) => ({
+        shipment_id: shipmentId,
+        status: ped.status,
+        destination_id: p.destination_id ?? null,
+      })),
+    );
   const { data: snapshots } = await admin
     .from("shipment_route_versions")
     .select("shipment_id, veiculos, distancia_m, duracao_s, criado_em")
@@ -475,7 +693,7 @@ export async function carregarManifestoDetalhe(
 
   const resumo = resumoDe(
     carga,
-    pedidos,
+    pedidosPermitidos,
     (snapshots ?? []) as unknown as LinhaSnapshot[],
     ctx,
   );
@@ -506,9 +724,10 @@ export async function carregarRotaDoManifesto(
     .order("criado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const veiculos = ((snapshot as unknown as { veiculos?: LinhaSnapshot["veiculos"] } | null)?.veiculos ?? []);
+  const veiculos = ((snapshot as unknown as { veiculos?: VeiculoEscopo[] } | null)?.veiculos ?? []);
   const veiculo = veiculoDoMotorista(veiculos, ctx.driverId);
-  const geometriaSnapshot = Array.isArray(veiculo?.geometria) && veiculo.geometria.length > 0 ? veiculo.geometria : null;
+  const geometriaSnapshot =
+    Array.isArray(veiculo?.geometria) && veiculo.geometria.length > 0 ? veiculo.geometria : null;
   const geometriaCarga =
     Array.isArray(carga.rota_geojson?.geometria) && carga.rota_geojson.geometria.length > 0
       ? carga.rota_geojson.geometria
@@ -518,8 +737,16 @@ export async function carregarRotaDoManifesto(
   return {
     polyline,
     legs: [],
-    distance_m: veiculo?.distancia_m ?? (snapshot as unknown as { distancia_m?: number | null } | null)?.distancia_m ?? carga.distancia_m ?? null,
-    duration_s: veiculo?.duracao_s ?? (snapshot as unknown as { duracao_s?: number | null } | null)?.duracao_s ?? carga.duracao_s ?? null,
+    distance_m:
+      veiculo?.distancia_m ??
+      (snapshot as unknown as { distancia_m?: number | null } | null)?.distancia_m ??
+      carga.distancia_m ??
+      null,
+    duration_s:
+      veiculo?.duracao_s ??
+      (snapshot as unknown as { duracao_s?: number | null } | null)?.duracao_s ??
+      carga.duracao_s ??
+      null,
     provider: geometriaSnapshot ? "snapshot" : carga.rota_geojson?.provedor ?? null,
     warnings: polyline ? [] : ["sem_rota_salva"],
   };

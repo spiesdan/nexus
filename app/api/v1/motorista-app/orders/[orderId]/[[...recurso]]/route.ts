@@ -22,9 +22,13 @@ import {
   ocorridoEmValido,
   type StatusAtividade,
 } from "@/lib/motorista-app/entregas";
-import { motoristaTemCarga } from "@/lib/motorista-app/expedicao";
+import { resolverEscopoCarga } from "@/lib/motorista-app/expedicao";
 import { failApp, lerJsonLimitado, okApp } from "@/lib/motorista-app/http";
-import { requireMotoristaApp, type ContextoMotorista } from "@/lib/motorista-app/guard";
+import {
+  limitarRotaMotorista,
+  requireMotoristaApp,
+  type ContextoMotorista,
+} from "@/lib/motorista-app/guard";
 import {
   finalizarRespostaIdempotente,
   iniciarIdempotenciaMotorista,
@@ -84,9 +88,8 @@ async function carregarLinhaAtribuida(
     sequencia: number;
     destination_id: string | null;
   };
-  if (!(await motoristaTemCarga(admin, ctx.organizationId, ctx.driverId, linha.shipment_id))) {
-    return null;
-  }
+  const escopo = await resolverEscopoCarga(admin, ctx.organizationId, ctx.driverId, linha.shipment_id);
+  if (!escopo || !escopo.pedidosPermitidos.has(linha.id)) return null;
   return linha;
 }
 
@@ -168,6 +171,17 @@ export async function POST(
   const acao = recurso?.length === 1 ? recurso[0] : null;
   if (acao !== "update-activity" && acao !== "fail" && acao !== "capture-photo") {
     return failApp("n2_nao_habilitado", "Disponível em fase posterior.", 501, { requestId });
+  }
+
+  const limiteRota =
+    acao === "capture-photo"
+      ? await limitarRotaMotorista(auth.ctx, "orders/capture-photo", 30, 3600)
+      : await limitarRotaMotorista(auth.ctx, `orders/${acao}`, 120, 60);
+  if (limiteRota !== null) {
+    return failApp("rate_limited", "Muitas requisições. Tente de novo em instantes.", 429, {
+      requestId,
+      headers: { "Retry-After": String(limiteRota) },
+    });
   }
 
   const maxBytes = acao === "capture-photo" ? MAX_FOTO_BODY_BYTES : 300 * 1024;

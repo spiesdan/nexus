@@ -15,7 +15,7 @@ import { logger } from "@/lib/logger";
 import { aplicarAtividadeDoPedido, ocorridoEmValido } from "@/lib/motorista-app/entregas";
 import { motoristaTemCarga, resolverStopDoMotorista } from "@/lib/motorista-app/expedicao";
 import { failApp, lerJsonLimitado, okApp } from "@/lib/motorista-app/http";
-import { requireMotoristaApp } from "@/lib/motorista-app/guard";
+import { limitarRotaMotorista, requireMotoristaApp } from "@/lib/motorista-app/guard";
 import {
   finalizarRespostaIdempotente,
   iniciarIdempotenciaMotorista,
@@ -38,6 +38,14 @@ export async function PATCH(
   const requestId = randomUUID();
   const auth = await requireMotoristaApp(req, { requestId, rota: "manifest-stops/arrived" });
   if (!auth.ok) return auth.response;
+
+  const limiteRota = await limitarRotaMotorista(auth.ctx, "manifest-stops/arrived", 120, 60);
+  if (limiteRota !== null) {
+    return failApp("rate_limited", "Muitas requisições. Tente de novo em instantes.", 429, {
+      requestId,
+      headers: { "Retry-After": String(limiteRota) },
+    });
+  }
 
   const lido = await lerJsonLimitado(req, 300 * 1024);
   if (!lido.ok) return failApp(lido.code, lido.message, lido.status, { requestId });

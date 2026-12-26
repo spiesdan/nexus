@@ -16,7 +16,7 @@ import {
   motoristaTemCarga,
 } from "@/lib/motorista-app/expedicao";
 import { failApp, lerJsonLimitado, okApp } from "@/lib/motorista-app/http";
-import { requireMotoristaApp } from "@/lib/motorista-app/guard";
+import { limitarRotaMotorista, requireMotoristaApp } from "@/lib/motorista-app/guard";
 import {
   finalizarRespostaIdempotente,
   iniciarIdempotenciaMotorista,
@@ -68,6 +68,14 @@ export async function POST(
     return failApp("n2_nao_habilitado", "Disponível em fase posterior.", 501, { requestId });
   }
 
+  const limiteRota = await limitarRotaMotorista(auth.ctx, "manifests/route/confirm", 120, 60);
+  if (limiteRota !== null) {
+    return failApp("rate_limited", "Muitas requisições. Tente de novo em instantes.", 429, {
+      requestId,
+      headers: { "Retry-After": String(limiteRota) },
+    });
+  }
+
   const lido = await lerJsonLimitado(req, 300 * 1024);
   if (!lido.ok) return failApp(lido.code, lido.message, lido.status, { requestId });
   const parsed = confirmarSchema.safeParse(lido.data);
@@ -77,7 +85,7 @@ export async function POST(
 
   const admin = createAdminClient();
   const inicio = await iniciarIdempotenciaMotorista(req, admin, auth.ctx, {
-    endpoint: "POST manifests/:id/route/confirm",
+    endpoint: `POST manifests/${id}/route/confirm`,
     body: parsed.data,
     requestId,
   });

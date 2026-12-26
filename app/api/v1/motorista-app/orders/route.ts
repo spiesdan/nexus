@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
-import { idsDeCargasDoMotorista } from "@/lib/motorista-app/expedicao";
+import { idsDeCargasDoMotorista, resolverEscopoCarga } from "@/lib/motorista-app/expedicao";
 import { failApp, okApp } from "@/lib/motorista-app/http";
 import { requireMotoristaApp } from "@/lib/motorista-app/guard";
 import { projetarPedidos, type LinhaShipmentOrder } from "@/lib/motorista-app/pedidos";
@@ -44,11 +44,25 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
+  // Só os shipment_orders permitidos ao motorista dentro de cada carga; numa
+  // carga multi-motorista, o pedido do outro driver não aparece nem conta.
+  const idsPermitidos = new Set<string>();
+  for (const shipmentId of shipmentIds) {
+    const escopo = await resolverEscopoCarga(admin, auth.ctx.organizationId, auth.ctx.driverId, shipmentId);
+    if (escopo) for (const id of escopo.pedidosPermitidos) idsPermitidos.add(id);
+  }
+  if (idsPermitidos.size === 0) {
+    return okApp([], {
+      requestId,
+      meta: { total: 0, pagina, limite, tem_mais: false },
+    });
+  }
+
   const { data, error } = await admin
     .from("shipment_orders")
     .select("id, shipment_id, order_id, status, sequencia, destination_id, created_at")
     .eq("organization_id", auth.ctx.organizationId)
-    .in("shipment_id", shipmentIds)
+    .in("id", [...idsPermitidos])
     .order("created_at", { ascending: false });
   if (error) {
     return failApp("internal_error", "Erro ao listar pedidos.", 500, { requestId });
