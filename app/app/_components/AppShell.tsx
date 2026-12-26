@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { toggleSidebar } from "@/app/actions/shell/toggleSidebar";
+import { setSidebarCollapsed } from "@/app/actions/shell/setSidebarCollapsed";
 import { DockPresenceProvider } from "@/components/shell/DockPresence";
 import { MobileDock, dockPresente } from "@/components/shell/MobileDock";
 import { TopBar } from "@/components/shell/TopBar";
@@ -45,8 +45,11 @@ export function AppShell({ sidebarCollapsed, motorista = false, children }: AppS
   const [collapsed, setCollapsed] = useState(sidebarCollapsed);
   useEffect(() => setCollapsed(sidebarCollapsed), [sidebarCollapsed]);
   const mudarSidebarAberta = useCallback((aberta: boolean) => {
-    setCollapsed(!aberta);
-    void toggleSidebar(!aberta);
+    // `aberta` é o estado NOVO vindo do SidebarProvider; o cookie guarda o
+    // estado final (1 = recolhido, 0 = expandido), no mesmo sentido do SSR.
+    const recolhido = !aberta;
+    setCollapsed(recolhido);
+    void setSidebarCollapsed(recolhido);
   }, []);
 
   if (motorista) {

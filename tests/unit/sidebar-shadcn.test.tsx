@@ -15,7 +15,7 @@ import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
 
 const nav = vi.hoisted(() => ({ pathname: "/app/inbox" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
-vi.mock("@/app/actions/shell/toggleSidebar", () => ({ toggleSidebar: vi.fn() }));
+vi.mock("@/app/actions/shell/setSidebarCollapsed", () => ({ setSidebarCollapsed: vi.fn() }));
 vi.mock("@/components/connections/ConnectionHealthDot", () => ({ ConnectionHealthDot: () => null }));
 vi.mock("@/components/shell/VersionFooter", () => ({
   VersionFooter: ({ collapsed }: { collapsed: boolean }) => (

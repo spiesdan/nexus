@@ -87,7 +87,7 @@ function SidebarInner() {
     <SidebarPrimitive
       mobileTitle={t("Navegação principal")}
       desktopClassName="sticky top-0 h-dvh shrink-0"
-      aria-label={t("Navegação principal")}
+      aria-label={t("Menu lateral")}
     >
       <SidebarHeader
         className={cn(

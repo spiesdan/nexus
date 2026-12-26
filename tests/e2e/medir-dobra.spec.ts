@@ -188,6 +188,32 @@ test.describe("menu lateral shadcn na casca real", () => {
         }
         expect(focoNoMenu, "Tab alcançou um item do menu com outline 2px").toBe(true);
 
+        // Foco visível em um item INATIVO do menu expandido (o ativo já foi capturado acima).
+        let focoInativo = false;
+        for (let i = 0; i < 60; i += 1) {
+            await page.keyboard.press("Tab");
+            const info = await page.evaluate(() => {
+                const el = document.activeElement as HTMLElement | null;
+                if (!el || !el.closest('nav[aria-label="Navegação principal"]')) return null;
+                if (el.hasAttribute("aria-current")) return null;
+                const s = getComputedStyle(el);
+                return {
+                    text: el.textContent?.trim(),
+                    outline: `${s.outlineStyle} ${s.outlineWidth}`,
+                    offset: s.outlineOffset,
+                };
+            });
+            if (info && /Pedidos|Clientes|Meu Dia/.test(info.text ?? "")) {
+                out.estados.focoInativo = info;
+                expect(info.outline).toContain("solid 2px");
+                expect(info.offset).toBe("2px");
+                await capture("sidebar-1440-foco-inativo-claro");
+                focoInativo = true;
+                break;
+            }
+        }
+        expect(focoInativo, "Tab alcançou um item inativo do menu com outline 2px").toBe(true);
+
         // ── 1280×900 ─────────────────────────────────────────────────────────
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.waitForTimeout(100);
@@ -216,6 +242,7 @@ test.describe("menu lateral shadcn na casca real", () => {
         const expedicao = sidebar(page).getByRole("link", { name: "Expedição", exact: true });
         await expedicao.focus();
         await expect(page.getByRole("tooltip").filter({ hasText: "Expedição" })).toBeVisible();
+        await capture("sidebar-1440-rail-tooltip");
         await page.keyboard.press("Escape");
         await axe("rail-claro");
         await capture("sidebar-1440-rail-foco");
@@ -265,13 +292,15 @@ test.describe("menu lateral shadcn na casca real", () => {
         out.estados["390-dark"] = await medirMobile("390-dark");
         await capture("sidebar-390-gaveta-escuro");
         await axe("390-gaveta-escuro");
-        await setTheme("light");
 
         await dialogo.getByRole("button", { name: "Fechar menu" }).click();
         await expect(dialogo).toHaveCount(0);
         await expect(gatilho).toBeFocused();
+        // Fecha e captura ainda no tema escuro (a versão anterior trocava para
+        // claro antes do print e gerava um PNG claro com nome "escuro").
         await capture("sidebar-390-fechado-escuro");
-        await axe("390-fechado");
+        await axe("390-fechado-escuro");
+        await setTheme("light");
 
         await setTheme("dark");
         await gatilho.click();
@@ -320,6 +349,43 @@ test.describe("menu lateral shadcn na casca real", () => {
         await page.waitForTimeout(150);
         await expect(sidebar(page)).toHaveCount(0);
         await expect(gatilho).toBeVisible();
+
+        // ── Persistência do recolhimento (cookie) nos dois sentidos ──────────
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await context.addCookies([{ name: "sidebar_collapsed", value: "0", domain: "localhost", path: "/" }]);
+        await page.goto("/app");
+        await expect(sidebar(page)).toBeVisible();
+        const cookieValor = async () =>
+            (await context.cookies()).find((c) => c.name === "sidebar_collapsed")?.value ?? null;
+
+        await triggerDesktop(page, "Recolher menu").click();
+        await expect(triggerDesktop(page, "Expandir menu")).toBeVisible();
+        await expect.poll(cookieValor).toBe("1");
+        await page.reload();
+        await expect(triggerDesktop(page, "Expandir menu")).toBeVisible();
+        await page.waitForTimeout(250);
+        expect((await medirDesktop("1440-rail-reload"))!.asideWidth).toBe(56);
+
+        await triggerDesktop(page, "Expandir menu").click();
+        await expect(triggerDesktop(page, "Recolher menu")).toBeVisible();
+        await expect.poll(cookieValor).toBe("0");
+        await page.reload();
+        await expect(triggerDesktop(page, "Recolher menu")).toBeVisible();
+        await page.waitForTimeout(250);
+        expect((await medirDesktop("1440-expandido-reload"))!.asideWidth).toBe(248);
+        out.estados.cookie = { recolher: "1", expandir: "0", reloadRail: 56, reloadExpandido: 248 };
+
+        // Abrir/fechar a gaveta mobile não altera o cookie do desktop.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(150);
+        await gatilho.click();
+        await expect(dialogo).toBeVisible();
+        expect(await cookieValor()).toBe("0");
+        await dialogo.getByRole("button", { name: "Fechar menu" }).click();
+        await expect(dialogo).toHaveCount(0);
+        expect(await cookieValor()).toBe("0");
+        out.estados.cookieMobile = await cookieValor();
+        await page.setViewportSize({ width: 1440, height: 900 });
 
         writeFileSync(path.join(EVIDENCE, "medicoes-sidebar-e2e.json"), JSON.stringify(out, null, 2));
     });
