@@ -1,0 +1,13 @@
+{
+  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.2 publicada pelo QA em 26/12/2026; substitui a v1.1)",
+  "snapshot": "cópia fiel e imutável do catálogo v1.2 para o runner e os testes de CI; atualizar só junto com o QA",
+  "mudancas_v1_2": "rota real do webhook POST /api/v1/expedicao/webhooks/fleetbase/:rota em ADV-WH-01..05,08,09,10,11, mapa e manifesto; ADV-WH-08 reescrito (sem company_uuid aceito; divergente 401; rota inexistente/inativa/sem company 404 uniforme). fixtures-g2.json e validar_suite_g2.mjs inalterados.",
+  "arquivos": {
+    "casos-g2.json": "77b37de9a413fae1497daf54b6a7daafb5a9d3e288d76958895afc13d66b6966",
+    "fixtures-g2.json": "84335fd299b7cc2cab5ffc233c81e4d1b26fb314539dff092ce8a47b8e7f4f37",
+    "mapa-rotas-g2.json": "04ab0e6f7d2cf25241013202ff7c7339050143d1e7ecdef7fd6fc39a1b50f0dd",
+    "rotas-planejadas-g2.json": "fb73de4e1208b7e18bef375b1ab01f97235c2aaeb9ba5c15f72d63d8f6a4259e",
+    "validar_suite_g2.mjs": "21507befc9134f5c647b2be421b0a9a316f06c916118a1f803a185b8fa976c77",
+    "ERRATA-v1.2.md": "c0b2a3148c22c956bb17bbbd01c17c3429a1499a3d2d2a7721521b211fdf7a81"
+  }
+}

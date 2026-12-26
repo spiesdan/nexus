@@ -1,0 +1,259 @@
+{
+  "versao": "1.2",
+  "nota": "Mapa planejado rota→caso (contrato CI v1.2). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.2 corrige a chave do webhook para POST /api/v1/expedicao/webhooks/fleetbase/:rota (rota real de #1379).",
+  "rotas": {
+    "POST /api/internal/expedicao/sso/exchange": [
+      "ADV-AUTH-05",
+      "ADV-AUTH-06",
+      "ADV-AUTH-04",
+      "ADV-AUTH-13"
+    ],
+    "GET /api/v1/expedicao/orders": [
+      "ADV-API-05",
+      "ADV-API-06",
+      "ADV-API-20"
+    ],
+    "GET /api/v1/expedicao/orders/:id": [
+      "ADV-API-01",
+      "ADV-API-16",
+      "ADV-API-17"
+    ],
+    "PUT /api/v1/expedicao/orders/:id": [
+      "ADV-API-02"
+    ],
+    "PATCH /api/v1/expedicao/orders/:id": [
+      "ADV-API-03",
+      "ADV-API-19"
+    ],
+    "DELETE /api/v1/expedicao/orders/:id": [
+      "ADV-API-04"
+    ],
+    "GET /api/v1/expedicao/orders/:id/tracker": [
+      "ADV-CUS-01",
+      "ADV-CUS-02"
+    ],
+    "GET /api/v1/expedicao/driver/orders": [
+      "ADV-DRV-01",
+      "ADV-DRV-04",
+      "ADV-DRV-03"
+    ],
+    "POST /api/v1/expedicao/driver/switch-organization": [
+      "ADV-DRV-02"
+    ],
+    "POST /api/v1/expedicao/orders/:id/publish": [
+      "ADV-GATE-01",
+      "ADV-GATE-08",
+      "ADV-GATE-09",
+      "ADV-GATE-10",
+      "ADV-GATE-03",
+      "ADV-GATE-04",
+      "ADV-GATE-06",
+      "ADV-GATE-07"
+    ],
+    "POST /api/v1/expedicao/orders/:id/dispatch": [
+      "ADV-GATE-02",
+      "ADV-GATE-05",
+      "ADV-GATE-09"
+    ],
+    "POST /api/v1/expedicao/reports/export": [
+      "ADV-REP-01",
+      "ADV-REP-04",
+      "ADV-REP-05",
+      "ADV-REP-07",
+      "ADV-REP-06"
+    ],
+    "GET /api/v1/expedicao/reports/:id": [
+      "ADV-REP-02"
+    ],
+    "GET /api/v1/expedicao/exports/:id/download": [
+      "ADV-REP-03"
+    ],
+    "POST /api/v1/expedicao/files": [
+      "ADV-FILE-05",
+      "ADV-FILE-06",
+      "ADV-FILE-11",
+      "ADV-FILE-08"
+    ],
+    "GET /api/v1/expedicao/files/:id": [
+      "ADV-FILE-01",
+      "ADV-FILE-07",
+      "ADV-FILE-09"
+    ],
+    "PATCH /api/v1/expedicao/files/:id": [
+      "ADV-FILE-02"
+    ],
+    "DELETE /api/v1/expedicao/files/:id": [
+      "ADV-FILE-03"
+    ],
+    "POST /api/v1/expedicao/webhooks/fleetbase/:rota": [
+      "ADV-WH-01",
+      "ADV-WH-02",
+      "ADV-WH-03",
+      "ADV-WH-04",
+      "ADV-WH-05",
+      "ADV-WH-08",
+      "ADV-WH-09",
+      "ADV-WH-10",
+      "ADV-WH-11"
+    ],
+    "POST /api/v1/expedicao/notifications": [
+      "ADV-NOT-01",
+      "ADV-NOT-03",
+      "ADV-NOT-06"
+    ],
+    "GET /api/v1/expedicao/notifications/:id": [
+      "ADV-NOT-02",
+      "ADV-NOT-05",
+      "ADV-NOT-04"
+    ],
+    "GET /api/v1/expedicao/socket/auth": [
+      "ADV-SOCK-01",
+      "ADV-SOCK-03",
+      "ADV-SOCK-07"
+    ],
+    "GET /public/tracking/:numero": [
+      "ADV-PUB-01",
+      "ADV-PUB-02",
+      "ADV-PUB-06",
+      "ADV-PUB-08"
+    ],
+    "POST /public/tracking/:numero/verify": [
+      "ADV-PUB-05",
+      "ADV-PUB-08"
+    ],
+    "GET /public/inspection/:token": [
+      "ADV-PUB-03",
+      "ADV-PUB-07"
+    ],
+    "POST /public/inspection/:token/resposta": [
+      "ADV-PUB-04"
+    ],
+    "GET /v1/orders/:id": [
+      "ADV-API-01",
+      "ADV-API-17",
+      "ADV-API-07"
+    ],
+    "PUT /v1/orders/:id": [
+      "ADV-API-02"
+    ],
+    "PATCH /v1/orders/:id": [
+      "ADV-API-03"
+    ],
+    "DELETE /v1/orders/:id": [
+      "ADV-API-04"
+    ],
+    "POST /v1/orders/bulk": [
+      "ADV-API-09"
+    ],
+    "POST /v1/orders/import": [
+      "ADV-API-10"
+    ],
+    "POST /v1/orders/export": [
+      "ADV-API-11"
+    ],
+    "POST /v1/orders/:id/for-assign": [
+      "ADV-API-13"
+    ],
+    "POST /v1/orders/:id/clone": [
+      "ADV-API-14"
+    ],
+    "GET /int/v1/orders/:id": [
+      "ADV-API-15"
+    ],
+    "GET /v1/organizations": [
+      "ADV-AUTH-09"
+    ],
+    "POST /v1/oauth/token": [
+      "ADV-AUTH-01",
+      "ADV-AUTH-02"
+    ],
+    "POST /v1/webhook-endpoints": [
+      "ADV-WH-07",
+      "ADV-WH-06"
+    ],
+    "GET /v1/webhook-endpoints": [
+      "ADV-WH-07"
+    ],
+    "GET /v1/files/:id": [
+      "ADV-FILE-01",
+      "ADV-FILE-04",
+      "ADV-FILE-10"
+    ],
+    "POST /v1/files": [
+      "ADV-FILE-05",
+      "ADV-FILE-06"
+    ],
+    "GET /v1/reports/:id": [
+      "ADV-REP-02"
+    ],
+    "POST /v1/reports/export": [
+      "ADV-REP-01",
+      "ADV-REP-04"
+    ],
+    "WS /socket": [
+      "ADV-SOCK-01",
+      "ADV-SOCK-02",
+      "ADV-SOCK-03",
+      "ADV-SOCK-04",
+      "ADV-SOCK-05",
+      "ADV-SOCK-06",
+      "ADV-SOCK-07"
+    ],
+    "JOB queue:default": [
+      "ADV-JOB-01",
+      "ADV-JOB-02",
+      "ADV-JOB-03",
+      "ADV-JOB-04",
+      "ADV-JOB-05",
+      "ADV-JOB-07"
+    ],
+    "GET /api/v1/expedicao/admin/audit": [
+      "ADV-ADM-01",
+      "ADV-ADM-02",
+      "ADV-ADM-03",
+      "ADV-ADM-04"
+    ],
+    "POST /api/v1/expedicao/admin/login": [
+      "ADV-ADM-01",
+      "ADV-ADM-02",
+      "ADV-ADM-03",
+      "ADV-ADM-04"
+    ],
+    "POST /api/v1/expedicao/admin/impersonate": [
+      "ADV-ADM-01",
+      "ADV-ADM-02",
+      "ADV-ADM-03",
+      "ADV-ADM-04"
+    ],
+    "GET /api-or-platform/health": [
+      "ADV-AUTH-08"
+    ],
+    "POST /api-or-platform/tokens": [
+      "ADV-AUTH-08"
+    ],
+    "SCHEDULE scheduler:retencao-expurgo": [
+      "ADV-JOB-06",
+      "ADV-JOB-07"
+    ],
+    "POST /api/v1/expedicao/orders": [
+      "ADV-API-18",
+      "ADV-API-19"
+    ],
+    "GET /v1/orders": [
+      "ADV-API-20"
+    ],
+    "PATCH /api/v1/expedicao/members/:id": [
+      "ADV-AUTH-14",
+      "ADV-AUTH-07"
+    ],
+    "POST /api/v1/expedicao/driver/logout": [
+      "ADV-DRV-05"
+    ],
+    "GET /sobre-e-licencas": [
+      "ADV-LIC-01",
+      "ADV-LIC-03",
+      "ADV-LIC-05",
+      "ADV-LIC-P01"
+    ]
+  }
+}

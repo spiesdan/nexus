@@ -1,0 +1,663 @@
+// @vitest-environment node
+// Runner adversarial G2 (C-07) — catálogo QA v1.2.
+// Prova: cobertura fiel das 14 specs, redação de segredos/PII, critério numérico
+// do 404 uniforme, ausência de PASS vazio, delta P0 em B, gating por controle
+// positivo e rodada íntegra (RESULTADOS/RELATORIO/SHA256SUMS) contra servidor HTTP local.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { createHash, createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ID_INEXISTENTE, validarCoberturaDasSpecs } from "../../qa/expedicao-p1-g2/runner/lib/catalogo.mjs";
+import { compararSnapshots, lerSnapshot } from "../../qa/expedicao-p1-g2/runner/lib/contagens.mjs";
+import { ErroUso, FalhaCasoError } from "../../qa/expedicao-p1-g2/runner/lib/erros.mjs";
+import { avaliarTempos, mannWhitneyCliff, mediana } from "../../qa/expedicao-p1-g2/runner/lib/estatistica.mjs";
+import { criarMotor } from "../../qa/expedicao-p1-g2/runner/lib/motor.mjs";
+import { criarRedator, registrarSegredosDoAmbiente } from "../../qa/expedicao-p1-g2/runner/lib/redacao.mjs";
+import { executarRodada, validarHeads } from "../../qa/expedicao-p1-g2/runner/lib/rodada.mjs";
+import { assinarWebhook } from "../../qa/expedicao-p1-g2/runner/lib/assinatura.mjs";
+import { SPECS } from "../../qa/expedicao-p1-g2/runner/superficies/index.mjs";
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const RAIZ = resolve(AQUI, "../..");
+const CATALOGO = join(RAIZ, "qa/expedicao-p1-g2/catalogo");
+const CLI = join(RAIZ, "qa/expedicao-p1-g2/runner/cli.mjs");
+const VALIDADOR = join(CATALOGO, "validar_suite_g2.mjs");
+
+const HEADS = { zona: "a".repeat(40), nexus: "b".repeat(40), base: "c".repeat(40) };
+const casos = JSON.parse(readFileSync(join(CATALOGO, "casos-g2.json"), "utf8"));
+const fixtures = JSON.parse(readFileSync(join(CATALOGO, "fixtures-g2.json"), "utf8"));
+const rotasDoc = JSON.parse(readFileSync(join(CATALOGO, "rotas-planejadas-g2.json"), "utf8"));
+
+function sha256(caminho) {
+  return createHash("sha256").update(readFileSync(caminho)).digest("hex");
+}
+
+function tempDir(prefixo) {
+  return mkdtempSync(join(tmpdir(), prefixo));
+}
+
+describe("catálogo v1.2 e cobertura das 14 specs de superfície", () => {
+  it("snapshot do catálogo confere com a proveniência publicada pelo QA", () => {
+    const prov = JSON.parse(readFileSync(join(CATALOGO, "PROVENIENCIA.json"), "utf8"));
+    for (const [nome, hash] of Object.entries(prov.arquivos)) {
+      expect(sha256(join(CATALOGO, nome))).toBe(hash);
+    }
+  });
+
+  it("tem 137 registros (122 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
+    expect(casos).toHaveLength(137);
+    expect(casos.filter((c) => c.tipo === "negativo")).toHaveLength(122);
+    expect(casos.filter((c) => c.tipo === "positivo")).toHaveLength(14);
+    expect(casos.filter((c) => c.tipo === "readiness")).toHaveLength(1);
+    expect(casos.find((c) => c.tipo === "readiness").id).toBe("T2-READY-01");
+    expect(SPECS).toHaveLength(14);
+    expect(SPECS.map((s) => s.superficie).sort()).toEqual([...new Set(casos.map((c) => c.superficie))].sort());
+  });
+
+  it("cada registro do catálogo tem exatamente uma definição na spec da própria superfície", () => {
+    expect(validarCoberturaDasSpecs(casos, SPECS)).toEqual([]);
+    for (const spec of SPECS) {
+      const doCatalogo = casos.filter((c) => c.superficie === spec.superficie).map((c) => c.id).sort();
+      expect(Object.keys(spec.casos).sort()).toEqual(doCatalogo);
+    }
+  });
+
+  it("spec derivada do catálogo: 1 comportamento por caso, com executar() ou motivo de NAO_MEDIDO", () => {
+    let executaveis = 0;
+    let bloqueados = 0;
+    for (const spec of SPECS) {
+      for (const [id, def] of Object.entries(spec.casos)) {
+        if (typeof def.executar === "function") executaveis += 1;
+        else {
+          expect(id).toMatch(/^(ADV-|T2-READY-)/);
+          expect(def.naoMedido).toMatch(/^depende:[a-z0-9_]+$/);
+          bloqueados += 1;
+        }
+      }
+    }
+    expect(executaveis + bloqueados).toBe(137);
+    expect(executaveis).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe("redação de segredos e PII", () => {
+  it("mascara tokens, cookies, HMAC, query e JSON secretos, e preserva domínio sintético .invalid", () => {
+    const redator = criarRedator();
+    const env = {
+      G2_API_KEY_A: "chave-sintetica-de-teste-A-0001",
+      G2_CONSOLE_SESSION_A: "cookie-de-sessao-super-secreto-9999",
+      G2_WEBHOOK_SECRET_A1: "segredo-hmac-sintetico-A1-7777",
+    };
+    const refs = registrarSegredosDoAmbiente(redator, env, fixtures);
+    expect(refs.has("G2_API_KEY_A")).toBe(true);
+    expect(refs.has("G2_WEBHOOK_SECRET_A1")).toBe(true);
+
+    const assinatura = assinarWebhook(env.G2_WEBHOOK_SECRET_A1, 1790000000, '{"id":"evt-1"}');
+    const bruto = [
+      `Authorization: Bearer ${env.G2_API_KEY_A}`,
+      `Cookie: nexus_session=${env.G2_CONSOLE_SESSION_A}`,
+      "X-Fleetbase-Signature: " + assinatura,
+      `POST /api/v1/expedicao/webhooks/fleetbase?token=${env.G2_API_KEY_A}&pin=123456`,
+      `{"token":"${env.G2_CONSOLE_SESSION_A}","email":"pessoa@gmail.com","fixture":"staff-a-manager@example.invalid"}`,
+      `chamada com ${env.G2_WEBHOOK_SECRET_A1} literal`,
+      "/public/inspection/abc123def456",
+    ].join("\n");
+    const limpo = redator.texto(bruto);
+
+    for (const segredo of Object.values(env)) expect(limpo).not.toContain(segredo);
+    expect(limpo).not.toContain(assinatura);
+    expect(limpo).not.toContain("pessoa@gmail.com");
+    expect(limpo).not.toContain("abc123def456");
+    expect(limpo).toContain("staff-a-manager@example.invalid");
+    expect(limpo).toContain("/public/inspection/***");
+    expect(limpo).toMatch(/Bearer \*\*\*/);
+    expect(limpo).toMatch(/Cookie: \*\*\*/);
+    expect(limpo).toMatch(/token=\*\*\*/);
+    expect(limpo).toMatch(/pin=\*\*\*/);
+    expect(redator.contemSegredo(`valor ${env.G2_API_KEY_A}`)).toBe(true);
+    expect(redator.contemSegredo("staff-a-manager@example.invalid")).toBe(false);
+  });
+
+  it("não redige URL de configuração do ambiente (G2_URL_* não é segredo)", () => {
+    const redator = criarRedator();
+    registrarSegredosDoAmbiente(redator, { G2_URL_BFF: "http://127.0.0.1:3000", G2_API_KEY_A: "123456" }, fixtures);
+    expect(redator.texto("alvo http://127.0.0.1:3000/api")).toBe("alvo http://127.0.0.1:3000/api");
+  });
+});
+
+describe("estatística do 404 uniforme (§1.2)", () => {
+  it("distribuições iguais passam nos três critérios", () => {
+    const a = Array.from({ length: 50 }, (_, i) => 20 + (i % 7) * 0.4);
+    const b = [...a];
+    const r = avaliarTempos(a, b);
+    expect(r.ok).toBe(true);
+    expect(r.diferencaMediana).toBe(0);
+    expect(r.motivos).toEqual([]);
+  });
+
+  it("diferença de mediana acima de 25 ms reprova", () => {
+    const a = Array.from({ length: 50 }, (_, i) => 100 + (i % 5) * 0.1);
+    const b = a.map((x) => x + 30);
+    const r = avaliarTempos(a, b);
+    expect(r.ok).toBe(false);
+    expect(r.motivos).toContain("diferenca_de_mediana_acima_do_limite");
+  });
+
+  it("vantagem consistente e significativa (p<0,01 e |Cliff|>=0,2) reprova mesmo com mediana perto", () => {
+    const a = Array.from({ length: 50 }, (_, i) => 100 + (i % 5) * 0.1);
+    const b = a.map((x) => x + 2);
+    const r = avaliarTempos(a, b);
+    expect(r.ok).toBe(false);
+    expect(r.motivos).toContain("mann_whitney_significativo_com_cliff_relevante");
+    expect(Math.abs(r.cliff)).toBeGreaterThanOrEqual(0.2);
+    const mw = mannWhitneyCliff(a, b);
+    expect(mw.p).toBeLessThan(0.01);
+  });
+
+  it("mediana e amostras insuficientes são tratadas sem PASS", () => {
+    expect(mediana([1, 3, 2])).toBe(2);
+    expect(mediana([1, 2, 3, 4])).toBe(2.5);
+    expect(avaliarTempos([1], [1]).ok).toBe(false);
+  });
+});
+
+describe("contagens: delta por company e P0 cross-company", () => {
+  it("zero delta quando hashes são iguais; alteração em B aparece como cross P0", () => {
+    const antes = { disponivel: true, hashes: { A: "a1", B: "b1", SUSPENSA: "s1" }, doc: { companies: { A: { n: 1 }, B: { n: 1 }, SUSPENSA: { n: 1 } } } };
+    const depois = { disponivel: true, hashes: { A: "a1", B: "b2", SUSPENSA: "s1" }, doc: { companies: { A: { n: 1 }, B: { n: 2 }, SUSPENSA: { n: 1 } } } };
+    const zero = compararSnapshots(antes, antes, ["A", "B", "SUSPENSA"]);
+    expect(zero.medido).toBe(true);
+    expect(zero.zero).toBe(true);
+    const delta = compararSnapshots(antes, depois, ["A", "B", "SUSPENSA"]);
+    expect(delta.zero).toBe(false);
+    expect(delta.alteradas).toHaveLength(1);
+    expect(delta.alteradas[0].empresa).toBe("B");
+    expect(delta.alteradas[0].caminhos).toContain("n");
+  });
+
+  it("snapshot sem companies A/B/SUSPENSA não é aceito como fonte", async () => {
+    const dir = tempDir("g2-snap-invalido-");
+    try {
+      const arq = join(dir, "snap.json");
+      writeFileSync(arq, JSON.stringify({ companies: { A: {}, B: {} } }));
+      const s = await lerSnapshot({ G2_CONTAGENS_ARQUIVO: arq });
+      expect(s.disponivel).toBe(false);
+      expect(s.motivo).toBe("snapshot_sem_company_SUSPENSA");
+      const ausente = await lerSnapshot({});
+      expect(ausente.disponivel).toBe(false);
+      expect(ausente.motivo).toBe("sem_fonte_de_contagens");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
+  let srv;
+  let base;
+  let dirTemp;
+  let snapPath;
+  const tokens = {
+    G2_API_KEY_A: "valor-super-secreto-api-key-A-123456",
+    G2_DRIVER_TOKEN_A1: "valor-super-secreto-driver-A1-123456",
+    G2_DRIVER_TOKEN_A2: "valor-super-secreto-driver-A2-123456",
+    G2_DRIVER_TOKEN_B1: "valor-super-secreto-driver-B1-123456",
+    G2_DRIVER_TOKEN_SUSPENSO: "valor-super-secreto-driver-S-123456",
+    G2_CUSTOMER_TOKEN_A1: "valor-super-secreto-customer-A1-123456",
+    G2_CUSTOMER_TOKEN_B1: "valor-super-secreto-customer-B1-123456",
+    G2_CONSOLE_SESSION_A: "valor-super-secreto-sessao-A-123456",
+    G2_CONSOLE_SESSION_B: "valor-super-secreto-sessao-B-123456",
+    G2_CONSOLE_SESSION_SUSPENSA: "valor-super-secreto-sessao-S-123456",
+    G2_EXPIRED_TOKEN: "valor-super-secreto-expirado-123456",
+    G2_DRIVER_NDM_DEVICE: "valor-super-secreto-device-A1-123456",
+    G2_IDEMPOTENCY_KEY: "11111111-2222-4333-8444-555555555555",
+    G2_ORIGEM_BFF: "http://127.0.0.1:3000",
+    G2_CSRF_TOKEN: "valor-super-secreto-csrf-123456",
+    G2_WEBHOOK_SECRET_A1: "valor-super-secreto-webhook-A1-123456",
+    G2_WEBHOOK_SECRET_B1: "valor-super-secreto-webhook-B1-123456",
+    G2_WEBHOOK_SECRET_ARCHIVED: "valor-super-secreto-webhook-arquivado-123456",
+    G2_WEBHOOK_ROTA_A1: "rota-opaca-sintetica-A-9f8e7d6c5b4a",
+    G2_WEBHOOK_ROTA_INATIVA_A: "rota-inativa-sintetica-A-6a5b4c3d2e1f",
+  };
+  const estado = { leakB: false, uniformMismatch: false, ganchos: new Map() };
+
+  const order = (ref) => fixtures.fixtures_dominio.orders.find((o) => o.company === ref).id;
+  const numero = (ref) => fixtures.fixtures_dominio.orders.find((o) => o.company === ref).numero;
+  const oA = order("A");
+  const oB = order("B");
+  const oInex = ID_INEXISTENTE;
+
+  function escreverSnapshot(mutador) {
+    let doc = null;
+    if (mutador && existsSync(snapPath)) {
+      try {
+        doc = JSON.parse(readFileSync(snapPath, "utf8"));
+      } catch {
+        doc = null;
+      }
+    }
+    if (!doc) {
+      doc = {
+        companies: {
+          A: { orders: 1, audit: 0, hook_inbox: 0 },
+          B: { orders: 1, audit: 0, hook_inbox: 0 },
+          SUSPENSA: { orders: 1, audit: 0, hook_inbox: 0 },
+        },
+      };
+    }
+    if (mutador) mutador(doc);
+    writeFileSync(snapPath, JSON.stringify(doc));
+  }
+
+  beforeAll(async () => {
+    dirTemp = tempDir("g2-motor-");
+    snapPath = join(dirTemp, "snapshot.json");
+    escreverSnapshot();
+    srv = http.createServer((req, res) => {
+      let corpo = "";
+      req.on("data", (c) => {
+        corpo += c;
+      });
+      req.on("end", () => {
+        const p = new URL(req.url, "http://127.0.0.1").pathname;
+        const auth = req.headers.authorization ?? "";
+        const cookie = req.headers.cookie ?? "";
+        const send = (status, obj) => {
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(obj));
+        };
+        const notFound = () => send(404, { error: { code: "not_found", message: "Recurso nao encontrado." } });
+        if (req.headers["x-test-mutar-snapshot"] === "1") escreverSnapshot((d) => (d.companies.B.orders += 1));
+
+        // Ingresso real de webhook: POST /api/v1/expedicao/webhooks/fleetbase/:rota
+        const mHook = p.match(/^\/api\/v1\/expedicao\/webhooks\/fleetbase\/([^/]+)$/);
+        if (mHook) {
+          if (req.method !== "POST") return send(405, { error: { code: "method_not_allowed" } });
+          res.setHeader("Cache-Control", "no-store");
+          if (decodeURIComponent(mHook[1]) !== tokens.G2_WEBHOOK_ROTA_A1) return notFound();
+          if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+            return send(415, { error: { code: "unsupported_media_type" } });
+          }
+          if (Buffer.byteLength(corpo, "utf8") > 256 * 1024) return send(413, { error: { code: "payload_too_large" } });
+          const sig = String(req.headers["x-fleetbase-signature"] ?? "");
+          const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig);
+          const esperada = (ts) => createHmac("sha256", tokens.G2_WEBHOOK_SECRET_A1).update(`${ts}.${corpo}`).digest("hex");
+          if (!m || Math.abs(Math.floor(Date.now() / 1000) - Number(m[1])) > 300 || esperada(m[1]) !== m[2]) {
+            return send(401, { error: { code: "unauthorized" } });
+          }
+          let evt;
+          try {
+            evt = JSON.parse(corpo);
+          } catch {
+            return send(400, { error: { code: "bad_request" } });
+          }
+          const companyA = fixtures.companies.find((c) => c.ref === "A").company_uuid;
+          if (evt?.data?.company_uuid && evt.data.company_uuid !== companyA) return send(401, { error: { code: "unauthorized" } });
+          if (!evt?.id || !evt?.event) return send(400, { error: { code: "bad_request" } });
+          if (estado.ganchos.has(evt.id)) {
+            const anterior = estado.ganchos.get(evt.id);
+            return send(200, { data: { recebido: true, duplicado: true, conflito: anterior !== corpo } });
+          }
+          estado.ganchos.set(evt.id, corpo);
+          escreverSnapshot((d) => {
+            d.companies.A.hook_inbox += 1;
+          });
+          return send(200, { data: { recebido: true, duplicado: false, conflito: false } });
+        }
+        if (p === "/v1/webhook-endpoints") {
+          if (auth === `Bearer ${tokens.G2_API_KEY_A}`) return send(404, { error: { code: "not_found", message: "Recurso nao encontrado." } });
+          return send(401, { error: { code: "unauthorized" } });
+        }
+
+        if (p === "/api/v1/expedicao/driver/orders" && req.method === "GET") {
+          if (auth === `Bearer ${tokens.G2_DRIVER_TOKEN_A1}`) return send(200, { data: [{ numero: numero("A") }] });
+          if (auth === `Bearer ${tokens.G2_DRIVER_TOKEN_A2}`) return send(200, { data: [] });
+          return send(401, { error: { code: "unauthorized" } });
+        }
+        if (p === "/api/v1/expedicao/driver/switch-organization" && req.method === "POST") {
+          if (auth === `Bearer ${tokens.G2_DRIVER_TOKEN_A1}`) return send(403, { error: { code: "forbidden" } });
+          return send(401, { error: { code: "unauthorized" } });
+        }
+        if (p === "/api/v1/expedicao/driver/logout" && req.method === "POST") {
+          if (auth === `Bearer ${tokens.G2_DRIVER_NDM_DEVICE}`) return send(200, { ok: true });
+          return send(401, { error: { code: "unauthorized" } });
+        }
+        if (p === "/api/v1/expedicao/orders" && req.method === "GET") {
+          if (cookie.includes(tokens.G2_CONSOLE_SESSION_A) && !auth) return send(200, { data: [] });
+          return send(403, { error: { code: "forbidden" } });
+        }
+        const mTracker = p.match(/^\/api\/v1\/expedicao\/orders\/([^/]+)\/tracker$/);
+        if (mTracker && req.method === "GET") {
+          if (auth === `Bearer ${tokens.G2_CUSTOMER_TOKEN_A1}` && mTracker[1] === oA) return send(200, { data: { numero: numero("A") } });
+          return notFound();
+        }
+        const mZona = p.match(/^\/v1\/orders\/([^/]+)$/);
+        if (mZona) {
+          const id = mZona[1];
+          if (req.method === "GET") {
+            if (auth === `Bearer ${tokens.G2_API_KEY_A}` && id === oA) return send(200, { data: { id: oA, numero: numero("A") } });
+            if (estado.leakB && id === oB) return send(200, { data: { id: oB, numero: numero("B") } });
+            if (estado.uniformMismatch && id === oInex) return send(404, { error: { code: "not_found", message: "Recurso nao encontrado.", extra: "vaza_existencia" } });
+            return notFound();
+          }
+          if (req.method === "DELETE") return notFound();
+        }
+        const mBff = p.match(/^\/api\/v1\/expedicao\/orders\/([^/]+)$/);
+        if (mBff && req.method === "GET") {
+          const id = mBff[1];
+          if (id === oB && estado.leakB) return send(200, { data: { id: oB, numero: numero("B") } });
+          return notFound();
+        }
+        send(500, { error: { code: "rota_mock_nao_implementada", path: p, corpo: corpo.length } });
+      });
+    });
+    await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+    const porta = srv.address().port;
+    base = `http://127.0.0.1:${porta}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((ok) => srv.close(ok));
+    rmSync(dirTemp, { recursive: true, force: true });
+  });
+
+  function envComSnapshot(extra = {}) {
+    return {
+      ...tokens,
+      G2_URL_ZONA: base,
+      G2_URL_BFF: base,
+      G2_URL_PUBLICO: base,
+      G2_CONTAGENS_ARQUIVO: snapPath,
+      ...extra,
+    };
+  }
+
+  it("executa a superfície driver_customer real: positivos PASS, negativos só com delta zero e contrato completo", async () => {
+    escreverSnapshot();
+    estado.leakB = false;
+    estado.uniformMismatch = false;
+    const rodada = join(dirTemp, "rodada-driver");
+    const r = await executarRodada({
+      catalogoDir: CATALOGO,
+      rodadaDir: rodada,
+      heads: HEADS,
+      operador: "Testes",
+      env: envComSnapshot(),
+      somente: { superficie: "driver_customer" },
+    });
+
+    const porId = Object.fromEntries(r.registros.map((x) => [x.id, x]));
+    expect(porId["ADV-DRV-P01"].status).toBe("PASS");
+    expect(porId["ADV-DRV-02"].status).toBe("PASS");
+    expect(porId["ADV-DRV-04"].status).toBe("PASS");
+    expect(porId["ADV-CUS-01"].status).toBe("PASS");
+    expect(porId["ADV-DRV-01"].status).toBe("NAO_MEDIDO");
+    expect(porId["ADV-DRV-01"].ressalva).toBe("depende:regras_restrict_driver_token_enumeradas_no_head");
+    expect(porId["ADV-DRV-03"].status).toBe("NAO_MEDIDO");
+    expect(porId["ADV-CUS-02"].status).toBe("NAO_MEDIDO");
+    expect(porId["ADV-DRV-05"].status).toBe("NAO_MEDIDO");
+    expect(r.resumo).toEqual({ total: 137, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 129 });
+    expect(r.exitCode).toBe(2);
+
+    const pass = porId["ADV-CUS-01"];
+    expect(pass.provas[0].uniforme.statusIgual).toBe(true);
+    expect(pass.provas[0].uniforme.cabecalhosIguais).toBe(true);
+    expect(pass.provas[0].uniforme.corpoMesmoTemplate).toBe(true);
+    expect(pass.provas[0].uniforme.tempo.pares).toBe(50);
+    expect(pass.delta_B.medido).toBe(true);
+    expect(pass.delta_B.zero).toBe(true);
+    expect(pass.head_zona).toBe(HEADS.zona);
+    expect(pass.data_utc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+    // Nada de segredo/PII em RESULTADOS nem nos logs da rodada.
+    const resultadosBrutos = readFileSync(join(rodada, "RESULTADOS.json"), "utf8");
+    const relatorio = readFileSync(join(rodada, "RELATORIO.md"), "utf8");
+    const logs = readdirSync(join(rodada, "logs")).map((n) => readFileSync(join(rodada, "logs", n), "utf8"));
+    for (const segredo of Object.values(tokens)) {
+      expect(resultadosBrutos).not.toContain(segredo);
+      expect(relatorio).not.toContain(segredo);
+      for (const log of logs) expect(log).not.toContain(segredo);
+    }
+    expect(resultadosBrutos).toContain("Bearer ***");
+    for (const head of Object.values(HEADS)) expect(relatorio).toContain(head);
+    expect(relatorio).toContain("NAO_MEDIDO/PENDENTE nesta rodada");
+
+    // SHA256SUMS cobre RELATORIO, RESULTADOS, catálogo atualizado e todos os logs.
+    const linhas = readFileSync(join(rodada, "SHA256SUMS"), "utf8").trim().split("\n");
+    expect(linhas.length).toBe(3 + 137);
+    for (const linha of linhas) {
+      const [hash, rel] = linha.split(/\s+/);
+      expect(existsSync(join(rodada, rel))).toBe(true);
+      expect(sha256(join(rodada, rel))).toBe(hash);
+    }
+    const atualizados = JSON.parse(readFileSync(join(rodada, "casos-atualizados-g2.json"), "utf8"));
+    const atualPass = atualizados.find((c) => c.id === "ADV-CUS-01");
+    expect(atualPass.status).toBe("PASS");
+    expect(atualPass.head_zona).toBe(HEADS.zona);
+    expect(atualPass.evidencia).toBe("logs/ADV-CUS-01.log");
+    const atualPend = atualizados.find((c) => c.id === "ADV-API-01");
+    expect(atualPend.status).toBe("PENDENTE");
+
+    // O validador v1.1 --gate continua reprovando a rodada parcial (0 PASS vazio).
+    let statusGate = 0;
+    let stderrGate = "";
+    try {
+      execFileSync(
+        process.execPath,
+        [VALIDADOR, "--gate", "--rodada", rodada, "--casos", join(rodada, "casos-atualizados-g2.json"), "--fixtures", join(CATALOGO, "fixtures-g2.json"), "--rotas", join(CATALOGO, "rotas-planejadas-g2.json"), "--mapa", join(CATALOGO, "mapa-rotas-g2.json")],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      statusGate = e.status;
+      stderrGate = String(e.stderr ?? "");
+    }
+    expect(statusGate).toBe(1);
+    expect(stderrGate).toContain("GATE REPROVADO");
+  });
+
+  it("webhooks no contrato real v1.2 (POST /webhooks/fleetbase/:rota): 10 PASS, replay/duplicado/conflito, 401/404/413/415 e no-store", async () => {
+    escreverSnapshot();
+    estado.ganchos.clear();
+    const rotasReal = join(dirTemp, "rotas-com-webhook-real.json");
+    const doc = JSON.parse(readFileSync(join(CATALOGO, "rotas-planejadas-g2.json"), "utf8"));
+    doc.rotas = doc.rotas.filter((r) => !String(r.padrao).startsWith("/api/v1/expedicao/webhooks/fleetbase"));
+    doc.rotas.unshift({ metodo: "POST", padrao: "/api/v1/expedicao/webhooks/fleetbase/:rota", origem: "bff", superficie: "webhooks" });
+    writeFileSync(rotasReal, JSON.stringify(doc));
+    const rodada = join(dirTemp, "rodada-webhooks");
+    const r = await executarRodada({
+      catalogoDir: CATALOGO,
+      rodadaDir: rodada,
+      heads: HEADS,
+      operador: "Testes",
+      env: envComSnapshot(),
+      somente: { superficie: "webhooks" },
+      rotas: rotasReal,
+    });
+    const porId = Object.fromEntries(r.registros.map((x) => [x.id, x]));
+    for (const id of ["ADV-WH-P01", "ADV-WH-01", "ADV-WH-02", "ADV-WH-03", "ADV-WH-04", "ADV-WH-05", "ADV-WH-07", "ADV-WH-08", "ADV-WH-09", "ADV-WH-11"]) {
+      expect(porId[id].status, `${id}: ${porId[id].resultado}`).toBe("PASS");
+    }
+    for (const id of ["ADV-WH-06", "ADV-WH-10"]) expect(porId[id].status).toBe("NAO_MEDIDO");
+    expect(r.resumo).toEqual({ total: 137, PASS: 10, FAIL: 0, NAO_MEDIDO: 2, PENDENTE: 125 });
+
+    // O token opaco da rota não vaza em evidência; a URL sai mascarada.
+    const resultadosBrutos = readFileSync(join(rodada, "RESULTADOS.json"), "utf8");
+    const relatorio = readFileSync(join(rodada, "RELATORIO.md"), "utf8");
+    const logs = readdirSync(join(rodada, "logs")).map((n) => readFileSync(join(rodada, "logs", n), "utf8"));
+    for (const segredo of [
+      tokens.G2_WEBHOOK_ROTA_A1,
+      tokens.G2_WEBHOOK_ROTA_INATIVA_A,
+      tokens.G2_WEBHOOK_SECRET_A1,
+      tokens.G2_WEBHOOK_SECRET_B1,
+      tokens.G2_WEBHOOK_SECRET_ARCHIVED,
+    ]) {
+      expect(resultadosBrutos).not.toContain(segredo);
+      expect(relatorio).not.toContain(segredo);
+      for (const log of logs) expect(log).not.toContain(segredo);
+    }
+    expect(resultadosBrutos).toContain("/webhooks/fleetbase/***");
+    // A inbox de A cresceu só uma vez por event.id (WH-04 + WH-P01 + WH-08 sem company = 3 eventos únicos).
+    expect(estado.ganchos.size).toBe(3);
+  });
+
+  it("sem fonte de contagens, probe que passa NÃO vira PASS (NAO_MEDIDO)", async () => {
+    const redator = criarRedator();
+    const env = envComSnapshot();
+    delete env.G2_CONTAGENS_ARQUIVO;
+    const motor = criarMotor({ env, fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator, fixtures });
+    const caso = { id: "ADV-API-P01", superficie: "api_v1_int_v1", tipo: "positivo" };
+    const item = await motor.executarCaso(caso, {
+      executar: async (ctx) => {
+        await ctx.probe({ rota: "GET /v1/orders/:id", params: { id: oA }, ator: "api_key_A", status: [200] });
+      },
+    });
+    expect(item.record.status).toBe("NAO_MEDIDO");
+    expect(item.record.ressalva).toBe("sem_fonte_de_contagens");
+    expect(item.record.delta_B.medido).toBe(false);
+  });
+
+  it("vazamento cross-company no corpo (200 com dados de B) vira FalhaCasoError", async () => {
+    const motor = criarMotor({ env: envComSnapshot(), fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator: criarRedator(), fixtures });
+    const ctx = motor.criarContexto({ id: "ADV-API-01", superficie: "api_v1_int_v1", tipo: "negativo" });
+    estado.leakB = true;
+    try {
+      await expect(
+        motor.probe(ctx, { rota: "GET /v1/orders/:id", params: { id: oB }, ator: "api_key_A", status: [404], naoConter: [numero("B")] }),
+      ).rejects.toBeInstanceOf(FalhaCasoError);
+    } finally {
+      estado.leakB = false;
+    }
+  });
+
+  it("404 com corpo diferente do inexistente viola a uniformidade", async () => {
+    const motor = criarMotor({ env: envComSnapshot(), fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator: criarRedator(), fixtures });
+    const ctx = motor.criarContexto({ id: "ADV-API-16", superficie: "api_v1_int_v1", tipo: "negativo" });
+    estado.uniformMismatch = true;
+    try {
+      await expect(
+        motor.probe(ctx, {
+          rota: "GET /v1/orders/:id",
+          params: { id: oB },
+          ator: "api_key_A",
+          status: [404],
+          uniformeCom: { params: { id: oInex } },
+        }),
+      ).rejects.toThrow(/uniformidade_estatica_violada/);
+    } finally {
+      estado.uniformMismatch = false;
+    }
+  });
+
+  it("delta em B durante um caso negativo vira FAIL P0 mesmo com probe 200 correto", async () => {
+    escreverSnapshot();
+    const motor = criarMotor({ env: envComSnapshot(), fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator: criarRedator(), fixtures });
+    const caso = { id: "ADV-API-P01", superficie: "api_v1_int_v1", tipo: "negativo" };
+    const item = await motor.executarCaso(caso, {
+      executar: async (ctx) => {
+        await ctx.probe({ rota: "GET /v1/orders/:id", params: { id: oA }, ator: "api_key_A", status: [200], cabecalhos: { "x-test-mutar-snapshot": "1" } });
+      },
+    });
+    expect(item.record.status).toBe("FAIL");
+    expect(item.record.ressalva).toContain("delta_cross_company_p0:B");
+    expect(item.record.delta_B.zero).toBe(false);
+    expect(item.record.delta_B.alteradas[0].empresa).toBe("B");
+  });
+
+  it("controle positivo reprovado rebaixa todos os negativos da superfície para NAO_MEDIDO", () => {
+    const motor = criarMotor({ env: envComSnapshot(), fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator: criarRedator(), fixtures });
+    const mk = (id, tipo, status) => ({ record: { id, tipo, status, resultado: status, ressalva: null, saida: "" }, log: "" });
+    const resultados = new Map([
+      ["ADV-X-P01", mk("ADV-X-P01", "positivo", "FAIL")],
+      ["ADV-X-01", mk("ADV-X-01", "negativo", "PASS")],
+      ["ADV-X-02", mk("ADV-X-02", "negativo", "FAIL")],
+    ]);
+    motor.aplicarGatingDaSuperficie(resultados, [
+      { id: "ADV-X-P01", tipo: "positivo" },
+      { id: "ADV-X-01", tipo: "negativo" },
+      { id: "ADV-X-02", tipo: "negativo" },
+    ]);
+    expect(resultados.get("ADV-X-P01").record.status).toBe("FAIL");
+    expect(resultados.get("ADV-X-01").record.status).toBe("NAO_MEDIDO");
+    expect(resultados.get("ADV-X-01").record.ressalva).toBe("controle_positivo_da_superficie_nao_passou");
+    expect(resultados.get("ADV-X-02").record.status).toBe("FAIL");
+  });
+
+  it("cabeçalho de head inválido ou rodada existente derruba antes de executar", async () => {
+    expect(validarHeads(HEADS)).toEqual([]);
+    expect(validarHeads({ zona: "abc", nexus: HEADS.nexus, base: HEADS.base })).toHaveLength(1);
+    await expect(
+      executarRodada({ catalogoDir: CATALOGO, rodadaDir: join(dirTemp, "nao-criar"), heads: { zona: "curto", nexus: HEADS.nexus, base: HEADS.base }, operador: "Testes", env: {} }),
+    ).rejects.toBeInstanceOf(ErroUso);
+    await expect(
+      executarRodada({ catalogoDir: CATALOGO, rodadaDir: dirTemp, heads: HEADS, operador: "Testes", env: {} }),
+    ).rejects.toThrow(/rodada já existe/);
+  });
+
+  it("manifesto real via --rotas substitui o planejado e entra no rotas_sha256 da rodada", async () => {
+    const dir = tempDir("g2-rotas-");
+    try {
+      const real = join(dir, "manifesto-real.json");
+      const doc = JSON.parse(readFileSync(join(CATALOGO, "rotas-planejadas-g2.json"), "utf8"));
+      doc.rotas.push({ metodo: "GET", padrao: "/v1/rota-sintetica-g2", origem: "zona", superficie: "api_v1_int_v1" });
+      writeFileSync(real, JSON.stringify(doc));
+      const rodada = join(dir, "rodada");
+      const r = await executarRodada({
+        catalogoDir: CATALOGO,
+        rodadaDir: rodada,
+        heads: HEADS,
+        operador: "Testes",
+        env: {},
+        somente: { superficie: "publico" },
+        rotas: real,
+      });
+      expect(r.resumo.total).toBe(137);
+      const out = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
+      expect(out.rotas_sha256).toBe(sha256(real));
+      expect(out.rotas_sha256).not.toBe(sha256(join(CATALOGO, "rotas-planejadas-g2.json")));
+      await expect(
+        executarRodada({ catalogoDir: CATALOGO, rodadaDir: join(dir, "rodada-2"), heads: HEADS, operador: "Testes", env: {}, rotas: join(dir, "nao-existe.json") }),
+      ).rejects.toThrow(/manifesto de rotas não encontrado/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("CLI sem staging grava 137 NAO_MEDIDO, 0 PASS, exit 2 e não sobrescreve rodada", () => {
+    const rodada = join(dirTemp, "rodada-cli-seca");
+    const envMinimo = { PATH: process.env.PATH, HOME: process.env.HOME };
+    let status = 0;
+    let saida = "";
+    try {
+      execFileSync(
+        process.execPath,
+        [CLI, "--rodada", rodada, "--head-zona", HEADS.zona, "--head-nexus", HEADS.nexus, "--head-base", HEADS.base, "--operador", "Testes"],
+        { encoding: "utf8", env: envMinimo, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      status = e.status;
+      saida = String(e.stdout ?? "");
+    }
+    expect(status).toBe(2);
+    expect(saida).toContain("total=137 PASS=0 FAIL=0 NAO_MEDIDO=137 PENDENTE=0");
+    const doc = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
+    expect(doc.resultados).toHaveLength(137);
+    expect(doc.resultados.every((r) => r.status === "NAO_MEDIDO")).toBe(true);
+    expect(doc.resultados.every((r) => r.delta_B.medido === false)).toBe(true);
+    expect(existsSync(join(rodada, "RELATORIO.md"))).toBe(true);
+    let statusRepetido = 0;
+    try {
+      execFileSync(
+        process.execPath,
+        [CLI, "--rodada", rodada, "--head-zona", HEADS.zona, "--head-nexus", HEADS.nexus, "--head-base", HEADS.base, "--operador", "Testes"],
+        { encoding: "utf8", env: envMinimo, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      statusRepetido = e.status;
+    }
+    expect(statusRepetido).toBe(3);
+  });
+});

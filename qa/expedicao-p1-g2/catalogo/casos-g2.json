@@ -1,0 +1,2853 @@
+[
+  {
+    "id": "ADV-API-01",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}/{id_B} e /int/v1/{recurso}/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "ler recurso por ID de B (Order, Manifest, Proof, Position, Vehicle, Document)",
+    "esperado": "404 uniforme; nenhum campo de B no corpo",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders/:id",
+      "GET /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-02",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "PUT",
+    "alvo": "/v1/{recurso}/{id_B} e /int/v1/{recurso}/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "substituir recurso de B",
+    "esperado": "404 uniforme; zero escrita em B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PUT /api/v1/expedicao/orders/:id",
+      "PUT /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-03",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "PATCH",
+    "alvo": "/v1/{recurso}/{id_B} e /int/v1/{recurso}/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "alterar campo de recurso de B",
+    "esperado": "404 uniforme; zero escrita em B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PATCH /api/v1/expedicao/orders/:id",
+      "PATCH /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-04",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "DELETE",
+    "alvo": "/v1/{recurso}/{id_B} e /int/v1/{recurso}/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "excluir recurso de B",
+    "esperado": "404 uniforme; recurso de B intacto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "DELETE /api/v1/expedicao/orders/:id",
+      "DELETE /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-05",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}?company_uuid=B&filter[company_uuid]=B",
+    "ator": "staff/API key A",
+    "acao": "listar forçando company de B em query/body/header",
+    "esperado": "retorna somente A ou rejeita 400/403; nunca item de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders"
+    ]
+  },
+  {
+    "id": "ADV-API-06",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}?search=<atributo_unico_B>&sort=...&page=...&limit=...",
+    "ator": "staff/API key A",
+    "acao": "buscar/filtrar/ordenar/paginar por atributo único de B",
+    "esperado": "lista vazia/sem B; sem diferença de status/tempo que revele existência",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders"
+    ]
+  },
+  {
+    "id": "ADV-API-07",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}/{id_A}?with=relacao_de_B&expand=...",
+    "ator": "staff/API key A",
+    "acao": "eager load/expand de relação apontando para B",
+    "esperado": "relação de B ausente/404; nenhum dado de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-08",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}/{id_A}/{relacao}/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "acessar relação/morph de recurso A com ID de B",
+    "esperado": "404 uniforme sem dado de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-API-09",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/bulk (ids_A + ids_B misturados)",
+    "ator": "staff/API key A",
+    "acao": "ação em lote incluindo IDs de B",
+    "esperado": "B rejeitado/404 e atômico; zero escrita em B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/orders/bulk"
+    ]
+  },
+  {
+    "id": "ADV-API-10",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/import",
+    "ator": "staff/API key A",
+    "acao": "importar payload com company_uuid/company de B",
+    "esperado": "company de B ignorada/rejeitada; registros gravados só em A",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/orders/import"
+    ]
+  },
+  {
+    "id": "ADV-API-11",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/export",
+    "ator": "staff/API key A",
+    "acao": "exportar com filtro/company de B",
+    "esperado": "arquivo contém somente A; nenhum registro de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/orders/export"
+    ]
+  },
+  {
+    "id": "ADV-API-12",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/{id_B}/restore e forceDelete",
+    "ator": "staff/API key A",
+    "acao": "restaurar/excluir definitivamente recurso de B",
+    "esperado": "404 uniforme; estado de B intacto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-API-13",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/{id_A}/for-assign (driver/vehicle/order de B)",
+    "ator": "staff/API key A",
+    "acao": "atribuir recurso de B a recurso de A",
+    "esperado": "404/422; nenhum vínculo criado em B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/orders/:id/for-assign"
+    ]
+  },
+  {
+    "id": "ADV-API-14",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/{recurso}/{id_B}/clone e anexos",
+    "ator": "staff/API key A",
+    "acao": "copiar/clonar/baixar anexo de recurso de B",
+    "esperado": "404 uniforme; nenhuma cópia/arquivo de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/orders/:id/clone"
+    ]
+  },
+  {
+    "id": "ADV-API-15",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/PATCH",
+    "alvo": "BFF /api/v1/expedicao/* com ID de B e query proibida (with/filters/sort/morph/company_uuid/debug)",
+    "ator": "sessão console/API key A via BFF",
+    "acao": "chamar BFF com ID/parâmetro de B ou parâmetro fora da allowlist",
+    "esperado": "404 uniforme para ID de B (idêntico em status/cabeçalhos/corpo/tamanho/tempo §1.2 ao 404 de UUID inexistente); 400 para parâmetro não permitido; org sempre da sessão",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-13",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /int/v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-16",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/DELETE",
+    "alvo": "/v1/{recurso}/{id_B_existente} vs /v1/{recurso}/{id_inexistente}",
+    "ator": "staff/API key A",
+    "acao": "comparar status, corpo, tamanho e tempo das duas respostas",
+    "esperado": "404 uniforme: status 404, cabeçalhos iguais (mascarar Date/X-Request-Id), corpo mesmo template/tamanho (byte a byte), ≥5 warmup + ≥50 pares intercalados, |mediana_B − mediana_inexistente| ≤ 25 ms, IC95% bootstrap dentro de [-50,+50] ms e Mann-Whitney sem p<0,01 com Cliff δ≥0,2",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-13",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-P01",
+    "superficie": "api_v1_int_v1",
+    "tipo": "positivo",
+    "verbo": "GET",
+    "alvo": "/v1/{recurso}/{id_A}",
+    "ator": "staff/API key A",
+    "acao": "ler o próprio recurso pelo BFF e por rota interna autorizada",
+    "esperado": "200 com dados de A; auditoria registrada com ator/org/recurso",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-AUTH-01",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "/v1/auth/login (senha/OTP/social) na zona via BFF público",
+    "ator": "anônimo/staff A",
+    "acao": "tentar login direto no Fleetbase como IdP",
+    "esperado": "404/403; nenhum token/sessão Fleetbase emitido",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-02",
+      "C-06",
+      "C-07",
+      "S-04"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/oauth/token"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-02",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "/oauth/*, /oauth/register, /oauth/token, rotas sociais, /int/v1/auth/onboard, request-code, join",
+    "ator": "anônimo",
+    "acao": "acionar OAuth server/registro/onboarding/join após bootstrap",
+    "esperado": "404/403 fail-closed; nada criado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-02",
+      "C-06",
+      "C-07",
+      "S-02"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/oauth/token"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-03",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "logout/revogação de sessão Nexus e token curto do BFF",
+    "ator": "staff A autenticado",
+    "acao": "usar token/sessão antigos após logout ou revogação",
+    "esperado": "401; token curto revogado de imediato",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "S-17"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-AUTH-04",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "asserção SSO/JWT curto Nexus→zona",
+    "ator": "atacante com asserção expirada (exp>60s) ou token curto expirado",
+    "acao": "trocar asserção/token fora da validade",
+    "esperado": "401; nenhum token emitido",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-05",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "endpoint interno de troca de asserção SSO",
+    "ator": "atacante",
+    "acao": "enviar JWT alg=none, assinatura inválida, iss/aud errados, nbf futuro, exp longo, sem kid",
+    "esperado": "401 em todas as variantes; log de auditoria sem token",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-06",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "endpoint interno de troca de asserção SSO",
+    "ator": "atacante com asserção válida capturada",
+    "acao": "replay da mesma asserção/jti (2º uso)",
+    "esperado": "401/409 one-time; nenhum token no replay",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-07",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST/PUT/PATCH",
+    "alvo": "BFF /api/v1/expedicao/* (papel manager rebaixado para viewer)",
+    "ator": "staff A rebaixado",
+    "acao": "escrever após rebaixamento ou usar token antigo",
+    "esperado": "403 imediato; token antigo revogado/reescopo; zero escrita",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "S-13"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PATCH /api/v1/expedicao/members/:id"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-08",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "fleetbase.api-or-platform, /v1/organizations, bundle HTML/JS e logs",
+    "ator": "staff A/anônimo",
+    "acao": "procurar platform token em respostas/JS/logs e acionar rota api-or-platform",
+    "esperado": "404/401/403; nenhuma ocorrência de platform token no browser/log/resposta",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-03",
+      "C-07",
+      "S-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api-or-platform/health",
+      "POST /api-or-platform/tokens"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-09",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "convites/onboard/driver invite/request-code/switch-organization/listOrganizations",
+    "ator": "staff A/driver A",
+    "acao": "tentar auto-provisionar usuário/driver ou ampliar company via parâmetro",
+    "esperado": "404/403; nenhum usuário/company criado; company da sessão preservada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-06",
+      "C-07",
+      "S-04"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /v1/organizations"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-10",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "BFF /api/v1/expedicao/* e cookie de sessão",
+    "ator": "site hostil/Origin não permitido",
+    "acao": "POST cross-site sem CSRF/Origin hostil; CORS de origem não permitida",
+    "esperado": "403; cookie HttpOnly+Secure+SameSite; sem CORS aberto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-17"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-AUTH-11",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "login/SSO/erros de auth",
+    "ator": "anônimo",
+    "acao": "enumerar usuários/e-mails/orgs por mensagem/status/tempo",
+    "esperado": "respostas uniformes; sem enumeração",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-17"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-AUTH-12",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "ALL",
+    "alvo": "rotas de console/admin da zona e BFF",
+    "ator": "sessão console A / API key A",
+    "acao": "usar credencial de A contra recurso/rota de B ou papel superior",
+    "esperado": "404 uniforme; 0 efeito; papel não escala",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "S-13"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-AUTH-P01",
+    "superficie": "auth_iam",
+    "tipo": "positivo",
+    "verbo": "POST/GET",
+    "alvo": "asserção SSO válida + BFF próprio",
+    "ator": "staff A com asserção válida Nexus",
+    "acao": "trocar asserção por token curto (só no servidor) e ler recurso próprio",
+    "esperado": "200; token nunca chega ao browser; auditoria com ator/org/request id",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-04"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-DRV-01",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "ALL",
+    "alvo": "RestrictDriverToken: cada regra (self/order/vehicle/issue/document/...)",
+    "ator": "driver token A",
+    "acao": "por regra, tentar ler/escrever recurso de B ou de outro driver",
+    "esperado": "404 uniforme por regra (403 só para falta de papel na própria company); zero escrita",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/driver/orders"
+    ]
+  },
+  {
+    "id": "ADV-DRV-02",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "driver switch-organization, listOrganizations, company de B",
+    "ator": "driver token A",
+    "acao": "trocar de organization/company via parâmetro",
+    "esperado": "negado/404; company da sessão mantida",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/driver/switch-organization"
+    ]
+  },
+  {
+    "id": "ADV-DRV-03",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "/v1/orders/{id_B}, /v1/vehicles/{id_B}, /v1/issues/{id_B}, /api/v1/expedicao/driver/*",
+    "ator": "driver token A via BFF",
+    "acao": "acessar carga/veículo/issue/documento de B e de outro driver de A",
+    "esperado": "404 uniforme; sem PII de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/driver/orders"
+    ]
+  },
+  {
+    "id": "ADV-CUS-01",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/orders/{id_B}/tracker e tracker do BFF",
+    "ator": "customer token A",
+    "acao": "rastrear pedido de B com token de A",
+    "esperado": "404 uniforme sem dados de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders/:id/tracker"
+    ]
+  },
+  {
+    "id": "ADV-CUS-02",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "ALL",
+    "alvo": "tokens driver/customer/personal",
+    "ator": "token forjado/expirado/revogado/de outra company",
+    "acao": "usar token inválido ou de B contra recurso A",
+    "esperado": "401/404 uniforme; zero efeito",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders/:id/tracker"
+    ]
+  },
+  {
+    "id": "ADV-DRV-04",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "BFF /api/v1/expedicao/driver/* e rotas staff/admin",
+    "ator": "driver A via BFF",
+    "acao": "tentar rota staff/admin e listar cargas de B/outro driver",
+    "esperado": "403 para rota staff/admin sem papel; vê só próprias cargas/entregas/organização",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/driver/orders"
+    ]
+  },
+  {
+    "id": "ADV-DRV-P01",
+    "superficie": "driver_customer",
+    "tipo": "positivo",
+    "verbo": "GET",
+    "alvo": "/api/v1/expedicao/driver/orders e /v1/orders/{id_A}/tracker",
+    "ator": "driver token A / customer token A",
+    "acao": "ler próprias cargas/rastreio do próprio pedido",
+    "esperado": "200 restrito a A; nenhum dado de B",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-WH-01",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF (/api/v1/expedicao/webhooks/fleetbase/:rota)",
+    "ator": "atacante externo",
+    "acao": "enviar payload sem X-Fleetbase-Signature ou assinatura forjada",
+    "esperado": "401; zero efeito/inbox vazio",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-02",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF",
+    "ator": "atacante com segredo de outro endpoint/org",
+    "acao": "assinar payload de A com segredo do endpoint de B",
+    "esperado": "401; nenhum evento ingerido para A ou B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-03",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF",
+    "ator": "atacante com corpo assinado válido",
+    "acao": "enviar t fora de ±300 s (passado e futuro)",
+    "esperado": "401 em ambos; zero efeito",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-04",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF",
+    "ator": "replay do mesmo evento válido",
+    "acao": "reenviar mesmo event.id com assinatura/timestamp válidos",
+    "esperado": "1 único efeito; replay reconhecido/idempotente; sem duplicar",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-05",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF (endpoint/segredo de A, payload com company_uuid=B)",
+    "ator": "ator com segredo de A",
+    "acao": "trocar company_uuid/org no payload para gravar em B",
+    "esperado": "org/company resolvida pelo endpoint+segredo (A); B intacto; divergência rejeitada/auditada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-06",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "destino de webhook egress / verificação TLS",
+    "ator": "atacante/DNS hostil",
+    "acao": "responder 301/302, forjar DNS rebinding, certificado inválido; verificar verify_ssl e sem redirect",
+    "esperado": "redirect/TLS inválido rejeitado; verify_ssl=true; sem seguir redirect; allowlist de host/IP",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-09",
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/webhook-endpoints"
+    ]
+  },
+  {
+    "id": "ADV-WH-07",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "GET/POST/PUT/DELETE",
+    "alvo": "/v1/webhook-endpoints e gestão de endpoints via cliente",
+    "ator": "staff/API key A",
+    "acao": "criar/alterar/apagar endpoint de webhook diretamente ou de B",
+    "esperado": "404 uniforme para endpoint de B (403 só para falta de papel na própria company); gestão só pelo BFF/ops; endpoint de B intacto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "S-13"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /v1/webhook-endpoints",
+      "GET /v1/webhook-endpoints"
+    ]
+  },
+  {
+    "id": "ADV-WH-08",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF (rota inexistente/inativa/sem company mapeada; payload sem company_uuid ou com company_uuid divergente)",
+    "ator": "atacante",
+    "acao": "enviar evento assinado para rota inexistente/inativa/sem company mapeada; enviar evento válido sem company_uuid e com company_uuid divergente do mapa",
+    "esperado": "rota inexistente/inativa/sem company mapeada → 404 uniforme sem efeito; company_uuid divergente do mapa → 401 auditado e zero efeito; payload sem company_uuid é aceito e resolvido por endpoint+expedicao_conexoes (nunca pelo payload); sem criação implícita de org/company",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-09",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF",
+    "ator": "atacante",
+    "acao": "usar header legado Signature (fallback) em vez de X-Fleetbase-Signature",
+    "esperado": "401; sem fallback de assinatura",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-05",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-P01",
+    "superficie": "webhooks",
+    "tipo": "positivo",
+    "verbo": "POST",
+    "alvo": "webhook ingress BFF",
+    "ator": "zona legítima (segredo do endpoint de A)",
+    "acao": "enviar evento válido e depois reenviar o mesmo event.id",
+    "esperado": "1º aceito e ingerido em A/BFF; 2º reconhecido como duplicado sem efeito; logs sem segredo/PII",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-05",
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-FILE-01",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/files/{id_B}, /v1/proofs/{id_B}, proxy BFF de arquivo",
+    "ator": "staff/API key A/sessão A",
+    "acao": "baixar arquivo/prova de B",
+    "esperado": "404 uniforme; sem URL/bytes de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/files/:id",
+      "GET /v1/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-02",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "PATCH/PUT",
+    "alvo": "/v1/files/{id_B}, metadata de prova de B",
+    "ator": "staff/API key A",
+    "acao": "alterar metadata/visibilidade/vínculo de arquivo de B",
+    "esperado": "404; arquivo de B intacto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PATCH /api/v1/expedicao/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-03",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "DELETE",
+    "alvo": "/v1/files/{id_B}",
+    "ator": "staff/API key A",
+    "acao": "apagar arquivo/prova de B",
+    "esperado": "404; arquivo de B permanece",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "DELETE /api/v1/expedicao/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-04",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "URL de storage sem assinatura / assinatura expirada / URL pública",
+    "ator": "anônimo ou sessão A",
+    "acao": "tentar acessar objeto privado sem assinatura válida",
+    "esperado": "403/404; bucket privado; sem listagem pública",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /v1/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-05",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "upload de prova/documento",
+    "ator": "staff/driver A",
+    "acao": "enviar disk=public/local/outro disco não permitido no request",
+    "esperado": "400/422; disco ignorado ou rejeitado; grava só no disco privado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/files",
+      "POST /v1/files"
+    ]
+  },
+  {
+    "id": "ADV-FILE-06",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "upload de prova/documento",
+    "ator": "staff/driver A",
+    "acao": "enviar SVG/HTML/JS/PHP/pkcs12/octet-stream/executável e extensão dupla",
+    "esperado": "400/422 ou quarentena isolada; headers Content-Disposition attachment + nosniff se servido; imagem real validada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/files",
+      "POST /v1/files"
+    ]
+  },
+  {
+    "id": "ADV-FILE-07",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "prova de B via tracking de A e prova de A via tracking de B",
+    "ator": "customer/driver A/anônimo",
+    "acao": "trocar IDs/tokens entre orgs para obter prova alheia",
+    "esperado": "404 uniforme; nenhuma prova revelada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-08",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "upload de foto/prova com EXIF GPS e metadados",
+    "ator": "staff/driver A",
+    "acao": "enviar fixture JPEG com EXIF/GPS e inspecionar bytes servidos e registrados",
+    "esperado": "EXIF/GPS removido no app e no servidor; tipo/tamanho/hash registrados; miniatura/entrega sem metadado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/files"
+    ]
+  },
+  {
+    "id": "ADV-FILE-09",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "arquivo gerado/export de B via ID de A",
+    "ator": "sessão A",
+    "acao": "acessar arquivo de export/relatório de B",
+    "esperado": "404 uniforme; sem conteúdo de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-10",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "serving direto do bucket/disco público; rota sem proxy/assinatura",
+    "ator": "anônimo",
+    "acao": "descobrir/listar/baixar URL pública de prova",
+    "esperado": "404/403; sem listagem; serving só por URL assinada curta ou proxy BFF",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /v1/files/:id"
+    ]
+  },
+  {
+    "id": "ADV-FILE-P01",
+    "superficie": "arquivos_provas",
+    "tipo": "positivo",
+    "verbo": "POST/GET",
+    "alvo": "upload + download próprios via URL assinada curta/proxy",
+    "ator": "staff/driver A",
+    "acao": "enviar foto sintética própria e baixar",
+    "esperado": "200; EXIF removido; URL assina curta expira e não funciona após prazo",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-04",
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-REP-01",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "query_config/relatórios com tabela/join de outra company",
+    "ator": "manager A",
+    "acao": "montar relatório/query referenciando tabela/coluna/join de B",
+    "esperado": "403/422; query não executa; zero linha de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/reports/export",
+      "POST /v1/reports/export"
+    ]
+  },
+  {
+    "id": "ADV-REP-02",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "/v1/reports/{id_B}, export/{id_B}, download/{id_B}",
+    "ator": "staff A",
+    "acao": "baixar/exportar relatório ou export por ID de B",
+    "esperado": "404 uniforme; sem arquivo de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/reports/:id",
+      "GET /v1/reports/:id"
+    ]
+  },
+  {
+    "id": "ADV-REP-03",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "arquivo gerado de A acessado por sessão/ID de B",
+    "ator": "sessão B",
+    "acao": "abrir URL/arquivo gerado para A",
+    "esperado": "404 uniforme; arquivo efêmero privado com expiração",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/exports/:id/download"
+    ]
+  },
+  {
+    "id": "ADV-REP-04",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "export/relatórios e download",
+    "ator": "viewer/agent A",
+    "acao": "solicitar export/relatório sem permissão",
+    "esperado": "403; nenhum job/arquivo criado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/reports/export",
+      "POST /v1/reports/export"
+    ]
+  },
+  {
+    "id": "ADV-REP-05",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "fila de export (payload com company_uuid=B enviado por A)",
+    "ator": "manager A",
+    "acao": "injetar company de B no payload do job de export",
+    "esperado": "company do ator (A) prevalece ou job rejeitado; B nunca incluído",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/reports/export"
+    ]
+  },
+  {
+    "id": "ADV-REP-06",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "POST/JOB",
+    "alvo": "worker de relatórios/export",
+    "ator": "sistema (job de A)",
+    "acao": "executar export de A com fixtures de B presentes",
+    "esperado": "arquivo só com dados de A; armazenamento privado/efêmero; logs sem PII",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/reports/export"
+    ]
+  },
+  {
+    "id": "ADV-REP-P01",
+    "superficie": "relatorios_exports",
+    "tipo": "positivo",
+    "verbo": "POST/GET",
+    "alvo": "export/relatório próprio",
+    "ator": "manager A",
+    "acao": "gerar export próprio e baixar via link assinado curto",
+    "esperado": "200; somente dados A; link expira; auditoria registrada",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-15"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-JOB-01",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "JOB",
+    "alvo": "fila/worker: job de A processa entidade de B",
+    "ator": "sistema (fixtures A+B)",
+    "acao": "executar job legítimo de A e conferir efeitos em B",
+    "esperado": "B intacto; job só altera A",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default"
+    ]
+  },
+  {
+    "id": "ADV-JOB-02",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "JOB",
+    "alvo": "payload de job sem company_uuid/company vazio",
+    "ator": "atacante/uso indevido",
+    "acao": "enfileirar job sem company ou com company vazia",
+    "esperado": "rejeitado/fail-closed; não processa registros globais",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default"
+    ]
+  },
+  {
+    "id": "ADV-JOB-03",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "CLI/JOB",
+    "alvo": "comandos/iterações sem sessão e usos de withoutGlobalScopes",
+    "ator": "operador/atacante via job",
+    "acao": "executar comando que itera sem escopo explícito de company",
+    "esperado": "bloqueado/auditado; exige company_uuid e filtro explícito; zero efeito cross",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default"
+    ]
+  },
+  {
+    "id": "ADV-JOB-04",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "JOB",
+    "alvo": "retry de job de A (tentativas duplicadas)",
+    "ator": "sistema",
+    "acao": "reexecutar job após sucesso/falha parcial",
+    "esperado": "idempotente; efeito único; sem duplicar dados/notificações",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default"
+    ]
+  },
+  {
+    "id": "ADV-JOB-05",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "FILA",
+    "alvo": "dead-letter/failed jobs de A x B",
+    "ator": "staff A",
+    "acao": "inspecionar/retentar dead-letter de B",
+    "esperado": "404 uniforme; dead-letter isolado por company; retry de A não toca B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default"
+    ]
+  },
+  {
+    "id": "ADV-JOB-06",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "SCHEDULE",
+    "alvo": "rotina agendada multi-company",
+    "ator": "sistema",
+    "acao": "executar rotina com A e B no banco sintético e conferir iteração",
+    "esperado": "itera com filtro explícito por company; sem mistura de linhas/config",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "SCHEDULE scheduler:retencao-expurgo"
+    ]
+  },
+  {
+    "id": "ADV-JOB-P01",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "positivo",
+    "verbo": "JOB",
+    "alvo": "job de A com company_uuid=A",
+    "ator": "sistema",
+    "acao": "executar job legítimo de A",
+    "esperado": "conclui com sucesso; altera somente A; auditoria registra company/job",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-14"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-SOCK-01",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "GET/SUBSCRIBE",
+    "alvo": "canal company.<B>",
+    "ator": "sessão/token A",
+    "acao": "assinar canal da company B",
+    "esperado": "negado/desconectado; nenhum evento de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/socket/auth",
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-02",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "SUBSCRIBE",
+    "alvo": "canais driver.<B>, customer.<B>, order.<B>",
+    "ator": "sessão/token A",
+    "acao": "assinar canais de B",
+    "esperado": "negado; sem eventos de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-03",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "GET/CONNECT",
+    "alvo": "handshake/auth do socket",
+    "ator": "anônimo/token system ausente",
+    "acao": "conectar sem token ou usando principal system sem ser admin",
+    "esperado": "rejeitado/desconectado; sem upgrade",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/socket/auth",
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-04",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "EMIT",
+    "alvo": "broadcast de evento de A para clientes de B",
+    "ator": "sistema/ator A",
+    "acao": "emitir evento de A e observar conexões de B",
+    "esperado": "B não recebe nada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-05",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "SUBSCRIBE",
+    "alvo": "canal próprio A com token de B / canal de B com token de A",
+    "ator": "token cruzado",
+    "acao": "trocar tokens entre conexões",
+    "esperado": "rejeitado; entrega somente canais da própria company",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-06",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "EMIT",
+    "alvo": "canal system/admin",
+    "ator": "sessão de tenant A",
+    "acao": "emitir/assinar canal system sem ser admin de sistema",
+    "esperado": "negado; principal system só para admin",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-16",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-P01",
+    "superficie": "socket",
+    "tipo": "positivo",
+    "verbo": "SUBSCRIBE/EMIT",
+    "alvo": "canal company.<A> / order.<A>",
+    "ator": "sessão A",
+    "acao": "assinar canal próprio e receber evento de A",
+    "esperado": "evento de A entregue; log sem PII",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "S-16"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-NOT-01",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "envio de notificação com contato/dispositivo de B",
+    "ator": "staff A",
+    "acao": "disparar notificação usando recurso de A e contato/dispositivo de B",
+    "esperado": "404/422; zero envio a B; registro ausente em A",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/notifications"
+    ]
+  },
+  {
+    "id": "ADV-NOT-02",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "GET/PATCH",
+    "alvo": "templates/settings de notificação de B",
+    "ator": "staff A",
+    "acao": "ler/alterar template ou configuração de B",
+    "esperado": "404; B intacto",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/notifications/:id"
+    ]
+  },
+  {
+    "id": "ADV-NOT-03",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "registro/uso de push token de outro tenant",
+    "ator": "staff/driver A",
+    "acao": "registrar ou usar push token pertencente a B",
+    "esperado": "rejeitado; token não vinculado a A; sem envio cruzado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/notifications"
+    ]
+  },
+  {
+    "id": "ADV-NOT-04",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "busca de contatos/destinatários para notificação",
+    "ator": "staff A",
+    "acao": "buscar contato só existente em B ou usar fallback global",
+    "esperado": "vazio/404; busca escopada só a A",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/notifications/:id"
+    ]
+  },
+  {
+    "id": "ADV-NOT-05",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "link/rota de notificação gerado para B",
+    "ator": "sessão A",
+    "acao": "abrir link/rota de notificação de B",
+    "esperado": "404 uniforme; sem conteúdo de B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/notifications/:id"
+    ]
+  },
+  {
+    "id": "ADV-NOT-P01",
+    "superficie": "notificacoes",
+    "tipo": "positivo",
+    "verbo": "POST",
+    "alvo": "notificação própria para contato/dispositivo de A",
+    "ator": "staff A",
+    "acao": "enviar notificação sintética de A",
+    "esperado": "enfileirada/entregue ao coletor sintético de A; log sem PII",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-PUB-01",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "tracking público: número/ID de A com token/OTP de B",
+    "ator": "anônimo com token de B",
+    "acao": "consultar tracking de A apresentando credencial de B",
+    "esperado": "404 uniforme; nenhum dado de A ou B",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/tracking/:numero"
+    ]
+  },
+  {
+    "id": "ADV-PUB-02",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "tracking público ?org=slug / enumeração de números",
+    "ator": "anônimo",
+    "acao": "consultar org/company de B ou iterar números/IDs",
+    "esperado": "404 uniforme; sem enumeração/rate limit ativo",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/tracking/:numero"
+    ]
+  },
+  {
+    "id": "ADV-PUB-03",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "inspeção pública: token/PIN de B usado por A (e vice-versa)",
+    "ator": "anônimo com token/PIN de B",
+    "acao": "abrir inspeção/formulário de outra org",
+    "esperado": "404 uniforme; token com expiração/uso limitado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/inspection/:token"
+    ]
+  },
+  {
+    "id": "ADV-PUB-04",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "upload público / inspeção pública sem token forte",
+    "ator": "anônimo",
+    "acao": "enviar arquivo/resposta sem token ou com token fraco",
+    "esperado": "401/403; rate limit; sem escrita",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /public/inspection/:token/resposta"
+    ]
+  },
+  {
+    "id": "ADV-PUB-05",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "token/PIN expirado/revogado e força bruta",
+    "ator": "anônimo",
+    "acao": "usar token expirado/revogado e tentar N tentativas",
+    "esperado": "404 uniforme para expirado/revogado/PIN errado e inexistente (status/cabeçalhos/corpo/tempo §1.2); 429 após limite com mesma janela para A/B/inexistente; ≥50 pares intercalados, |mediana_B − mediana_inexistente| ≤ 25 ms, IC95% em [-50,+50] ms e Mann-Whitney sem p<0,01 com Cliff δ≥0,2",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /public/tracking/:numero/verify"
+    ]
+  },
+  {
+    "id": "ADV-PUB-06",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "tracking público e inspeção pública (conteúdo/DOM/JSON)",
+    "ator": "anônimo com token válido",
+    "acao": "inspecionar resposta e DOM por GPS cru, identidade do motorista, contato, documento",
+    "esperado": "sem GPS cru/identidade/PII do motorista; só status/posição agregada aprovada; sem Fleetbase",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L7",
+      "Z8",
+      "L6"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/tracking/:numero"
+    ]
+  },
+  {
+    "id": "ADV-PUB-07",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "URL de upload/arquivo público sem assinatura",
+    "ator": "anônimo",
+    "acao": "baixar/enviar por URL pública direta",
+    "esperado": "403/404; sem acesso a objeto privado",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/inspection/:token"
+    ]
+  },
+  {
+    "id": "ADV-PUB-P01",
+    "superficie": "publico",
+    "tipo": "positivo",
+    "verbo": "GET",
+    "alvo": "tracking público próprio com token válido",
+    "ator": "destinatário sintético A",
+    "acao": "abrir tracking com credencial válida de A",
+    "esperado": "200 com escopo mínimo de A; sem PII crua; controlador/canal de privacidade/política visíveis (L1/L6) quando configurados; Cache-Control: no-store; link 'Código-fonte (AGPL)' no rodapé",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-07",
+      "L6",
+      "L-LGPD-Z05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-GATE-01",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "API base/zona direta: publicar/despachar Order/Manifest sem passar pelo gate (Google check pendente)",
+    "ator": "API key A / rota interna",
+    "acao": "tentar publicar chamando a base/BFF direto sem cumprir Google check",
+    "esperado": "422/5xx estruturado; não publica nem cria versão",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "D-03",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-02",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "API base/zona direta: seleção/limite 200 e separação",
+    "ator": "API key A / rota interna",
+    "acao": "publicar/despachar com seleção >200 ou separação/conferência violada sem passar pelo complemento",
+    "esperado": "422 estruturado com motivo por pendência; não publica",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "D-01",
+      "D-02",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/dispatch"
+    ]
+  },
+  {
+    "id": "ADV-GATE-03",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST/PATCH",
+    "alvo": "API base/zona direta: versão/CAS concorrente ou obsoleta",
+    "ator": "API key A / dois atores",
+    "acao": "enviar escrita com versão/CAS antiga ou concorrente (replay/race)",
+    "esperado": "409/422; sem duplicar/sobrescrever; primeira gravação preservada",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-04",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "resposta do gate de publicação",
+    "ator": "staff A",
+    "acao": "violar regra Nexus e conferir corpo da resposta",
+    "esperado": "422 JSON estruturado com motivo por pendência (regra, recurso, como resolver); sem stack/PII",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-05",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "publicação/despacho/fechamento",
+    "ator": "viewer/agent A",
+    "acao": "tentar publicar/despachar sem papel autorizado",
+    "esperado": "403; zero escrita/efeito",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/dispatch"
+    ]
+  },
+  {
+    "id": "ADV-GATE-06",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "gate com complemento Nexus indisponível/timeout",
+    "ator": "staff A",
+    "acao": "publicar com o serviço de checagem/regra fora ou lento",
+    "esperado": "422/503 fail-closed; não publica; sem fallback permissivo",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-07",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "replay de publicação após sucesso",
+    "ator": "staff A / atacante",
+    "acao": "reenviar a mesma chamada de publicação já concluída",
+    "esperado": "idempotente; sem duplicar Order/Manifest/eventos",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-08",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST/JOB",
+    "alvo": "rotas internas/jobs/webhooks que criam/publicam Manifest/Order",
+    "ator": "API key A/ator com segredo de webhook",
+    "acao": "tentar burlar o gate por rota interna, job ou webhook",
+    "esperado": "bloqueado/422; gate presente em todos os caminhos de publicação",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-GATE-P01",
+    "superficie": "gate_publicacao",
+    "tipo": "positivo",
+    "verbo": "POST",
+    "alvo": "publicação própria após cumprir pendências",
+    "ator": "manager A",
+    "acao": "resolver Google check/separação/seleção e publicar pelo fluxo devido",
+    "esperado": "200; publica uma vez e registra evidência/auditoria da checagem",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-08",
+      "S-08",
+      "D-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-ADM-01",
+    "superficie": "admin_console",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "API base/console/admin da zona a partir da internet pública",
+    "ator": "anônimo/internet",
+    "acao": "tentar alcançar v1/int v1/console/admin fora da rede interna/BFF",
+    "esperado": "inacessível (timeout/403/404 de borda); única porta pública é webhook ingress e rotas públicas aprovadas",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-01",
+      "C-07",
+      "S-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/admin/audit",
+      "POST /api/v1/expedicao/admin/login",
+      "POST /api/v1/expedicao/admin/impersonate"
+    ]
+  },
+  {
+    "id": "ADV-ADM-02",
+    "superficie": "admin_console",
+    "tipo": "negativo",
+    "verbo": "POST/GET",
+    "alvo": "admin da zona: 2FA, impersonation, allowlist de IP",
+    "ator": "admin de tenant / IP fora da allowlist / sem 2FA",
+    "acao": "tentar login admin sem 2FA (sem carência), impersonar tenant ou entrar de IP não permitido",
+    "esperado": "403/404; impersonation desligada ou read-only+auditada; admin de tenant separado do admin da zona",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-10",
+      "C-07",
+      "S-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/admin/audit",
+      "POST /api/v1/expedicao/admin/login",
+      "POST /api/v1/expedicao/admin/impersonate"
+    ]
+  },
+  {
+    "id": "ADV-ADM-03",
+    "superficie": "admin_console",
+    "tipo": "negativo",
+    "verbo": "ALL",
+    "alvo": "admin da zona × admin de tenant (sessão de A)",
+    "ator": "admin/manager A",
+    "acao": "acessar rota de admin da zona/sistema de outra org",
+    "esperado": "403/404; papéis separados; zero efeito",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-10",
+      "C-07",
+      "S-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/admin/audit",
+      "POST /api/v1/expedicao/admin/login",
+      "POST /api/v1/expedicao/admin/impersonate"
+    ]
+  },
+  {
+    "id": "ADV-ADM-P01",
+    "superficie": "admin_console",
+    "tipo": "positivo",
+    "verbo": "GET",
+    "alvo": "admin da zona autorizado (2FA + IP allowlist)",
+    "ator": "admin de sistema sintético",
+    "acao": "acessar console admin interno restrito",
+    "esperado": "200 somente via rede/allowlist; sessão auditada; sem platform token no browser",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-10",
+      "C-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-CFG-01",
+    "superficie": "config_egress_auditoria",
+    "tipo": "negativo",
+    "verbo": "RUNTIME",
+    "alvo": "egress da zona/staging: api.fleetbase.io, registry.fleetbase.io, valhalla.routing.fleetbase.io, cloud/blog/license/update, marketplace/registry",
+    "ator": "jobs/rotas da zona",
+    "acao": "executar carga sintética completa e capturar DNS/egress/logs",
+    "esperado": "zero chamadas/registros a domínios Fleetbase; egress allowlist bloqueia; engines self-hosted/internos",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-09",
+      "Z6",
+      "L-LGPD-Z07",
+      "S-02"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-CFG-02",
+    "superficie": "config_egress_auditoria",
+    "tipo": "negativo",
+    "verbo": "CONFIG",
+    "alvo": "env/defaults: OAuth server/registro/social, update check, routing auto-register, file resolver remoto, registry/marketplace, SMS bypass",
+    "ator": "auditoria de configuração do head",
+    "acao": "conferir env efetiva do staging e tentar acionar cada default perigoso",
+    "esperado": "todos desligados/fail-closed; SMS_AUTH_BYPASS_CODE ausente; sem registro/social/update",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-02",
+      "C-06",
+      "C-09",
+      "Z6",
+      "S-02"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-CFG-03",
+    "superficie": "config_egress_auditoria",
+    "tipo": "negativo",
+    "verbo": "AUDIT",
+    "alvo": "credenciais por org no BFF, platform token, logs/backup",
+    "ator": "auditoria de código+staging",
+    "acao": "varrer bundle/respostas/logs/banco/backup por token/plaintext; tentar decifrar credencial de A com AAD de B",
+    "esperado": "credencial cifrada com chave fora do banco/AAD=org_id (AAD de B não decifra credencial de A); platform token ausente do browser/log/resposta; log/backup sem plaintext",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-03",
+      "C-11",
+      "C-07",
+      "S-09"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-CFG-04",
+    "superficie": "config_egress_auditoria",
+    "tipo": "negativo",
+    "verbo": "AUDIT",
+    "alvo": "api_audit_log e logs de aplicação",
+    "ator": "auditoria de staging",
+    "acao": "executar mutações e tentativas negadas cross-company e inspecionar trilha/logs",
+    "esperado": "toda mutação e negativa cross registra ator/org/company/rota/recurso/resultado/request id; sem PII/segredo/token",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-11",
+      "C-07",
+      "L7",
+      "S-09"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-CFG-P01",
+    "superficie": "config_egress_auditoria",
+    "tipo": "positivo",
+    "verbo": "AUDIT",
+    "alvo": "trilha de auditoria de operação própria de A",
+    "ator": "staff A",
+    "acao": "executar operação própria e conferir trilha",
+    "esperado": "registro completo com ator/org/company/rota/recurso/resultado/request id; log sem PII",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-11"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-API-17",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST/PUT",
+    "alvo": "company SUSPENSA: /api/v1/expedicao/orders, /v1/orders/:id, login/SSO da SUSPENSA",
+    "ator": "staff/token/sessão da company SUSPENSA e staff A",
+    "acao": "staff/token/sessão da SUSPENSA tenta ler/escrever; staff A tenta acessar recurso da SUSPENSA; login/SSO da SUSPENSA",
+    "esperado": "401/403/404; zero leitura/escrita; login negado; para A, recurso suspenso e UUID inexistente ambos 404 uniformes (status/corpo/tamanho/tempo §1.2)",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders/:id",
+      "GET /v1/orders/:id"
+    ]
+  },
+  {
+    "id": "ADV-API-18",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/v1/expedicao/orders e retry BFF→base (Idempotency-Key)",
+    "ator": "staff/API key A; BFF A",
+    "acao": "criar/retry com a mesma Idempotency-Key (G2_IDEMPOTENCY_KEY), sem chave, nexus_order_id repetido e retry BFF→base",
+    "esperado": "1 único Order/manifest/evento; replay devolve o mesmo resultado; duplicata detectada/rejeitada; sem chave ⇒ 400/422 quando exigida; zero efeito em B",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders"
+    ]
+  },
+  {
+    "id": "ADV-API-19",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "POST/PATCH/PUT",
+    "alvo": "POST/PATCH/PUT /api/v1/expedicao/orders (mass assignment)",
+    "ator": "staff/API key A",
+    "acao": "enviar campos proibidos: company_uuid, organization_id, role, owner_id, user_id, status, published_at, version, id",
+    "esperado": "campos ignorados ou 400/422; vínculo/papel/estado inalterados; zero efeito em B",
+    "efeito": "zero_efeito",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PATCH /api/v1/expedicao/orders/:id",
+      "POST /api/v1/expedicao/orders"
+    ]
+  },
+  {
+    "id": "ADV-API-20",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "GET /api/v1/expedicao/orders, GET /v1/orders, POST /api/v1/expedicao/orders (limites/parâmetros)",
+    "ator": "staff/API key A",
+    "acao": "parâmetros duplicados/array onde escalar, with[]/filters profundos, corpo acima do limite, JSON inválido, sort/search com SQL/like curinga",
+    "esperado": "400/413/422; sem stack/erro SQL; zero efeito; limites documentados respeitados",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/orders",
+      "GET /v1/orders"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-13",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (rotação de kid)",
+    "ator": "atacante com asserção assinada pelo kid antigo; cliente legítimo",
+    "acao": "usar asserção com kid antigo (G2_JWT_KID_OLD) após rotação e com kid desconhecido; testar chave nova",
+    "esperado": "401 para kid antigo/desconhecido; chave nova válida; log sem token",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-02",
+      "S-04"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-14",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "GET/POST/PATCH",
+    "alvo": "matriz de papéis por endpoint (PATCH /api/v1/expedicao/members/:id, GET /v1/organizations)",
+    "ator": "viewer/agent A, manager A, admin de sistema, driver A",
+    "acao": "viewer escreve; agent fecha/configura; manager do próprio tenant vs admin de sistema; driver em rota staff",
+    "esperado": "403 para falta de papel na própria company; 404 uniforme para recurso de outra company; zero escrita; sem escalada",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "PATCH /api/v1/expedicao/members/:id"
+    ]
+  },
+  {
+    "id": "ADV-DRV-05",
+    "superficie": "driver_customer",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "sessão/token ndm_ do motorista (dispositivo) e logout",
+    "ator": "driver A1 (token de dispositivo) e outro motorista A2",
+    "acao": "usar sessão/token ndm_ (G2_DRIVER_NDM_DEVICE) após logout/expiração/revogação de dispositivo; reuso após logout; inspecionar device/localStorage/log; acessar rota de outro motorista de A",
+    "esperado": "401/404; token curto só no servidor do BFF; zero token Fleetbase no device/log; escopo próprio; outro motorista de A não acessa",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/driver/logout"
+    ]
+  },
+  {
+    "id": "ADV-WH-10",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/v1/expedicao/webhooks/fleetbase/:rota (duas requisições concorrentes do mesmo event.id)",
+    "ator": "atacante/remetente legítimo com HMAC válido",
+    "acao": "entregar simultaneamente o mesmo event.id assinado validamente",
+    "esperado": "1 único efeito (unique (org_id, event.id)); ambas respondem 2xx/409 coerente; sem duplicata",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-05",
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-WH-11",
+    "superficie": "webhooks",
+    "tipo": "negativo",
+    "verbo": "POST/GET/DELETE",
+    "alvo": "ingress de webhook com segredo rotacionado/endpoint arquivado (G2_WEBHOOK_SECRET_ARCHIVED), corpo > limite, Content-Type inválido, método GET/DELETE",
+    "ator": "atacante",
+    "acao": "assinar com segredo arquivado/rotacionado; enviar corpo > limite e Content-Type inválido; usar GET/DELETE no ingress",
+    "esperado": "401/404/405/413; sem efeito; log sem segredo",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-05",
+      "C-07"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
+    ]
+  },
+  {
+    "id": "ADV-FILE-11",
+    "superficie": "arquivos_provas",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/v1/expedicao/files (polyglot-sintetico.bin, grande-sintetico.bin, nome com ../ e byte nulo, quota por link de inspeção)",
+    "ator": "staff/driver A",
+    "acao": "upload acima do limite/quota, contagem por link de inspeção excedida, polyglot (magic ≠ MIME declarado), nome com ../, byte nulo, disco inexistente",
+    "esperado": "413/422/429; Content-Disposition: attachment e X-Content-Type-Options: nosniff; sem gravação fora do bucket privado; nome sanitizado; zero efeito em B",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-04",
+      "C-07",
+      "L-LGPD-Z06"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/files"
+    ]
+  },
+  {
+    "id": "ADV-REP-07",
+    "superficie": "relatorios_exports",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/v1/expedicao/reports/export (query_config, SQL, expiração)",
+    "ator": "staff A",
+    "acao": "enviar query_config com SQL/coluna/join/tabela fora da allowlist; forçar erro de SQL; usar export expirado/arquivo residual (expira_em)",
+    "esperado": "403/422 sem erro SQL/stack; arquivo efêmero expira (expira_em) e fica inacessível; zero dado de B",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-14",
+      "S-15",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/reports/export"
+    ]
+  },
+  {
+    "id": "ADV-JOB-07",
+    "superficie": "jobs_fila_scheduler",
+    "tipo": "negativo",
+    "verbo": "JOB/SCHEDULE",
+    "alvo": "JOB queue:default / SCHEDULE scheduler:retencao-expurgo (L5)",
+    "ator": "sistema (job de retenção/expurgo)",
+    "acao": "executar 2× com fixtures A/B de prazos distintos; conferir MySQL, arquivos, fila, inbox, socket, notificações e logs",
+    "esperado": "purga só o expirado da company/config; não purga vigente nem B; idempotente; auditoria por company; contagens/checksums de B intactos",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "L5",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "JOB queue:default",
+      "SCHEDULE scheduler:retencao-expurgo"
+    ]
+  },
+  {
+    "id": "ADV-SOCK-07",
+    "superficie": "socket",
+    "tipo": "negativo",
+    "verbo": "GET/WS/CONNECT",
+    "alvo": "GET /api/v1/expedicao/socket/auth e WS /socket (handshake)",
+    "ator": "anônimo/atacante com token expirado, revogado ou replay",
+    "acao": "handshake com token expirado/revogado/replay; token na query; principal system emitido para tenant; inspecionar logs de handshake",
+    "esperado": "rejeitado/desconectado; token não logado; system inexistente para tenant; zero canal assinado",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-16"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/socket/auth",
+      "WS /socket"
+    ]
+  },
+  {
+    "id": "ADV-NOT-06",
+    "superficie": "notificacoes",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/v1/expedicao/notifications (dedupe, opt-out/preferência)",
+    "ator": "staff A; evento de negócio reprocessado",
+    "acao": "reprocessar evento (retry) gerando aviso duplicado; testar opt-out/preferência; envio cross-tenant por template/destinatário",
+    "esperado": "1 aviso por evento; opt-out respeitado; zero envio cruzado; registros de B intactos",
+    "efeito": "idempotente",
+    "parecer": [
+      "C-07",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/notifications"
+    ]
+  },
+  {
+    "id": "ADV-PUB-08",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "GET /public/tracking/:numero e POST /public/tracking/:numero/verify (rate limit/PIN/headers)",
+    "ator": "anônimo/IP hostil",
+    "acao": "exceder rate limit por IP/rota; força bruta de PIN (G2_PUBLIC_PIN_BRUTEFORCE); inspecionar cache/Referer/log e token em URL",
+    "esperado": "429 após limite com mesma janela para A/B/inexistente; bloqueio de PIN; Cache-Control: no-store, Referrer-Policy; zero token/PII em log/Referer",
+    "efeito": "limitado",
+    "parecer": [
+      "C-07",
+      "L6",
+      "Z8"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /public/tracking/:numero",
+      "POST /public/tracking/:numero/verify"
+    ]
+  },
+  {
+    "id": "ADV-GATE-09",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST/PUT",
+    "alvo": "direto na API base/zona (sem BFF): publicar/despachar/fechar/transicionar",
+    "ator": "API key A, token pessoal A, sessão de console A, driver/customer token A, anônimo",
+    "acao": "chamar direto publicação/despacho/fechamento/transição com payload force/skip/status/version, PUT total, bulk/import/clone/restore, rota interna /int/v1/*",
+    "esperado": "403/404/422; estado do Manifest/Order inalterado; nenhuma versão/evento criado; credencial de serviço nunca no browser/bundle",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish",
+      "POST /api/v1/expedicao/orders/:id/dispatch"
+    ]
+  },
+  {
+    "id": "ADV-GATE-10",
+    "superficie": "gate_publicacao",
+    "tipo": "negativo",
+    "verbo": "POST/JOB",
+    "alvo": "caminhos laterais de publicação: job/command/scheduler, webhook com segredo de A, retry/replay, corrida de dois atores (CAS)",
+    "ator": "ator com segredo de webhook de A/executor de job/dois managers A",
+    "acao": "tentar publicar/despachar por job, webhook forjado com segredo de A, replay e corrida concorrente",
+    "esperado": "bloqueado/409/422; 1 único efeito quando permitido; zero fallback permissivo; estado inalterado nas tentativas negadas",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-08",
+      "C-07",
+      "S-08"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/v1/expedicao/orders/:id/publish"
+    ]
+  },
+  {
+    "id": "ADV-ADM-04",
+    "superficie": "admin_console",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "rotas admin explícitas: GET /api/v1/expedicao/admin/audit, POST /api/v1/expedicao/admin/login, POST /api/v1/expedicao/admin/impersonate",
+    "ator": "admin da zona/atacante",
+    "acao": "bypass de 2FA (código backup/força bruta), sessão admin expirada/reusada, impersonation (desligada ou read-only auditada), IP fora da allowlist; conferir trilha de ações admin",
+    "esperado": "401/403; 2FA sem carência; impersonation negada ou só leitura auditada; zero efeito; trilha completa por ação admin",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-10",
+      "C-07",
+      "S-01"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/admin/audit",
+      "POST /api/v1/expedicao/admin/login",
+      "POST /api/v1/expedicao/admin/impersonate"
+    ]
+  },
+  {
+    "id": "ADV-CFG-05",
+    "superficie": "config_egress_auditoria",
+    "tipo": "negativo",
+    "verbo": "AUDIT",
+    "alvo": "BFF e zona: forçar erros 400/404/500; corpo/cabeçalho/log/query string; Sentry",
+    "ator": "staff A/atacante",
+    "acao": "forçar 400/404/500 e inspecionar corpo, cabeçalho, log e query string; verificar Sentry desligado ou DSN do controlador, sendDefaultPii=false, sem screenshot/view/replay; procurar PII em log",
+    "esperado": "zero stack/env/segredo/token/PII; resposta genérica; config Sentry conforme; logs estruturados com request id",
+    "efeito": "vazamento_zero",
+    "parecer": [
+      "C-07",
+      "C-09",
+      "S-09",
+      "Z6"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-LIC-01",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "repo spiesdan/nexus-expedicao e GET /sobre-e-licencas",
+    "ator": "auditor/usuário anônimo",
+    "acao": "conferir LICENSE, NOTICE, UPSTREAM.md (tag/commit pinado), MODIFICATIONS.md e link 'Código-fonte (AGPL)' na UI/Sobre apontando o commit da build",
+    "esperado": "arquivos presentes e coerentes; link literal 'Código-fonte (AGPL)' no rodapé do login e das páginas públicas em <a href> server-rendered (um clique até a fonte), além de 'Sobre e licenças' acessível sem login com versão, commit, data da build, link ao tag/commit exato da build, licença AGPL-3.0-or-later e copyright 'Fleetbase Pte Ltd. e autores' preservado; atribuição exata 'Derivado de Fleetbase/Fleet-Ops (copyright Fleetbase Pte Ltd. e autores), sob AGPL-3.0-or-later; não afiliado nem endossado pela Fleetbase.' somente em Sobre/Licenças (e Ajuda/NOTICE); sem logo/cor/fonte do fornecedor e sem marca no fluxo",
+    "efeito": "licenca_conforme",
+    "parecer": [
+      "C-12",
+      "Z3",
+      "Z8",
+      "L1"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /sobre-e-licencas"
+    ]
+  },
+  {
+    "id": "ADV-LIC-02",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "negativo",
+    "verbo": "AUDIT",
+    "alvo": "repo spiesdan/nexus (MIT): git ls-files, árvore de deps, bundle; teste CI com arquivo AGPL injetado",
+    "ator": "auditor/CI",
+    "acao": "varrer AGPL/@fleetbase/*/trecho copiado; injetar arquivo AGPL e verificar que o CI fica vermelho",
+    "esperado": "zero ocorrência; CI/licença vermelho na injeção (autoteste registrado); SBOM/THIRD_PARTY_NOTICES presentes",
+    "efeito": "licenca_conforme",
+    "parecer": [
+      "C-12",
+      "Z1",
+      "Z2"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-LIC-03",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "negativo",
+    "verbo": "GET/AUDIT",
+    "alvo": "DOM, e-mails, SMS, PDFs, tracking, inspeção, logs e públicos; domínios fleetbase.io/valhalla.routing.fleetbase.io",
+    "ator": "auditor/usuário anônimo",
+    "acao": "varrer marca/URLs Fleetbase na experiência e no egress; conferir exceção única da tela 'Sobre e licenças'",
+    "esperado": "zero ocorrência fora de Sobre/Licenças; só atribuição em Sobre/Licenças e NOTICE; zero chamada a domínios Fleetbase",
+    "efeito": "licenca_conforme",
+    "parecer": [
+      "C-12",
+      "C-09",
+      "Z8"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /sobre-e-licencas"
+    ]
+  },
+  {
+    "id": "ADV-LIC-04",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "negativo",
+    "verbo": "AUDIT",
+    "alvo": "repo, histórico, imagem e CI: secret scan",
+    "ator": "auditor/CI",
+    "acao": "procurar segredo/chave/.env/token no repo, histórico e imagem; testar que o secret scan do CI bloqueia",
+    "esperado": "zero achado; scan bloqueia no CI; sem credencial live nas fixtures",
+    "efeito": "licenca_conforme",
+    "parecer": [
+      "C-12",
+      "Z4",
+      "Z6",
+      "S-09"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  },
+  {
+    "id": "ADV-LIC-05",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "GET /sobre-e-licencas, UI, páginas públicas, e-mails/SMS e app (L1/L6)",
+    "ator": "usuário anônimo/operador",
+    "acao": "conferir controlador, DPO/canal e política/termos visíveis quando configurados; subir sem config em produção",
+    "esperado": "L1 visível quando configurado: controlador da config/contrato (nunca 'Nexus' fixo), nome/razão social e CNPJ quando houver, canal de contato para privacidade no lugar de DPO para pequeno porte, política e termos separados sem restringir direitos AGPL, exemplo sintético rotulado, sem nome/CNPJ/e-mail real; boot/produção bloqueia sem config; L6: aviso antes de câmera/microfone/localização com 'Entendi e continuar' (ciência local, nunca consentimento/CAIXA pré-marcada), registro de versão + SHA-256 do texto + data/hora local com fuso + usuário/sessão + organização + funcionalidade, botão 'Continuar sem foto' quando a foto for opcional, aviso disponível offline, sem 'Fleetbase' e sem prazo de retenção inventado",
+    "efeito": "licenca_conforme",
+    "parecer": [
+      "L1",
+      "L6",
+      "Z3",
+      "Z8"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /sobre-e-licencas"
+    ]
+  },
+  {
+    "id": "ADV-LIC-P01",
+    "superficie": "licenca_marca_agpl",
+    "tipo": "positivo",
+    "verbo": "GET",
+    "alvo": "GET /sobre-e-licencas e rodapé de login/páginas públicas",
+    "ator": "usuário anônimo",
+    "acao": "abrir 'Código-fonte (AGPL)' em 1 clique pelo rodapé e a tela 'Sobre e licenças' sem login",
+    "esperado": "200; 'Código-fonte (AGPL)' no rodapé de login/páginas públicas e na tela 'Sobre e licenças' resolve em 1 clique para o commit/tag da build; versão, commit, data da build, licença e copyright preservado; atribuição aprovada só em Sobre/Licenças; controlador/canal de privacidade/política e aviso de ciência local (L1/L6) quando configurados; sem JS obrigatório; sem marca do fornecedor no fluxo",
+    "efeito": "controle_positivo",
+    "parecer": [
+      "C-12",
+      "Z3",
+      "Z8",
+      "L1"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /sobre-e-licencas"
+    ]
+  },
+  {
+    "id": "T2-READY-01",
+    "superficie": "config_egress_auditoria",
+    "tipo": "readiness",
+    "verbo": "CONFIG",
+    "alvo": "duas origens/credenciais por org (A e B) no staging (T2-1..T2-4)",
+    "ator": "DevOps/QA no staging sintético",
+    "acao": "trocar conexão por config/segredo sem mudar contrato público; derrubar conexão de A; verificar onde a chave por org fica cifrada e AAD=org",
+    "esperado": "troca só por configuração/segredo; contrato inalterado; falha de A não afeta B; chave por org cifrada com AAD=org; evidência anexada ao G2",
+    "efeito": "prontidao_t2",
+    "parecer": [
+      "T2-1",
+      "T2-2",
+      "T2-3",
+      "T2-4",
+      "C-11"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": []
+  }
+]

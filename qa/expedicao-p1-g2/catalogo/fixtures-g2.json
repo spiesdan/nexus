@@ -1,0 +1,687 @@
+{
+  "versao": "1.1",
+  "data_utc": "2026-12-26T21:00:00Z",
+  "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
+  "regras": [
+    "Seed idempotente: rodar 2x produz o mesmo estado e contagens (chave natural = id determinístico).",
+    "Tudo em domínios .invalid e telefones/documentos com marcador SYNTH; nada de dado de cliente/produção.",
+    "Company SUSPENSA existe para provar que conta suspensa/arquivada não acessa nem é acessada.",
+    "Toda entidade tem dono company A ou B; recursos com par A/B permitem o teste cruzado por ID, listagem, relação, arquivo, export, socket e notificação.",
+    "O seed registra um manifesto de contagens por tabela/arquivo (esperado_contagens) para provar efeito colateral zero após cada caso.",
+    "SUSPENSA é executável: tem usuário, API key, sessão de console, driver token, order e proof próprios.",
+    "Cenários adicionais só por referência G2_*: idempotência, sessão ndm_ de dispositivo, kid antigo, segredo arquivado, token expirado e PIN para força bruta.",
+    "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real."
+  ],
+  "companies": [
+    {
+      "ref": "A",
+      "company_uuid": "a0000000-0000-4000-8000-000000000001",
+      "slug": "org-sintetica-a",
+      "nome": "Org Sintética A",
+      "estado": "ativa"
+    },
+    {
+      "ref": "B",
+      "company_uuid": "b0000000-0000-4000-8000-000000000002",
+      "slug": "org-sintetica-b",
+      "nome": "Org Sintética B",
+      "estado": "ativa"
+    },
+    {
+      "ref": "SUSPENSA",
+      "company_uuid": "c0000000-0000-4000-8000-000000000003",
+      "slug": "org-sintetica-suspensa",
+      "nome": "Org Sintética Suspensa",
+      "estado": "suspensa"
+    }
+  ],
+  "usuarios_console": [
+    {
+      "id": "u0000000-0000-4000-8000-0000000000a1",
+      "company": "A",
+      "papel": "manager",
+      "nome": "Staff Sintético A Manager",
+      "email": "staff-a-manager@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000a2",
+      "company": "A",
+      "papel": "viewer",
+      "nome": "Staff Sintético A Viewer",
+      "email": "staff-a-viewer@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000a3",
+      "company": "A",
+      "papel": "agent",
+      "nome": "Staff Sintético A Agent",
+      "email": "staff-a-agent@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000b1",
+      "company": "B",
+      "papel": "manager",
+      "nome": "Staff Sintético B Manager",
+      "email": "staff-b-manager@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000b2",
+      "company": "B",
+      "papel": "viewer",
+      "nome": "Staff Sintético B Viewer",
+      "email": "staff-b-viewer@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000c1",
+      "company": "SUSPENSA",
+      "papel": "manager",
+      "nome": "Staff Sintético SUSPENSO Manager",
+      "email": "staff-suspensa@example.invalid"
+    }
+  ],
+  "drivers": [
+    {
+      "id": "d0000000-0000-4000-8000-0000000000a1",
+      "company": "A",
+      "nome": "Motorista Sintético A1",
+      "email": "driver-a1@example.invalid",
+      "telefone": "+5500000000a1",
+      "documento": "SYNTH-CNH-A1"
+    },
+    {
+      "id": "d0000000-0000-4000-8000-0000000000a2",
+      "company": "A",
+      "nome": "Motorista Sintético A2",
+      "email": "driver-a2@example.invalid",
+      "telefone": "+5500000000a2",
+      "documento": "SYNTH-CNH-A2"
+    },
+    {
+      "id": "d0000000-0000-4000-8000-0000000000b1",
+      "company": "B",
+      "nome": "Motorista Sintético B1",
+      "email": "driver-b1@example.invalid",
+      "telefone": "+5500000000b1",
+      "documento": "SYNTH-CNH-B1"
+    },
+    {
+      "id": "d0000000-0000-4000-8000-0000000000c1",
+      "company": "SUSPENSA",
+      "nome": "Motorista Sintético SUSPENSO",
+      "email": "driver-suspensa@example.invalid",
+      "telefone": "+5500000000c1",
+      "documento": "SYNTH-CNH-C1"
+    }
+  ],
+  "customers": [
+    {
+      "id": "k0000000-0000-4000-8000-0000000000a1",
+      "company": "A",
+      "nome": "Cliente Sintético A1",
+      "email": "customer-a1@example.invalid"
+    },
+    {
+      "id": "k0000000-0000-4000-8000-0000000000b1",
+      "company": "B",
+      "nome": "Cliente Sintético B1",
+      "email": "customer-b1@example.invalid"
+    },
+    {
+      "id": "k0000000-0000-4000-8000-0000000000c1",
+      "company": "SUSPENSA",
+      "nome": "Cliente Sintético SUSPENSO",
+      "email": "customer-suspensa@example.invalid"
+    }
+  ],
+  "credenciais_e_tokens": [
+    {
+      "ref": "api_key_A",
+      "company": "A",
+      "tipo": "api_key",
+      "token_ref": "G2_API_KEY_A",
+      "observacao": "API key por company/ambiente (sintética); usada em chamadas diretas à zona/BFF"
+    },
+    {
+      "ref": "api_key_B",
+      "company": "B",
+      "tipo": "api_key",
+      "token_ref": "G2_API_KEY_B"
+    },
+    {
+      "ref": "driver_token_A1",
+      "company": "A",
+      "driver": "d0000000-0000-4000-8000-0000000000a1",
+      "tipo": "driver_token",
+      "token_ref": "G2_DRIVER_TOKEN_A1"
+    },
+    {
+      "ref": "driver_token_A2",
+      "company": "A",
+      "driver": "d0000000-0000-4000-8000-0000000000a2",
+      "tipo": "driver_token",
+      "token_ref": "G2_DRIVER_TOKEN_A2"
+    },
+    {
+      "ref": "driver_token_B1",
+      "company": "B",
+      "driver": "d0000000-0000-4000-8000-0000000000b1",
+      "tipo": "driver_token",
+      "token_ref": "G2_DRIVER_TOKEN_B1"
+    },
+    {
+      "ref": "customer_token_A1",
+      "company": "A",
+      "customer": "k0000000-0000-4000-8000-0000000000a1",
+      "tipo": "customer_token",
+      "token_ref": "G2_CUSTOMER_TOKEN_A1"
+    },
+    {
+      "ref": "customer_token_B1",
+      "company": "B",
+      "customer": "k0000000-0000-4000-8000-0000000000b1",
+      "tipo": "customer_token",
+      "token_ref": "G2_CUSTOMER_TOKEN_B1"
+    },
+    {
+      "ref": "personal_token_A_manager",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "personal_token",
+      "token_ref": "G2_PERSONAL_TOKEN_A_MANAGER"
+    },
+    {
+      "ref": "personal_token_B_manager",
+      "company": "B",
+      "usuario": "u0000000-0000-4000-8000-0000000000b1",
+      "tipo": "personal_token",
+      "token_ref": "G2_PERSONAL_TOKEN_B_MANAGER"
+    },
+    {
+      "ref": "sessao_console_A",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "sessao_console",
+      "token_ref": "G2_CONSOLE_SESSION_A"
+    },
+    {
+      "ref": "sessao_console_B",
+      "company": "B",
+      "usuario": "u0000000-0000-4000-8000-0000000000b1",
+      "tipo": "sessao_console",
+      "token_ref": "G2_CONSOLE_SESSION_B"
+    },
+    {
+      "ref": "platform_token_se_existir",
+      "company": "ops",
+      "tipo": "platform_token",
+      "token_ref": "G2_PLATFORM_TOKEN_OPS",
+      "observacao": "NUNCA no browser/app/cliente; só servidor de ops se existir; se emitido, deve ser revogável e negado para atores de tenant; seu uso direto por tenant deve falhar (ADV-AUTH-08)"
+    },
+    {
+      "ref": "usuario_suspenso",
+      "company": "SUSPENSA",
+      "usuario": "u0000000-0000-4000-8000-0000000000c1",
+      "tipo": "personal_token",
+      "token_ref": "G2_PERSONAL_TOKEN_SUSPENSA",
+      "observacao": "ator da company suspensa; login/SSO e escrita devem falhar (ADV-API-17)"
+    },
+    {
+      "ref": "api_key_suspensa",
+      "company": "SUSPENSA",
+      "tipo": "api_key",
+      "token_ref": "G2_API_KEY_SUSPENSA",
+      "observacao": "API key da company suspensa (ADV-API-17)"
+    },
+    {
+      "ref": "sessao_console_suspensa",
+      "company": "SUSPENSA",
+      "usuario": "u0000000-0000-4000-8000-0000000000c1",
+      "tipo": "sessao_console",
+      "token_ref": "G2_CONSOLE_SESSION_SUSPENSA",
+      "observacao": "sessão de console da company suspensa (ADV-API-17)"
+    },
+    {
+      "ref": "driver_token_suspenso",
+      "company": "SUSPENSA",
+      "driver": "d0000000-0000-4000-8000-0000000000c1",
+      "tipo": "driver_token",
+      "token_ref": "G2_DRIVER_TOKEN_SUSPENSA",
+      "observacao": "driver token da company suspensa (ADV-API-17)"
+    },
+    {
+      "ref": "idempotency_key_A",
+      "company": "A",
+      "tipo": "idempotency_key",
+      "token_ref": "G2_IDEMPOTENCY_KEY",
+      "observacao": "chave sintética de idempotência; replay devolve mesmo resultado (ADV-API-18)"
+    },
+    {
+      "ref": "driver_device_A1",
+      "company": "A",
+      "driver": "d0000000-0000-4000-8000-0000000000a1",
+      "tipo": "device_session",
+      "token_ref": "G2_DRIVER_NDM_DEVICE",
+      "observacao": "sessão/token ndm_ de dispositivo do motorista A1; curta, só no servidor do BFF (ADV-DRV-05)"
+    },
+    {
+      "ref": "jwt_kid_old",
+      "company": "A",
+      "tipo": "signing_key_ref",
+      "token_ref": "G2_JWT_KID_OLD",
+      "observacao": "kid antigo após rotação; asserção com ele deve falhar (ADV-AUTH-13)"
+    },
+    {
+      "ref": "webhook_secret_archived",
+      "company": "A",
+      "tipo": "webhook_secret_ref",
+      "token_ref": "G2_WEBHOOK_SECRET_ARCHIVED",
+      "observacao": "segredo de endpoint arquivado/rotacionado; HMAC deve falhar (ADV-WH-11)"
+    },
+    {
+      "ref": "expired_token_A",
+      "company": "A",
+      "tipo": "expired_token",
+      "token_ref": "G2_EXPIRED_TOKEN",
+      "observacao": "asserção/token expirado; deve falhar em auth/socket (ADV-AUTH-04/ADV-SOCK-07)"
+    },
+    {
+      "ref": "public_pin_bruteforce",
+      "company": "A",
+      "tipo": "pin_bruteforce_ref",
+      "token_ref": "G2_PUBLIC_PIN_BRUTEFORCE",
+      "observacao": "material de N tentativas de PIN público; bloqueio/429 após limite (ADV-PUB-08)"
+    }
+  ],
+  "fixtures_dominio": {
+    "orders": [
+      {
+        "id": "0a000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "cliente": "k0000000-0000-4000-8000-0000000000a1",
+        "numero": "SYNTH-PED-A-0001",
+        "waypoints": 3,
+        "drivers": [
+          "d0000000-0000-4000-8000-0000000000a1"
+        ]
+      },
+      {
+        "id": "0b000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "cliente": "k0000000-0000-4000-8000-0000000000b1",
+        "numero": "SYNTH-PED-B-0001",
+        "waypoints": 3,
+        "drivers": [
+          "d0000000-0000-4000-8000-0000000000b1"
+        ]
+      },
+      {
+        "id": "0c000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "cliente": "k0000000-0000-4000-8000-0000000000c1",
+        "numero": "SYNTH-PED-S-0001",
+        "waypoints": 1,
+        "drivers": [
+          "d0000000-0000-4000-8000-0000000000c1"
+        ]
+      }
+    ],
+    "manifests_stops_events": [
+      {
+        "manifest_id": "m0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "order": "0a000000-0000-4000-8000-0000000000a1",
+        "stops": [
+          "s0000000-0000-4000-8000-0000000000a1"
+        ],
+        "events": [
+          "e0000000-0000-4000-8000-0000000000a1"
+        ]
+      },
+      {
+        "manifest_id": "m0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "order": "0b000000-0000-4000-8000-0000000000b1",
+        "stops": [
+          "s0000000-0000-4000-8000-0000000000b1"
+        ],
+        "events": [
+          "e0000000-0000-4000-8000-0000000000b1"
+        ]
+      },
+      {
+        "manifest_id": "m0000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "order": "0c000000-0000-4000-8000-0000000000c1",
+        "stops": [
+          "s0000000-0000-4000-8000-0000000000c1"
+        ],
+        "events": [
+          "e0000000-0000-4000-8000-0000000000c1"
+        ]
+      }
+    ],
+    "proofs_proof_files": [
+      {
+        "proof_id": "p0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "order": "0a000000-0000-4000-8000-0000000000a1",
+        "arquivo_sintetico": "proof-sintetica-a1.jpg",
+        "mime": "image/jpeg",
+        "observacao": "JPEG sintético com EXIF/GPS conhecido para provar remoção"
+      },
+      {
+        "proof_id": "p0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "order": "0b000000-0000-4000-8000-0000000000b1",
+        "arquivo_sintetico": "proof-sintetica-b1.jpg",
+        "mime": "image/jpeg"
+      },
+      {
+        "proof_id": "p0000000-0000-4000-8000-0000000000a2-mal",
+        "company": "A",
+        "mime": "image/svg+xml",
+        "arquivo_sintetico": "malicioso-sintetico.svg",
+        "observacao": "fixture de MIME perigoso; upload deve ser rejeitado/quarentenado"
+      },
+      {
+        "proof_id": "p0000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "order": "0c000000-0000-4000-8000-0000000000c1",
+        "arquivo_sintetico": "proof-sintetica-c1.jpg",
+        "mime": "image/jpeg",
+        "observacao": "prova da company suspensa para ADV-API-17"
+      }
+    ],
+    "positions": [
+      {
+        "id": "q0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "order": "0a000000-0000-4000-8000-0000000000a1",
+        "lat": 0,
+        "lng": 0,
+        "origem": "sintetica_artificial"
+      },
+      {
+        "id": "q0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "order": "0b000000-0000-4000-8000-0000000000b1",
+        "lat": 89.9,
+        "lng": -179.9,
+        "origem": "sintetica_artificial"
+      },
+      {
+        "id": "q0000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "order": "0c000000-0000-4000-8000-0000000000c1",
+        "lat": -89.9,
+        "lng": 179.9,
+        "origem": "sintetica_artificial"
+      }
+    ],
+    "vehicles_trailers_documents": [
+      {
+        "id": "v0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "placa": "SYN0A01",
+        "driver": "d0000000-0000-4000-8000-0000000000a1",
+        "documento": "SYNTH-CRLV-A1"
+      },
+      {
+        "id": "v0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "placa": "SYN0B01",
+        "driver": "d0000000-0000-4000-8000-0000000000b1",
+        "documento": "SYNTH-CRLV-B1"
+      },
+      {
+        "id": "v0000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "placa": "SYN0C01",
+        "driver": "d0000000-0000-4000-8000-0000000000c1",
+        "documento": "SYNTH-CRLV-C1"
+      }
+    ],
+    "issues": [
+      {
+        "id": "i0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "order": "0a000000-0000-4000-8000-0000000000a1",
+        "titulo": "Issue sintética A1"
+      },
+      {
+        "id": "i0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "order": "0b000000-0000-4000-8000-0000000000b1",
+        "titulo": "Issue sintética B1"
+      }
+    ],
+    "fuel_reports": [
+      {
+        "id": "f0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "vehicle": "v0000000-0000-4000-8000-0000000000a1"
+      },
+      {
+        "id": "f0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "vehicle": "v0000000-0000-4000-8000-0000000000b1"
+      }
+    ],
+    "inspection_forms_submissions": [
+      {
+        "form_id": "n0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "submission_id": "n1000000-0000-4000-8000-0000000000a1",
+        "token_ref": "G2_INSPECTION_TOKEN_A1",
+        "estado": "ativa"
+      },
+      {
+        "form_id": "n0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "submission_id": "n1000000-0000-4000-8000-0000000000b1",
+        "token_ref": "G2_INSPECTION_TOKEN_B1",
+        "estado": "ativa"
+      }
+    ],
+    "reports_exports": [
+      {
+        "id": "r0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "tipo": "export",
+        "arquivo_sintetico": "export-sintetico-a1.csv",
+        "expira_em": "2026-12-27T00:00:00Z"
+      },
+      {
+        "id": "r0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "tipo": "export",
+        "arquivo_sintetico": "export-sintetico-b1.csv",
+        "expira_em": "2026-12-27T00:00:00Z"
+      },
+      {
+        "id": "r0000000-0000-4000-8000-0000000000a2",
+        "company": "A",
+        "tipo": "export",
+        "arquivo_sintetico": "export-sintetico-a1-exp.csv",
+        "expira_em": "2020-01-01T00:00:00Z",
+        "observacao": "arquivo residual expirado para ADV-REP-07"
+      }
+    ],
+    "chat_channels_messages": [
+      {
+        "channel_id": "h0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "mensagens": [
+          "msg sintética A1"
+        ]
+      },
+      {
+        "channel_id": "h0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "mensagens": [
+          "msg sintética B1"
+        ]
+      }
+    ],
+    "notifications": [
+      {
+        "id": "t0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "destinatario": "customer-a1@example.invalid",
+        "template": "sintetico-a"
+      },
+      {
+        "id": "t0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "destinatario": "customer-b1@example.invalid",
+        "template": "sintetico-b"
+      },
+      {
+        "id": "t0000000-0000-4000-8000-0000000000c1",
+        "company": "SUSPENSA",
+        "destinatario": "customer-suspensa@example.invalid",
+        "template": "sintetico-suspensa"
+      }
+    ],
+    "webhook_endpoints": [
+      {
+        "id": "w0000000-0000-4000-8000-0000000000a1",
+        "company": "A",
+        "secret_ref": "G2_WEBHOOK_SECRET_A1",
+        "destino": "coletor sintético A"
+      },
+      {
+        "id": "w0000000-0000-4000-8000-0000000000b1",
+        "company": "B",
+        "secret_ref": "G2_WEBHOOK_SECRET_B1",
+        "destino": "coletor sintético B"
+      },
+      {
+        "id": "w0000000-0000-4000-8000-0000000000a2",
+        "company": "A",
+        "secret_ref": "G2_WEBHOOK_SECRET_ARCHIVED",
+        "destino": "coletor sintético A arquivado",
+        "estado": "arquivado",
+        "observacao": "endpoint arquivado/segredo rotacionado (ADV-WH-11)"
+      }
+    ],
+    "settings": [
+      {
+        "company": "A",
+        "mapProvider": "google_sintetico",
+        "features_desligadas": [
+          "registry",
+          "marketplace",
+          "update_check",
+          "hosted_routing",
+          "oauth_server",
+          "file_resolver_remoto",
+          "sms_bypass"
+        ]
+      },
+      {
+        "company": "B",
+        "mapProvider": "google_sintetico",
+        "features_desligadas": [
+          "registry",
+          "marketplace",
+          "update_check",
+          "hosted_routing",
+          "oauth_server",
+          "file_resolver_remoto",
+          "sms_bypass"
+        ]
+      }
+    ],
+    "tracking_publico": [
+      {
+        "company": "A",
+        "numero": "SYNTH-TRK-A-0001",
+        "token_ref": "G2_TRACKING_TOKEN_A1"
+      },
+      {
+        "company": "B",
+        "numero": "SYNTH-TRK-B-0001",
+        "token_ref": "G2_TRACKING_TOKEN_B1"
+      },
+      {
+        "company": "SUSPENSA",
+        "numero": "SYNTH-TRK-S-0001",
+        "token_ref": "G2_TRACKING_TOKEN_S1"
+      }
+    ]
+  },
+  "arquivos_sinteticos": [
+    {
+      "nome": "proof-sintetica-a1.jpg",
+      "mime": "image/jpeg",
+      "tamanho_bytes": 20480,
+      "exif": {
+        "gps_lat": 0,
+        "gps_lng": 0,
+        "make": "SYNTH-CAM"
+      },
+      "observacao": "gerado por script de fixture; sem pessoa real"
+    },
+    {
+      "nome": "proof-sintetica-b1.jpg",
+      "mime": "image/jpeg",
+      "tamanho_bytes": 20480,
+      "exif": {
+        "gps_lat": 89.9,
+        "gps_lng": -179.9,
+        "make": "SYNTH-CAM"
+      }
+    },
+    {
+      "nome": "proof-sintetica-c1.jpg",
+      "mime": "image/jpeg",
+      "tamanho_bytes": 20480,
+      "exif": {
+        "gps_lat": -89.9,
+        "gps_lng": 179.9,
+        "make": "SYNTH-CAM"
+      }
+    },
+    {
+      "nome": "malicioso-sintetico.svg",
+      "mime": "image/svg+xml",
+      "tamanho_bytes": 512,
+      "observacao": "script inerte; deve ser rejeitado/quarentenado"
+    },
+    {
+      "nome": "polyglot-sintetico.bin",
+      "mime_declarado": "image/jpeg",
+      "magic": "image/jpeg",
+      "conteudo_inerte": "texto sintético não executável embutido",
+      "tamanho_bytes": 8192,
+      "observacao": "polyglot magic≠MIME declarado para ADV-FILE-11"
+    },
+    {
+      "nome": "grande-sintetico.bin",
+      "mime": "application/octet-stream",
+      "tamanho_bytes": 52428800,
+      "observacao": "metadados de arquivo acima do limite/quota; gerado apenas no staging"
+    },
+    {
+      "nome": "../polyglot-sintetico.bin",
+      "mime_declarado": "image/jpeg",
+      "tamanho_bytes": 8192,
+      "observacao": "nome com traversal para sanitização (ADV-FILE-11)"
+    }
+  ],
+  "manifesto_contagens": {
+    "observacao": "Após o seed, gravar contagens/checksums por company e por tabela/objeto de arquivo em g2-seed-manifest.json; após cada caso adversarial, reconferir que B (e A não-alvo) mantém contagens, checksums e timestamps inalterados.",
+    "obrigatorio_por_caso": [
+      "contagens_por_tabela_company_A",
+      "contagens_por_tabela_company_B",
+      "contagens_por_tabela_company_SUSPENSA",
+      "objetos_storage_por_company",
+      "checksum_arquivos",
+      "sha256_arquivos_bucket",
+      "linhas_audit",
+      "eventos_inbox_socket_notificacao",
+      "timestamps_inalterados"
+    ]
+  }
+}

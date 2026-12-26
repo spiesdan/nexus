@@ -1,0 +1,348 @@
+{
+  "versao": "1.2",
+  "nota": "MANIFESTO PLANEJADO v1.2 (contrato). 54 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 57 chaves de cobertura. v1.2 corrige a chave do webhook para a rota real POST /api/v1/expedicao/webhooks/fleetbase/:rota. Em #1379 já existe 1 rota real (ver manifesto do head); o manifesto real completo do BFF/zona/socket/jobs deve substituir este planejado antes de qualquer PASS G2.",
+  "origens": [
+    "bff",
+    "zona",
+    "socket",
+    "job"
+  ],
+  "rotas": [
+    {
+      "metodo": "POST",
+      "padrao": "/api/internal/expedicao/sso/exchange",
+      "origem": "bff",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/orders",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/orders/:id",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "PUT",
+      "padrao": "/api/v1/expedicao/orders/:id",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "PATCH",
+      "padrao": "/api/v1/expedicao/orders/:id",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "DELETE",
+      "padrao": "/api/v1/expedicao/orders/:id",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/orders/:id/tracker",
+      "origem": "bff",
+      "superficie": "driver_customer"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/driver/orders",
+      "origem": "bff",
+      "superficie": "driver_customer"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/driver/switch-organization",
+      "origem": "bff",
+      "superficie": "driver_customer"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/orders/:id/publish",
+      "origem": "bff",
+      "superficie": "gate_publicacao"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/orders/:id/dispatch",
+      "origem": "bff",
+      "superficie": "gate_publicacao"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/reports/export",
+      "origem": "bff",
+      "superficie": "relatorios_exports"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/reports/:id",
+      "origem": "bff",
+      "superficie": "relatorios_exports"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/exports/:id/download",
+      "origem": "bff",
+      "superficie": "relatorios_exports"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/files",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/files/:id",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "PATCH",
+      "padrao": "/api/v1/expedicao/files/:id",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "DELETE",
+      "padrao": "/api/v1/expedicao/files/:id",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/webhooks/fleetbase/:rota",
+      "origem": "bff",
+      "superficie": "webhooks"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/notifications",
+      "origem": "bff",
+      "superficie": "notificacoes"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/notifications/:id",
+      "origem": "bff",
+      "superficie": "notificacoes"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao/socket/auth",
+      "origem": "bff",
+      "superficie": "socket"
+    },
+    {
+      "metodo": "ALL",
+      "padrao": "/api/v1/expedicao/admin/*",
+      "origem": "bff",
+      "superficie": "admin_console",
+      "cobre": [
+        "GET /api/v1/expedicao/admin/audit",
+        "POST /api/v1/expedicao/admin/login",
+        "POST /api/v1/expedicao/admin/impersonate"
+      ]
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/public/tracking/:numero",
+      "origem": "bff",
+      "superficie": "publico"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/public/tracking/:numero/verify",
+      "origem": "bff",
+      "superficie": "publico"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/public/inspection/:token",
+      "origem": "bff",
+      "superficie": "publico"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/public/inspection/:token/resposta",
+      "origem": "bff",
+      "superficie": "publico"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/orders/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "PUT",
+      "padrao": "/v1/orders/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "PATCH",
+      "padrao": "/v1/orders/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "DELETE",
+      "padrao": "/v1/orders/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/orders/bulk",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/orders/import",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/orders/export",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/orders/:id/for-assign",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/orders/:id/clone",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/int/v1/orders/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/organizations",
+      "origem": "zona",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/oauth/token",
+      "origem": "zona",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "ALL",
+      "padrao": "/api-or-platform/*",
+      "origem": "zona",
+      "superficie": "auth_iam",
+      "cobre": [
+        "GET /api-or-platform/health",
+        "POST /api-or-platform/tokens"
+      ]
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/webhook-endpoints",
+      "origem": "zona",
+      "superficie": "webhooks"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/webhook-endpoints",
+      "origem": "zona",
+      "superficie": "webhooks"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/files/:id",
+      "origem": "zona",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/files",
+      "origem": "zona",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/reports/:id",
+      "origem": "zona",
+      "superficie": "relatorios_exports"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/v1/reports/export",
+      "origem": "zona",
+      "superficie": "relatorios_exports"
+    },
+    {
+      "metodo": "WS",
+      "padrao": "/socket",
+      "origem": "socket",
+      "superficie": "socket"
+    },
+    {
+      "metodo": "JOB",
+      "padrao": "queue:default",
+      "origem": "job",
+      "superficie": "jobs_fila_scheduler"
+    },
+    {
+      "metodo": "SCHEDULE",
+      "padrao": "scheduler:*",
+      "origem": "job",
+      "superficie": "jobs_fila_scheduler",
+      "cobre": [
+        "SCHEDULE scheduler:retencao-expurgo"
+      ]
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/orders",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/orders",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "PATCH",
+      "padrao": "/api/v1/expedicao/members/:id",
+      "origem": "bff",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao/driver/logout",
+      "origem": "bff",
+      "superficie": "driver_customer"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/sobre-e-licencas",
+      "origem": "bff",
+      "superficie": "licenca_marca_agpl"
+    }
+  ]
+}
