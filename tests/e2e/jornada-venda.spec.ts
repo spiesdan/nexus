@@ -370,7 +370,12 @@ test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async
     timeout: 20_000,
   });
 
-  const barra = page.getByTestId("barra-acoes-pedido");
+  // Escopo em #conteudo: o segmento hidden do streaming SSR do React 19
+  // (`<div hidden id="S:N">`) pode conter uma cópia transitória da barra fora
+  // do main durante a hidratação no CI lento; o getByTestId global resolvia
+  // os dois nós (strict mode violation). A cópia oculta não é vista nem focável.
+  const barra = page.locator("#conteudo").getByTestId("barra-acoes-pedido");
+  await expect(barra).toHaveCount(1);
   await expect(barra).toBeVisible();
   // Sem NF na barra: o controle foi para Detalhes.
   await expect(barra).not.toContainText("Com NF");
@@ -403,10 +408,10 @@ test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async
   });
 
   // Controle de NF alcançável em Detalhes, acima da barra.
-  const nf = page.locator("#exige-nf");
+  const nf = page.locator("#conteudo").locator("#exige-nf");
   await nf.scrollIntoViewIfNeeded();
   await expect(nf).toBeVisible();
-  await expect(page.getByLabel("Este pedido é com NF")).toBeVisible();
+  await expect(page.locator("#conteudo").getByLabel("Este pedido é com NF")).toBeVisible();
   const nfBox = await nf.boundingBox();
   expect(nfBox!.y + nfBox!.height).toBeLessThanOrEqual(box!.y);
   await page.screenshot({
@@ -419,7 +424,7 @@ test("editor de pedido — primeiro paint em 390: barra inteira e sem NF", async
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/pedidos/novo");
   await expect(page.getByRole("heading", { level: 1, name: /novo pedido/i })).toBeVisible();
-  const grade = page.locator('div[class*="lg:overflow-y-auto"]');
+  const grade = page.locator('#conteudo div[class*="lg:overflow-y-auto"]');
   const barraTopo = await barra.boundingBox();
   expect(barraTopo).not.toBeNull();
   expect(barraTopo!.y).toBeGreaterThanOrEqual(0);
