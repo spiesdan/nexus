@@ -9,9 +9,15 @@
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
-import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { termosDeBusca } from "@/lib/api/busca";
+import {
+  buscarIdsDeCargasPorTermos,
+  ERRO_LISTA_DE_CARGAS,
+  extrairListaDeCargas,
+  listaDeCargasQuerySchema,
+} from "@/lib/api/expedicao-lista";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos, type PedidoSemEndereco } from "@/lib/rotas/destinos-do-banco";
@@ -25,17 +31,10 @@ import {
   STATUS_DA_CARGA,
   STATUS_EMBARCAVEIS,
 } from "@/lib/schemas/expedicao";
+import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 import { createClient } from "@/lib/supabase/server";
-import { termosDeBusca } from "@/lib/api/busca";
 
 export const dynamic = "force-dynamic";
-
-const listaQuerySchema = z.object({
-  pagina: z.coerce.number().int().min(1).default(1),
-  limite: z.coerce.number().int().min(1).max(200).default(50),
-  busca: z.string().trim().max(120).optional(),
-  status: z.string().trim().optional(),
-});
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -43,14 +42,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
 
   const sp = req.nextUrl.searchParams;
-  const parsed = listaQuerySchema.safeParse({
-    pagina: sp.get("pagina") ?? undefined,
-    limite: sp.get("limite") ?? undefined,
-    busca: sp.get("busca") ?? undefined,
-    status: sp.get("status") ?? undefined,
-  });
+  const parsed = listaDeCargasQuerySchema.safeParse(extrairListaDeCargas(sp));
   if (!parsed.success) {
-    return fail("validation_failed", "pagina/limite inválidos (limite até 200).", 422, {
+    return fail("validation_failed", ERRO_LISTA_DE_CARGAS, 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
@@ -59,58 +53,68 @@ export async function GET(req: NextRequest): Promise<Response> {
   const de = (pagina - 1) * limite;
 
   const supabase = await createClient();
+  const statusValido =
+    status && (STATUS_DA_CARGA as readonly string[]).includes(status) ? status : undefined;
   const termos = busca ? termosDeBusca(busca) : [];
-  // A BUSCA PELO CLIENTE ENTRA PELA FK, NÃO POR `id.in.(todos os ids)`.
-  //
-  // Medido em produção (07/12/2026): esta rota coletava os `shipment_id` de
-  // TODOS os pedidos cujo cliente casava com a busca e injetava a lista na URL
-  // — mesmo defeito de 414 da lista de expedição. O embed `!inner` transforma
-  // a FK em junção, e o `or` filtra o campo embutido sem mandar id nenhum. A
-  // carga SEM pedidos não aparece na busca por cliente (o embed inner a
-  // exclui); ela continua na listagem sem busca — trade-off declarado para
-  // não haver teto.
-  let q = supabase
-    .from("shipments")
-    .select(
-      termos.length > 0
-        ? `${COLUNAS_DA_CARGA}, shipment_orders!inner(commercial_orders!inner(cliente_nome))`
-        : COLUNAS_DA_CARGA,
-      { count: "exact" },
-    )
-    .eq("organization_id", authz.org.orgId);
 
-  if (status && (STATUS_DA_CARGA as readonly string[]).includes(status)) {
-    q = q.eq("status", status);
+  let linhas: Record<string, unknown>[];
+  let total: number;
+
+  if (termos.length > 0) {
+    // A BUSCA PELO CLIENTE VIVE EM OUTRO RECURSO E NÃO PODE IR NUM `or=` COM
+    // CAMINHO PONTILHADO: o PostgREST 16 devolve PGRST100. Cada termo é
+    // resolvido em duas cláusulas (campos da carga × cliente) e unido por
+    // termo; termos diferentes se cruzam (E), como antes. Nenhum `.in()` com
+    // centenas de IDs vai para a URL: as cláusulas devolvem só id/created_at.
+    const correspondencia = await buscarIdsDeCargasPorTermos(
+      supabase,
+      { organizationId: authz.org.orgId, status: statusValido },
+      termos,
+    );
+    if (correspondencia.erro) {
+      return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
+    }
+    total = correspondencia.ids.length;
+    const idsDaPagina = correspondencia.ids.slice(de, de + limite);
+    if (idsDaPagina.length === 0) {
+      linhas = [];
+    } else {
+      const resultado = await coletarEmLotes<Record<string, unknown>>(idsDaPagina, async (lote) => {
+        const r = await supabase
+          .from("shipments")
+          .select(COLUNAS_DA_CARGA)
+          .eq("organization_id", authz.org.orgId)
+          .in("id", lote);
+        return { data: (r.data ?? null) as unknown as Record<string, unknown>[] | null, error: r.error };
+      });
+      if (resultado.error) {
+        return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
+      }
+      const porId = new Map(resultado.data.map((c) => [String(c.id), c]));
+      linhas = idsDaPagina
+        .map((id) => porId.get(id))
+        .filter((c): c is Record<string, unknown> => Boolean(c));
+    }
+  } else {
+    let q = supabase
+      .from("shipments")
+      .select(COLUNAS_DA_CARGA, { count: "exact" })
+      .eq("organization_id", authz.org.orgId);
+    if (statusValido) q = q.eq("status", statusValido);
+
+    const { data, count, error } = await q
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(de, de + limite - 1);
+    if (error) return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
+
+    linhas = (data ?? []) as unknown as Record<string, unknown>[];
+    total = count ?? linhas.length;
   }
-
-  // Busca no servidor: número/placa/motorista e o cliente dos pedidos da carga.
-  // Cada palavra é uma condição `or=` própria (o PostgREST as junta com E), e
-  // `termosDeBusca` garante que vírgula/parêntese/curinga não virem sintaxe.
-  for (const termo of termos) {
-    const filtros = [
-      `placa.ilike.%${termo}%`,
-      `motorista_nome.ilike.%${termo}%`,
-      `shipment_orders.commercial_orders.cliente_nome.ilike.%${termo}%`,
-    ];
-    const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
-    if (numero) filtros.push(`numero.eq.${numero}`);
-    q = q.or(filtros.join(","));
-  }
-
-  const { data, count, error } = await q
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(de, de + limite - 1);
-  if (error) return fail("internal_error", "Erro ao listar as cargas.", 500, { requestId });
-
-  // O embed é só o meio de filtrar; a resposta mantém o contrato de cargas.
-  const linhas = ((data ?? []) as unknown as (Record<string, unknown> & {
-    shipment_orders?: unknown;
-  })[]).map(({ shipment_orders: _pedidos, ...carga }) => carga);
 
   return ok(linhas, {
     requestId,
-    meta: { total: count ?? linhas.length, pagina, limite },
+    meta: { total, pagina, limite },
   });
 }
 
