@@ -42,6 +42,32 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/legal/privacy")).toBe(true);
   });
 
+  /**
+   * BFF da Expedição (P1, F-1 do HOLD): as rotas são servidor-a-servidor com
+   * Bearer `exs_` validado dentro de cada rota (nunca cookie de sessão). Sem
+   * esta entrada no allowlist o proxy devolve 401 antes de a rota existir.
+   */
+  it("libera o namespace do BFF da Expedição (Bearer exs_ dentro da rota)", () => {
+    for (const rota of [
+      "/api/v1/expedicao-bff/session",
+      "/api/v1/expedicao-bff/session/logout",
+      "/api/v1/expedicao-bff/members/0e0402aa-5555-4000-8000-0000000000a1",
+      "/api/v1/expedicao-bff/orders/o-1",
+      "/api/v1/expedicao-bff/orders/o-1/publish",
+      "/api/v1/expedicao-bff/files",
+      "/api/v1/expedicao-bff/files/0e0402aa-6666-4000-8000-0000000000a1",
+    ]) {
+      expect(isPublicPath(rota), rota).toBe(true);
+    }
+  });
+
+  it("e só o namespace com barra: prefixo vizinho ou sem barra não entra", () => {
+    expect(isPublicPath("/api/v1/expedicao-bff")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao-bffx")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao")).toBe(false);
+    expect(isPublicPath("/api/v1/webhooks/expedicao-bff")).toBe(true); // webhook já é público por outro motivo
+  });
+
   it("e só esses dois: /legal não é um portão aberto", () => {
     // Entrada larga aqui é furo de auth em toda a aplicação, não só nesta tela.
     expect(isPublicPath("/legal")).toBe(false);

@@ -122,6 +122,27 @@ export const RETENCAO_APROVACOES_IA_DIAS_PISO = 30;
 export const RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO = 7;
 export const RETENCAO_EXPEDICAO_SSO_DIAS_PISO = 1;
 
+/**
+ * Retenção L5 dos tokens curtos Fleetbase do BFF
+ * (`expedicao_bff_tokens_fleetbase`, A-03b): 7 dias após `expira_em` ou
+ * `revogado_em` (o token vale 15–30 min; a janela curta evita guardar
+ * ciphertext além do necessário). Piso 1 dia; o expurgo SQL
+ * (`fn_expedicao_bff_tokens_expurgar`) rejeita prazo/limite nulo ou <=0
+ * (fail-closed), por isso o piso mora no TypeScript.
+ */
+export const RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PADRAO = 7;
+export const RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PISO = 1;
+
+/**
+ * Tempo de vida (retenção L5) dos arquivos/provas do BFF
+ * (`expedicao_bff_arquivos` + objeto no bucket privado `expedicao-provas`):
+ * 30 dias por padrão, piso 1 dia. O expurgo roda em admin client no cron
+ * `data-retention` (remove objeto do storage e metadado, fail-closed se o
+ * storage recusar) e exige `expira_em` obrigatório no upload.
+ */
+export const RETENCAO_EXPEDICAO_BFF_ARQUIVOS_DIAS_PADRAO = 30;
+export const RETENCAO_EXPEDICAO_BFF_ARQUIVOS_DIAS_PISO = 1;
+
 /** Prazo de vida de um pedido de aprovação pendente (B-7): 24 horas. */
 export const PRAZO_APROVACAO_PENDENTE_HORAS = 24;
 

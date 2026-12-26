@@ -43,12 +43,17 @@ vi.mock("@/lib/supabase/admin", () => ({
     // retencao-pii-p1.test.ts e retencao-poda-em-lotes.test.ts unit).
     from: () => {
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "delete", "update", "eq", "lt", "in", "limit"]) {
+      for (const m of ["select", "delete", "update", "eq", "lt", "lte", "in", "order", "limit"]) {
         q[m] = () => q;
       }
       q.then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve({ data: [], error: null }).then(resolve);
       return q;
+    },
+    storage: {
+      from: () => ({
+        remove: async () => ({ error: null }),
+      }),
     },
   }),
 }));
@@ -95,6 +100,9 @@ function bancoQueDevolve(sequencias: {
     },
     async expirarAprovacoesVencidas() {
       return { expiradas: 0, error: null };
+    },
+    async expurgarArquivosExpedicao() {
+      return { removidos: 0, error: null };
     },
   };
   return { db, chamadas };
@@ -199,6 +207,9 @@ describe("podarHistorico — o laço de lotes", () => {
       async expirarAprovacoesVencidas() {
         return { expiradas: 0, error: null };
       },
+      async expurgarArquivosExpedicao() {
+        return { removidos: 0, error: null };
+      },
     };
     await expect(podarHistorico(db, {})).rejects.toThrow(/permission denied/);
   });
@@ -220,6 +231,13 @@ describe("houveEfeito — as duas direções", () => {
     lotes_expedicao_sso: 1,
     expedicao_sso_tem_resto: false,
     retencao_expedicao_sso_dias: 7,
+    expedicao_bff_tokens_apagados: 0,
+    lotes_expedicao_bff_tokens: 1,
+    expedicao_bff_tokens_tem_resto: false,
+    retencao_expedicao_bff_tokens_dias: 7,
+    expedicao_bff_arquivos_removidos: 0,
+    lotes_expedicao_bff_arquivos: 1,
+    expedicao_bff_arquivos_tem_resto: false,
     lotes_espelho: 0,
     espelho_tem_resto: false,
     knowledge_searches_apagadas: 0,

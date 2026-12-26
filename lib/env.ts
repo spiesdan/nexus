@@ -221,6 +221,35 @@ const schema = z.object({
    * Vazio = padrão da política (`lib/retencao/politica.ts`).
    */
   EXPEDICAO_SSO_RETENTION_DAYS: z.string().optional().default(""),
+  /**
+   * Retenção L5 (dias após `expira_em`/`revogado_em`) para o expurgo de
+   * `expedicao_bff_tokens_fleetbase` pelo cron data-retention. Vazio = padrão
+   * da política (7 dias, piso 1).
+   */
+  EXPEDICAO_BFF_TOKENS_RETENTION_DAYS: z.string().optional().default(""),
+  /**
+   * Tempo de vida dos arquivos/provas do BFF (`expedicao_bff_arquivos`) no
+   * bucket privado `expedicao-provas`: vira `expira_em` no upload e é expurgado
+   * pelo cron data-retention. Vazio = padrão da política (30 dias, piso 1).
+   */
+  EXPEDICAO_BFF_ARQUIVOS_RETENTION_DAYS: z.string().optional().default(""),
+  /**
+   * Origem padrão da zona AGPL usada pelo BFF quando a conexão da org não
+   * define `origem_url` (P1, R-1/T2-READY-01). HTTPS obrigatório, validada por
+   * `lib/expedicao-bff/origem.ts` a cada conexão (sem SSRF/DNS privado).
+   */
+  EXPEDICAO_ZONA_ORIGEM_PADRAO: z.string().optional().default(""),
+  /**
+   * Segredo HMAC (>=32 chars) do grant de publicação assinado pelo BFF para o
+   * gate fail-closed C-08. Vazio/curto = gate fechado (503), nunca fallback.
+   */
+  EXPEDICAO_GATE_SIGNING_SECRET: z.string().optional().default(""),
+  /**
+   * Complemento Nexus do gate de publicação (C-08) e segredo de serviço
+   * (>=32) enviado em `x-internal-secret`. Sem URL/segredo o gate fecha (503).
+   */
+  EXPEDICAO_GATE_COMPLEMENTO_URL: z.string().optional().default(""),
+  EXPEDICAO_GATE_COMPLEMENTO_SECRET: z.string().optional().default(""),
 
   // Postgres direto do Supabase (Settings → Database) — só as rotas de skills
   // instaláveis (import/install) usam `pg` cru (mesmo pool do agent-engine).

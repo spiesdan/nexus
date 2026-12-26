@@ -38,6 +38,14 @@ export const PUBLIC_PATHS: RegExp[] = [
   // `/motorista/` é estático fora do Next e não entra aqui. Sem esta linha o
   // proxy responderia 401 antes de a rota existir.
   /^\/api\/v1\/motorista-app\//,
+  // BFF DA EXPEDIÇÃO (P1, #1382): servidor-a-servidor com `Authorization:
+  // Bearer exs_...` (sessão SSO curta revalidada DENTRO de cada rota por
+  // `autenticarSessaoBff`; o gate de cobrança também mora ali). Não é cookie
+  // de sessão e o token nunca vai ao browser; sem esta linha o `proxy` responde
+  // 401 por falta de cookie ANTES de a rota existir — medido no HOLD F-1.
+  // Ancorado no namespace (`/expedicao-bff/`): `/expedicao-bff` sem barra ou
+  // qualquer prefixo vizinho NÃO entra.
+  /^\/api\/v1\/expedicao-bff\//,
   // Relógio Hobby (GitHub Actions / cron-job.org). Auth é Bearer na própria
   // rota — sem isto o proxy devolve 401 e o follow-up waiting_reply nunca anda.
   /^\/api\/v1\/system\/relogio\/tick$/,

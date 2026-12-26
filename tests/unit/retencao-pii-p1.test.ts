@@ -74,6 +74,9 @@ function dbFake(opts: {
       if (opts.erroEm === "expirar") return { expiradas: 0, error: { message: "db down" } };
       return { expiradas: exp.shift() ?? 0, error: null };
     },
+    async expurgarArquivosExpedicao() {
+      return { removidos: 0, error: null };
+    },
   };
   return { db, idade, expirar };
 }
@@ -217,6 +220,13 @@ describe("P-1 — houveEfeito e documentação da política", () => {
     lotes_expedicao_sso: 0,
     expedicao_sso_tem_resto: false,
     retencao_expedicao_sso_dias: 7,
+    expedicao_bff_tokens_apagados: 0,
+    lotes_expedicao_bff_tokens: 0,
+    expedicao_bff_tokens_tem_resto: false,
+    retencao_expedicao_bff_tokens_dias: 7,
+    expedicao_bff_arquivos_removidos: 0,
+    lotes_expedicao_bff_arquivos: 0,
+    expedicao_bff_arquivos_tem_resto: false,
     espelho_apagado: 0,
     lotes_espelho: 0,
     espelho_tem_resto: false,

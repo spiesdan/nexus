@@ -61,6 +61,8 @@ import {
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
+  RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PADRAO,
+  RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PISO,
   RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO,
   RETENCAO_EXPEDICAO_SSO_DIAS_PISO,
   RETENCAO_FILA_DIAS_PADRAO,
@@ -69,6 +71,7 @@ import {
   RETENCAO_TELEMETRIA_IA_DIAS_PISO,
   interpretarRetencao,
 } from "@/lib/retencao/politica";
+import { expurgarLoteArquivosExpedicao } from "@/lib/expedicao-bff/expurgo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -124,6 +127,15 @@ export interface ResultadoDaRetencao {
   lotes_expedicao_sso: number;
   expedicao_sso_tem_resto: boolean;
   retencao_expedicao_sso_dias: number;
+  /** Expurgo L5 dos tokens curtos Fleetbase do BFF (0400/A-03b). */
+  expedicao_bff_tokens_apagados: number;
+  lotes_expedicao_bff_tokens: number;
+  expedicao_bff_tokens_tem_resto: boolean;
+  retencao_expedicao_bff_tokens_dias: number;
+  /** Expurgo L5 dos arquivos/provas do BFF (0400/C-04): objeto+metadado. */
+  expedicao_bff_arquivos_removidos: number;
+  lotes_expedicao_bff_arquivos: number;
+  expedicao_bff_arquivos_tem_resto: boolean;
   /** agent_step_approvals: pendentes expirados (24h) e linhas resumidas (30d). */
   aprovacoes_expiradas: number;
   aprovacoes_apagadas: number;
@@ -156,7 +168,8 @@ export interface PodaDb {
       | "fn_expurgar_espelho_da_agenda"
       | "fn_expurgar_nonces_de_oauth"
       | "fn_api_metricas_expurgar"
-      | "fn_expedicao_sso_expurgar",
+      | "fn_expedicao_sso_expurgar"
+      | "fn_expedicao_bff_tokens_expurgar",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -170,6 +183,14 @@ export interface PodaDb {
     corteIso: string;
     limite: number;
   }): Promise<{ apagadas: number; error: { message: string } | null }>;
+  /**
+   * Expurgo L5 dos arquivos/provas do BFF (0400/C-04): remove objeto do bucket
+   * privado + metadado de `expedicao_bff_arquivos` com `expira_em <= agoraIso`.
+   */
+  expurgarArquivosExpedicao(args: {
+    agoraIso: string;
+    limite: number;
+  }): Promise<{ removidos: number; error: { message: string } | null }>;
   /**
    * agent_step_approvals: marca `pending` com `expires_at < agora` como
    * `expired` (decided_at=agora, args={}) em lote. Nunca executa nada.
@@ -188,7 +209,8 @@ async function drenar(
     | "fn_expurgar_espelho_da_agenda"
     | "fn_expurgar_nonces_de_oauth"
     | "fn_api_metricas_expurgar"
-    | "fn_expedicao_sso_expurgar",
+    | "fn_expedicao_sso_expurgar"
+    | "fn_expedicao_bff_tokens_expurgar",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -232,6 +254,25 @@ async function drenarIdade(
   return { apagadas, lotes, temResto: true };
 }
 
+async function drenarArquivosExpedicao(
+  db: PodaDb,
+  agoraIso: string,
+): Promise<{ removidos: number; lotes: number; temResto: boolean }> {
+  let removidos = 0;
+  let lotes = 0;
+  for (let i = 0; i < MAX_LOTES; i += 1) {
+    const { removidos: n, error } = await db.expurgarArquivosExpedicao({
+      agoraIso,
+      limite: TAMANHO_DO_LOTE,
+    });
+    if (error) throw new Error(`expurgarArquivosExpedicao: ${error.message}`);
+    lotes += 1;
+    removidos += n;
+    if (n < TAMANHO_DO_LOTE) return { removidos, lotes, temResto: false };
+  }
+  return { removidos, lotes, temResto: true };
+}
+
 async function expirarAprovacoesPendentes(db: PodaDb, agoraIso: string): Promise<number> {
   let expiradas = 0;
   for (let i = 0; i < MAX_LOTES; i += 1) {
@@ -257,6 +298,7 @@ export async function podarHistorico(
     AI_TELEMETRY_RETENTION_DAYS?: string;
     AGENT_APPROVALS_RETENTION_DAYS?: string;
     EXPEDICAO_SSO_RETENTION_DAYS?: string;
+    EXPEDICAO_BFF_TOKENS_RETENTION_DAYS?: string;
   },
 ): Promise<ResultadoDaRetencao> {
   const fila = interpretarRetencao(ambiente.JOB_QUEUE_RETENTION_DAYS, {
@@ -290,6 +332,11 @@ export async function podarHistorico(
     padrao: RETENCAO_EXPEDICAO_SSO_DIAS_PADRAO,
     piso: RETENCAO_EXPEDICAO_SSO_DIAS_PISO,
   });
+  const bffTokens = interpretarRetencao(ambiente.EXPEDICAO_BFF_TOKENS_RETENTION_DAYS, {
+    chave: "EXPEDICAO_BFF_TOKENS_RETENTION_DAYS",
+    padrao: RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PADRAO,
+    piso: RETENCAO_EXPEDICAO_BFF_TOKENS_DIAS_PISO,
+  });
 
   const jobs = await drenar(db, "fn_podar_fila_de_jobs", fila.dias);
   const linhas = await drenar(db, "fn_expurgar_auditoria_vencida", auditoria.dias);
@@ -304,6 +351,12 @@ export async function podarHistorico(
   const metricas = await drenar(db, "fn_api_metricas_expurgar", 7);
   // L5 do SSO da Expedição (0399): jti/sessões vencidos além do prazo, em lotes.
   const ssoExpedicao = await drenar(db, "fn_expedicao_sso_expurgar", sso.dias);
+  // L5 dos tokens curtos Fleetbase do BFF (0400/A-03b).
+  const bffTokensExpurgados = await drenar(
+    db,
+    "fn_expedicao_bff_tokens_expurgar",
+    bffTokens.dias,
+  );
 
   // P-1 (Plano 04): derivados de IA/logs com prazo. Admin client em lotes por
   // idade; a varredura é global por idade (não escolhe tenant) e a decisão
@@ -329,6 +382,8 @@ export async function podarHistorico(
     "requested_at",
     corteAprovacoes,
   );
+  // L5 dos arquivos/provas do BFF (0400/C-04): objeto do bucket privado + metadado.
+  const bffArquivosExpurgados = await drenarArquivosExpedicao(db, agoraIso);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -340,6 +395,13 @@ export async function podarHistorico(
     lotes_expedicao_sso: ssoExpedicao.lotes,
     expedicao_sso_tem_resto: ssoExpedicao.temResto,
     retencao_expedicao_sso_dias: sso.dias,
+    expedicao_bff_tokens_apagados: bffTokensExpurgados.apagadas,
+    lotes_expedicao_bff_tokens: bffTokensExpurgados.lotes,
+    expedicao_bff_tokens_tem_resto: bffTokensExpurgados.temResto,
+    retencao_expedicao_bff_tokens_dias: bffTokens.dias,
+    expedicao_bff_arquivos_removidos: bffArquivosExpurgados.removidos,
+    lotes_expedicao_bff_arquivos: bffArquivosExpurgados.lotes,
+    expedicao_bff_arquivos_tem_resto: bffArquivosExpurgados.temResto,
     knowledge_searches_apagadas: ks.apagadas,
     lotes_knowledge_searches: ks.lotes,
     knowledge_searches_tem_resto: ks.temResto,
@@ -371,6 +433,7 @@ export async function podarHistorico(
       telemetria.aviso,
       aprovacoes.aviso,
       sso.aviso,
+      bffTokens.aviso,
     ].filter((a): a is string => a !== null),
   };
 }
@@ -400,7 +463,9 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.idempotency_keys_apagadas > 0 ||
     resultado.aprovacoes_expiradas > 0 ||
     resultado.aprovacoes_apagadas > 0 ||
-    resultado.expedicao_sso_apagados > 0
+    resultado.expedicao_sso_apagados > 0 ||
+    resultado.expedicao_bff_tokens_apagados > 0 ||
+    resultado.expedicao_bff_arquivos_removidos > 0
   );
 }
 
@@ -497,6 +562,65 @@ async function handle(req: NextRequest): Promise<Response> {
           }
         }
       },
+      async expurgarArquivosExpedicao({ agoraIso, limite }) {
+        const solto = admin as unknown as {
+          from(t: string): {
+            select(c: string): {
+              lte(c: string, v: string): {
+                order(c: string, opts: { ascending: boolean }): {
+                  limit(n: number): PromiseLike<{
+                    data: Array<{ id: string; bucket: string; storage_path: string }> | null;
+                    error: { message: string } | null;
+                  }>;
+                };
+              };
+            };
+            delete(): {
+              in(c: string, v: string[]): {
+                select(c: string): PromiseLike<{
+                  data: unknown[] | null;
+                  error: { message: string } | null;
+                }>;
+              };
+            };
+          };
+          storage: {
+            from(bucket: string): {
+              remove(paths: string[]): PromiseLike<{ error: { message: string } | null }>;
+            };
+          };
+        };
+        return expurgarLoteArquivosExpedicao(
+          {
+            async listarVencidos(agora, lim) {
+              const { data, error } = await solto
+                .from("expedicao_bff_arquivos")
+                .select("id, bucket, storage_path")
+                .lte("expira_em", agora)
+                .order("expira_em", { ascending: true })
+                .limit(lim);
+              return { data, error };
+            },
+            async removerObjetos(bucket, paths) {
+              const { error } = await solto.storage.from(bucket).remove(paths);
+              return { error };
+            },
+            async apagarMetadados(ids) {
+              const { data, error } = await solto
+                .from("expedicao_bff_arquivos")
+                .delete()
+                .in("id", ids)
+                .select("id");
+              if (error) return { error };
+              if ((data ?? []).length !== ids.length) {
+                return { error: { message: "expedicao_bff_arquivos: metadados nao apagados" } };
+              }
+              return { error: null };
+            },
+          },
+          { agoraIso, limite },
+        );
+      },
       async expirarAprovacoesVencidas({ agoraIso, limite }) {
         const solto = admin as unknown as {
           from(t: string): {
@@ -553,6 +677,7 @@ async function handle(req: NextRequest): Promise<Response> {
       AI_TELEMETRY_RETENTION_DAYS: env.AI_TELEMETRY_RETENTION_DAYS,
       AGENT_APPROVALS_RETENTION_DAYS: env.AGENT_APPROVALS_RETENTION_DAYS,
       EXPEDICAO_SSO_RETENTION_DAYS: env.EXPEDICAO_SSO_RETENTION_DAYS,
+      EXPEDICAO_BFF_TOKENS_RETENTION_DAYS: env.EXPEDICAO_BFF_TOKENS_RETENTION_DAYS,
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

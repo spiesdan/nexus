@@ -57,6 +57,10 @@ const SEM_FUNCAO_NO_SQL: Record<string, string> = {
   // 0399: o piso/padrão mora no TypeScript (interpretarRetencao) e a função
   // SQL recebe o prazo do cron, rejeitando nulo/<=0 (fail-closed).
   EXPEDICAO_SSO: "fail-closed",
+  // 0400: expurgo dos tokens Fleetbase do BFF via função SQL fail-closed.
+  EXPEDICAO_BFF_TOKENS: "fail-closed",
+  // 0400: expurgo dos arquivos/provas no admin client (storage + metadado).
+  EXPEDICAO_BFF_ARQUIVOS: "admin client",
 };
 
 function paresDeclarados(): string[] {

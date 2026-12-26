@@ -36,6 +36,9 @@ const GUARDAS: readonly RegExp[] = [
   // Superfície do app motorista: o guard único confere bearer ndm_, papel
   // motorista, vínculo fleet_drivers, status da org e gate de cobrança ao vivo.
   /requireMotoristaApp\s*\(/,
+  // BFF da Expedição (P1): sessão SSO `exs_` revalidada ao vivo + gate de
+  // cobrança (`bloqueioPorCobranca`), sem cookie Supabase clássico.
+  /autenticarSessaoBff\s*\(/,
 ];
 
 /** Exceções PREEXISTENTES com autenticação própria — não é a allowlist do gate. */

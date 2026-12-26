@@ -753,6 +753,21 @@ export const AUDIT_ACTIONS = [
   "expedicao.sso_assertion_invalid",
   "expedicao.sso_replay",
   "expedicao.sso_claim_mismatch",
+  /**
+   * BFF de domínio da Expedição (P1, A-03b/C-04/C-08): sessão consumida,
+   * logout, token curto Fleetbase emitido/revogado, membro alterado, gate de
+   * publicação, arquivos privados e acessos negados. Sem token/segredo/PII.
+   */
+  "expedicao.bff_sessao_invalida",
+  "expedicao.bff_acesso_negado",
+  "expedicao.bff_logout",
+  "expedicao.bff_token_fleetbase_emitido",
+  "expedicao.bff_token_fleetbase_revogado",
+  "expedicao.bff_membro_papel_alterado",
+  "expedicao.bff_publicacao_negada",
+  "expedicao.bff_publicacao_autorizada",
+  "expedicao.bff_arquivo_enviado",
+  "expedicao.bff_arquivo_baixado",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

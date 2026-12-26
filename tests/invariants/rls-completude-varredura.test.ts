@@ -652,6 +652,20 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "que revogação exige motivo. Fora de TABLES porque não há policy nem grant " +
       "para o usuário semeado.",
   })),
+  ...(
+    ["expedicao_bff_tokens_fleetbase", "expedicao_bff_arquivos"] as const
+  ).map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/expedicao-bff-0400.test.ts (0400/P1) prova, com `set role " +
+      "authenticated`/`anon`, que leitura e escrita são negadas por grant " +
+      "(permission denied — tabelas service-role-only, RLS ligada e zero policy), " +
+      "que service_role lê e grava, que o token Fleetbase é único por sessão, cifra " +
+      "com IV/tag/tamanho e expiração <=31 min são CHECK, revogação exige motivo, e " +
+      "que arquivo tem bucket privado fixo, MIME allowlist, limite 8 MiB, sha256 " +
+      "hex64, nome sanitizado e status fechado. Fora de TABLES porque não há policy " +
+      "nem grant para o usuário semeado.",
+  })),
 ];
 
 /**

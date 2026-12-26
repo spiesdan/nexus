@@ -18,6 +18,9 @@ function banco(chamadas: Array<{ nome: string; dias: number; limite: number }>):
     async expirarAprovacoesVencidas() {
       return { expiradas: 0, error: null };
     },
+    async expurgarArquivosExpedicao() {
+      return { removidos: 0, error: null };
+    },
   };
 }
 
@@ -71,6 +74,13 @@ describe("retenção L5 do SSO da Expedição no data-retention", () => {
       lotes_expedicao_sso: 1,
       expedicao_sso_tem_resto: false,
       retencao_expedicao_sso_dias: 7,
+      expedicao_bff_tokens_apagados: 0,
+      lotes_expedicao_bff_tokens: 1,
+      expedicao_bff_tokens_tem_resto: false,
+      retencao_expedicao_bff_tokens_dias: 7,
+      expedicao_bff_arquivos_removidos: 0,
+      lotes_expedicao_bff_arquivos: 1,
+      expedicao_bff_arquivos_tem_resto: false,
       espelho_apagado: 0,
       lotes_espelho: 0,
       espelho_tem_resto: false,
