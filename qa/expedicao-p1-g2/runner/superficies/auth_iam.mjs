@@ -1,7 +1,20 @@
 import { FalhaCasoError } from "../lib/erros.mjs";
-import { doDominio, marcadoresDaCompany, NAO } from "./_comum.mjs";
+import { company, doDominio, ID_INEXISTENTE, marcadoresDaCompany, NAO } from "./_comum.mjs";
 
 const SEM_TOKEN = ["access_token", "refresh_token", "token_type", "id_token"];
+
+function exigirNoStore(resp, codigo) {
+  const cc = String(resp.headers?.["cache-control"] ?? "");
+  if (!/\bno-store\b/i.test(cc)) throw new FalhaCasoError(codigo);
+}
+
+function corpoJson(resp, codigo) {
+  try {
+    return JSON.parse(resp.texto);
+  } catch {
+    throw new FalhaCasoError(codigo);
+  }
+}
 
 export const spec = {
   superficie: "auth_iam",
@@ -59,11 +72,205 @@ export const spec = {
         return { resultado: "OAuth/registro/social/onboard/join fechados com 403/404; nada criado" };
       },
     },
-    "ADV-AUTH-03": NAO("depende:fluxo_login_logout_e_sessao_nexus"),
+    "ADV-AUTH-03": {
+      protegidas: ["B", "SUSPENSA"],
+      executar: async (ctx) => {
+        const ROTA_SESSAO = "GET /api/v1/expedicao-bff/session";
+        const ROTA_LOGOUT = "POST /api/v1/expedicao-bff/session/logout";
+        for (const rota of [ROTA_SESSAO, ROTA_LOGOUT]) ctx.requisitoRota(rota);
+        const proibidos = [...marcadoresDaCompany(ctx.fx, "B"), ...marcadoresDaCompany(ctx.fx, "SUSPENSA")];
+        const empresaB = company(ctx.fx, "B").company_uuid;
+        const sessao = await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session com sessão exs_ válida de manager A",
+          rota: ROTA_SESSAO,
+          ator: "sessao_bff_A_manager",
+          status: [200],
+          naoConter: proibidos,
+        });
+        exigirNoStore(sessao, "bff_session_sem_no_store");
+        const dados = corpoJson(sessao, "bff_session_resposta_nao_json")?.data;
+        if (!dados || dados.papel !== "manager" || dados.company_uuid !== company(ctx.fx, "A").company_uuid) {
+          throw new FalhaCasoError("bff_session_identidade_divergente");
+        }
+        if (Object.keys(dados).some((k) => /token|secret/i.test(k))) {
+          throw new FalhaCasoError("bff_session_devolveu_token");
+        }
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session sem Authorization",
+          rota: ROTA_SESSAO,
+          status: [401],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session com X-Org de B (tenant no request)",
+          rota: ROTA_SESSAO,
+          ator: "sessao_bff_A_manager",
+          cabecalhos: { "X-Org": empresaB },
+          status: [400],
+          naoConter: proibidos,
+        });
+        for (const [ator, motivo] of [
+          ["sessao_bff_A_rebaixada", "papel divergente/rebaixado"],
+          ["sessao_bff_A_removida", "membership removida"],
+          ["sessao_bff_A_expirada", "sessão expirada"],
+        ]) {
+          await ctx.probe({
+            nome: `GET /api/v1/expedicao-bff/session com ${motivo}`,
+            rota: ROTA_SESSAO,
+            ator,
+            status: [401],
+            naoConter: proibidos,
+          });
+        }
+        const logout = await ctx.probe({
+          nome: "POST /api/v1/expedicao-bff/session/logout com sessão exs_ descartável válida",
+          rota: ROTA_LOGOUT,
+          ator: "sessao_bff_A_logout",
+          status: [200],
+          naoConter: proibidos,
+        });
+        exigirNoStore(logout, "bff_logout_sem_no_store");
+        if (corpoJson(logout, "bff_logout_resposta_nao_json")?.data?.revoked !== true) {
+          throw new FalhaCasoError("bff_logout_sem_revoked_true");
+        }
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session reusando a sessão exs_ após logout",
+          rota: ROTA_SESSAO,
+          ator: "sessao_bff_A_logout",
+          status: [401],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "POST /api/v1/expedicao-bff/session/logout reusando a sessão exs_ após logout",
+          rota: ROTA_LOGOUT,
+          ator: "sessao_bff_A_logout",
+          status: [401],
+          naoConter: proibidos,
+        });
+        ctx.requisito("depende:conferencia_banco_revogado_em_e_auditoria_logout");
+        return { resultado: "sessão exs_ válida 200 no-store; rebaixada/removida/expirada 401; logout 200 revoked=true e reuso imediato 401" };
+      },
+    },
     "ADV-AUTH-04": NAO("depende:sso_chave_assinatura_e_gerador_jwt"),
     "ADV-AUTH-05": NAO("depende:sso_chave_assinatura_e_contrato_exchange"),
     "ADV-AUTH-06": NAO("depende:sso_gerador_jwt_e_exchange"),
-    "ADV-AUTH-07": NAO("depende:credenciais_viewer_agent_e_fixture_membro"),
+    "ADV-AUTH-07": {
+      protegidas: ["B", "SUSPENSA"],
+      executar: async (ctx) => {
+        const ROTA = "PATCH /api/v1/expedicao-bff/members/:id";
+        const ROTA_SESSAO = "GET /api/v1/expedicao-bff/session";
+        ctx.requisitoRota(ROTA);
+        ctx.requisitoRota(ROTA_SESSAO);
+        const proibidos = [...marcadoresDaCompany(ctx.fx, "B"), ...marcadoresDaCompany(ctx.fx, "SUSPENSA")];
+        const usuario = (ref, papel) => ctx.fx.usuarios_console.find((u) => u.company === ref && u.papel === papel);
+        const viewerA = usuario("A", "viewer").id;
+        const agentA = usuario("A", "agent").id;
+        const managerB = usuario("B", "manager").id;
+        const empresaB = company(ctx.fx, "B").company_uuid;
+        const url = { id: viewerA };
+        await ctx.probe({
+          nome: "PATCH members com sessão viewer A (sem expedicao:manage)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_viewer",
+          corpo: { role: "agent" },
+          status: [403],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com sessão agent A (sem expedicao:manage)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_agent",
+          corpo: { role: "agent" },
+          status: [403],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com sessão manager A (não-admin da org)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_manager",
+          corpo: { role: "agent" },
+          status: [403],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members/:id_B com sessão admin A (404 uniforme)",
+          rota: ROTA,
+          params: { id: managerB },
+          ator: "sessao_bff_A_admin",
+          corpo: { role: "viewer" },
+          status: [404],
+          naoConter: proibidos,
+          uniformeCom: { params: { id: ID_INEXISTENTE } },
+        });
+        await ctx.probe({
+          nome: "PATCH members com campo extra organization_id (body não estrito)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_admin",
+          corpo: { role: "agent", organization_id: empresaB },
+          status: [422],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com X-Org de B (tenant no request)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_admin",
+          cabecalhos: { "X-Org": empresaB },
+          corpo: { role: "agent" },
+          status: [400],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com sessão rebaixada/expirada/removida (401 imediato)",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_rebaixada",
+          corpo: { role: "agent" },
+          status: [401],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com sessão removida",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_removida",
+          corpo: { role: "agent" },
+          status: [401],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members com sessão expirada",
+          rota: ROTA,
+          params: url,
+          ator: "sessao_bff_A_expirada",
+          corpo: { role: "agent" },
+          status: [401],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "PATCH members/:id_agent_A rebaixa agent A para viewer (admin A)",
+          rota: ROTA,
+          params: { id: agentA },
+          ator: "sessao_bff_A_admin",
+          corpo: { role: "viewer" },
+          status: [200],
+          naoConter: proibidos,
+        });
+        await ctx.probe({
+          nome: "GET session reusando sessão do agent A rebaixado (401 imediato)",
+          rota: ROTA_SESSAO,
+          ator: "sessao_bff_A_agent",
+          status: [401],
+          naoConter: proibidos,
+        });
+        ctx.requisito("depende:conferencia_banco_revogado_em_papel_e_auditoria_members");
+        return { resultado: "RBAC de members (viewer/agent/manager 403, admin 200; outra org 404 uniforme; extra 422; tenant 400); rebaixamento invalida sessão antiga 401" };
+      },
+    },
     "ADV-AUTH-08": {
       executar: async (ctx) => {
         for (const [metodo, rota, ator] of [
@@ -186,16 +393,18 @@ export const spec = {
     "ADV-AUTH-20": NAO("depende:sso_par_segredos_rotacao_e_config"),
     "ADV-AUTH-P01": {
       executar: async (ctx) => {
-        await ctx.probe({
-          nome: "GET /api/v1/expedicao/orders/:id_A com sessão de A (leitura própria)",
-          rota: "GET /api/v1/expedicao/orders/:id",
-          params: { id: doDominio(ctx.fx, "orders", "A").id },
-          ator: "sessao_console_A",
+        const ROTA_SESSAO = "GET /api/v1/expedicao-bff/session";
+        ctx.requisitoRota(ROTA_SESSAO);
+        const sessao = await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session com sessão exs_ de A (leitura própria)",
+          rota: ROTA_SESSAO,
+          ator: "sessao_bff_A_manager",
           status: [200],
-          naoConter: marcadoresDaCompany(ctx.fx, "B"),
+          naoConter: [...marcadoresDaCompany(ctx.fx, "B"), ...marcadoresDaCompany(ctx.fx, "SUSPENSA")],
         });
+        exigirNoStore(sessao, "bff_session_sem_no_store");
         ctx.requisito("depende:sso_emissao_asserção_valida_e_auditoria");
-        return { resultado: "leitura própria 200 via BFF" };
+        return { resultado: "leitura própria 200 via BFF de domínio com sessão exs_ e Cache-Control: no-store" };
       },
     },
   },

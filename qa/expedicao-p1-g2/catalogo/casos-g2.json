@@ -18,7 +18,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders/:id",
-      "GET /v1/orders/:id"
+      "GET /v1/orders/:id",
+      "GET /api/v1/expedicao-bff/orders/:id"
     ]
   },
   {
@@ -416,7 +417,10 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [
+      "GET /api/v1/expedicao-bff/session",
+      "POST /api/v1/expedicao-bff/session/logout"
+    ]
   },
   {
     "id": "ADV-AUTH-04",
@@ -499,7 +503,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "PATCH /api/v1/expedicao/members/:id"
+      "PATCH /api/v1/expedicao/members/:id",
+      "PATCH /api/v1/expedicao-bff/members/:id"
     ]
   },
   {
@@ -617,7 +622,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/internal/expedicao/sso/exchange"
+      "POST /api/internal/expedicao/sso/exchange",
+      "GET /api/v1/expedicao-bff/session"
     ]
   },
   {
@@ -991,7 +997,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/files/:id",
-      "GET /v1/files/:id"
+      "GET /v1/files/:id",
+      "GET /api/v1/expedicao-bff/files/:id"
     ]
   },
   {
@@ -1076,7 +1083,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/files",
-      "POST /v1/files"
+      "POST /v1/files",
+      "POST /api/v1/expedicao-bff/files"
     ]
   },
   {
@@ -1098,7 +1106,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/files",
-      "POST /v1/files"
+      "POST /v1/files",
+      "POST /api/v1/expedicao-bff/files"
     ]
   },
   {
@@ -1120,7 +1129,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "GET /api/v1/expedicao/files/:id"
+      "GET /api/v1/expedicao/files/:id",
+      "GET /api/v1/expedicao-bff/files/:id"
     ]
   },
   {
@@ -1162,7 +1172,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "GET /api/v1/expedicao/files/:id"
+      "GET /api/v1/expedicao/files/:id",
+      "GET /api/v1/expedicao-bff/files/:id"
     ]
   },
   {
@@ -1945,7 +1956,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/orders/:id/publish"
+      "POST /api/v1/expedicao/orders/:id/publish",
+      "POST /api/v1/expedicao-bff/orders/:id/publish"
     ]
   },
   {
@@ -2010,7 +2022,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/orders/:id/publish"
+      "POST /api/v1/expedicao/orders/:id/publish",
+      "POST /api/v1/expedicao-bff/orders/:id/publish"
     ]
   },
   {
@@ -2031,7 +2044,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/orders/:id/dispatch"
+      "POST /api/v1/expedicao/orders/:id/dispatch",
+      "POST /api/v1/expedicao-bff/orders/:id/publish"
     ]
   },
   {
@@ -2052,7 +2066,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/orders/:id/publish"
+      "POST /api/v1/expedicao/orders/:id/publish",
+      "POST /api/v1/expedicao-bff/orders/:id/publish"
     ]
   },
   {
@@ -2073,7 +2088,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/orders/:id/publish"
+      "POST /api/v1/expedicao/orders/:id/publish",
+      "POST /api/v1/expedicao-bff/orders/:id/publish"
     ]
   },
   {
@@ -2320,7 +2336,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders/:id",
-      "GET /v1/orders/:id"
+      "GET /v1/orders/:id",
+      "GET /api/v1/expedicao-bff/orders/:id"
     ]
   },
   {
@@ -2389,6 +2406,26 @@
     ]
   },
   {
+    "id": "ADV-API-21",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST",
+    "alvo": "token curto de usuário Fleetbase (15–30 min) preso a org/company/usuário/papel/escopo, só na sessão do servidor do BFF (A-03b)",
+    "ator": "staff A manager/viewer/agent e manager B/SUSPENSA com sessão exs_ válida ou divergente/expirada/removida",
+    "acao": "emitir sessão exs_ via exchange/seed e consumir no BFF (GET /api/v1/expedicao-bff/orders/:id) para trocar por token curto Fleetbase guardado cifrado em expedicao_bff_tokens_fleetbase; ler pedido próprio, tentar outra company, rebaixar/remover papel, expirar/revogar/logout e reusar token antigo, tentar refresh com token velho (só nova asserção/BFF), rejeitar tenant por header/query e varrer resposta/log/auditoria por token/credencial/platform token/API key",
+    "esperado": "uso próprio 200; outra company 404 uniforme; expiração/logout/revogação/remoção imediatas (401/403); token Fleetbase cifrado AES-256-GCM no banco (nunca em claro nem em resposta/log/auditoria/Sentry/browser); TTL 900..1800 s; sem senha/OTP/self-signup/join; platform token/API key nunca no browser; tenant por header/query/body rejeitado (400/422); zero efeito",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/orders/:id"
+    ]
+  },
+  {
     "id": "ADV-AUTH-13",
     "superficie": "auth_iam",
     "tipo": "negativo",
@@ -2427,7 +2464,9 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "PATCH /api/v1/expedicao/members/:id"
+      "PATCH /api/v1/expedicao/members/:id",
+      "GET /api/v1/expedicao-bff/session",
+      "PATCH /api/v1/expedicao-bff/members/:id"
     ]
   },
   {
@@ -2638,7 +2677,8 @@
     "status": "PENDENTE",
     "evidencia": null,
     "rotas": [
-      "POST /api/v1/expedicao/files"
+      "POST /api/v1/expedicao/files",
+      "POST /api/v1/expedicao-bff/files"
     ]
   },
   {

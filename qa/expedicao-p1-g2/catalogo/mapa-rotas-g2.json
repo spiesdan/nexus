@@ -1,6 +1,6 @@
 {
-  "versao": "1.5",
-  "nota": "Mapa planejado rota→caso (contrato CI v1.5). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.5 acrescenta ADV-AUTH-20 (F-6 rotação por par de segredos atual+previous, fail-closed) à rota interna POST /api/internal/expedicao/sso/exchange (junto de ADV-AUTH-04/05/06/13/15/16/17/18/19/P01) e anota A-03a/A-03b em ADV-AUTH-03/07/P01; mantém as expansões F-1/F-4/F-5 da v1.4.",
+  "versao": "1.6",
+  "nota": "Mapa planejado rota→caso (contrato CI v1.7). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.7 acrescenta as 7 rotas reais do BFF de domínio /api/v1/expedicao-bff/** da PR #1382 (sessão/logout, members, orders, publish, files) e o caso próprio ADV-API-21 (A-03b) na rota GET /api/v1/expedicao-bff/orders/:id; mantém o exchange SSO (ADV-AUTH-04/05/06/13/15/16/17/18/19/20/P01) e o webhook real.",
   "rotas": {
     "POST /api/internal/expedicao/sso/exchange": [
       "ADV-AUTH-04",
@@ -261,6 +261,40 @@
       "ADV-LIC-03",
       "ADV-LIC-05",
       "ADV-LIC-P01"
+    ],
+    "GET /api/v1/expedicao-bff/session": [
+      "ADV-AUTH-03",
+      "ADV-AUTH-14",
+      "ADV-AUTH-P01"
+    ],
+    "POST /api/v1/expedicao-bff/session/logout": [
+      "ADV-AUTH-03"
+    ],
+    "PATCH /api/v1/expedicao-bff/members/:id": [
+      "ADV-AUTH-07",
+      "ADV-AUTH-14"
+    ],
+    "GET /api/v1/expedicao-bff/orders/:id": [
+      "ADV-API-01",
+      "ADV-API-17",
+      "ADV-API-21"
+    ],
+    "POST /api/v1/expedicao-bff/orders/:id/publish": [
+      "ADV-GATE-01",
+      "ADV-GATE-04",
+      "ADV-GATE-05",
+      "ADV-GATE-06",
+      "ADV-GATE-07"
+    ],
+    "POST /api/v1/expedicao-bff/files": [
+      "ADV-FILE-05",
+      "ADV-FILE-06",
+      "ADV-FILE-11"
+    ],
+    "GET /api/v1/expedicao-bff/files/:id": [
+      "ADV-FILE-01",
+      "ADV-FILE-07",
+      "ADV-FILE-09"
     ]
   }
 }

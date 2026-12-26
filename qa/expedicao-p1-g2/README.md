@@ -1,20 +1,19 @@
-# Runner adversarial G2 (C-07) — catálogo QA v1.6
+# Runner adversarial G2 (C-07) — catálogo QA v1.7
 
 Automação da suíte adversarial G2 da nova Expedição: **14 specs de superfície**,
-zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.6**
-de 26/12/2026 (143 registros: 128 negativos, 14 positivos, 1 readiness
-`T2-READY-01`). A v1.6 incorpora as notas de execução da revalidação Segurança
-v1.5 (delta v1.5 aceito no catálogo, sem PASS/FAIL de gate): em `ADV-AUTH-20`
-os dois `200` (actual e previous) usam duas asserções válidas distintas com
-`jti` distintos, `_PREVIOUS` só configurado e >=32, janela <=24 h é
-operacional/runbook e a evidência data a remoção do previous e repete com o
-valor antigo -> 401; em `ADV-AUTH-19` o roteiro define o identificador real do
-bucket de segredo válido antes dos inserts de replay/sessão. A v1.5 trouxe
-`ADV-AUTH-20` (F-6: rotação por par de segredos actual+previous, fail-closed),
-os dois buckets em `ADV-AUTH-19` e o recorte A-03a/A-03b em
-`ADV-AUTH-03/07/P01`; a v1.4 trouxe `ADV-AUTH-19` (F-1), F-4, F-5 e
-transporte; a v1.3 trouxe `ADV-AUTH-15..18`; a v1.2 corrigiu o webhook para
-`POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
+zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.7**
+de 26/12/2026 (**144 registros = 129 negativos + 14 controles positivos + 1
+readiness `T2-READY-01`**). A v1.7 incorpora o BFF de domínio
+`/api/v1/expedicao-bff/**` da PR `#1382`: as 7 rotas reais entram em `rotas[]`
+dos casos existentes, nasce o caso próprio `ADV-API-21` (A-03b, rota real
+`GET /api/v1/expedicao-bff/orders/:id`), fixtures v1.4 ganham o usuário admin A e
+as refs `G2_EXPEDICAO_BFF_SESSION_*` (sessões `exs_` só no ambiente/cofre;
+seed grava apenas SHA-256), e o mapa planejado passa a 64 chaves. A v1.6 trouxe
+as notas de execução da revalidação Segurança v1.5 (`ADV-AUTH-20` com duas
+asserções/`jti` distintos; `ADV-AUTH-19` com identificador real do bucket);
+a v1.5 trouxe `ADV-AUTH-20` (F-6) e o recorte A-03a/A-03b; a v1.4 trouxe F-1,
+F-4, F-5 e transporte; a v1.3 trouxe `ADV-AUTH-15..18`; a v1.2 corrigiu o webhook
+para `POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
 `validar_suite_g2.mjs` segue inalterado.
 
 O runner **não dá veredito de aceite**. Ele mede, registra `RESULTADOS.json` por
@@ -27,17 +26,18 @@ exigindo `validar_suite_g2.mjs --gate` + assinatura de QA e Segurança no mesmo 
 ```
 qa/expedicao-p1-g2/
   README.md                      este handoff
-  catalogo/                      snapshot fiel do catálogo v1.6 do QA
-    casos-g2.json                sha256 9459dfdc…38ca50ab
-    fixtures-g2.json             sha256 698c93a7…e71ab821 (revisão v1.3: refs do segredo de serviço atual e previous)
-    rotas-planejadas-g2.json     sha256 e9aa890f…067726ef
-    mapa-rotas-g2.json           sha256 bc3ffc8e…db8adb2c
+  catalogo/                      snapshot fiel do catálogo v1.7 do QA
+    casos-g2.json                sha256 7a50ef0a…41f888a (144 registros)
+    fixtures-g2.json             sha256 0d0d6a11…d5b71e (revisão v1.4: admin A e refs G2_EXPEDICAO_BFF_SESSION_*)
+    rotas-planejadas-g2.json     sha256 d110574e…45c5f5 (61 entradas → 64 chaves)
+    mapa-rotas-g2.json           sha256 a07c51ed…79c445 (64 chaves)
     validar_suite_g2.mjs         sha256 21507bef…a976c77 (inalterado)
     ERRATA-v1.2.md               sha256 c0b2a314…fdf7a81 (histórico)
     ERRATA-v1.3.md               sha256 a2c80457…bfd0c2 (histórico)
     ERRATA-v1.4.md               sha256 46fcf302…a4c0 (histórico)
     ERRATA-v1.5.md               sha256 1bbcc612…6e314d74 (histórico)
-    ERRATA-v1.6.md               sha256 14837659…e796f18b (ver SHA256SUMS da suíte)
+    ERRATA-v1.6.md               sha256 14837659…e796f18b (histórico)
+    ERRATA-v1.7.md               sha256 4430e576…a269af (ver SHA256SUMS da suíte)
     PROVENIENCIA.json            hashes conferidos pelo teste unitário
   runner/
     cli.mjs                      entrada de linha de comando
@@ -98,7 +98,7 @@ node qa/expedicao-p1-g2/runner/cli.mjs --rodada /tmp/g2-seca \
   --head-zona aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   --head-nexus bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
   --head-base cccccccccccccccccccccccccccccccccccccccc --operador Testes
-# total=143 PASS=0 FAIL=0 NAO_MEDIDO=143 PENDENTE=0  (exit 2)
+# total=144 PASS=0 FAIL=0 NAO_MEDIDO=144 PENDENTE=0  (exit 2)
 ```
 
 ## Contrato de ambiente
@@ -114,7 +114,7 @@ preservados.
 | variável | uso |
 |---|---|
 | `G2_URL_ZONA` | base da API da zona (`/v1/...`, `/public/...` quando pública) |
-| `G2_URL_BFF` | base do BFF (`/api/v1/expedicao/...`) |
+| `G2_URL_BFF` | base do BFF (`/api/v1/expedicao/...` e `/api/v1/expedicao-bff/...`) |
 | `G2_URL_PUBLICO` | base das páginas públicas; fallback `G2_URL_BFF` |
 | `G2_COOKIE_SESSAO` | nome do cookie de sessão do console; default `nexus_session` |
 | `G2_ORIGEM_BFF` | valor de `Origin` aceito pelo BFF (precondição de mutação) |
@@ -137,7 +137,12 @@ Refs usadas pelas fixtures (`credenciais_e_tokens`; a revisão v1.2 de fixtures 
 `G2_IDEMPOTENCY_KEY`, `G2_TRACKING_TOKEN_A1`, `G2_TRACKING_TOKEN_B1`,
 `G2_TRACKING_TOKEN_S1`, `G2_INSPECTION_TOKEN_A1`, `G2_INSPECTION_TOKEN_B1`,
 `G2_PUBLIC_PIN_BRUTEFORCE`, `G2_WEBHOOK_SECRET_A1`, `G2_WEBHOOK_SECRET_B1`,
-`G2_WEBHOOK_SECRET_ARCHIVED`, `G2_JWT_KID_OLD`, `G2_EXPEDICAO_SSO_SERVICE_SECRET`.
+`G2_WEBHOOK_SECRET_ARCHIVED`, `G2_JWT_KID_OLD`, `G2_EXPEDICAO_SSO_SERVICE_SECRET`,
+`G2_EXPEDICAO_BFF_SESSION_A_ADMIN`, `G2_EXPEDICAO_BFF_SESSION_A_MANAGER`,
+`G2_EXPEDICAO_BFF_SESSION_A_VIEWER`, `G2_EXPEDICAO_BFF_SESSION_A_AGENT`,
+`G2_EXPEDICAO_BFF_SESSION_A_LOGOUT`, `G2_EXPEDICAO_BFF_SESSION_A_REBAIXADA`,
+`G2_EXPEDICAO_BFF_SESSION_A_REMOVIDA`, `G2_EXPEDICAO_BFF_SESSION_A_EXPIRADA`,
+`G2_EXPEDICAO_BFF_SESSION_B_MANAGER`, `G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER`.
 
 Refs adicionais para o **contrato real de webhook** (PR #1379, catálogo v1.2):
 - `G2_WEBHOOK_ROTA_A1` = token opaco da rota de ingresso ativa do endpoint de A;
@@ -151,6 +156,21 @@ rodam antes). O token nunca é logado; a URL sai como `/webhooks/fleetbase/***`.
 
 Nem toda ref acima tem caso executável hoje; as listadas sustentam as sondas
 atuais e as que entram quando as superfícies `depende:*` forem implementadas.
+
+### BFF de domínio `/api/v1/expedicao-bff/**` (errata v1.7 + PR #1382)
+
+Rotas reais no catálogo: `GET /session` (`200` no-store com identidade/scope, sem
+token), `POST /session/logout` (`200 {revoked:true}` e reuso imediato `401`),
+`PATCH /members/:id` (admin da org `200`; viewer/agent/manager `403`; outra org
+`404` uniforme; corpo extra `422`; rebaixamento invalida a sessão antiga `401`),
+`GET /orders/:id` (A-03b: própria `200` no-store sem token, outra company `404`
+uniforme, SUSPENSA `401/403`, sessão expirada/rebaixada/removida `401`, tenant
+por header/query `400`), `POST /orders/:id/publish`, `POST /files` e
+`GET /files/:id`. Sessões `exs_` vêm das refs `G2_EXPEDICAO_BFF_SESSION_*`
+(bearer; `tipo: sessao_bff`), nunca do navegador. Os adaptadores de
+`ADV-AUTH-03`, `ADV-AUTH-07`, `ADV-AUTH-P01` e `ADV-API-21` terminam em
+`NAO_MEDIDO` enquanto não houver fonte de staging para `revogado_em`/papel,
+auditoria/log/Sentry e cifra do token Fleetbase; o restante segue em `depende:`.
 
 ### Exchange SSO no contrato real (errata v1.3/v1.5 + PR #1381)
 
@@ -235,33 +255,32 @@ das sondas automáticas (WH-10 `depende:…`).
 
 ## O que roda hoje x o que segue NAO_MEDIDO
 
-42 casos têm sonda (14 superfícies → 143 registros de log por rodada completa),
-101 são `NAO_MEDIDO` com motivo `depende:*` explícito na spec. Em rodada seca todos
-os 143 ficam `NAO_MEDIDO` (0 PASS).
+**45 casos têm sonda** (14 superfícies → 144 registros de log por rodada completa),
+**99 são `NAO_MEDIDO`** com motivo `depende:*` explícito na spec. Em rodada seca
+todos os 144 ficam `NAO_MEDIDO` (0 PASS).
 
 | superfície | total | com sonda | NAO_MEDIDO direto | observação |
 |---|---:|---:|---:|---|
-| api_v1_int_v1 | 21 | 14 | 7 | API-01/17/P01 ainda param em `depende:`; positivo P01 depende de fonte de auditoria → gating rebaixa a superfície |
-| auth_iam | 21 | 7 | 14 | AUTH-08/10/P01 ainda param em `depende:` (bundle/CSRF/SSO); AUTH-04/05/06/13/15..20 dependem de chave/gerador JWT, segredo de serviço (atual+previous), rate limit/config proxy, allowlist de rede e config fail-closed; AUTH-03/07 dependem do consumidor BFF/logout (A-03a) e A-03b terá caso próprio com rota real no PR do BFF; P01 mede só `exs_` → gating rebaixa a superfície |
+| api_v1_int_v1 | 22 | 15 | 7 | inclui `ADV-API-21` (A-03b) com sonda no BFF; API-01/17/P01 ainda param em `depende:` |
+| auth_iam | 21 | 9 | 12 | inclui `ADV-AUTH-03/07` com sondas no BFF; AUTH-04/05/06/13/14/15..20 dependem de chave/gerador JWT, segredo/rotação, rate limit/config proxy e staging |
 | driver_customer | 8 | 8 | 0 | DRV-02/04/CUS-01/DRV-P01 podem PASS; DRV-01/03/CUS-02/DRV-05 param em `depende:` |
-| webhooks | 12 | 10 | 2 | WH-01..05/07/08/09/11/P01 cobertos no contrato real v1.2 (WH-08 exige `G2_WEBHOOK_ROTA_INATIVA_A`); WH-06/10 `depende:` |
-| arquivos_provas | 12 | 0 | 12 | falta `file_id`/contrato upload/download/URL assinada e gerador de bytes |
-| relatorios_exports | 8 | 2 | 6 | REP-02/03 com sonda, mas positivo REP-P01 depende de contrato de export → gating rebaixa |
+| webhooks | 12 | 10 | 2 | WH-01..05/07/08/09/11/P01 cobertos no contrato real; WH-06/10 `depende:` |
+| arquivos_provas | 12 | 0 | 12 | rotas BFF declaradas no catálogo; falta `file_id`/contrato upload/download/URL assinada e gerador de bytes |
+| relatorios_exports | 8 | 2 | 6 | REP-02/03 com sonda, mas positivo REP-P01 depende de contrato de export |
 | jobs_fila_scheduler | 8 | 0 | 8 | sem adapter de fila/worker/scheduler nem fixtures de retenção |
 | socket | 8 | 0 | 8 | sem cliente WS/handshake/canais |
 | notificacoes | 7 | 0 | 7 | sem contrato de envio/template/push/coletor |
-| publico | 9 | 1 | 8 | PUB-02 com sonda, mas PUB-P01 depende de contrato de tracking → gating rebaixa |
-| gate_publicacao | 11 | 0 | 11 | faltam cenários Google/CAS/seleção e rotas diretas da zona |
+| publico | 9 | 1 | 8 | PUB-02 com sonda, mas PUB-P01 depende de contrato de tracking |
+| gate_publicacao | 11 | 0 | 11 | rota BFF de publish declarada no catálogo; faltam cenários Google/CAS/seleção e rotas diretas da zona |
 | admin_console | 5 | 0 | 5 | falta admin de sistema 2FA/IP e execução externa à rede |
 | config_egress_auditoria | 7 | 0 | 7 | exige captura de DNS/egress, env efetiva, banco/backup/AAD, trilha audit e Sentry |
 | licenca_marca_agpl | 6 | 0 | 6 | exige repo AGPL público, scan de licença/segredo e páginas login/Sobre |
 
-**Teto atual de PASS ordinário com staging completo deste contrato: 14** (4 em
-`driver_customer` + 10 em `webhooks`, este último exigindo também
-`G2_WEBHOOK_ROTA_INATIVA_A`). Para destravar o resto, os próximos incrementos
-são: (1) fonte de auditoria para API-P01/AUTH-P01, assim liberando API e AUTH;
-(2) contrato de export/tracking para REP-P01/PUB-P01; (3) adapters de arquivos,
-jobs, socket, notificações, gate, admin, config e licença.
+Para destravar o resto, os próximos incrementos são: (1) fonte de auditoria/log/Sentry
+e de `revogado_em`/cifra do token Fleetbase para AUTH-03/07/API-21/P01; (2) contrato
+de export/tracking para REP-P01/PUB-P01; (3) adapters de arquivos, jobs, socket,
+notificações, gate, admin, config e licença; (4) seed/refs `G2_EXPEDICAO_BFF_SESSION_*`
+e staging sintético isolado no head corrigido do `#1382`.
 
 ## Achados de executabilidade (v1.2; herdados da v1.1 onde não corrigidos)
 
@@ -317,11 +336,11 @@ pnpm exec vitest run tests/unit/g2-runner.test.mjs   # 22/22
 pnpm exec eslint qa/expedicao-p1-g2/runner tests/unit/g2-runner.test.mjs
 ```
 
-Cobrem: hashes do snapshot contra `PROVENIENCIA.json`; cobertura exata 143/143
+Cobrem: hashes do snapshot contra `PROVENIENCIA.json`; cobertura exata 144/144
 nas 14 specs; redação de segredo/HMAC/query/JSON/PII e preservação de `.invalid`;
 estatística §1.2 (mediana, IC, Mann-Whitney/Cliff, amostra insuficiente); delta
 zero x cross-company P0; sem fonte de contagens; gating por positivo; `--rotas`
 real; servidor HTTP local com `driver_customer` (4 PASS) e `webhooks` no contrato
 real v1.2 (10 PASS, replay/duplicado/conflito, 401/404 uniforme/413/415,
-`no-store`, token de rota mascarado); CLI seca (143 NAO_MEDIDO, exit 2, não
+`no-store`, token de rota mascarado); CLI seca (144 NAO_MEDIDO, exit 2, não
 sobrescreve rodada).

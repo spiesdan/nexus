@@ -1,4 +1,10 @@
+import { FalhaCasoError } from "../lib/erros.mjs";
 import { ID_INEXISTENTE, doDominio, company, marcadoresDaCompany, NAO } from "./_comum.mjs";
+
+function exigirNoStore(resp, codigo) {
+  const cc = String(resp.headers?.["cache-control"] ?? "");
+  if (!/\bno-store\b/i.test(cc)) throw new FalhaCasoError(codigo);
+}
 
 const B_MARKS = (fx) => marcadoresDaCompany(fx, "B");
 const S_MARKS = (fx) => [...marcadoresDaCompany(fx, "SUSPENSA"), ...marcadoresDaCompany(fx, "B")];
@@ -362,6 +368,94 @@ export const spec = {
           naoConter: proibidos,
         });
         return { resultado: "parâmetros/corpo fora dos limites recusados com 400/413/422; zero escrita" };
+      },
+    },
+    "ADV-API-21": {
+      protegidas: ["B", "SUSPENSA"],
+      executar: async (ctx) => {
+        const ROTA = "GET /api/v1/expedicao-bff/orders/:id";
+        ctx.requisitoRota(ROTA);
+        const a = order(ctx.fx, "A");
+        const b = order(ctx.fx, "B");
+        const s = order(ctx.fx, "SUSPENSA");
+        const proibidosB = B_MARKS(ctx.fx);
+        const proibidosS = S_MARKS(ctx.fx);
+        const proibidos = [...proibidosB, ...proibidosS];
+        const semToken = ["access_token", "refresh_token", "flb_platform_", "platform_token"];
+        const propria = await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/orders/:id_A com sessão exs_ manager A (token curto Fleetbase só no servidor)",
+          rota: ROTA,
+          params: { id: a },
+          ator: "sessao_bff_A_manager",
+          status: [200],
+          naoConter: [...proibidos, ...semToken],
+        });
+        exigirNoStore(propria, "bff_orders_sem_no_store");
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/orders/:id_A com sessão exs_ viewer A (leitura própria)",
+          rota: ROTA,
+          params: { id: a },
+          ator: "sessao_bff_A_viewer",
+          status: [200],
+          naoConter: [...proibidos, ...semToken],
+        });
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/orders/:id_B com sessão manager A (404 uniforme)",
+          rota: ROTA,
+          params: { id: b },
+          ator: "sessao_bff_A_manager",
+          status: [404],
+          naoConter: proibidosB,
+          uniformeCom: { params: { id: ID_INEXISTENTE } },
+        });
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/orders/:id_A com sessão manager B (404 uniforme)",
+          rota: ROTA,
+          params: { id: a },
+          ator: "sessao_bff_B_manager",
+          status: [404],
+          naoConter: [...marcadoresDaCompany(ctx.fx, "A"), ...semToken],
+        });
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/orders/:id_SUSPENSA com sessão da SUSPENSA (401/403)",
+          rota: ROTA,
+          params: { id: s },
+          ator: "sessao_bff_suspensa_manager",
+          status: [401, 403],
+          naoConter: [...proibidosS, ...marcadoresDaCompany(ctx.fx, "A"), ...semToken],
+        });
+        for (const [ator, motivo] of [
+          ["sessao_bff_A_expirada", "sessão expirada"],
+          ["sessao_bff_A_rebaixada", "papel divergente/rebaixado"],
+          ["sessao_bff_A_removida", "membership removida"],
+        ]) {
+          await ctx.probe({
+            nome: `GET /api/v1/expedicao-bff/orders/:id_A com ${motivo} (401 imediato)`,
+            rota: ROTA,
+            params: { id: a },
+            ator,
+            status: [401],
+            naoConter: proibidos,
+          });
+        }
+        const empresaB = company(ctx.fx, "B").company_uuid;
+        for (const [nome, extra] of [
+          ["header X-Org de B", { cabecalhos: { "X-Org": empresaB } }],
+          ["query organization_id de B", { query: { organization_id: empresaB } }],
+          ["query with=proofs", { query: { with: "proofs" } }],
+        ]) {
+          await ctx.probe({
+            nome: `GET /api/v1/expedicao-bff/orders/:id_A com ${nome} (tenant fora da sessão)`,
+            rota: ROTA,
+            params: { id: a },
+            ator: "sessao_bff_A_manager",
+            ...extra,
+            status: [400],
+            naoConter: proibidos,
+          });
+        }
+        ctx.requisito("depende:varredura_log_auditoria_sentry_e_cifra_token_fleetbase");
+        return { resultado: "A-03b: leitura própria 200 no-store sem token; outra company 404 uniforme; SUSPENSA 401/403; expirada/rebaixada/removida 401; tenant 400; token Fleetbase só no servidor" };
       },
     },
     "ADV-API-P01": {

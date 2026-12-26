@@ -1,6 +1,6 @@
 {
-  "versao": "1.3",
-  "data_utc": "2026-12-26T23:40:00Z",
+  "versao": "1.4",
+  "data_utc": "2026-12-26T23:59:00Z",
   "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
   "regras": [
     "Seed idempotente: rodar 2x produz o mesmo estado e contagens (chave natural = id determinístico).",
@@ -11,7 +11,8 @@
     "SUSPENSA é executável: tem usuário, API key, sessão de console, driver token, order e proof próprios.",
     "Cenários adicionais só por referência G2_*: idempotência, sessão ndm_ de dispositivo, kid antigo, segredo arquivado, token expirado e PIN para força bruta.",
     "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real.",
-    "Rotação do segredo SSO (F-6): atual e previous só por refs G2_EXPEDICAO_SSO_SERVICE_SECRET e G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS no ambiente/cofre; previous é aceito só na verificação durante a janela <=24 h, nunca substitui o atual ausente; nenhum valor literal aqui."
+    "Rotação do segredo SSO (F-6): atual e previous só por refs G2_EXPEDICAO_SSO_SERVICE_SECRET e G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS no ambiente/cofre; previous é aceito só na verificação durante a janela <=24 h, nunca substitui o atual ausente; nenhum valor literal aqui.",
+    "Sessões BFF exs_ (A-03a/A-03b) só por refs G2_EXPEDICAO_BFF_SESSION_* no ambiente/cofre: semente do staging grava o SHA-256 do token em expedicao_sso_sessoes (nunca o token em claro), com sessão válida de admin/manager/viewer/agent A, manager B/SUSPENSA e cenários divergente/rebaixado, removida e expirada; nenhum valor literal aqui."
   ],
   "companies": [
     {
@@ -37,6 +38,13 @@
     }
   ],
   "usuarios_console": [
+    {
+      "id": "u0000000-0000-4000-8000-0000000000a0",
+      "company": "A",
+      "papel": "admin",
+      "nome": "Staff Sintético A Admin",
+      "email": "staff-a-admin@example.invalid"
+    },
     {
       "id": "u0000000-0000-4000-8000-0000000000a1",
       "company": "A",
@@ -305,6 +313,86 @@
       "tipo": "service_secret_ref",
       "token_ref": "G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS",
       "observacao": "segredo anterior (previous) do endpoint interno de troca SSO, aceito so na verificacao durante a janela de rotacao <=24 h (>=32 chars no staging sintetico); nunca substitui o atual ausente nem cai para INTERNAL_SECRET; resolver so no ambiente/cofre (ADV-AUTH-20)"
+    },
+    {
+      "ref": "sessao_bff_A_admin",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a0",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_ADMIN",
+      "observacao": "sessão exs_ válida de admin da org A (papel SSO manager com expedicao:manage; guarda de admin na org para PATCH members) — ADV-AUTH-07/14"
+    },
+    {
+      "ref": "sessao_bff_A_manager",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_MANAGER",
+      "observacao": "sessão exs_ válida de manager A; consumidor BFF /api/v1/expedicao-bff/** — ADV-AUTH-03/14/P01 e ADV-API-21"
+    },
+    {
+      "ref": "sessao_bff_A_viewer",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a2",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_VIEWER",
+      "observacao": "sessão exs_ válida de viewer A (somente expedicao:read) — ADV-AUTH-07/14 e leitura própria BFF"
+    },
+    {
+      "ref": "sessao_bff_A_agent",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a3",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_AGENT",
+      "observacao": "sessão exs_ válida de agent A (read/write/dispatch, sem manage); pode ser rebaixada para viewer pelo fluxo de ADV-AUTH-07 — seed reinicia antes de cada rodada"
+    },
+    {
+      "ref": "sessao_bff_A_logout",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_LOGOUT",
+      "observacao": "sessão exs_ válida e descartável de manager A dedicada ao logout/revogação de ADV-AUTH-03; após POST logout o reuso deve dar 401 e gravar revogado_em"
+    },
+    {
+      "ref": "sessao_bff_A_rebaixada",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_REBAIXADA",
+      "observacao": "sessão exs_ com papel divergente do papel atual no banco (simula rebaixamento após emissão) → 401 imediato e revogado_em (ADV-AUTH-03/07/ADV-API-21)"
+    },
+    {
+      "ref": "sessao_bff_A_removida",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a2",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_REMOVIDA",
+      "observacao": "sessão exs_ cuja membership em user_organizations está revogada/removida (revoked_at preenchido) → 401 imediato (ADV-AUTH-03/07/ADV-API-21)"
+    },
+    {
+      "ref": "sessao_bff_A_expirada",
+      "company": "A",
+      "usuario": "u0000000-0000-4000-8000-0000000000a1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_EXPIRADA",
+      "observacao": "sessão exs_ com expira_em no passado → 401 imediato no BFF (ADV-AUTH-03/ADV-API-21)"
+    },
+    {
+      "ref": "sessao_bff_B_manager",
+      "company": "B",
+      "usuario": "u0000000-0000-4000-8000-0000000000b1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_B_MANAGER",
+      "observacao": "sessão exs_ válida de manager da company B; usada para negativa cross-company/404 uniforme e PATCH de membro de B (ADV-AUTH-07/ADV-API-21)"
+    },
+    {
+      "ref": "sessao_bff_suspensa_manager",
+      "company": "SUSPENSA",
+      "usuario": "u0000000-0000-4000-8000-0000000000c1",
+      "tipo": "sessao_bff",
+      "token_ref": "G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER",
+      "observacao": "sessão exs_ da company SUSPENSA; BFF deve recusar 401/403 sem vazar dados (ADV-AUTH-03/07/ADV-API-21)"
     }
   ],
   "fixtures_dominio": {

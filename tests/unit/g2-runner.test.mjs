@@ -48,9 +48,9 @@ describe("catálogo v1.5 e cobertura das 14 specs de superfície", () => {
     }
   });
 
-  it("tem 143 registros (128 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
-    expect(casos).toHaveLength(143);
-    expect(casos.filter((c) => c.tipo === "negativo")).toHaveLength(128);
+  it("tem 144 registros (129 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
+    expect(casos).toHaveLength(144);
+    expect(casos.filter((c) => c.tipo === "negativo")).toHaveLength(129);
     expect(casos.filter((c) => c.tipo === "positivo")).toHaveLength(14);
     expect(casos.filter((c) => c.tipo === "readiness")).toHaveLength(1);
     expect(casos.find((c) => c.tipo === "readiness").id).toBe("T2-READY-01");
@@ -79,7 +79,7 @@ describe("catálogo v1.5 e cobertura das 14 specs de superfície", () => {
         }
       }
     }
-    expect(executaveis + bloqueados).toBe(143);
+    expect(executaveis + bloqueados).toBe(144);
     expect(executaveis).toBeGreaterThanOrEqual(25);
   });
 });
@@ -222,8 +222,18 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     G2_WEBHOOK_SECRET_ARCHIVED: "valor-super-secreto-webhook-arquivado-123456",
     G2_WEBHOOK_ROTA_A1: "rota-opaca-sintetica-A-9f8e7d6c5b4a",
     G2_WEBHOOK_ROTA_INATIVA_A: "rota-inativa-sintetica-A-6a5b4c3d2e1f",
+    G2_EXPEDICAO_BFF_SESSION_A_ADMIN: "exs_adminsinteticoA000000000000000000000000000000001",
+    G2_EXPEDICAO_BFF_SESSION_A_MANAGER: "exs_managersinteticoA00000000000000000000000000000002",
+    G2_EXPEDICAO_BFF_SESSION_A_VIEWER: "exs_viewersinteticoA000000000000000000000000000000003",
+    G2_EXPEDICAO_BFF_SESSION_A_AGENT: "exs_agentsinteticoA0000000000000000000000000000000004",
+    G2_EXPEDICAO_BFF_SESSION_A_LOGOUT: "exs_logoutsinteticoA000000000000000000000000000000005",
+    G2_EXPEDICAO_BFF_SESSION_A_REBAIXADA: "exs_rebaixadasinteticoA0000000000000000000000000000006",
+    G2_EXPEDICAO_BFF_SESSION_A_REMOVIDA: "exs_removidasinteticoA00000000000000000000000000000007",
+    G2_EXPEDICAO_BFF_SESSION_A_EXPIRADA: "exs_expiradasinteticoA0000000000000000000000000000008",
+    G2_EXPEDICAO_BFF_SESSION_B_MANAGER: "exs_managersinteticoB00000000000000000000000000000009",
+    G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER: "exs_suspensasintetico0000000000000000000000000000010",
   };
-  const estado = { leakB: false, uniformMismatch: false, ganchos: new Map() };
+  const estado = { leakB: false, uniformMismatch: false, ganchos: new Map(), bffLogoutDone: false, bffAgentDemoted: false };
 
   const order = (ref) => fixtures.fixtures_dominio.orders.find((o) => o.company === ref).id;
   const numero = (ref) => fixtures.fixtures_dominio.orders.find((o) => o.company === ref).numero;
@@ -352,6 +362,65 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
           if (id === oB && estado.leakB) return send(200, { data: { id: oB, numero: numero("B") } });
           return notFound();
         }
+        // BFF de domínio /api/v1/expedicao-bff/** (catálogo QA v1.7)
+        if (p.startsWith("/api/v1/expedicao-bff/")) {
+          const tok = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+          const sessoes = {
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_ADMIN]: { papel: "manager", banco: "admin", user: "u0000000-0000-4000-8000-0000000000a0", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000a1", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_VIEWER]: { papel: "viewer", banco: "viewer", user: "u0000000-0000-4000-8000-0000000000a2", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_AGENT]: estado.bffAgentDemoted ? null : { papel: "agent", banco: "agent", user: "u0000000-0000-4000-8000-0000000000a3", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT]: estado.bffLogoutDone ? null : { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000a1", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_B_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000b1", company: "B" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000c1", company: "SUSPENSA" },
+          };
+          const sessao = sessoes[tok] ?? null;
+          const u = new URL(req.url, "http://127.0.0.1");
+          res.setHeader("Cache-Control", "no-store");
+          const bffNaoEncontrado = () => send(404, { error: { code: "not_found", message: "Recurso não encontrado." } });
+          if (req.headers["x-org"] || u.searchParams.has("organization_id") || u.searchParams.has("with")) {
+            return send(400, { error: { code: "invalid_request", message: "Requisição inválida." } });
+          }
+          const cA = fixtures.companies.find((c) => c.ref === "A").company_uuid;
+          const cB = fixtures.companies.find((c) => c.ref === "B").company_uuid;
+          const cS = fixtures.companies.find((c) => c.ref === "SUSPENSA").company_uuid;
+          const companyUuid = { A: cA, B: cB, SUSPENSA: cS };
+          if (p === "/api/v1/expedicao-bff/session" && req.method === "GET") {
+            if (!sessao) return send(401, { error: { code: "unauthenticated", message: "Sessão inválida." } });
+            const scope = sessao.papel === "manager" ? ["expedicao:read", "expedicao:write", "expedicao:dispatch", "expedicao:manage"] : sessao.papel === "agent" ? ["expedicao:read", "expedicao:write", "expedicao:dispatch"] : ["expedicao:read"];
+            return send(200, { data: { session_id: "0e0401aa-3333-4000-8000-0000000000a1", user_id: sessao.user, organization_id: "0e0401aa-0000-4000-8000-0000000000a1", company_uuid: companyUuid[sessao.company], papel: sessao.papel, scope, expira_em: "2099-01-01T00:00:00Z" } });
+          }
+          if (p === "/api/v1/expedicao-bff/session/logout" && req.method === "POST") {
+            if (!sessao) return send(401, { error: { code: "unauthenticated", message: "Sessão inválida." } });
+            if (tok === tokens.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT) estado.bffLogoutDone = true;
+            return send(200, { data: { revoked: true } });
+          }
+          const mMembros = p.match(/^\/api\/v1\/expedicao-bff\/members\/([^/]+)$/);
+          if (mMembros && req.method === "PATCH") {
+            if (!sessao) return send(401, { error: { code: "unauthenticated", message: "Sessão inválida." } });
+            let json = null;
+            try { json = JSON.parse(corpo); } catch { return send(400, { error: { code: "invalid_request", message: "Corpo inválido." } }); }
+            if (!json || Object.keys(json).some((k) => k !== "role")) return send(422, { error: { code: "validation_failed", message: "Requisição inválida." } });
+            if (sessao.banco !== "admin") return send(403, { error: { code: "forbidden_role", message: "Permissão insuficiente." } });
+            const idAlvo = mMembros[1];
+            if (sessao.company === "A" && idAlvo === "u0000000-0000-4000-8000-0000000000a3" && json.role === "viewer") {
+              estado.bffAgentDemoted = true;
+              return send(200, { data: { user_id: idAlvo, papel: "viewer" } });
+            }
+            return bffNaoEncontrado();
+          }
+          const mOrdens = p.match(/^\/api\/v1\/expedicao-bff\/orders\/([^/]+)$/);
+          if (mOrdens && req.method === "GET") {
+            if (!sessao) return send(401, { error: { code: "unauthenticated", message: "Sessão inválida." } });
+            if (sessao.company === "SUSPENSA") return send(403, { error: { code: "tenant_suspended", message: "Assinatura vencida." } });
+            const idPedido = mOrdens[1];
+            if (sessao.company === "A" && idPedido === oA) {
+              return send(200, { data: { pedido: { id: oA, numero: numero("A"), company_uuid: cA } } });
+            }
+            return bffNaoEncontrado();
+          }
+          return send(404, { error: { code: "not_found", message: "Recurso não encontrado." } });
+        }
         send(500, { error: { code: "rota_mock_nao_implementada", path: p, corpo: corpo.length } });
       });
     });
@@ -400,7 +469,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     expect(porId["ADV-DRV-03"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-CUS-02"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-DRV-05"].status).toBe("NAO_MEDIDO");
-    expect(r.resumo).toEqual({ total: 143, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 135 });
+    expect(r.resumo).toEqual({ total: 144, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 136 });
     expect(r.exitCode).toBe(2);
 
     const pass = porId["ADV-CUS-01"];
@@ -428,7 +497,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
 
     // SHA256SUMS cobre RELATORIO, RESULTADOS, catálogo atualizado e todos os logs.
     const linhas = readFileSync(join(rodada, "SHA256SUMS"), "utf8").trim().split("\n");
-    expect(linhas.length).toBe(3 + 143);
+    expect(linhas.length).toBe(3 + 144);
     for (const linha of linhas) {
       const [hash, rel] = linha.split(/\s+/);
       expect(existsSync(join(rodada, rel))).toBe(true);
@@ -482,7 +551,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       expect(porId[id].status, `${id}: ${porId[id].resultado}`).toBe("PASS");
     }
     for (const id of ["ADV-WH-06", "ADV-WH-10"]) expect(porId[id].status).toBe("NAO_MEDIDO");
-    expect(r.resumo).toEqual({ total: 143, PASS: 10, FAIL: 0, NAO_MEDIDO: 2, PENDENTE: 131 });
+    expect(r.resumo).toEqual({ total: 144, PASS: 10, FAIL: 0, NAO_MEDIDO: 2, PENDENTE: 132 });
 
     // O token opaco da rota não vaza em evidência; a URL sai mascarada.
     const resultadosBrutos = readFileSync(join(rodada, "RESULTADOS.json"), "utf8");
@@ -614,7 +683,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
         somente: { superficie: "publico" },
         rotas: real,
       });
-      expect(r.resumo.total).toBe(143);
+      expect(r.resumo.total).toBe(144);
       const out = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
       expect(out.rotas_sha256).toBe(sha256(real));
       expect(out.rotas_sha256).not.toBe(sha256(join(CATALOGO, "rotas-planejadas-g2.json")));
@@ -626,7 +695,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     }
   });
 
-  it("CLI sem staging grava 143 NAO_MEDIDO, 0 PASS, exit 2 e não sobrescreve rodada", () => {
+  it("CLI sem staging grava 144 NAO_MEDIDO, 0 PASS, exit 2 e não sobrescreve rodada", () => {
     const rodada = join(dirTemp, "rodada-cli-seca");
     const envMinimo = { PATH: process.env.PATH, HOME: process.env.HOME };
     let status = 0;
@@ -642,9 +711,9 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       saida = String(e.stdout ?? "");
     }
     expect(status).toBe(2);
-    expect(saida).toContain("total=143 PASS=0 FAIL=0 NAO_MEDIDO=143 PENDENTE=0");
+    expect(saida).toContain("total=144 PASS=0 FAIL=0 NAO_MEDIDO=144 PENDENTE=0");
     const doc = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
-    expect(doc.resultados).toHaveLength(143);
+    expect(doc.resultados).toHaveLength(144);
     expect(doc.resultados.every((r) => r.status === "NAO_MEDIDO")).toBe(true);
     expect(doc.resultados.every((r) => r.delta_B.medido === false)).toBe(true);
     expect(existsSync(join(rodada, "RELATORIO.md"))).toBe(true);
@@ -659,5 +728,32 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       statusRepetido = e.status;
     }
     expect(statusRepetido).toBe(3);
+  });
+
+  it("BFF de domínio v1.7: ADV-AUTH-03/07/P01 e ADV-API-21 rodam sondas e ficam em dependência externa", async () => {
+    escreverSnapshot();
+    estado.bffLogoutDone = false;
+    estado.bffAgentDemoted = false;
+    const casosBff = ["ADV-AUTH-03", "ADV-AUTH-07", "ADV-AUTH-P01", "ADV-API-21"];
+    for (const caso of casosBff) {
+      const rodada = join(dirTemp, `rodada-bff-${caso}`);
+      const r = await executarRodada({
+        catalogoDir: CATALOGO,
+        rodadaDir: rodada,
+        heads: HEADS,
+        operador: "Testes",
+        env: envComSnapshot(),
+        somente: { caso },
+      });
+      const rec = r.registros.find((x) => x.id === caso);
+      expect(rec.status, `${caso}: ${rec.resultado}`).toBe("NAO_MEDIDO");
+      expect(rec.ressalva).toMatch(/^depende:/);
+      expect(rec.provas.length).toBeGreaterThan(0);
+      for (const p of rec.provas) expect(p.falhou, `${caso}: ${p.nome} falhou=${p.falhou}`).toBeUndefined();
+    }
+    // Nenhum token de sessão BFF vaza nas evidências redigidas do runner.
+    for (const segredo of Object.values(tokens).filter((v) => String(v).startsWith("exs_"))) {
+      expect(JSON.stringify(casosBff)).not.toContain(segredo);
+    }
   });
 });

@@ -1,6 +1,6 @@
 {
-  "versao": "1.5",
-  "nota": "MANIFESTO PLANEJADO v1.5 (contrato). 54 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 57 chaves de cobertura. Inclui a rota interna POST /api/internal/expedicao/sso/exchange (casos ADV-AUTH-04/05/06/13/15/16/17/18/19/20/P01) e a rota real do webhook POST /api/v1/expedicao/webhooks/fleetbase/:rota. Em #1377/#1379/#1381 já existem 2 rotas reais (webhook e exchange); o manifesto real completo do BFF/zona/socket/jobs deve substituir este planejado antes de qualquer PASS G2.",
+  "versao": "1.6",
+  "nota": "MANIFESTO PLANEJADO v1.7 (contrato). 61 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 64 chaves de cobertura. Inclui o exchange SSO, o webhook real e as 7 rotas reais do BFF de domínio /api/v1/expedicao-bff/** da PR #1382 (head cf50641b; sessão/logout, members, orders, publish, files). O manifesto real completo do head (BFF/zona/socket/jobs) substitui este planejado antes de qualquer PASS G2; até aqui 0 PASS e 0 rodada real.",
   "origens": [
     "bff",
     "zona",
@@ -343,6 +343,48 @@
       "padrao": "/sobre-e-licencas",
       "origem": "bff",
       "superficie": "licenca_marca_agpl"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao-bff/session",
+      "origem": "bff",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao-bff/session/logout",
+      "origem": "bff",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "PATCH",
+      "padrao": "/api/v1/expedicao-bff/members/:id",
+      "origem": "bff",
+      "superficie": "auth_iam"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao-bff/orders/:id",
+      "origem": "bff",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao-bff/orders/:id/publish",
+      "origem": "bff",
+      "superficie": "gate_publicacao"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/expedicao-bff/files",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/api/v1/expedicao-bff/files/:id",
+      "origem": "bff",
+      "superficie": "arquivos_provas"
     }
   ]
 }
