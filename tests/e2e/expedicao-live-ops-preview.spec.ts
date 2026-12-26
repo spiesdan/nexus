@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import * as path from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
 
@@ -198,6 +198,58 @@ async function setupRoutesApiParaEstado(page: Page, kind: "delay" | "500" | "422
       });
     });
   }
+}
+
+async function rolarAteTimelineVisivel(page: Page, detalhe: Locator) {
+  await expect(detalhe.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
+  await expect(detalhe.getByText("Carga atualizada").first()).toBeVisible({ timeout: 10_000 });
+  await expect(detalhe.getByText("Pedido separado").first()).toBeVisible();
+  await detalhe.locator("section[aria-labelledby^='f1-timeline-']").evaluate((sec) => {
+    sec.scrollIntoView({ block: "start" });
+  });
+  await page.waitForTimeout(300);
+  const eventosRenderizados = (
+    await detalhe.locator("section[aria-labelledby^='f1-timeline-'] ol > li").allInnerTexts()
+  )
+    .map((t) => t.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  expect(eventosRenderizados.length).toBeGreaterThanOrEqual(2);
+  expect(eventosRenderizados.join(" | ")).toContain("Carga atualizada");
+  expect(eventosRenderizados.join(" | ")).toContain("Pedido separado");
+  expect(eventosRenderizados.join(" | ")).toContain("Montando → Em rota");
+  expect(eventosRenderizados.join(" | ")).toContain("Motivo: Liberada para a rua após conferência");
+  const alvos = await detalhe.evaluate((root) => {
+    const scroller = root.querySelector<HTMLElement>('[aria-label^="Conteúdo dos detalhes"]');
+    if (!scroller) return [];
+    const sr = scroller.getBoundingClientRect();
+    const textos = [
+      "Linha do tempo",
+      "Carga atualizada",
+      "Pedido separado",
+      "Montando → Em rota",
+      "Motivo: Liberada para a rua após conferência",
+    ];
+    const nos = [...scroller.querySelectorAll<HTMLElement>("h3, p, li")];
+    return textos.map((texto) => {
+      const el = nos.find((n) => (n.textContent ?? "").includes(texto));
+      if (!el) return { texto, presente: false, visivel: false };
+      const r = el.getBoundingClientRect();
+      return {
+        texto,
+        presente: true,
+        visivel:
+          r.top >= sr.top - 1 &&
+          r.bottom <= sr.bottom + 1 &&
+          r.top >= -1 &&
+          r.bottom <= window.innerHeight + 1,
+      };
+    });
+  });
+  for (const alvo of alvos) {
+    expect(alvo.presente, `timeline presente: ${alvo.texto}`).toBe(true);
+    expect(alvo.visivel, `timeline visível na captura: ${alvo.texto}`).toBe(true);
+  }
+  return { eventosRenderizados, textosVisiveis: alvos.map((a) => a.texto) };
 }
 
 async function esperarApiCarregada(page: Page) {
@@ -1277,6 +1329,14 @@ test("API real (#1371): padrão sem parâmetro chama o backend real, timeline le
     await expect(drawer.getByText(/Motivo: Liberada para a rua após conferência/).first()).toBeVisible();
     const textoDrawer = (await drawer.innerText()).toLowerCase();
     expect(textoDrawer, "timeline sem código cru").not.toMatch(/shipment(\.|_order)/);
+    const timelineInicial = await rolarAteTimelineVisivel(page, drawer);
+    out.estados["api-real-drawer-inicial"] = {
+      fonte: "api",
+      bannerPresente: false,
+      estado: "detalhe",
+      timeline: "real",
+      ...timelineInicial,
+    };
     await capture(page, "f1-1440-api-real-drawer");
     await axe(page, "1440-api-real-drawer");
     await page.keyboard.press("Escape");
@@ -1337,10 +1397,15 @@ test("API real (#1371): padrão sem parâmetro chama o backend real, timeline le
       await expect(detalhe.getByText("Carga atualizada").first()).toBeVisible({ timeout: 10_000 });
       await expect(detalhe.getByText(/Montando → Em rota/).first()).toBeVisible();
       await afirmarSemBannerFixtures(page);
+      const timelineDoCombo = await rolarAteTimelineVisivel(page, detalhe);
       await capture(page, `f1-api-${combo.sufixo}-drawer`);
       await axe(page, `api-${combo.sufixo}-drawer`);
       if (combo.width === 1440) await axeCompleto(page, `api-${combo.sufixo}-drawer`);
-      registrar(`api-${combo.sufixo}-drawer`, { estado: "detalhe", timeline: "real" });
+      registrar(`api-${combo.sufixo}-drawer`, {
+        estado: "detalhe",
+        timeline: "real",
+        ...timelineDoCombo,
+      });
       await page.keyboard.press("Escape");
       await expect(detalhe).toHaveCount(0);
 
