@@ -1,0 +1,155 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { agruparPinosLiveOps } from "@/lib/mapas/agrupar-live-ops";
+import { escolherProvedor, mensagemDeDegradacao } from "@/lib/mapas/provedor";
+import type { ParadaNoMapa } from "@/lib/mapas/renderizador-tipos";
+
+function parada(id: string, cargaId: string, lat: number, lng: number, estado: ParadaNoMapa["estado"]): ParadaNoMapa {
+  return { id, cargaId, ordem: 1, cliente: "Cliente", endereco: "Rua", lat, lng, estado };
+}
+
+describe("mapa Live Ops — agrupamento e seleção", () => {
+  it("paradas da carga selecionada ficam todas soltas; as demais agrupam em zoom baixo", () => {
+    const paradas = [
+      parada("a1", "carga-a", -26.17, -50.39, "pendente"),
+      parada("a2", "carga-a", -26.171, -50.391, "pendente"),
+      parada("b1", "carga-b", -26.172, -50.392, "pendente"),
+      parada("b2", "carga-b", -26.173, -50.393, "pendente"),
+    ];
+    const r = agruparPinosLiveOps(paradas, 8, new Set(), "carga-a");
+    expect(r.soltas.filter((p) => p.cargaId === "carga-a")).toHaveLength(2);
+    expect(r.grupos.some((g) => g.quantidade === 2)).toBe(true);
+  });
+
+  it("a próxima nunca entra em grupo e estado oculto fica fora do desenho", () => {
+    const paradas = [
+      parada("p1", "c1", -26.17, -50.39, "proxima"),
+      parada("p2", "c1", -26.171, -50.391, "proxima"),
+      parada("p3", "c1", -26.172, -50.392, "entregue"),
+      parada("p4", "c1", -26.173, -50.393, "pendente"),
+    ];
+    const r = agruparPinosLiveOps(paradas, 8, new Set(["entregue"]), null);
+    expect(r.soltas.filter((p) => p.estado === "proxima")).toHaveLength(2);
+    expect(r.soltas.some((p) => p.estado === "entregue")).toBe(false);
+    expect(r.grupos.every((g) => g.piorEstado !== "proxima")).toBe(true);
+  });
+
+  it("com projeção em pixels, pinos a menos de 84 px viram grupo e os distantes ficam soltos", () => {
+    const paradas = [
+      parada("a1", "c1", -26.17, -50.39, "pendente"),
+      parada("a2", "c1", -26.171, -50.391, "entregue"),
+      parada("b1", "c2", -26.3, -50.5, "pendente"),
+    ];
+    const projecao: Record<string, { x: number; y: number }> = {
+      a1: { x: 100, y: 100 },
+      a2: { x: 130, y: 120 },
+      b1: { x: 400, y: 300 },
+    };
+    const r = agruparPinosLiveOps(paradas, 12, new Set(), null, (p) => projecao[p.id]!);
+    expect(r.grupos).toHaveLength(1);
+    expect(r.grupos[0]!.quantidade).toBe(2);
+    expect(r.soltas.map((p) => p.id)).toEqual(["b1"]);
+  });
+
+  it("em zoom alto (≥11) nada é agrupado", () => {
+    const paradas = [
+      parada("a1", "c1", -26.17, -50.39, "pendente"),
+      parada("a2", "c1", -26.171, -50.391, "pendente"),
+    ];
+    const r = agruparPinosLiveOps(paradas, 12, new Set(), null);
+    expect(r.grupos).toEqual([]);
+    expect(r.soltas).toHaveLength(2);
+  });
+});
+
+describe("mapa Live Ops — provedor e fallback (G2)", () => {
+  it("sem chave do Google degrada automaticamente para OpenFreeMap e depois OSM", () => {
+    const semChave = escolherProvedor({ chaveGoogle: "" });
+    expect(semChave.provedor.id).toBe("openfreemap");
+    expect(semChave.principal).toBe(false);
+    expect(mensagemDeDegradacao(semChave)).toMatch(/modo simplificado/i);
+    const osm = escolherProvedor({ chaveGoogle: "", disponivel: { openfreemap: false } });
+    expect(osm.provedor.id).toBe("osm");
+    expect(osm.motivoDeDegradacao).toBe("chave_ausente");
+    const comChave = escolherProvedor({ chaveGoogle: "chave-de-teste" });
+    expect(comChave.provedor.id).toBe("google");
+    expect(comChave.principal).toBe(true);
+    const quota = escolherProvedor({ chaveGoogle: "chave-de-teste", tetoDeQuotaAtingido: true });
+    expect(quota.provedor.id).toBe("openfreemap");
+    expect(quota.motivoDeDegradacao).toBe("teto_de_quota");
+  });
+});
+
+describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
+  const RAIZ = process.cwd();
+  const arquivos = [
+    "app/app/expedicao/preview/page.tsx",
+    "app/app/expedicao/preview/_cliente.tsx",
+    "components/expedicao/live-ops/DetalheCarga.tsx",
+    "components/expedicao/live-ops/MapaLiveOps.tsx",
+    "lib/expedicao/live-ops/contrato.ts",
+    "lib/expedicao/live-ops/fixtures.ts",
+    "lib/expedicao/live-ops/fonte.ts",
+    "lib/expedicao/live-ops/formato.ts",
+    "lib/expedicao/live-ops/preview.ts",
+    "lib/mapas/provedor.ts",
+    "lib/mapas/tokens-mapa.ts",
+    "lib/mapas/marcadores.ts",
+    "lib/mapas/agrupar-live-ops.ts",
+    "lib/mapas/renderizador-tipos.ts",
+    "lib/mapas/renderizador-maplibre.ts",
+    "lib/mapas/renderizador-google.ts",
+  ];
+  const textos = new Map(
+    arquivos.map((rel) => [rel, fs.readFileSync(path.join(RAIZ, rel), "utf8")] as const),
+  );
+
+  it("nenhum hex solto em componente/lib novo: cor vem dos tokens --map-*", () => {
+    for (const [rel, texto] of textos) {
+      const hexes = texto.match(/(?<![\w])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w])/g) ?? [];
+      expect(hexes, `${rel} tem hex solto: ${hexes.join(", ")}`).toEqual([]);
+    }
+  });
+
+  it("zero lucide/react ou marca legada; Phosphor via lib/ui/icons", () => {
+    for (const [rel, texto] of textos) {
+      expect(texto, rel).not.toContain("lucide-react");
+      expect(texto.toLowerCase(), rel).not.toContain("fleetbase");
+    }
+  });
+
+  it("a prévia é somente leitura: nenhuma chamada de escrita (POST/PATCH/PUT/DELETE/supabase)", () => {
+    for (const [rel, texto] of textos) {
+      expect(texto, rel).not.toMatch(/\bmethod\s*:\s*["'](POST|PATCH|PUT|DELETE)["']/i);
+      expect(texto, rel).not.toContain("supabase");
+      expect(texto, rel).not.toMatch(/\.(insert|upsert)\(/);
+      expect(texto, rel).not.toMatch(/createAdminClient|service_role/);
+    }
+  });
+
+  it("a rota exige a flag de preview e redireciona motorista para Minhas entregas", () => {
+    const page = textos.get("app/app/expedicao/preview/page.tsx")!;
+    expect(page).toContain("if (!previewF1Habilitada()) notFound();");
+    expect(page).toContain('if (activeOrg.motorista === true) redirect("/app/expedicao");');
+    expect(page).not.toContain("createAdminClient");
+  });
+
+  it("pinos mantêm o anel do pino nos dois renderizadores", () => {
+    const marcadores = textos.get("lib/mapas/marcadores.ts")!;
+    expect(marcadores).toContain("--map-pin-ring");
+    expect(marcadores).toContain("paleta.pinRing");
+    const maplibre = textos.get("lib/mapas/renderizador-maplibre.ts")!;
+    expect(maplibre).toContain("criarElementoPino");
+    expect(maplibre).toContain("routeSecondary");
+    expect(maplibre).not.toMatch(/filter\s*:\s*["']invert/);
+  });
+
+  it("a prévia não altera a UI antiga: /app/expedicao segue com seu próprio arquivo", () => {
+    const antiga = fs.readFileSync(path.join(RAIZ, "app/app/expedicao/page.tsx"), "utf8");
+    expect(antiga).toContain("ExpedicaoClient");
+    expect(antiga).not.toContain("LiveOpsPreview");
+  });
+});

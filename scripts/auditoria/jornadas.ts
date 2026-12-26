@@ -47,6 +47,8 @@ export const TRANSVERSAIS: Record<string, string> = {
     "desfecho offline da cabine (J4) — retry/idempotência/conflito; bloqueio declarado onde exige aparelho real",
   "cabine-mobile-workbench":
     "cabine em viewport 390 com as abas do workbench (J4) — contrato de viewport da expedição",
+  "expedicao-live-ops-preview":
+    "prévia F1 Live Ops (somente leitura) atrás de flag: mapa/fila/drawer/estados, 1440/1280/390/320 nos dois temas, axe/overflow/foco e fixtures do contrato B1 — não é a jornada de produção da UI antiga",
   "expedicao-lacunas-qa":
     "contrato transversal da expedição (J4): ordem manual × recálculo, descarte de proposta e estados de erro/carregando/vazio — não é a jornada ponta a ponta",
   "expedicao-acao-do-cabecalho":

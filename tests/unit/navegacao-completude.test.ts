@@ -35,6 +35,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "sub-fluxo de criar agente, alcançado pelo botão dentro da lista de Agentes",
   "/app/pedidos/novo":
     "sub-fluxo de criar pedido, alcançado pelo botão dentro da lista de Pedidos",
+  "/app/expedicao/preview":
+    "prévia F1 da Expedição v2 (Live Ops) atrás da flag EXPEDICAO_F1_PREVIEW=1 — tela de preview somente leitura, fora do menu de produção enquanto a UI antiga de /app/expedicao segue como porta oficial",
   "/app/expedicao/nova":
     "sub-fluxo de montar carga, alcançado pelo botão Nova carga da lista de Expedição — tarefa com começo, meio e fim, com endereço próprio para sobreviver ao F5 e ser enviada a quem vai separar",
   "/app/radar/categorias":

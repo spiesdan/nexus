@@ -39,6 +39,10 @@ function envDoE2E(): Record<string, string> {
   if (!externa && !url.startsWith("http://127.0.0.1") && !url.startsWith("http://localhost")) {
     throw new Error(`.env.e2e aponta para um Supabase que não é local (${url}) — recusado.`);
   }
+  // A prévia F1 (`/app/expedicao/preview`) só existe com a flag ligada. No
+  // servidor de E2E ela é habilitada por padrão para as specs da prévia; em
+  // produção o valor ausente/0 mantém a rota em 404.
+  if (env.EXPEDICAO_F1_PREVIEW === undefined) env.EXPEDICAO_F1_PREVIEW = "1";
   return env;
 }
 
