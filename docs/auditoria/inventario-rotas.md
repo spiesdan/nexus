@@ -10,7 +10,7 @@ Gerado em 2026-11-24T04:46:09.524Z.
 |---|---|
 | Telas (`page.tsx` com JSX) | **149** |
 | Resolvers/redirects (sem JSX) | 13 |
-| Handlers de API (`app/api/**/route.ts`) | **511** |
+| Handlers de API (`app/api/**/route.ts`) | **513** |
 | Layouts | 13 |
 | Páginas de erro (`error.tsx`) | 8 |
 | Estados de rota (`loading`/`not-found`/`template`/`default`) | 9 |
@@ -45,7 +45,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/api/v1/ai` | 69 |
 | `/api/v1/prospecting` | 35 |
 | `/api/v1/cron` | 32 |
-| `/api/v1/shipments` | 26 |
+| `/api/v1/shipments` | 28 |
 | `/api/v1/admin` | 22 |
 | `/api/v1/conversations` | 21 |
 | `/api/v1/leads` | 13 |
@@ -334,7 +334,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/app/titulos` | redirect | 14 | `app/app/titulos/page.tsx` |
 | `/onboarding` | redirect, force-dynamic | 26 | `app/onboarding/page.tsx` |
 
-## APIs (511)
+## APIs (513)
 
 | Rota | Métodos | Flags | Linhas | Arquivo |
 |---|---|---|---|---|
@@ -754,6 +754,8 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/api/v1/shipments/:id/rota/otimizar` | POST | requireRole, force-dynamic | 196 | `app/api/v1/shipments/[id]/rota/otimizar/route.ts` |
 | `/api/v1/shipments/:id/rota/otimizar/veiculos` | POST | requireRole, force-dynamic | 370 | `app/api/v1/shipments/[id]/rota/otimizar/veiculos/route.ts` |
 | `/api/v1/shipments/:id/rota/posicao` | GET/POST | requireRole, force-dynamic | 101 | `app/api/v1/shipments/[id]/rota/posicao/route.ts` |
+| `/api/v1/shipments/:id/timeline` | GET | requireRole, force-dynamic | 232 | `app/api/v1/shipments/[id]/timeline/route.ts` |
+| `/api/v1/shipments/mapa` | GET | requireRole, force-dynamic | 63 | `app/api/v1/shipments/mapa/route.ts` |
 | `/api/v1/sped/arquivo` | GET | requireRole, force-dynamic | 282 | `app/api/v1/sped/arquivo/route.ts` |
 | `/api/v1/suppliers` | GET/POST | requireRole, force-dynamic | 86 | `app/api/v1/suppliers/route.ts` |
 | `/api/v1/system/agent` | POST | service-role, force-dynamic | 210 | `app/api/v1/system/agent/route.ts` |
@@ -790,7 +792,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 511)
+## Delta de handlers desde o baseline de 17/11 (419 → 513)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -825,6 +827,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Sentinel — conversa | 3 | Nível 2 para claim parado: simular/aplicar/reverter com CAS e motivo (0328). | `/api/v1/sentinel/occurrences/:id/correcao/conversa`<br>`/api/v1/sentinel/occurrences/:id/correcao/conversa/reverter`<br>`/api/v1/sentinel/occurrences/:id/correcao/conversa/simular` |
 | Expedição — aceite do motorista | 1 | 0336 grava a versão da rota aplicada no aparelho, com CAS na versão atual; sem isto o escritório não sabia se o motorista estava na nova sequência. | `/api/v1/shipments/:id/rota/confirmar` |
 | Expedição — checagem Google Maps | 1 | 0388: lê e registra por destino da carga a checagem Google Maps (status, evidência e justificativa) com CAS em versão e audit; o gate bloqueia montando→em_rota sem confirmado/sem_ficha_google justificado. | `/api/v1/shipments/:id/google-checks` |
+| Expedição — mapa e timeline (F1) | 2 | B1-1/B1-2 (F1, contrato B1/C4/C7): mapa agregado das cargas ativas (viewer, RLS+org em toda tabela, sem service role; paradas/gate/contagens/exceções, filtros cidade/equipe/período e corte explícito) e timeline da carga com função definer estreita 0396 (auditoria whitelist + event_log + estado). | `/api/v1/shipments/:id/timeline`<br>`/api/v1/shipments/mapa` |
 | Expedição — separação em lote | 1 | Marca em um UPDATE todos os itens pendentes de uma carga em montagem, com contagem e um evento de auditoria. | `/api/v1/shipments/:id/orders/separacao` |
 | Comercial — número do orçamento | 1 | Escolhe a sessão de WhatsApp que envia o PDF do orçamento (`settings.orcamento_pdf`), com validação de organização/arquivamento e merge não destrutivo; leitura e escrita manager+. | `/api/v1/settings/orcamento-pdf` |
 | Contatos — duplicados | 3 | 0355: a fila de revisão humana — listar grupos candidatos, fundir o vencedor confirmado e descartar "não é a mesma pessoa". Nenhuma fusão automática. | `/api/v1/contacts/duplicados`<br>`/api/v1/contacts/duplicados/fundir`<br>`/api/v1/contacts/duplicados/descartar` |
