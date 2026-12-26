@@ -9,9 +9,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
-import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import {
+  ERRO_LISTA_DE_CARGAS,
+  extrairListaDeCargas,
+  filtrosOrDaBuscaDaCarga,
+  listaDeCargasQuerySchema,
+} from "@/lib/api/expedicao-lista";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { garantirDestinosDosPedidos, type PedidoSemEndereco } from "@/lib/rotas/destinos-do-banco";
@@ -26,16 +31,8 @@ import {
   STATUS_EMBARCAVEIS,
 } from "@/lib/schemas/expedicao";
 import { createClient } from "@/lib/supabase/server";
-import { termosDeBusca } from "@/lib/api/busca";
 
 export const dynamic = "force-dynamic";
-
-const listaQuerySchema = z.object({
-  pagina: z.coerce.number().int().min(1).default(1),
-  limite: z.coerce.number().int().min(1).max(200).default(50),
-  busca: z.string().trim().max(120).optional(),
-  status: z.string().trim().optional(),
-});
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -43,14 +40,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
 
   const sp = req.nextUrl.searchParams;
-  const parsed = listaQuerySchema.safeParse({
-    pagina: sp.get("pagina") ?? undefined,
-    limite: sp.get("limite") ?? undefined,
-    busca: sp.get("busca") ?? undefined,
-    status: sp.get("status") ?? undefined,
-  });
+  const parsed = listaDeCargasQuerySchema.safeParse(extrairListaDeCargas(sp));
   if (!parsed.success) {
-    return fail("validation_failed", "pagina/limite inválidos (limite até 200).", 422, {
+    return fail("validation_failed", ERRO_LISTA_DE_CARGAS, 422, {
       requestId,
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
@@ -59,7 +51,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const de = (pagina - 1) * limite;
 
   const supabase = await createClient();
-  const termos = busca ? termosDeBusca(busca) : [];
+  const filtrosOr = filtrosOrDaBuscaDaCarga(busca);
   // A BUSCA PELO CLIENTE ENTRA PELA FK, NÃO POR `id.in.(todos os ids)`.
   //
   // Medido em produção (07/12/2026): esta rota coletava os `shipment_id` de
@@ -72,7 +64,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   let q = supabase
     .from("shipments")
     .select(
-      termos.length > 0
+      filtrosOr.length > 0
         ? `${COLUNAS_DA_CARGA}, shipment_orders!inner(commercial_orders!inner(cliente_nome))`
         : COLUNAS_DA_CARGA,
       { count: "exact" },
@@ -85,16 +77,10 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // Busca no servidor: número/placa/motorista e o cliente dos pedidos da carga.
   // Cada palavra é uma condição `or=` própria (o PostgREST as junta com E), e
-  // `termosDeBusca` garante que vírgula/parêntese/curinga não virem sintaxe.
-  for (const termo of termos) {
-    const filtros = [
-      `placa.ilike.%${termo}%`,
-      `motorista_nome.ilike.%${termo}%`,
-      `shipment_orders.commercial_orders.cliente_nome.ilike.%${termo}%`,
-    ];
-    const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
-    if (numero) filtros.push(`numero.eq.${numero}`);
-    q = q.or(filtros.join(","));
+  // `filtrosOrDaBuscaDaCarga` garante que vírgula/parêntese/curinga não virem
+  // sintaxe.
+  for (const filtro of filtrosOr) {
+    q = q.or(filtro);
   }
 
   const { data, count, error } = await q
