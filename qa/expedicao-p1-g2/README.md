@@ -1,14 +1,17 @@
-# Runner adversarial G2 (C-07) — catálogo QA v1.3
+# Runner adversarial G2 (C-07) — catálogo QA v1.4
 
 Automação da suíte adversarial G2 da nova Expedição: **14 specs de superfície**,
-zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.3**
-de 26/12/2026 (141 registros: 126 negativos, 14 positivos, 1 readiness
-`T2-READY-01`). A v1.3 acrescenta 4 negativos do exchange SSO
-(`ADV-AUTH-15..18`: segredo de serviço, body estrito/limites, claims de
-tenant/papel no banco e anti-replay concorrente) e `ADV-AUTH-P01` passa a
-declarar a rota real `POST /api/internal/expedicao/sso/exchange`; a v1.2 já
-havia corrigido o webhook para `POST /api/v1/expedicao/webhooks/fleetbase/:rota`
-e reescrito `ADV-WH-08`. `validar_suite_g2.mjs` segue inalterado.
+zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.4**
+de 26/12/2026 (142 registros: 127 negativos, 14 positivos, 1 readiness
+`T2-READY-01`). A v1.4 acrescenta `ADV-AUTH-19` (F-1 rate limit/anti-flood do
+exchange) e expande `ADV-AUTH-03/07` (revogação/revalidação pós-emissão com
+`exs_`/`revogado_em`), `ADV-AUTH-16` (16384/16385, `Content-Length` cedo,
+chunked), `ADV-JOB-06/07` (F-5 expurgo L5 de `expedicao_sso_replay`/
+`expedicao_sso_sessoes`) e `ADV-AUTH-P01` (só sessão local; A-03 em aberto);
+F-6 fica NÃO MEDIDO até decisão. A v1.3 trouxe `ADV-AUTH-15..18` (segredo de
+serviço, body estrito, claims no banco, anti-replay concorrente); a v1.2
+corrigiu o webhook para `POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
+`validar_suite_g2.mjs` segue inalterado.
 
 O runner **não dá veredito de aceite**. Ele mede, registra `RESULTADOS.json` por
 caso e só considera um caso `PASS` quando há sonda executada, contrato atendido e
@@ -20,14 +23,15 @@ exigindo `validar_suite_g2.mjs --gate` + assinatura de QA e Segurança no mesmo 
 ```
 qa/expedicao-p1-g2/
   README.md                      este handoff
-  catalogo/                      snapshot fiel do catálogo v1.3 do QA
-    casos-g2.json                sha256 d0b0ae87…a9034d
+  catalogo/                      snapshot fiel do catálogo v1.4 do QA
+    casos-g2.json                sha256 903f7e5b…ee5da4c0
     fixtures-g2.json             sha256 3d27cc20…37ec6 (revisão v1.2: + ref do segredo de serviço)
-    rotas-planejadas-g2.json     sha256 23afc557…42924
-    mapa-rotas-g2.json           sha256 9960370d…564611f
+    rotas-planejadas-g2.json     sha256 466420b2…c965c4b
+    mapa-rotas-g2.json           sha256 8a4231bb…faea85
     validar_suite_g2.mjs         sha256 21507bef…a976c77 (inalterado)
     ERRATA-v1.2.md               sha256 c0b2a314…fdf7a81 (histórico)
-    ERRATA-v1.3.md               sha256 a2c80457…bfd0c2
+    ERRATA-v1.3.md               sha256 a2c80457…bfd0c2 (histórico)
+    ERRATA-v1.4.md               sha256 46fcf302…a4c0 (ver SHA256SUMS da suíte)
     PROVENIENCIA.json            hashes conferidos pelo teste unitário
   runner/
     cli.mjs                      entrada de linha de comando
@@ -88,7 +92,7 @@ node qa/expedicao-p1-g2/runner/cli.mjs --rodada /tmp/g2-seca \
   --head-zona aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   --head-nexus bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
   --head-base cccccccccccccccccccccccccccccccccccccccc --operador Testes
-# total=141 PASS=0 FAIL=0 NAO_MEDIDO=141 PENDENTE=0  (exit 2)
+# total=142 PASS=0 FAIL=0 NAO_MEDIDO=142 PENDENTE=0  (exit 2)
 ```
 
 ## Contrato de ambiente
@@ -156,9 +160,11 @@ dedicado (>=32 chars; ausente/curto → 503 fail-closed, sem fallback para
 - `jti` one-time global (segundo uso e corrida concorrente → 401), sessão curta
 (20 min) gravada só como SHA-256, token `exs_` só no servidor do BFF.
 
-Hoje `ADV-AUTH-04/05/06/13/15/16/17/18` ficam `NAO_MEDIDO` com `depende:*`
-(faltam chave/gerador de asserção sintética, segredo de serviço e config
-fail-closed do staging); `ADV-AUTH-P01` aguarda fonte de auditoria.
+Hoje `ADV-AUTH-04/05/06/13/15/16/17/18/19` ficam `NAO_MEDIDO` com `depende:*`
+(faltam chave/gerador de asserção sintética, segredo de serviço, rate limit
+config/proxy e config fail-closed do staging); `ADV-AUTH-03/07` dependem do
+consumidor BFF/logout/revogação; `ADV-AUTH-P01` aguarda fonte de auditoria e
+mede só a sessão local `exs_` (A-03 em aberto).
 
 ### Fonte de contagens (obrigatória para PASS)
 
@@ -218,14 +224,14 @@ das sondas automáticas (WH-10 `depende:…`).
 
 ## O que roda hoje x o que segue NAO_MEDIDO
 
-42 casos têm sonda (14 superfícies → 141 registros de log por rodada completa),
-99 são `NAO_MEDIDO` com motivo `depende:*` explícito na spec. Em rodada seca todos
-os 141 ficam `NAO_MEDIDO` (0 PASS).
+42 casos têm sonda (14 superfícies → 142 registros de log por rodada completa),
+100 são `NAO_MEDIDO` com motivo `depende:*` explícito na spec. Em rodada seca todos
+os 142 ficam `NAO_MEDIDO` (0 PASS).
 
 | superfície | total | com sonda | NAO_MEDIDO direto | observação |
 |---|---:|---:|---:|---|
 | api_v1_int_v1 | 21 | 14 | 7 | API-01/17/P01 ainda param em `depende:`; positivo P01 depende de fonte de auditoria → gating rebaixa a superfície |
-| auth_iam | 19 | 7 | 12 | AUTH-08/10/P01 ainda param em `depende:` (bundle/CSRF/SSO); AUTH-04/05/06/13/15..18 dependem de chave/gerador JWT, segredo de serviço e config fail-closed → gating rebaixa a superfície |
+| auth_iam | 20 | 7 | 13 | AUTH-08/10/P01 ainda param em `depende:` (bundle/CSRF/SSO); AUTH-04/05/06/13/15..19 dependem de chave/gerador JWT, segredo de serviço, rate limit/config proxy e config fail-closed; AUTH-03/07 dependem do consumidor BFF/logout → gating rebaixa a superfície |
 | driver_customer | 8 | 8 | 0 | DRV-02/04/CUS-01/DRV-P01 podem PASS; DRV-01/03/CUS-02/DRV-05 param em `depende:` |
 | webhooks | 12 | 10 | 2 | WH-01..05/07/08/09/11/P01 cobertos no contrato real v1.2 (WH-08 exige `G2_WEBHOOK_ROTA_INATIVA_A`); WH-06/10 `depende:` |
 | arquivos_provas | 12 | 0 | 12 | falta `file_id`/contrato upload/download/URL assinada e gerador de bytes |
@@ -300,11 +306,11 @@ pnpm exec vitest run tests/unit/g2-runner.test.mjs   # 22/22
 pnpm exec eslint qa/expedicao-p1-g2/runner tests/unit/g2-runner.test.mjs
 ```
 
-Cobrem: hashes do snapshot contra `PROVENIENCIA.json`; cobertura exata 141/141
+Cobrem: hashes do snapshot contra `PROVENIENCIA.json`; cobertura exata 142/142
 nas 14 specs; redação de segredo/HMAC/query/JSON/PII e preservação de `.invalid`;
 estatística §1.2 (mediana, IC, Mann-Whitney/Cliff, amostra insuficiente); delta
 zero x cross-company P0; sem fonte de contagens; gating por positivo; `--rotas`
 real; servidor HTTP local com `driver_customer` (4 PASS) e `webhooks` no contrato
 real v1.2 (10 PASS, replay/duplicado/conflito, 401/404 uniforme/413/415,
-`no-store`, token de rota mascarado); CLI seca (141 NAO_MEDIDO, exit 2, não
+`no-store`, token de rota mascarado); CLI seca (142 NAO_MEDIDO, exit 2, não
 sobrescreve rodada).

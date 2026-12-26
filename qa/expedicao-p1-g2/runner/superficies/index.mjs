@@ -13,5 +13,5 @@ import { spec as admin } from "./admin_console.mjs";
 import { spec as config } from "./config_egress_auditoria.mjs";
 import { spec as licenca } from "./licenca_marca_agpl.mjs";
 
-// Uma spec por superfície do catálogo v1.3 (14 superfícies, 141 registros).
+// Uma spec por superfície do catálogo v1.4 (14 superfícies, 142 registros).
 export const SPECS = [api, auth, driver, webhooks, arquivos, relatorios, jobs, socket, notificacoes, publico, gate, admin, config, licenca];

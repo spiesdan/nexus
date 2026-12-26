@@ -1,6 +1,6 @@
 {
-  "versao": "1.3",
-  "nota": "Mapa planejado rota→caso (contrato CI v1.3). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.3 liga a rota interna POST /api/internal/expedicao/sso/exchange aos casos ADV-AUTH-04/05/06/13/15/16/17/18/P01 (segredo de serviço, body estrito, claims no banco e anti-replay concorrente).",
+  "versao": "1.4",
+  "nota": "Mapa planejado rota→caso (contrato CI v1.4). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.4 acrescenta ADV-AUTH-19 (rate limit/anti-flood) à rota interna POST /api/internal/expedicao/sso/exchange (junto de ADV-AUTH-04/05/06/13/15/16/17/18/P01) e expande ADV-AUTH-03/07/16 e ADV-JOB-06/07 (revogação/revalidação, transporte/limites, expurgo L5).",
   "rotas": {
     "POST /api/internal/expedicao/sso/exchange": [
       "ADV-AUTH-04",
@@ -11,6 +11,7 @@
       "ADV-AUTH-16",
       "ADV-AUTH-17",
       "ADV-AUTH-18",
+      "ADV-AUTH-19",
       "ADV-AUTH-P01"
     ],
     "GET /api/v1/expedicao/orders": [

@@ -324,7 +324,7 @@ export function criarMotor({ env, fx, rotasDoc, heads, operador, redator, fixtur
       head_base: heads.base,
       operador,
       verificador: "Testes",
-      comando: `g2-runner v1.3 caso=${caso.id}`,
+      comando: `g2-runner v1.4 caso=${caso.id}`,
     };
     if (!entry) {
       return {
@@ -465,7 +465,7 @@ export function criarMotor({ env, fx, rotasDoc, heads, operador, redator, fixtur
       head_base: heads.base,
       operador,
       verificador: "Testes",
-      comando: `g2-runner v1.3 caso=${caso.id}`,
+      comando: `g2-runner v1.4 caso=${caso.id}`,
       status: "PENDENTE",
       resultado: `PENDENTE: ${motivo}`,
       ressalva: motivo,

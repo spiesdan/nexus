@@ -57,7 +57,7 @@ function agruparMotivos(records) {
 
 export function gerarRelatorio({ records, heads, operador, resumo, catalogoInfo, agora }) {
   const linhas = [];
-  linhas.push("# Relatório de rodada G2 (C-07) — runner v1.3");
+  linhas.push("# Relatório de rodada G2 (C-07) — runner v1.4");
   linhas.push("");
   linhas.push(`**Gerado em:** ${agora} · **Operador:** ${operador} · **Verificador da execução:** Testes`);
   linhas.push("");

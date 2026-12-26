@@ -1,14 +1,15 @@
 {
-  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.3 publicada pelo QA em 26/12/2026; substitui a v1.2)",
-  "snapshot": "cópia fiel e imutável do catálogo v1.3 para o runner e os testes de CI; atualizar só junto com o QA",
-  "mudancas_v1_3": "exchange SSO (POST /api/internal/expedicao/sso/exchange, PR #1381): +4 negativos ADV-AUTH-15..18 (segredo de serviço, body estrito/limites, claims de tenant/papel no banco, anti-replay concorrente do jti) e ADV-AUTH-P01 declara a rota; fixtures v1.2 acrescentam a ref G2_EXPEDICAO_SSO_SERVICE_SECRET; mapa planejado liga a rota aos casos ADV-AUTH-04/05/06/13/15/16/17/18/P01; validar_suite_g2.mjs inalterado.",
+  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.4 publicada pelo QA em 26/12/2026; substitui a v1.3)",
+  "snapshot": "cópia fiel e imutável do catálogo v1.4 para o runner e os testes de CI; atualizar só junto com o QA",
+  "mudancas_v1_4": "exchange SSO (lacunas da revalidação v1.3): +ADV-AUTH-19 (F-1 rate limit/anti-flood); expande ADV-AUTH-03/07 (F-4 revogação/revalidação pós-emissão com exs_/revogado_em), ADV-AUTH-16 (16384/16385, Content-Length cedo, chunked), ADV-JOB-06/07 (F-5 expurgo L5 de expedicao_sso_replay/expedicao_sso_sessoes) e ADV-AUTH-P01 (só sessão local; A-03 em aberto); F-6 registrado como NÃO MEDIDO; mapa planejado liga exchange a AUTH-04/05/06/13/15/16/17/18/19/P01; fixtures e validador inalterados.",
   "arquivos": {
-    "casos-g2.json": "d0b0ae87b27bec722c0c662c4370d1aad33dfef0689d404865b3000fe4a9034d",
+    "casos-g2.json": "903f7e5b5e35f4c962dc110c8f990096112db0860e5eb6c6436bfa29ee5da4c0",
     "fixtures-g2.json": "3d27cc209075117bf846eeed4e6b55ff18ee03e861bf68582a11581b20737ec6",
-    "mapa-rotas-g2.json": "9960370daebcc1f12ee2a05e8dc4718e6a7801a9f513245e63b7501fa564611f",
-    "rotas-planejadas-g2.json": "23afc557ff0b7e52ad0b9ac15bd72c88c83ebd0327feaa9abf202e5577a42924",
+    "mapa-rotas-g2.json": "8a4231bb118e273831e691bf75e52662415b51ac6a5e092c8fcb7a1a14faea85",
+    "rotas-planejadas-g2.json": "466420b22b84395e7ed89d07a7dceb97425d64781cbefae3b047a4802c965c4b",
     "validar_suite_g2.mjs": "21507befc9134f5c647b2be421b0a9a316f06c916118a1f803a185b8fa976c77",
     "ERRATA-v1.2.md": "c0b2a3148c22c956bb17bbbd01c17c3429a1499a3d2d2a7721521b211fdf7a81",
-    "ERRATA-v1.3.md": "a2c8045743dbdc00cea179f008507e23245fc4e9b159512b249dd2a065bfd0c2"
+    "ERRATA-v1.3.md": "a2c8045743dbdc00cea179f008507e23245fc4e9b159512b249dd2a065bfd0c2",
+    "ERRATA-v1.4.md": "46fcf302905da73f7dca1d7fa4fa74aa5eadc277172bd9e2d164c8cf91372815"
   }
 }

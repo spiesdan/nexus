@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* eslint-disable no-console -- CLI de linha de comando do runner G2: saída é o contrato com quem opera */
-// Runner da suíte adversarial G2 (C-07) — catálogo QA v1.3.
+// Runner da suíte adversarial G2 (C-07) — catálogo QA v1.4.
 // Uso:
 //   node qa/expedicao-p1-g2/runner/cli.mjs \
 //     --rodada <pasta-nova> \
@@ -8,7 +8,7 @@
 //     --operador <quem-executa> [--repo-zona <dir>] [--repo-nexus <dir>] \
 //     [--suite <dir-do-catalogo>] [--rotas <manifesto-real.json>] \
 //     [--somente-superficie <s>] [--somente-caso <ADV-...>]
-// Sem --rotas, usa <suite>/rotas-planejadas-g2.json (manifesto planejado v1.3).
+// Sem --rotas, usa <suite>/rotas-planejadas-g2.json (manifesto planejado v1.4).
 // Com --rotas, resolve os probes pelo manifesto real de rotas do head medido.
 // Saída: 0 = todos PASS (critérios objetivos; parecer ainda depende de QA+Segurança),
 //         1 = algum FAIL, 2 = sem FAIL mas com NAO_MEDIDO/PENDENTE (gate não fecha),

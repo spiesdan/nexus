@@ -1,6 +1,6 @@
 {
-  "versao": "1.3",
-  "nota": "MANIFESTO PLANEJADO v1.3 (contrato). 54 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 57 chaves de cobertura. Inclui a rota interna POST /api/internal/expedicao/sso/exchange (casos ADV-AUTH-04/05/06/13/15/16/17/18/P01) e a rota real do webhook POST /api/v1/expedicao/webhooks/fleetbase/:rota. Em #1377/#1379/#1381 já existem 2 rotas reais (webhook e exchange); o manifesto real completo do BFF/zona/socket/jobs deve substituir este planejado antes de qualquer PASS G2.",
+  "versao": "1.4",
+  "nota": "MANIFESTO PLANEJADO v1.4 (contrato). 54 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 57 chaves de cobertura. Inclui a rota interna POST /api/internal/expedicao/sso/exchange (casos ADV-AUTH-04/05/06/13/15/16/17/18/19/P01) e a rota real do webhook POST /api/v1/expedicao/webhooks/fleetbase/:rota. Em #1377/#1379/#1381 já existem 2 rotas reais (webhook e exchange); o manifesto real completo do BFF/zona/socket/jobs deve substituir este planejado antes de qualquer PASS G2.",
   "origens": [
     "bff",
     "zona",
