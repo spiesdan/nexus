@@ -1,18 +1,19 @@
-# Runner adversarial G2 (C-07) — catálogo QA v1.5
+# Runner adversarial G2 (C-07) — catálogo QA v1.6
 
 Automação da suíte adversarial G2 da nova Expedição: **14 specs de superfície**,
-zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.5**
+zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.6**
 de 26/12/2026 (143 registros: 128 negativos, 14 positivos, 1 readiness
-`T2-READY-01`). A v1.5 segue a decisão do Tech Lead (aceita no escopo pela
-Segurança) e acrescenta `ADV-AUTH-20` (F-6: rotação por par de segredos
-atual+previous, fail-closed), ajusta `ADV-AUTH-19` com dois buckets (fallback
-global/processo para segredo inválido; identificador real para segredo válido)
-e anota `ADV-AUTH-03/07/P01` com o recorte A-03a/A-03b (PASS de A-03 exige
-ambos; A-03b terá caso próprio com rota real no PR do BFF). A v1.4 trouxe
-`ADV-AUTH-19` (F-1), expansão de `ADV-AUTH-03/07` (F-4), `ADV-AUTH-16`
-(transporte/limites) e `ADV-JOB-06/07` (F-5 expurgo L5 SSO); a v1.3 trouxe
-`ADV-AUTH-15..18` (segredo de serviço, body estrito, claims no banco,
-anti-replay concorrente); a v1.2 corrigiu o webhook para
+`T2-READY-01`). A v1.6 incorpora as notas de execução da revalidação Segurança
+v1.5 (delta v1.5 aceito no catálogo, sem PASS/FAIL de gate): em `ADV-AUTH-20`
+os dois `200` (actual e previous) usam duas asserções válidas distintas com
+`jti` distintos, `_PREVIOUS` só configurado e >=32, janela <=24 h é
+operacional/runbook e a evidência data a remoção do previous e repete com o
+valor antigo -> 401; em `ADV-AUTH-19` o roteiro define o identificador real do
+bucket de segredo válido antes dos inserts de replay/sessão. A v1.5 trouxe
+`ADV-AUTH-20` (F-6: rotação por par de segredos actual+previous, fail-closed),
+os dois buckets em `ADV-AUTH-19` e o recorte A-03a/A-03b em
+`ADV-AUTH-03/07/P01`; a v1.4 trouxe `ADV-AUTH-19` (F-1), F-4, F-5 e
+transporte; a v1.3 trouxe `ADV-AUTH-15..18`; a v1.2 corrigiu o webhook para
 `POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
 `validar_suite_g2.mjs` segue inalterado.
 
@@ -26,8 +27,8 @@ exigindo `validar_suite_g2.mjs --gate` + assinatura de QA e Segurança no mesmo 
 ```
 qa/expedicao-p1-g2/
   README.md                      este handoff
-  catalogo/                      snapshot fiel do catálogo v1.5 do QA
-    casos-g2.json                sha256 7b0b0c4d…7a9f1f8a
+  catalogo/                      snapshot fiel do catálogo v1.6 do QA
+    casos-g2.json                sha256 9459dfdc…38ca50ab
     fixtures-g2.json             sha256 698c93a7…e71ab821 (revisão v1.3: refs do segredo de serviço atual e previous)
     rotas-planejadas-g2.json     sha256 e9aa890f…067726ef
     mapa-rotas-g2.json           sha256 bc3ffc8e…db8adb2c
@@ -35,7 +36,8 @@ qa/expedicao-p1-g2/
     ERRATA-v1.2.md               sha256 c0b2a314…fdf7a81 (histórico)
     ERRATA-v1.3.md               sha256 a2c80457…bfd0c2 (histórico)
     ERRATA-v1.4.md               sha256 46fcf302…a4c0 (histórico)
-    ERRATA-v1.5.md               sha256 1bbcc612…6e314d74 (ver SHA256SUMS da suíte)
+    ERRATA-v1.5.md               sha256 1bbcc612…6e314d74 (histórico)
+    ERRATA-v1.6.md               sha256 14837659…e796f18b (ver SHA256SUMS da suíte)
     PROVENIENCIA.json            hashes conferidos pelo teste unitário
   runner/
     cli.mjs                      entrada de linha de comando
