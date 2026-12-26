@@ -33,8 +33,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/connections/ConnectionHealthDot", () => ({
   ConnectionHealthDot: () => null,
 }));
-vi.mock("@/app/actions/shell/toggleSidebar", () => ({
-  toggleSidebar: vi.fn(),
+vi.mock("@/app/actions/shell/setSidebarCollapsed", () => ({
+  setSidebarCollapsed: vi.fn(),
 }));
 // Busca a versão via react-query; sem QueryClientProvider ele lança, e o
 // rodapé de versão não é o que estes testes examinam.

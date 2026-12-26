@@ -11,10 +11,17 @@ import { lerCreds, loginComoAdmin } from "./helpers/login-admin";
  * da mesma fileira. O resultado vai anexado ao relatório do CI.
  */
 async function medirEixo(page: Page) {
+  // Escopo no conteúdo visível (#conteudo): o streaming SSR do React 19 deixa
+  // por um instante um segmento `<div hidden id="S:N">` fora do main com uma
+  // cópia não hidratada do gráfico (data-medido="0", viewBox 680×300 do SSR).
+  // O locator global por testid resolvia os dois nós no CI lento (strict mode
+  // violation); o nó oculto não é render nem entra na árvore de acessibilidade.
+  const svg = page.locator("#conteudo").getByTestId("svg-vendas");
+  await expect(svg).toHaveCount(1);
   // Espera o ResizeObserver: no primeiro frame o SVG usa a largura de SSR e
   // o texto ainda escala. Só mede depois que o card foi lido em px reais.
-  await expect(page.getByTestId("svg-vendas")).toHaveAttribute("data-medido", "1");
-  const rotulos = page.locator('[data-testid="eixo-x-rotulo"]');
+  await expect(svg).toHaveAttribute("data-medido", "1");
+  const rotulos = svg.locator('[data-testid="eixo-x-rotulo"]');
   await expect(rotulos.first()).toBeVisible();
   const itens = await rotulos.evaluateAll((els) =>
     els.map((el) => {

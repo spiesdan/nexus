@@ -327,26 +327,34 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
 
   it("tokens oficiais de sidebar (shadcn/ui neutral) existem nos dois temas", () => {
     const claro = {
-      "--sidebar": "#fafafa",
+      "--sidebar": "#fafaf9",
       "--sidebar-foreground": "#0a0a0a",
       "--sidebar-primary": "#171717",
       "--sidebar-primary-foreground": "#fafafa",
-      "--sidebar-accent": "#f5f5f5",
-      "--sidebar-accent-foreground": "#171717",
-      "--sidebar-border": "#e5e5e5",
-      // Exceção AA da direção §3: o bruto #a1a1a1 mede 2,48 sobre #fafafa
-      // (2,58 sobre branco), abaixo de 3:1 para anel de foco.
+      "--sidebar-accent": "#f0efed",
+      "--sidebar-accent-foreground": "#0a0a0a",
+      "--sidebar-border": "#e7e5e2",
       "--sidebar-ring": "#737373",
+      "--sidebar-active": "#ecebe8",
+      "--sidebar-active-foreground": "#0a0a0a",
+      "--sidebar-icon": "#737373",
+      "--sidebar-label": "#6b6b6b",
+      "--sidebar-divider": "#efedea",
     };
     const escuro = {
-      "--sidebar": "#171717",
+      "--sidebar": "#131313",
       "--sidebar-foreground": "#fafafa",
-      "--sidebar-primary": "#1447e6",
-      "--sidebar-primary-foreground": "#fafafa",
-      "--sidebar-accent": "#262626",
+      "--sidebar-primary": "#e5e5e5",
+      "--sidebar-primary-foreground": "#171717",
+      "--sidebar-accent": "#1f1f1f",
       "--sidebar-accent-foreground": "#fafafa",
       "--sidebar-border": "rgba(255, 255, 255, 0.10)",
-      "--sidebar-ring": "#737373",
+      "--sidebar-ring": "#a1a1a1",
+      "--sidebar-active": "#262626",
+      "--sidebar-active-foreground": "#fafafa",
+      "--sidebar-icon": "#8b8b8b",
+      "--sidebar-label": "#8b8b8b",
+      "--sidebar-divider": "rgba(255, 255, 255, 0.06)",
     };
     for (const [k, v] of Object.entries(claro)) expect(resolver(LIGHT, k), `light ${k}`).toBe(v);
     for (const [k, v] of Object.entries(escuro)) expect(resolver(DARK, k), `dark ${k}`).toBe(v);
@@ -365,9 +373,39 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
         c("--sidebar-accent-foreground", "--sidebar-accent"),
         `${t} sidebar accent`,
       ).toBeGreaterThanOrEqual(4.5);
-      // Anel de foco sobre o fundo do sidebar e sobre o hover (accent).
+      // Texto do item ativo, rótulo de grupo (12 px) e accent/active.
+      expect(c("--sidebar-active-foreground", "--sidebar-active"), `${t} sidebar active`).toBeGreaterThanOrEqual(4.5);
+      expect(c("--sidebar-label", "--sidebar"), `${t} sidebar label`).toBeGreaterThanOrEqual(4.5);
+      expect(c("--sidebar-label", "--sidebar-accent"), `${t} sidebar label/accent`).toBeGreaterThanOrEqual(4.5);
+      // Anel de foco sobre o fundo do sidebar, hover (accent) e ativo.
       expect(c("--sidebar-ring", "--sidebar"), `${t} sidebar ring`).toBeGreaterThanOrEqual(3);
       expect(c("--sidebar-ring", "--sidebar-accent"), `${t} sidebar ring/accent`).toBeGreaterThanOrEqual(3);
+      expect(c("--sidebar-ring", "--sidebar-active"), `${t} sidebar ring/active`).toBeGreaterThanOrEqual(3);
+      // Ícone inativo e marcador ativo (componentes: piso 3:1).
+      expect(c("--sidebar-icon", "--sidebar"), `${t} sidebar icon`).toBeGreaterThanOrEqual(3);
+      expect(c("--sidebar-icon", "--sidebar-accent"), `${t} sidebar icon/accent`).toBeGreaterThanOrEqual(3);
+      expect(c("--sidebar-primary", "--sidebar-active"), `${t} sidebar marker/active`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("novos papéis de sidebar têm contraste calculado igual à spec §4.2", () => {
+    const pares: Array<{ nome: string; t: Tema; fg: string; bg: string; esperado: number }> = [
+      { nome: "foreground/sidebar", t: "light", fg: "--sidebar-foreground", bg: "--sidebar", esperado: 18.96 },
+      { nome: "foreground/sidebar", t: "dark", fg: "--sidebar-foreground", bg: "--sidebar", esperado: 17.8 },
+      { nome: "label/sidebar", t: "light", fg: "--sidebar-label", bg: "--sidebar", esperado: 5.1 },
+      { nome: "label/sidebar", t: "dark", fg: "--sidebar-label", bg: "--sidebar", esperado: 5.45 },
+      { nome: "foreground/active", t: "light", fg: "--sidebar-foreground", bg: "--sidebar-active", esperado: 16.61 },
+      { nome: "foreground/active", t: "dark", fg: "--sidebar-foreground", bg: "--sidebar-active", esperado: 14.5 },
+      { nome: "icon/sidebar", t: "light", fg: "--sidebar-icon", bg: "--sidebar", esperado: 4.54 },
+      { nome: "icon/sidebar", t: "dark", fg: "--sidebar-icon", bg: "--sidebar", esperado: 5.45 },
+      { nome: "ring/sidebar", t: "light", fg: "--sidebar-ring", bg: "--sidebar", esperado: 4.54 },
+      { nome: "ring/sidebar", t: "dark", fg: "--sidebar-ring", bg: "--sidebar", esperado: 7.19 },
+      { nome: "primary-foreground/primary", t: "light", fg: "--sidebar-primary-foreground", bg: "--sidebar-primary", esperado: 17.18 },
+      { nome: "primary-foreground/primary", t: "dark", fg: "--sidebar-primary-foreground", bg: "--sidebar-primary", esperado: 14.23 },
+    ];
+    for (const { t, fg, bg, esperado } of pares) {
+      const mapa = t === "light" ? LIGHT : DARK;
+      expect(contraste(resolver(mapa, fg), resolver(mapa, bg))).toBeCloseTo(esperado, 2);
     }
   });
 
@@ -382,6 +420,11 @@ describe("contrastes dos papéis — calculados dos hex, não medidos em tela", 
       "sidebar-accent-foreground",
       "sidebar-border",
       "sidebar-ring",
+      "sidebar-active",
+      "sidebar-active-foreground",
+      "sidebar-icon",
+      "sidebar-label",
+      "sidebar-divider",
     ]) {
       expect(tema, nome).toContain(`--color-${nome}: var(--${nome});`);
     }

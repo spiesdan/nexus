@@ -201,19 +201,23 @@
   --ring: var(--color-border-control);
   --radius: var(--radius-md);
 
-  /* Sidebar — tokens oficiais do shadcn/ui neutral (claro).
-     `--sidebar-ring` usa a exceção AA da direção §3 (#737373 nos dois temas):
-     o bruto #a1a1a1 mede 2,48 sobre `--sidebar` (#fafafa) e 2,58 sobre branco,
-     abaixo do piso de 3:1 para anel de foco. `--sidebar-border` é divisória
-     (hairline, 1,21 sobre `--sidebar`), não borda que identifica controle. */
-  --sidebar: #fafafa;
+  /* Sidebar — paleta quente-neutra aprovada na spec DESIGN-SIDEBAR-SHADCN §4.1
+     (claro). `--sidebar-ring` é #737373 (4,54:1 sobre `--sidebar` #fafaf9;
+     piso 3:1 para anel de foco); os 5 papéis novos (active, active-foreground,
+     icon, label, divider) têm ponte em @theme inline. */
+  --sidebar: #fafaf9;
   --sidebar-foreground: #0a0a0a;
   --sidebar-primary: #171717;
   --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f5f5f5;
-  --sidebar-accent-foreground: #171717;
-  --sidebar-border: #e5e5e5;
+  --sidebar-accent: #f0efed;
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #e7e5e2;
   --sidebar-ring: #737373;
+  --sidebar-active: #ecebe8;
+  --sidebar-active-foreground: #0a0a0a;
+  --sidebar-icon: #737373;
+  --sidebar-label: #6b6b6b;
+  --sidebar-divider: #efedea;
 
   /* Agenda · cor de pessoa (8 trilhas) — mantidas; iniciais escuras = #0a0a0a */
   --agenda-pessoa-1: #974034;
@@ -319,14 +323,19 @@
   --input: var(--color-border-control);
   --ring: var(--color-border-control);
   /* Sidebar — mesmos valores oficiais do bloco `:root` (claro). */
-  --sidebar: #fafafa;
+  --sidebar: #fafaf9;
   --sidebar-foreground: #0a0a0a;
   --sidebar-primary: #171717;
   --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f5f5f5;
-  --sidebar-accent-foreground: #171717;
-  --sidebar-border: #e5e5e5;
+  --sidebar-accent: #f0efed;
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #e7e5e2;
   --sidebar-ring: #737373;
+  --sidebar-active: #ecebe8;
+  --sidebar-active-foreground: #0a0a0a;
+  --sidebar-icon: #737373;
+  --sidebar-label: #6b6b6b;
+  --sidebar-divider: #efedea;
   --agenda-pessoa-1: #974034;
   --agenda-pessoa-2: #ba7e2c;
   --agenda-pessoa-3: #7f7000;
@@ -444,17 +453,22 @@
   --border: var(--color-border);
   --input: var(--color-border-control);
   --ring: var(--color-border-control);
-  /* Sidebar — tokens oficiais do shadcn/ui neutral (escuro); `--sidebar-ring`
-     é #737373 (mesma exceção AA do claro). `--sidebar-border` é hairline
-     (rgba(255,255,255,.10) composto sobre #171717 mede 1,32:1), não controle. */
-  --sidebar: #171717;
+  /* Sidebar — paleta quente-neutra da spec DESIGN-SIDEBAR-SHADCN §4.1 (escuro).
+     `--sidebar-ring` #a1a1a1 mede 7,19:1 sobre #131313; `--sidebar-primary` é
+     neutro #e5e5e5 (sem azul no menu); border/divider são hairlines. */
+  --sidebar: #131313;
   --sidebar-foreground: #fafafa;
-  --sidebar-primary: #1447e6;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #262626;
+  --sidebar-primary: #e5e5e5;
+  --sidebar-primary-foreground: #171717;
+  --sidebar-accent: #1f1f1f;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: rgba(255, 255, 255, 0.10);
-  --sidebar-ring: #737373;
+  --sidebar-ring: #a1a1a1;
+  --sidebar-active: #262626;
+  --sidebar-active-foreground: #fafafa;
+  --sidebar-icon: #8b8b8b;
+  --sidebar-label: #8b8b8b;
+  --sidebar-divider: rgba(255, 255, 255, 0.06);
   --agenda-pessoa-1: #c96d5f;
   --agenda-pessoa-2: #e2a356;
   --agenda-pessoa-3: #daca68;
@@ -701,6 +715,11 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-icon: var(--sidebar-icon);
+  --color-sidebar-label: var(--sidebar-label);
+  --color-sidebar-divider: var(--sidebar-divider);
 
   /* Aliases shadcn (consumers ainda não migrados). Espelham 1:1 o que o
      `tailwind.config.ts` mapeava — inclusive `ring`, que apontava para a
