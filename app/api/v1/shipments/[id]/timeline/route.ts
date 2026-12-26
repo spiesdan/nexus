@@ -19,9 +19,11 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   FONTES_TIMELINE,
+  type AuditoriaCarregada,
   type FonteTimeline,
   montarTimelineDaCarga,
 } from "@/lib/expedicao/timeline";
+import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -162,24 +164,53 @@ export async function GET(
   ] as string[];
 
   const [destinosRes, eventLogRes] = await Promise.all([
-    idsDestinos.length > 0
-      ? supabase
+    coletarEmLotes<{ id: string; entrada_confirmada_em: string | null; entrada_confirmada_por: string | null }>(
+      idsDestinos,
+      async (lote) => {
+        const r = await supabase
           .from("shipment_destinations")
           .select("id, entrada_confirmada_em, entrada_confirmada_por")
           .eq("organization_id", orgId)
-          .in("id", idsDestinos)
-      : Promise.resolve({ data: [], error: null }),
-    idsDestinos.length > 0
-      ? supabase
-          .from("event_log")
-          .select("id, created_at, event_type, entity_kind, entity_id, payload")
-          .eq("organization_id", orgId)
-          .eq("event_type", "shipment.geocode_requested")
-          .eq("entity_kind", "shipment_destination")
-          .in("entity_id", idsDestinos)
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-      : Promise.resolve({ data: [], error: null }),
+          .in("id", lote);
+        return {
+          data: (r.data ?? null) as unknown as {
+            id: string;
+            entrada_confirmada_em: string | null;
+            entrada_confirmada_por: string | null;
+          }[] | null,
+          error: r.error,
+        };
+      },
+    ),
+    coletarEmLotes<{
+      id: string;
+      created_at: string;
+      event_type: string;
+      entity_kind: string;
+      entity_id: string | null;
+      payload?: unknown;
+    }>(idsDestinos, async (lote) => {
+      const r = await supabase
+        .from("event_log")
+        .select("id, created_at, event_type, entity_kind, entity_id, payload")
+        .eq("organization_id", orgId)
+        .eq("event_type", "shipment.geocode_requested")
+        .eq("entity_kind", "shipment_destination")
+        .in("entity_id", lote)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+      return {
+        data: (r.data ?? null) as unknown as {
+          id: string;
+          created_at: string;
+          event_type: string;
+          entity_kind: string;
+          entity_id: string | null;
+          payload?: unknown;
+        }[] | null,
+        error: r.error,
+      };
+    }),
   ]);
   if (destinosRes.error) {
     return fail("internal_error", "Erro ao ler os destinos da carga.", 500, { requestId });
@@ -193,14 +224,27 @@ export async function GET(
       ? (auditoriaRes.data as Record<string, unknown>)
       : {};
   const eventosAuditoria = Array.isArray(brutoAuditoria.eventos) ? brutoAuditoria.eventos : [];
-  const auditoria = {
+  const eventosFim = Array.isArray(brutoAuditoria.eventos_fim)
+    ? brutoAuditoria.eventos_fim
+    : undefined;
+  const presencasBrutas =
+    brutoAuditoria.presencas &&
+    typeof brutoAuditoria.presencas === "object" &&
+    !Array.isArray(brutoAuditoria.presencas)
+      ? brutoAuditoria.presencas
+      : undefined;
+  const auditoria: AuditoriaCarregada = {
     eventos: eventosAuditoria,
+    ...(eventosFim ? { eventos_fim: eventosFim } : {}),
     total:
       typeof brutoAuditoria.total === "number"
         ? brutoAuditoria.total
         : eventosAuditoria.length,
     primeiro_em:
       typeof brutoAuditoria.primeiro_em === "string" ? brutoAuditoria.primeiro_em : null,
+    ...(presencasBrutas
+      ? { presencas: presencasBrutas as AuditoriaCarregada["presencas"] }
+      : {}),
   };
 
   const { meta, ...data } = montarTimelineDaCarga({

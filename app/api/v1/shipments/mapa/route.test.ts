@@ -84,19 +84,55 @@ type CargaResposta = {
   excecoes: ExcecaoResposta[];
 };
 
-function fakeSupabase(porTabela: Record<string, Resultado>) {
+type ConsultaFake = {
+  select: string;
+  eqs: unknown[][];
+  ins: unknown[][];
+  ors: { expr: string; opcoes?: unknown }[];
+};
+type ResultadoOuFn = Resultado | ((consulta: ConsultaFake) => Resultado);
+
+function fakeSupabase(porTabela: Record<string, ResultadoOuFn>) {
   const chamadas: Chamada[] = [];
   const cliente = {
     from(tabela: string) {
       const q: Record<string, unknown> = {};
-      for (const metodo of ["select", "eq", "in", "order", "gte", "lte", "or", "range"]) {
+      const consulta: ConsultaFake = { select: "", eqs: [], ins: [], ors: [] };
+      const resultado = (): Resultado => {
+        const r = porTabela[tabela];
+        if (typeof r === "function") return r(consulta);
+        return r ?? { data: [], count: null, error: null };
+      };
+      q.select = (...args: unknown[]) => {
+        chamadas.push({ tabela, metodo: "select", args });
+        consulta.select = String(args[0] ?? "");
+        return q;
+      };
+      q.eq = (...args: unknown[]) => {
+        chamadas.push({ tabela, metodo: "eq", args });
+        consulta.eqs.push(args);
+        return q;
+      };
+      q.in = (...args: unknown[]) => {
+        chamadas.push({ tabela, metodo: "in", args });
+        consulta.ins.push(args);
+        return q;
+      };
+      q.or = (...args: unknown[]) => {
+        chamadas.push({ tabela, metodo: "or", args });
+        const opcoes =
+          args[1] && typeof args[1] === "object" ? (args[1] as Record<string, unknown>) : undefined;
+        consulta.ors.push({ expr: String(args[0] ?? ""), opcoes });
+        return q;
+      };
+      for (const metodo of ["order", "gte", "lte", "range"]) {
         q[metodo] = (...args: unknown[]) => {
           chamadas.push({ tabela, metodo, args });
           return q;
         };
       }
       q.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
-        const r = porTabela[tabela] ?? { data: [], count: null, error: null };
+        const r = resultado();
         return Promise.resolve({ data: r.data, count: r.count ?? null, error: r.error ?? null }).then(
           resolve,
           reject,
@@ -624,7 +660,7 @@ describe("GET /api/v1/shipments/mapa — leitura viewer e payload", () => {
     vi.mocked(createClient).mockResolvedValue(cliente as never);
 
     const res = await chamar(
-      "?status=em_rota,montando&cidade=Canoinhas&equipe=ABC&de=2026-12-25&ate=2026-12-25&busca=123&pagina=2&limite=100",
+      "?status=em_rota,montando&cidade=Canoinhas&equipe=ABC&de=2026-12-25&ate=2026-12-25&pagina=2&limite=100",
     );
     expect(res.status).toBe(200);
     const corpo = (await res.json()) as {
@@ -642,7 +678,6 @@ describe("GET /api/v1/shipments/mapa — leitura viewer e payload", () => {
 
     const select = chamadas.find((c) => c.tabela === "shipments" && c.metodo === "select");
     expect(select?.args[0]).toContain("shipment_orders!inner(");
-    expect(select?.args[0]).toContain("commercial_orders!inner(cliente_nome)");
     expect(select?.args[0]).toContain("shipment_destinations!inner(cidade)");
 
     expect(chamadas).toContainEqual({
@@ -665,15 +700,84 @@ describe("GET /api/v1/shipments/mapa — leitura viewer e payload", () => {
       metodo: "range",
       args: [100, 199],
     });
+    // Cidade usa `referencedTable` no recurso embutido — nunca caminho
+    // pontilhado dentro de `or=(...)` (PGRST100 no PostgREST 16).
+    expect(chamadas).toContainEqual({
+      tabela: "shipments",
+      metodo: "or",
+      args: ["cidade.ilike.%Canoinhas%", { referencedTable: "shipment_orders.shipment_destinations" }],
+    });
     const ors = chamadas
       .filter((c) => c.tabela === "shipments" && c.metodo === "or")
       .map((c) => String(c.args[0]));
-    expect(ors.some((s) => s.includes("shipment_orders.shipment_destinations.cidade.ilike"))).toBe(
-      true,
+    expect(ors).toContain("motorista_nome.ilike.%ABC%,placa.ilike.%ABC%");
+    for (const expr of ors) {
+      expect(expr).not.toContain("shipment_orders.");
+      expect(expr).not.toContain("commercial_orders.");
+    }
+  });
+
+  it("busca usa duas cláusulas por termo (carga × cliente) com referencedTable, sem caminho pontilhado", async () => {
+    const base = fixture();
+    const cargasCompletas = base.shipments!.data as unknown as Record<string, unknown>[];
+    const s1 = cargasCompletas.find((c) => c.id === S1)!;
+    const s2 = cargasCompletas.find((c) => c.id === S2)!;
+    const { cliente, chamadas } = fakeSupabase({
+      ...base,
+      shipments: (consulta) => {
+        if (consulta.select.startsWith("id, created_at")) {
+          const ehCliente = consulta.ors.some((o) => {
+            const opcoes = o.opcoes as { referencedTable?: unknown } | undefined;
+            return opcoes?.referencedTable === "shipment_orders.commercial_orders";
+          });
+          if (ehCliente) {
+            return { data: [{ id: S2, created_at: s2.created_at }], error: null };
+          }
+          return { data: [{ id: S1, created_at: s1.created_at }], error: null };
+        }
+        const idsPedidos = consulta.ins.find((a) => a[0] === "id")?.[1] as string[] | undefined;
+        const dados = idsPedidos
+          ? cargasCompletas.filter((c) => idsPedidos.includes(String(c.id)))
+          : cargasCompletas;
+        return { data: dados, count: dados.length, error: null };
+      },
+    });
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+
+    const res = await chamar("?busca=123&limite=50");
+    expect(res.status).toBe(200);
+    const corpo = (await res.json()) as {
+      data: { cargas: Array<{ id: string }> };
+      meta: Record<string, unknown>;
+    };
+    expect(corpo.data.cargas.map((c) => c.id).sort()).toEqual([S1, S2].sort());
+    expect(corpo.meta).toMatchObject({ total: 2, pagina: 1, limite: 50, tem_mais: false });
+
+    const orsDaBusca = chamadas.filter((c) => c.tabela === "shipments" && c.metodo === "or");
+    // Cláusula top-level: placa/motorista/número, sem o cliente acoplado.
+    const topLevel = orsDaBusca.find((c) => String(c.args[0]).includes("placa.ilike.%123%"));
+    expect(topLevel).toBeDefined();
+    expect(String(topLevel?.args[0])).toBe(
+      "placa.ilike.%123%,motorista_nome.ilike.%123%,numero.eq.123",
     );
-    expect(ors.some((s) => s.includes("motorista_nome.ilike.%ABC%"))).toBe(true);
-    expect(ors.some((s) => s.includes("placa.ilike.%ABC%"))).toBe(true);
-    expect(ors.some((s) => s.includes("numero.eq.123"))).toBe(true);
+    expect(JSON.stringify(topLevel?.args[0])).not.toContain("cliente_nome");
+    // Cláusula do cliente no recurso embutido, via referencedTable.
+    expect(orsDaBusca).toContainEqual({
+      tabela: "shipments",
+      metodo: "or",
+      args: ["cliente_nome.ilike.%123%", { referencedTable: "shipment_orders.commercial_orders" }],
+    });
+    for (const chamada of orsDaBusca) {
+      expect(String(chamada.args[0])).not.toContain("shipment_orders.");
+      expect(String(chamada.args[0])).not.toContain("commercial_orders.");
+      expect(String(chamada.args[0])).not.toContain("shipment_destinations.");
+    }
+    // A página é buscada por `.in("id", idsDaPagina)` em lote e com org.
+    expect(chamadas).toContainEqual({
+      tabela: "shipments",
+      metodo: "in",
+      args: ["id", expect.arrayContaining([S1, S2])],
+    });
   });
 
   it("filtro sem resultado devolve lista vazia (não erro), com meta zerada", async () => {

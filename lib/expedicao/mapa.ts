@@ -31,7 +31,7 @@ import {
   motivoBloqueioGoogle,
 } from "@/lib/expedicao/google-checks";
 import { termosDeBusca } from "@/lib/api/busca";
-import { termoLiteralDeFiltro, filtrosOrDaBuscaDaCarga } from "@/lib/api/expedicao-lista";
+import { buscarIdsDeCargasPorTermos, termoLiteralDeFiltro } from "@/lib/api/expedicao-lista";
 import type { FiltrosDoMapa } from "@/lib/api/expedicao-lista";
 import {
   camposFaltandoDoEndereco,
@@ -416,47 +416,91 @@ export async function carregarMapaDasCargas(
   orgId: string,
   filtros: FiltrosDoMapa,
 ): Promise<ResultadoMapa> {
-  const filtrosOr = filtrosOrDaBuscaDaCarga(filtros.busca);
+  const termosBusca = filtros.busca ? termosDeBusca(filtros.busca) : [];
   const termoCidade = termoLiteralDeFiltro(filtros.cidade);
   const termosEquipe = filtros.equipe ? termosDeBusca(filtros.equipe) : [];
-
-  const embedsPedido: string[] = [];
-  if (filtrosOr.length > 0) embedsPedido.push("commercial_orders!inner(cliente_nome)");
-  if (termoCidade) embedsPedido.push("shipment_destinations!inner(cidade)");
-  const select =
-    embedsPedido.length > 0
-      ? `${COLUNAS_MAPA}, shipment_orders!inner(${embedsPedido.join(", ")})`
-      : COLUNAS_MAPA;
-
-  let q = supabase
-    .from("shipments")
-    .select(select, { count: "exact" })
-    .eq("organization_id", orgId)
-    .in("status", filtros.status);
-  if (filtros.de) q = q.gte("created_at", filtros.de);
-  if (filtros.ate) q = q.lte("created_at", filtros.ate);
-  for (const filtro of filtrosOr) q = q.or(filtro);
-  if (termoCidade) {
-    q = q.or(`shipment_orders.shipment_destinations.cidade.ilike.%${termoCidade}%`);
-  }
-  // `equipe` casa motorista_nome OU placa, com o mesmo parsing literal da busca.
-  for (const termo of termosEquipe) {
-    q = q.or(`motorista_nome.ilike.%${termo}%,placa.ilike.%${termo}%`);
-  }
-
   const inicio = (filtros.pagina - 1) * filtros.limite;
-  const { data, count, error } = await q
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(inicio, inicio + filtros.limite - 1);
-  if (error) {
-    return { cargas: [], total: 0, erro: "Não foi possível listar as cargas do mapa." };
+
+  let linhas: CargaDoMapaRow[];
+  let total: number;
+
+  if (termosBusca.length > 0) {
+    // Busca em campos da carga × nome do cliente: o PostgREST 16 não aceita
+    // caminho pontilhado dentro de `or=(...)` (PGRST100). O helper resolve cada
+    // termo em duas cláusulas (top-level × `referencedTable`), une por termo e
+    // intersecta entre termos; o `.in("id")` da página vai em lotes de 100.
+    const correspondencia = await buscarIdsDeCargasPorTermos(
+      supabase,
+      {
+        organizationId: orgId,
+        status: filtros.status,
+        de: filtros.de,
+        ate: filtros.ate,
+        cidade: filtros.cidade,
+        equipe: filtros.equipe,
+      },
+      termosBusca,
+    );
+    if (correspondencia.erro) {
+      return { cargas: [], total: 0, erro: "Não foi possível listar as cargas do mapa." };
+    }
+    total = correspondencia.ids.length;
+    const idsDaPagina = correspondencia.ids.slice(inicio, inicio + filtros.limite);
+    if (idsDaPagina.length === 0) return { cargas: [], total, erro: null };
+    const paginadas = await coletarEmLotes<CargaDoMapaRow>(idsDaPagina, async (lote) => {
+      const r = await supabase
+        .from("shipments")
+        .select(COLUNAS_MAPA)
+        .eq("organization_id", orgId)
+        .in("id", lote);
+      return { data: (r.data ?? null) as unknown as CargaDoMapaRow[] | null, error: r.error };
+    });
+    if (paginadas.error) {
+      return { cargas: [], total, erro: "Não foi possível listar as cargas do mapa." };
+    }
+    const porId = new Map(paginadas.data.map((c) => [c.id, c]));
+    linhas = idsDaPagina
+      .map((id) => porId.get(id))
+      .filter((c): c is CargaDoMapaRow => Boolean(c));
+  } else {
+    const embedsPedido: string[] = [];
+    if (termoCidade) embedsPedido.push("shipment_destinations!inner(cidade)");
+    const select =
+      embedsPedido.length > 0
+        ? `${COLUNAS_MAPA}, shipment_orders!inner(${embedsPedido.join(", ")})`
+        : COLUNAS_MAPA;
+
+    let q = supabase
+      .from("shipments")
+      .select(select, { count: "exact" })
+      .eq("organization_id", orgId)
+      .in("status", filtros.status);
+    if (filtros.de) q = q.gte("created_at", filtros.de);
+    if (filtros.ate) q = q.lte("created_at", filtros.ate);
+    if (termoCidade) {
+      q = q.or(`cidade.ilike.%${termoCidade}%`, {
+        referencedTable: "shipment_orders.shipment_destinations",
+      });
+    }
+    // `equipe` casa motorista_nome OU placa, com o mesmo parsing literal da busca.
+    for (const termo of termosEquipe) {
+      q = q.or(`motorista_nome.ilike.%${termo}%,placa.ilike.%${termo}%`);
+    }
+
+    const { data, count, error } = await q
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(inicio, inicio + filtros.limite - 1);
+    if (error) {
+      return { cargas: [], total: 0, erro: "Não foi possível listar as cargas do mapa." };
+    }
+
+    linhas = (
+      (data ?? []) as unknown as (Record<string, unknown> & { shipment_orders?: unknown })[]
+    ).map(({ shipment_orders: _embeds, ...carga }) => carga as unknown as CargaDoMapaRow);
+    total = count ?? linhas.length;
   }
 
-  const linhas = (
-    (data ?? []) as unknown as (Record<string, unknown> & { shipment_orders?: unknown })[]
-  ).map(({ shipment_orders: _embeds, ...carga }) => carga as unknown as CargaDoMapaRow);
-  const total = count ?? linhas.length;
   if (linhas.length === 0) return { cargas: [], total, erro: null };
 
   const idsCargas = linhas.map((c) => c.id);

@@ -14,6 +14,9 @@
 import { z } from "zod";
 
 import { termoDeBusca, termosDeBusca } from "@/lib/api/busca";
+import type { createClient } from "@/lib/supabase/server";
+
+type ClienteDeLeitura = Awaited<ReturnType<typeof createClient>>;
 
 export const ERRO_LISTA_DE_CARGAS = "pagina/limite inválidos (limite até 200).";
 
@@ -41,29 +44,167 @@ export function extrairListaDeCargas(sp: URLSearchParams): Record<string, string
 }
 
 /**
- * Condições de UM termo de busca sobre a carga. Mantém os mesmos campos que a
- * lista sempre casou: placa, motorista, cliente dos pedidos e número exato.
+ * Condições de UM termo de busca nos campos da PRÓPRIA carga (número, placa,
+ * motorista). O nome do cliente vive em outro recurso (via `shipment_orders`)
+ * e é resolvido separadamente com `referencedTable` — PostgREST 16 não aceita
+ * caminho pontilhado dentro de `or=(...)` (PGRST100).
  */
 export function condicoesDeBuscaDaCarga(termo: string): string[] {
   const filtros = [
     `placa.ilike.%${termo}%`,
     `motorista_nome.ilike.%${termo}%`,
-    `shipment_orders.commercial_orders.cliente_nome.ilike.%${termo}%`,
   ];
   const numero = /^\d{1,9}$/.test(termo) ? Number(termo) : null;
-  if (numero) filtros.push(`numero.eq.${numero}`);
+  if (numero != null) filtros.push(`numero.eq.${numero}`);
   return filtros;
 }
 
-/** Um `or=` por termo, já escapado por `termosDeBusca`. Lista vazia = sem busca. */
-export function filtrosOrDaBuscaDaCarga(busca: string | undefined): string[] {
-  if (!busca) return [];
-  return termosDeBusca(busca).map((termo) => condicoesDeBuscaDaCarga(termo).join(","));
+/** Condição de UM termo no nome do cliente (recurso embutido). */
+export function condicaoDeBuscaPorCliente(termo: string): string {
+  return `cliente_nome.ilike.%${termo}%`;
 }
 
 /** Termo único e literal para filtros parciais (cidade/equipe) — "" = não filtrar. */
 export function termoLiteralDeFiltro(valor: string | undefined): string {
   return valor ? termoDeBusca(valor) : "";
+}
+
+/** Filtros base aplicados em QUALQUER consulta de cargas (mapa/lista/busca). */
+export interface FiltrosBaseDeCargas {
+  organizationId: string;
+  status?: string | readonly string[];
+  de?: string;
+  ate?: string;
+  cidade?: string;
+  equipe?: string;
+}
+
+export interface CorrespondenciaDeBuscaDeCargas {
+  /** IDs que casam TODOS os termos, já ordenados por created_at DESC, id DESC. */
+  ids: string[];
+  erro: string | null;
+}
+
+const TAMANHO_DA_PAGINA_DE_IDS = 1000;
+
+/**
+ * Uma cláusula da busca (um termo, uma origem): só `id`/`created_at`.
+ *
+ * `carga` usa o `or=` de nível superior (placa/motorista/número). `cliente`
+ * usa `or=` com `referencedTable` no recurso embutido — a forma aceita pelo
+ * PostgREST real. Os filtros base (org, status, período, cidade, equipe) são
+ * aplicados nos dois lados.
+ */
+async function idsDaClausula(
+  supabase: ClienteDeLeitura,
+  filtros: FiltrosBaseDeCargas,
+  termo: string,
+  variante: "carga" | "cliente",
+): Promise<{ linhas: { id: string; created_at: string }[]; erro: string | null }> {
+  const termoCidade = termoLiteralDeFiltro(filtros.cidade);
+  const embeds: string[] = [];
+  if (variante === "cliente") embeds.push("commercial_orders!inner(cliente_nome)");
+  if (termoCidade) embeds.push("shipment_destinations!inner(cidade)");
+  const select =
+    embeds.length > 0
+      ? `id, created_at, shipment_orders!inner(${embeds.join(", ")})`
+      : "id, created_at";
+
+  const linhas: { id: string; created_at: string }[] = [];
+  let inicio = 0;
+  while (true) {
+    let q = supabase
+      .from("shipments")
+      .select(select)
+      .eq("organization_id", filtros.organizationId);
+
+    const status = filtros.status;
+    if (typeof status === "string") q = q.eq("status", status);
+    else if (status && status.length > 0) q = q.in("status", [...status]);
+    if (filtros.de) q = q.gte("created_at", filtros.de);
+    if (filtros.ate) q = q.lte("created_at", filtros.ate);
+    for (const termoEquipe of filtros.equipe ? termosDeBusca(filtros.equipe) : []) {
+      q = q.or(`motorista_nome.ilike.%${termoEquipe}%,placa.ilike.%${termoEquipe}%`);
+    }
+    if (termoCidade) {
+      q = q.or(`cidade.ilike.%${termoCidade}%`, {
+        referencedTable: "shipment_orders.shipment_destinations",
+      });
+    }
+    if (variante === "carga") {
+      q = q.or(condicoesDeBuscaDaCarga(termo).join(","));
+    } else {
+      q = q.or(condicaoDeBuscaPorCliente(termo), {
+        referencedTable: "shipment_orders.commercial_orders",
+      });
+    }
+
+    const { data, error } = await q
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(inicio, inicio + TAMANHO_DA_PAGINA_DE_IDS - 1);
+    if (error) {
+      return { linhas: [], erro: "Não foi possível listar as cargas." };
+    }
+    const lote = (data ?? []) as unknown as { id: string; created_at: string }[];
+    linhas.push(...lote.map((l) => ({ id: l.id, created_at: l.created_at })));
+    if (lote.length < TAMANHO_DA_PAGINA_DE_IDS) break;
+    inicio += TAMANHO_DA_PAGINA_DE_IDS;
+  }
+  return { linhas, erro: null };
+}
+
+/**
+ * Busca de cargas por termos (literal, como `termosDeBusca`): cada termo casa
+ * placa/motorista/número OU nome do cliente; termos diferentes são E. Como o
+ * PostgREST não faz OR entre a tabela e um recurso embutido, cada termo é
+ * resolvido em duas cláusulas (carga + cliente), unidas por termo e
+ * intersectadas entre termos. O resultado é ordenado como a lista
+ * (`created_at DESC, id DESC`).
+ */
+export async function buscarIdsDeCargasPorTermos(
+  supabase: ClienteDeLeitura,
+  filtros: FiltrosBaseDeCargas,
+  termos: readonly string[],
+): Promise<CorrespondenciaDeBuscaDeCargas> {
+  if (termos.length === 0) return { ids: [], erro: null };
+
+  const clausulas = await Promise.all(
+    termos.flatMap((termo) => [
+      idsDaClausula(supabase, filtros, termo, "carga"),
+      idsDaClausula(supabase, filtros, termo, "cliente"),
+    ]),
+  );
+  const falha = clausulas.find((c) => c.erro);
+  if (falha) return { ids: [], erro: falha.erro ?? "Não foi possível listar as cargas." };
+
+  const porTermo: Map<string, string>[] = [];
+  const criadoEm = new Map<string, string>();
+  for (let i = 0; i < termos.length; i++) {
+    const uniao = new Map<string, string>();
+    for (const linha of [...clausulas[2 * i]!.linhas, ...clausulas[2 * i + 1]!.linhas]) {
+      uniao.set(linha.id, linha.created_at);
+      criadoEm.set(linha.id, linha.created_at);
+    }
+    porTermo.push(uniao);
+  }
+
+  let ids = [...porTermo[0]!.keys()];
+  for (let i = 1; i < porTermo.length; i++) {
+    const termo = porTermo[i]!;
+    ids = ids.filter((id) => termo.has(id));
+  }
+  ids.sort((a, b) => {
+    const ta = Date.parse(criadoEm.get(a) ?? "");
+    const tb = Date.parse(criadoEm.get(b) ?? "");
+    const tempoA = Number.isFinite(ta) ? ta : 0;
+    const tempoB = Number.isFinite(tb) ? tb : 0;
+    if (tempoA !== tempoB) return tempoB - tempoA;
+    if (a === b) return 0;
+    return a < b ? 1 : -1;
+  });
+
+  return { ids, erro: null };
 }
 
 export const STATUS_DO_MAPA = ["montando", "em_rota"] as const;

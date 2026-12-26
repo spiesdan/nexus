@@ -9,8 +9,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buscarIdsDeCargasPorTermos,
+  condicaoDeBuscaPorCliente,
+  condicoesDeBuscaDaCarga,
   ERRO_LISTA_DE_CARGAS,
-  filtrosOrDaBuscaDaCarga,
   instanteDoFiltro,
   interpretarFiltrosDoMapa,
   parseStatusDoMapa,
@@ -112,30 +114,88 @@ describe("período de/até — dia inteiro UTC e ISO com offset", () => {
   });
 });
 
-describe("busca/equipe usam o mesmo parsing literal de GET /shipments", () => {
-  it("cada termo literal vira um or= por condição, sem curinga/DSL", () => {
-    const filtros = filtrosOrDaBuscaDaCarga("ABC 50%, 3m");
-    expect(filtros).toHaveLength(3);
-    expect(filtros[0]).toBe(
-      "placa.ilike.%ABC%,motorista_nome.ilike.%ABC%,shipment_orders.commercial_orders.cliente_nome.ilike.%ABC%",
-    );
-    // O `%` digitado não sobreviveu como curinga; o termo numérico também
-    // compara o número exato.
-    expect(filtros[1]).toContain("placa.ilike.%50%");
-    expect(filtros[1]).toContain("numero.eq.50");
-    expect(filtros[2]).toContain("placa.ilike.%3m%");
-    // Número é também comparação exata.
-    expect(filtrosOrDaBuscaDaCarga("123")).toEqual([
-      expect.stringContaining("numero.eq.123"),
+describe("busca usa cláusulas separadas e `referencedTable` (PostgREST 16 sem caminho pontilhado)", () => {
+  it("termo da carga fica só em placa/motorista/número; cliente em outra cláusula", () => {
+    expect(condicoesDeBuscaDaCarga("ABC")).toEqual([
+      "placa.ilike.%ABC%",
+      "motorista_nome.ilike.%ABC%",
     ]);
+    expect(condicoesDeBuscaDaCarga("123")).toEqual([
+      "placa.ilike.%123%",
+      "motorista_nome.ilike.%123%",
+      "numero.eq.123",
+    ]);
+    for (const cond of condicoesDeBuscaDaCarga("ABC")) {
+      expect(cond).not.toContain("shipment_orders.");
+      expect(cond).not.toContain("commercial_orders.");
+      expect(cond).not.toContain("cliente_nome");
+    }
+    // O nome do cliente é filtrado em cláusula própria, com referencedTable.
+    expect(condicaoDeBuscaPorCliente("Cliente A")).toBe("cliente_nome.ilike.%Cliente A%");
+    expect(condicaoDeBuscaPorCliente("50%")).toBe("cliente_nome.ilike.%50%%");
   });
 
-  it("termos com vírgula/parêntese não quebram o DSL do or=", () => {
-    const filtros = filtrosOrDaBuscaDaCarga("chave (de)fenda, 3,5mm");
-    // 4 tokens literais (chave, de, fenda, 3, 5mm? o ponto/separador dividido em espaços)
-    expect(filtros.length).toBeGreaterThan(0);
-    for (const f of filtros) {
-      expect(f).not.toMatch(/[()]/);
+  it("termos literais com vírgula/parêntese não quebram o DSL do or=", () => {
+    // `termosDeBusca` já removeu o DSL; o helper não recebe a string crua.
+    expect(condicoesDeBuscaDaCarga("chave").join(",")).not.toMatch(/[()]/);
+    expect(condicaoDeBuscaPorCliente("3m")).toBe("cliente_nome.ilike.%3m%");
+  });
+
+  it("une carga×cliente por termo e intersecta entre termos (E) sem duplicar", async () => {
+    type Chamada = { expressao: string; referencedTable?: string };
+    const chamadas: Chamada[] = [];
+    const respostas: Record<string, { id: string; created_at: string }[]> = {
+      "carga:ABC": [{ id: "s1", created_at: "2026-12-25T10:00:00Z" }],
+      "cliente:ABC": [
+        { id: "s2", created_at: "2026-12-25T11:00:00Z" },
+        { id: "s1", created_at: "2026-12-25T10:00:00Z" },
+      ],
+      "carga:123": [{ id: "s1", created_at: "2026-12-25T10:00:00Z" }],
+      "cliente:123": [],
+    };
+    const cliente = {
+      from: () => {
+        const q: Record<string, unknown> = {};
+        let expressao = "";
+        let referencedTable: string | undefined;
+        let ehCarga = false;
+        q.select = () => q;
+        q.eq = () => q;
+        q.in = () => q;
+        q.gte = () => q;
+        q.lte = () => q;
+        q.order = () => q;
+        q.range = () => {
+          const termo = expressao.includes("123") ? "123" : "ABC";
+          ehCarga = expressao.includes("placa.ilike.");
+          return Promise.resolve({
+            data: respostas[`${ehCarga ? "carga" : "cliente"}:${termo}`] ?? [],
+            error: null,
+          });
+        };
+        q.or = (expressaoOr: string, opcoes?: { referencedTable?: string }) => {
+          expressao = expressaoOr;
+          referencedTable = opcoes?.referencedTable;
+          chamadas.push({ expressao: expressaoOr, referencedTable });
+          return q;
+        };
+        return q;
+      },
+    };
+
+    const r = await buscarIdsDeCargasPorTermos(
+      cliente as never,
+      { organizationId: "org-1" },
+      ["ABC", "123"],
+    );
+    expect(r.erro).toBeNull();
+    // s1 casa "ABC" (carga) e "123" (carga); s2 só casa "ABC" (cliente).
+    expect(r.ids).toEqual(["s1"]);
+    expect(chamadas).toHaveLength(4);
+    expect(chamadas.filter((c) => c.referencedTable === "shipment_orders.commercial_orders")).toHaveLength(2);
+    for (const c of chamadas) {
+      expect(c.expressao).not.toContain("shipment_orders.");
+      expect(c.expressao).not.toContain("commercial_orders.");
     }
   });
 });

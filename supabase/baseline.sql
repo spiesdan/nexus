@@ -38500,79 +38500,101 @@ as $$
            min(created_at) as primeiro_em
       from eventos
   ),
-  limitados as (
+  inicio as (
+    select e.*
+      from eventos e
+     order by e.created_at asc, e.id asc
+     limit (select n from limite)
+  ),
+  fim as (
     select e.*
       from eventos e
      order by e.created_at desc, e.id desc
      limit (select n from limite)
   ),
+  selecionados as (
+    select 'inicio'::text as conjunto, i.*
+      from inicio i
+    union all
+    select 'fim'::text as conjunto, f.*
+      from fim f
+  ),
   projetados as (
     select
-      'audit:' || l.id::text as id,
+      l.conjunto,
+      l.id as audit_id,
       l.created_at as em,
-      l.action as tipo,
-      l.resource_type as resource_tipo,
-      l.resource_id as resource_id,
-      l.actor_user_id as ator_id,
-      case
-        when membro.user_id is not null then
-          nullif(
-            btrim(
-              coalesce(
-                u.raw_user_meta_data ->> 'full_name',
-                u.raw_user_meta_data ->> 'name'
+      jsonb_build_object(
+        'id', 'audit:' || l.id::text,
+        'em', l.created_at,
+        'tipo', l.action,
+        'fonte', 'auditoria',
+        'ator', jsonb_build_object(
+          'user_id', l.actor_user_id,
+          'nome', case
+            when membro.user_id is not null then
+              nullif(
+                btrim(
+                  coalesce(
+                    u.raw_user_meta_data ->> 'full_name',
+                    u.raw_user_meta_data ->> 'name'
+                  )
+                ),
+                ''
               )
-            ),
-            ''
-          )
-        else null
-      end as ator_nome,
-      jsonb_strip_nulls(jsonb_build_object(
-        'status_antes', case when jsonb_typeof(l.metadata -> 'status_antes') in ('string', 'number', 'boolean')
-                              then l.metadata -> 'status_antes' end,
-        'status_depois', case when jsonb_typeof(l.metadata -> 'status_depois') in ('string', 'number', 'boolean')
-                               then l.metadata -> 'status_depois' end,
-        'status', case when jsonb_typeof(l.metadata -> 'status') in ('string', 'number', 'boolean')
-                       then l.metadata -> 'status' end,
-        'numero', case when jsonb_typeof(l.metadata -> 'numero') in ('string', 'number', 'boolean')
-                       then l.metadata -> 'numero' end,
-        'destino', case when jsonb_typeof(l.metadata -> 'destino') in ('string', 'number', 'boolean')
-                        then l.metadata -> 'destino' end,
-        'motivo', case when jsonb_typeof(l.metadata -> 'motivo') in ('string', 'number', 'boolean')
-                       then l.metadata -> 'motivo' end,
-        'versao', case when jsonb_typeof(l.metadata -> 'versao') in ('string', 'number', 'boolean')
-                       then l.metadata -> 'versao' end,
-        'versao_publicada', case when jsonb_typeof(l.metadata -> 'versao_publicada') in ('string', 'number', 'boolean')
-                                 then l.metadata -> 'versao_publicada' end,
-        'versao_anterior_publicada', case when jsonb_typeof(l.metadata -> 'versao_anterior_publicada') in ('string', 'number', 'boolean')
-                                          then l.metadata -> 'versao_anterior_publicada' end,
-        'order_id', case when jsonb_typeof(l.metadata -> 'order_id') in ('string', 'number', 'boolean')
-                         then l.metadata -> 'order_id' end,
-        'destination_id', case when jsonb_typeof(l.metadata -> 'destination_id') in ('string', 'number', 'boolean')
-                               then l.metadata -> 'destination_id' end,
-        'shipment_id', case when jsonb_typeof(l.metadata -> 'shipment_id') in ('string', 'number', 'boolean')
-                            then l.metadata -> 'shipment_id' end,
-        'quantidade', case when jsonb_typeof(l.metadata -> 'quantidade') in ('string', 'number', 'boolean')
-                           then l.metadata -> 'quantidade' end,
-        'marcados', case when jsonb_typeof(l.metadata -> 'marcados') in ('string', 'number', 'boolean')
-                         then l.metadata -> 'marcados' end,
-        'total', case when jsonb_typeof(l.metadata -> 'total') in ('string', 'number', 'boolean')
-                      then l.metadata -> 'total' end,
-        'ja_separados', case when jsonb_typeof(l.metadata -> 'ja_separados') in ('string', 'number', 'boolean')
-                             then l.metadata -> 'ja_separados' end,
-        'entrada_id', case when jsonb_typeof(l.metadata -> 'entrada_id') in ('string', 'number', 'boolean')
-                           then l.metadata -> 'entrada_id' end,
-        'entrada_nova', case when jsonb_typeof(l.metadata -> 'entrada_nova') in ('string', 'number', 'boolean')
-                             then l.metadata -> 'entrada_nova' end,
-        'campos', case when jsonb_typeof(l.metadata -> 'campos') = 'array'
-                        and not exists (
-                          select 1
-                            from jsonb_array_elements(l.metadata -> 'campos') el
-                           where jsonb_typeof(el) <> 'string'
-                        )
-                       then l.metadata -> 'campos' end
-      )) as detalhes
-    from limitados l
+            else null
+          end
+        ),
+        'resource', jsonb_build_object('tipo', l.resource_type, 'id', l.resource_id),
+        'local', null,
+        'evidencia', null,
+        'detalhes', jsonb_strip_nulls(jsonb_build_object(
+          'status_antes', case when jsonb_typeof(l.metadata -> 'status_antes') in ('string', 'number', 'boolean')
+                                then l.metadata -> 'status_antes' end,
+          'status_depois', case when jsonb_typeof(l.metadata -> 'status_depois') in ('string', 'number', 'boolean')
+                                 then l.metadata -> 'status_depois' end,
+          'status', case when jsonb_typeof(l.metadata -> 'status') in ('string', 'number', 'boolean')
+                         then l.metadata -> 'status' end,
+          'numero', case when jsonb_typeof(l.metadata -> 'numero') in ('string', 'number', 'boolean')
+                         then l.metadata -> 'numero' end,
+          'destino', case when jsonb_typeof(l.metadata -> 'destino') in ('string', 'number', 'boolean')
+                          then l.metadata -> 'destino' end,
+          'motivo', case when jsonb_typeof(l.metadata -> 'motivo') in ('string', 'number', 'boolean')
+                         then l.metadata -> 'motivo' end,
+          'versao', case when jsonb_typeof(l.metadata -> 'versao') in ('string', 'number', 'boolean')
+                         then l.metadata -> 'versao' end,
+          'versao_publicada', case when jsonb_typeof(l.metadata -> 'versao_publicada') in ('string', 'number', 'boolean')
+                                   then l.metadata -> 'versao_publicada' end,
+          'versao_anterior_publicada', case when jsonb_typeof(l.metadata -> 'versao_anterior_publicada') in ('string', 'number', 'boolean')
+                                            then l.metadata -> 'versao_anterior_publicada' end,
+          'order_id', case when jsonb_typeof(l.metadata -> 'order_id') in ('string', 'number', 'boolean')
+                           then l.metadata -> 'order_id' end,
+          'destination_id', case when jsonb_typeof(l.metadata -> 'destination_id') in ('string', 'number', 'boolean')
+                                 then l.metadata -> 'destination_id' end,
+          'shipment_id', case when jsonb_typeof(l.metadata -> 'shipment_id') in ('string', 'number', 'boolean')
+                              then l.metadata -> 'shipment_id' end,
+          'quantidade', case when jsonb_typeof(l.metadata -> 'quantidade') in ('string', 'number', 'boolean')
+                             then l.metadata -> 'quantidade' end,
+          'marcados', case when jsonb_typeof(l.metadata -> 'marcados') in ('string', 'number', 'boolean')
+                           then l.metadata -> 'marcados' end,
+          'total', case when jsonb_typeof(l.metadata -> 'total') in ('string', 'number', 'boolean')
+                        then l.metadata -> 'total' end,
+          'ja_separados', case when jsonb_typeof(l.metadata -> 'ja_separados') in ('string', 'number', 'boolean')
+                               then l.metadata -> 'ja_separados' end,
+          'entrada_id', case when jsonb_typeof(l.metadata -> 'entrada_id') in ('string', 'number', 'boolean')
+                             then l.metadata -> 'entrada_id' end,
+          'entrada_nova', case when jsonb_typeof(l.metadata -> 'entrada_nova') in ('string', 'number', 'boolean')
+                               then l.metadata -> 'entrada_nova' end,
+          'campos', case when jsonb_typeof(l.metadata -> 'campos') = 'array'
+                          and not exists (
+                            select 1
+                              from jsonb_array_elements(l.metadata -> 'campos') el
+                             where jsonb_typeof(el) <> 'string'
+                          )
+                         then l.metadata -> 'campos' end
+        ))
+      ) as evento
+    from selecionados l
     left join auth.users u on u.id = l.actor_user_id
     left join lateral (
       select uo.user_id
@@ -38581,35 +38603,74 @@ as $$
          and uo.user_id = l.actor_user_id
        limit 1
     ) membro on true
+  ),
+  acoes_carga as (
+    select coalesce(jsonb_agg(distinct e.action), '[]'::jsonb) as valor
+      from eventos e
+     where (e.resource_type = 'shipments'
+            and e.resource_id in (select id from contexto))
+        or (e.metadata ->> 'shipment_id') in (select id::text from contexto)
+  ),
+  itens_separados as (
+    select coalesce(jsonb_agg(distinct e.resource_id::text), '[]'::jsonb) as valor
+      from eventos e
+     where e.action = 'shipment_order.separado'
+       and e.resource_type = 'shipment_orders'
+       and e.resource_id is not null
+  ),
+  itens_status as (
+    select coalesce(jsonb_agg(distinct e.resource_id::text), '[]'::jsonb) as valor
+      from eventos e
+     where e.action = 'shipment_order.status'
+       and e.resource_type = 'shipment_orders'
+       and e.resource_id is not null
+  ),
+  provas_auditadas as (
+    select coalesce(jsonb_agg(distinct e.resource_id::text), '[]'::jsonb) as valor
+      from eventos e
+     where e.action = 'shipment.proof_uploaded'
+       and e.resource_type = 'shipment_proofs'
+       and e.resource_id is not null
+  ),
+  entradas_auditadas as (
+    select coalesce(
+             jsonb_agg(distinct (e.metadata ->> 'destination_id'))
+               filter (where (e.metadata ->> 'destination_id') is not null),
+             '[]'::jsonb
+           ) as destinos,
+           coalesce(bool_or((e.metadata ->> 'destination_id') is null), false) as sem_destino
+      from eventos e
+     where e.action = 'shipment.rota.entrada_confirmada'
   )
   select case
     when not exists (select 1 from contexto) then null::jsonb
     else jsonb_build_object(
       'eventos', coalesce((
-        select jsonb_agg(
-          jsonb_build_object(
-            'id', p.id,
-            'em', p.em,
-            'tipo', p.tipo,
-            'fonte', 'auditoria',
-            'ator', jsonb_build_object('user_id', p.ator_id, 'nome', p.ator_nome),
-            'resource', jsonb_build_object('tipo', p.resource_tipo, 'id', p.resource_id),
-            'local', null,
-            'evidencia', null,
-            'detalhes', p.detalhes
-          )
-          order by p.em desc, p.id desc
-        )
-        from projetados p
+        select jsonb_agg(p.evento order by p.em asc, p.audit_id asc)
+          from projetados p
+         where p.conjunto = 'inicio'
+      ), '[]'::jsonb),
+      'eventos_fim', coalesce((
+        select jsonb_agg(p.evento order by p.em desc, p.audit_id desc)
+          from projetados p
+         where p.conjunto = 'fim'
       ), '[]'::jsonb),
       'total', (select n from total),
-      'primeiro_em', (select primeiro_em from total)
+      'primeiro_em', (select primeiro_em from total),
+      'presencas', jsonb_build_object(
+        'acoes_carga', (select valor from acoes_carga),
+        'itens_separados', (select valor from itens_separados),
+        'itens_status', (select valor from itens_status),
+        'provas', (select valor from provas_auditadas),
+        'destinos_entrada', (select destinos from entradas_auditadas),
+        'entrada_sem_destino', (select sem_destino from entradas_auditadas)
+      )
     )
   end;
 $$;
 
 comment on function public.fn_expedicao_carga_timeline(uuid, integer) is
-  'Timeline da carga (0396/F1): le api_audit_log da MESMA organização do chamador com projeção whitelist sem PII; STABLE, security definer, search_path fixo com pg_temp, p_limite clampado 1..200. NULL se a carga estiver fora da org do chamador.';
+  'Timeline da carga (0396/F1): le api_audit_log da MESMA organização do chamador com projeção whitelist sem PII; STABLE, security definer, search_path fixo com pg_temp, p_limite clampado 1..200; devolve janelas inicio/fim + presencas de todo o conjunto; NULL se a carga estiver fora da org do chamador.';
 
 revoke all on function public.fn_expedicao_carga_timeline(uuid, integer)
   from public, anon, authenticated, service_role;

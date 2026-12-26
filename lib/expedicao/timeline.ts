@@ -113,10 +113,24 @@ export interface EventoEventLogTimeline {
   payload?: unknown;
 }
 
+export interface PresencasAuditoria {
+  acoes_carga: string[];
+  itens_separados: string[];
+  itens_status: string[];
+  provas: string[];
+  destinos_entrada: string[];
+  entrada_sem_destino: boolean;
+}
+
 export interface AuditoriaCarregada {
+  /** Janela mais antiga (ordem ASC) devolvida pela função SQL. */
   eventos: unknown[];
+  /** Janela mais recente (ordem DESC); usada quando a rota pede `ordem=desc`. */
+  eventos_fim?: unknown[];
   total: number;
   primeiro_em: string | null;
+  /** Existência dos fatos auditados em TODO o conjunto (independe da janela). */
+  presencas?: Partial<PresencasAuditoria>;
 }
 
 export interface EntradaMontarTimeline {
@@ -279,6 +293,75 @@ function eventosDeEventLog(
     }));
 }
 
+function listaDeStrings(valor: unknown): string[] | null {
+  if (!Array.isArray(valor)) return null;
+  return valor.filter((v): v is string => typeof v === "string");
+}
+
+function derivarPresencas(cargaId: string, eventos: EventoTimeline[]): PresencasAuditoria {
+  const acoes = new Set<string>();
+  const separados = new Set<string>();
+  const status = new Set<string>();
+  const provas = new Set<string>();
+  const destinos = new Set<string>();
+  let entradaSemDestino = false;
+  for (const e of eventos) {
+    const daCarga =
+      (e.resource.tipo === "shipments" && e.resource.id === cargaId) ||
+      e.detalhes.shipment_id === cargaId;
+    if (daCarga) acoes.add(e.tipo);
+    if (e.tipo === "shipment_order.separado" && e.resource.tipo === "shipment_orders" && e.resource.id) {
+      separados.add(e.resource.id);
+    }
+    if (e.tipo === "shipment_order.status" && e.resource.tipo === "shipment_orders" && e.resource.id) {
+      status.add(e.resource.id);
+    }
+    if (e.tipo === "shipment.proof_uploaded" && e.resource.tipo === "shipment_proofs" && e.resource.id) {
+      provas.add(e.resource.id);
+    }
+    if (e.tipo === "shipment.rota.entrada_confirmada") {
+      if (typeof e.detalhes.destination_id === "string") destinos.add(e.detalhes.destination_id);
+      else entradaSemDestino = true;
+    }
+  }
+  return {
+    acoes_carga: [...acoes],
+    itens_separados: [...separados],
+    itens_status: [...status],
+    provas: [...provas],
+    destinos_entrada: [...destinos],
+    entrada_sem_destino: entradaSemDestino,
+  };
+}
+
+/**
+ * Presenças para o dedupe estado × auditoria. Quando a função SQL manda o
+ * resumo `presencas` (calculado sobre TODOS os eventos da carga), ele vence a
+ * derivação das janelas; os testes puros podem omitir e derivar dos eventos.
+ */
+function presencasDaAuditoria(
+  auditoria: AuditoriaCarregada | null,
+  cargaId: string,
+): PresencasAuditoria {
+  const todasAsJanelas = [...(auditoria?.eventos ?? []), ...(auditoria?.eventos_fim ?? [])]
+    .map(normalizarEventoAuditoria)
+    .filter((e): e is EventoTimeline => e !== null);
+  const derivadas = derivarPresencas(cargaId, todasAsJanelas);
+  const p = auditoria?.presencas;
+  if (!p) return derivadas;
+  return {
+    acoes_carga: listaDeStrings(p.acoes_carga) ?? derivadas.acoes_carga,
+    itens_separados: listaDeStrings(p.itens_separados) ?? derivadas.itens_separados,
+    itens_status: listaDeStrings(p.itens_status) ?? derivadas.itens_status,
+    provas: listaDeStrings(p.provas) ?? derivadas.provas,
+    destinos_entrada: listaDeStrings(p.destinos_entrada) ?? derivadas.destinos_entrada,
+    entrada_sem_destino:
+      typeof p.entrada_sem_destino === "boolean"
+        ? p.entrada_sem_destino
+        : derivadas.entrada_sem_destino,
+  };
+}
+
 function montarEventosDeEstado({
   carga,
   itens,
@@ -286,42 +369,17 @@ function montarEventosDeEstado({
   provas,
   fechamentos,
   avisos,
-  auditoria,
+  presencas,
 }: Pick<
   EntradaMontarTimeline,
-  "carga" | "itens" | "destinos" | "provas" | "fechamentos" | "avisos" | "auditoria"
->): EventoTimeline[] {
-  const eventosAudit = (auditoria?.eventos ?? [])
-    .map(normalizarEventoAuditoria)
-    .filter((e): e is EventoTimeline => e !== null);
-
-  const acoesDaCarga = new Set<string>();
-  for (const e of eventosAudit) {
-    const daCarga =
-      (e.resource.tipo === "shipments" && e.resource.id === carga.id) ||
-      e.detalhes.shipment_id === carga.id;
-    if (daCarga) acoesDaCarga.add(e.tipo);
-  }
-  const idsPorAcao = (tipo: string, resourceTipo: string): Set<string> =>
-    new Set(
-      eventosAudit
-        .filter((e) => e.tipo === tipo && e.resource.tipo === resourceTipo && e.resource.id)
-        .map((e) => e.resource.id as string),
-    );
-  const separadosAuditados = idsPorAcao("shipment_order.separado", "shipment_orders");
-  const statusAuditados = idsPorAcao("shipment_order.status", "shipment_orders");
-  const provasAuditadas = idsPorAcao("shipment.proof_uploaded", "shipment_proofs");
-
-  const destinosComEntradaAuditada = new Set<string>();
-  let entradaAuditadaSemDestino = false;
-  for (const e of eventosAudit) {
-    if (e.tipo !== "shipment.rota.entrada_confirmada") continue;
-    if (typeof e.detalhes.destination_id === "string") {
-      destinosComEntradaAuditada.add(e.detalhes.destination_id);
-    } else {
-      entradaAuditadaSemDestino = true;
-    }
-  }
+  "carga" | "itens" | "destinos" | "provas" | "fechamentos" | "avisos"
+> & { presencas: PresencasAuditoria }): EventoTimeline[] {
+  const acoesDaCarga = new Set(presencas.acoes_carga);
+  const separadosAuditados = new Set(presencas.itens_separados);
+  const statusAuditados = new Set(presencas.itens_status);
+  const provasAuditadas = new Set(presencas.provas);
+  const destinosComEntradaAuditada = new Set(presencas.destinos_entrada);
+  const entradaAuditadaSemDestino = presencas.entrada_sem_destino;
   const rotaConfirmadaAuditada =
     acoesDaCarga.has("shipment.rota.confirmada") || acoesDaCarga.has("shipment.rota.confirmar");
 
@@ -484,14 +542,27 @@ export function montarTimelineDaCarga(entrada: EntradaMontarTimeline): Resultado
   const incluirEventLog = fontesAtivas.includes("event_log");
   const incluirEstado = fontesAtivas.includes("estado");
 
+  const presencas = presencasDaAuditoria(auditoria, carga.id);
+  const auditoriaDaDirecao =
+    ordem === "desc" && auditoria?.eventos_fim ? auditoria.eventos_fim : (auditoria?.eventos ?? []);
   const eventosAuditoria = incluirAuditoria
-    ? (auditoria?.eventos ?? [])
+    ? auditoriaDaDirecao
         .map(normalizarEventoAuditoria)
         .filter((e): e is EventoTimeline => e !== null)
     : [];
   const destinosDaCarga = new Set(entrada.destinos.map((d) => d.id));
   const eventosEventLog = incluirEventLog ? eventosDeEventLog(eventLog, destinosDaCarga) : [];
-  const eventosEstado = incluirEstado ? montarEventosDeEstado(entrada) : [];
+  const eventosEstado = incluirEstado
+    ? montarEventosDeEstado({
+        carga,
+        itens: entrada.itens,
+        destinos: entrada.destinos,
+        provas: entrada.provas,
+        fechamentos: entrada.fechamentos,
+        avisos: entrada.avisos,
+        presencas,
+      })
+    : [];
 
   const unicos = new Map<string, EventoTimeline>();
   for (const evento of [...eventosAuditoria, ...eventosEventLog, ...eventosEstado]) {
@@ -512,12 +583,13 @@ export function montarTimelineDaCarga(entrada: EntradaMontarTimeline): Resultado
   });
 
   const totalAuditoria = auditoria?.total ?? 0;
-  const auditTruncada = auditoria != null && totalAuditoria > auditoria.eventos.length;
+  const auditTruncada =
+    incluirAuditoria && auditoria != null && totalAuditoria > auditoriaDaDirecao.length;
   const cortou = ordenados.length > limite;
   const pagina = ordenados.slice(0, limite);
   const temMais = cortou || auditTruncada;
 
-  const emAuditoria = (auditoria?.eventos ?? [])
+  const emAuditoria = [...(auditoria?.eventos ?? []), ...(auditoria?.eventos_fim ?? [])]
     .map(normalizarEventoAuditoria)
     .filter((e): e is EventoTimeline => e !== null)
     .map((e) => e.em)

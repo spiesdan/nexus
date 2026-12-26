@@ -65,16 +65,29 @@ interface EventoAuditoriaResposta {
   detalhes: Record<string, unknown>;
 }
 
+interface PresencasResposta {
+  acoes_carga: string[];
+  itens_separados: string[];
+  itens_status: string[];
+  provas: string[];
+  destinos_entrada: string[];
+  entrada_sem_destino: boolean;
+}
+
 function json(resposta: string): {
   eventos: EventoAuditoriaResposta[];
+  eventos_fim?: EventoAuditoriaResposta[];
   total: number;
   primeiro_em: string | null;
+  presencas?: PresencasResposta;
 } {
   expect(resposta).not.toBe("NULL");
   return JSON.parse(resposta) as {
     eventos: EventoAuditoriaResposta[];
+    eventos_fim?: EventoAuditoriaResposta[];
     total: number;
     primeiro_em: string | null;
+    presencas?: PresencasResposta;
   };
 }
 
@@ -249,7 +262,9 @@ describe("0396 — p_limite clampado 1..200 no SQL", () => {
     sql(`
       insert into public.api_audit_log
         (organization_id, actor_user_id, action, resource_type, resource_id, metadata, created_at)
-      select '${ORG_A}', '${USER_VIEWER_A}', 'shipment.updated', 'shipments', '${SHIP_LIMITE}',
+      select '${ORG_A}', '${USER_VIEWER_A}',
+             case when g = 1 then 'shipment.created' else 'shipment.updated' end,
+             'shipments', '${SHIP_LIMITE}',
              jsonb_build_object('numero', g), timestamp '2026-12-25T12:00:00Z' + (g || ' seconds')::interval
         from generate_series(1, 250) g;
     `);
@@ -270,6 +285,16 @@ describe("0396 — p_limite clampado 1..200 no SQL", () => {
 
     // O primeiro_em é o menor created_at real, mesmo com o corte no limite.
     expect(padrao.primeiro_em).toBe("2026-12-25T12:00:01+00:00");
+    // A janela `eventos` é a dos mais antigos (ASC): inclui o shipment.created
+    // (g=1) mesmo com 250 eventos; a janela `eventos_fim` traz os mais recentes.
+    expect(padrao.eventos[0]?.tipo).toBe("shipment.created");
+    expect(padrao.eventos[0]?.em).toBe("2026-12-25T12:00:01+00:00");
+    expect(gigante.eventos_fim).toHaveLength(200);
+    expect(gigante.eventos_fim?.[0]?.em).toBe("2026-12-25T12:04:10+00:00");
+    // Presenças resumem TODO o conjunto (fora da janela também).
+    expect(padrao.presencas?.acoes_carga).toEqual(
+      expect.arrayContaining(["shipment.created", "shipment.updated"]),
+    );
   });
 });
 

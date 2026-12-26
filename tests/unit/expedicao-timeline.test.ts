@@ -442,4 +442,53 @@ describe("ordem, limite e corte explícito", () => {
     expect(r.meta.tem_mais).toBe(false);
     expect(r.cobertura.truncada).toBe(false);
   });
+
+  it("auditoria maior que o limite: asc pega o início real e estado usa presenças de todo o conjunto", () => {
+    const inicio = [
+      auditEvent({ id: "audit:1", em: "2026-12-25T10:00:01.000Z" }),
+      auditEvent({ id: "audit:2", em: "2026-12-25T10:00:02.000Z" }),
+    ];
+    const fim = [
+      auditEvent({ id: "audit:150", em: "2026-12-25T10:02:30.000Z" }),
+      auditEvent({ id: "audit:149", em: "2026-12-25T10:02:29.000Z" }),
+    ];
+    const aud = auditoria(inicio, {
+      eventos_fim: fim,
+      total: 150,
+      primeiro_em: "2026-12-25T10:00:01.000Z",
+      presencas: {
+        acoes_carga: ["shipment.created", "shipment.updated"],
+        itens_separados: [ITEM_ID],
+        itens_status: [],
+        provas: [],
+        destinos_entrada: [],
+        entrada_sem_destino: false,
+      },
+    });
+    const item: ItemTimeline = {
+      id: ITEM_ID,
+      order_id: PEDIDO_ID,
+      status: "na_carga",
+      separado_em: "2026-12-25T10:10:00.000Z",
+      separado_por: USER_FULL,
+      entregue_em: null,
+    };
+
+    const asc = montarTimelineDaCarga(
+      base({ auditoria: aud, itens: [item], limite: 2, ordem: "asc" }),
+    );
+    expect(asc.eventos.map((e) => e.id)).toEqual(["audit:1", "audit:2"]);
+    expect(asc.eventos[0]?.tipo).toBe("shipment.created");
+    expect(asc.eventos.some((e) => e.fonte === "estado")).toBe(false);
+    expect(asc.meta.tem_mais).toBe(true);
+    expect(asc.cobertura.truncada).toBe(true);
+    expect(asc.cobertura.primeiro_evento_em).toBe("2026-12-25T10:00:01.000Z");
+
+    const desc = montarTimelineDaCarga(
+      base({ auditoria: aud, itens: [item], limite: 2, ordem: "desc" }),
+    );
+    expect(desc.eventos.map((e) => e.id)).toEqual(["audit:150", "audit:149"]);
+    expect(desc.eventos.some((e) => e.fonte === "estado")).toBe(false);
+    expect(desc.meta.tem_mais).toBe(true);
+  });
 });

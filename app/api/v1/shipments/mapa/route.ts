@@ -3,7 +3,7 @@
  *
  * Rota ESTÁTICA ao lado de `[id]/route.ts`: o segmento `mapa` tem precedência
  * sobre o dinâmico `[id]` no App Router (o teste de precedência vive em
- * `tests/unit/expedicao-mapa-rota.test.ts`).
+ * `app/api/v1/shipments/mapa/route.test.ts`).
  *
  * Somente leitura, `viewer`+, RLS via `createClient()` + `organization_id`
  * explícito em toda tabela, nenhum service role, nenhuma migration (F1).

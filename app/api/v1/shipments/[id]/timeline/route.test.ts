@@ -380,6 +380,49 @@ describe("GET /api/v1/shipments/[id]/timeline — parâmetros, clamp e corte", (
     }
   });
 
+  it("destinos e event_log são consultados em lotes de até 100 itens", async () => {
+    const destinos = Array.from({ length: 150 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      entrada_confirmada_em: null,
+      entrada_confirmada_por: null,
+    }));
+    const itens = destinos.map((d, i) => ({
+      id: `11111111-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      order_id: "order-1",
+      status: "na_carga",
+      separado_em: null,
+      separado_por: null,
+      entregue_em: null,
+      entregue_lat: null,
+      entregue_lng: null,
+      motivo: null,
+      destination_id: d.id,
+    }));
+    const { cliente, chamadas } = fake({
+      porTabela: {
+        ...tabelasPadrao(),
+        shipment_orders: itens,
+        shipment_destinations: destinos,
+        event_log: [],
+      },
+    });
+    vi.mocked(createClient).mockResolvedValue(cliente as never);
+
+    const res = await chamar(CARGA);
+    expect(res.status).toBe(200);
+    const lotesDestinos = chamadas.filter(
+      (c) => c.tabela === "shipment_destinations" && c.metodo === "in",
+    );
+    const lotesEventLog = chamadas.filter(
+      (c) => c.tabela === "event_log" && c.metodo === "in",
+    );
+    expect(lotesDestinos).toHaveLength(2);
+    expect(lotesEventLog).toHaveLength(2);
+    for (const chamada of [...lotesDestinos, ...lotesEventLog]) {
+      expect((chamada.args[1] as string[]).length).toBeLessThanOrEqual(100);
+    }
+  });
+
   it("ordem desc, limite e fontes refletem no payload, no meta e no corte", async () => {
     const { cliente } = fake({ porTabela: tabelasPadrao() });
     vi.mocked(createClient).mockResolvedValue(cliente as never);
