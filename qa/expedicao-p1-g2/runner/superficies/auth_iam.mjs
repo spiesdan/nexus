@@ -178,6 +178,10 @@ export const spec = {
     },
     "ADV-AUTH-13": NAO("depende:sso_chaves_e_gerador_jwt"),
     "ADV-AUTH-14": NAO("depende:credenciais_viewer_agent_e_matriz_papeis"),
+    "ADV-AUTH-15": NAO("depende:sso_service_secret_e_config_fail_closed"),
+    "ADV-AUTH-16": NAO("depende:sso_service_secret_e_exchange_http"),
+    "ADV-AUTH-17": NAO("depende:sso_gerador_jwt_e_exchange_banco"),
+    "ADV-AUTH-18": NAO("depende:sso_gerador_jwt_exchange_e_concorrencia_jti"),
     "ADV-AUTH-P01": {
       executar: async (ctx) => {
         await ctx.probe({

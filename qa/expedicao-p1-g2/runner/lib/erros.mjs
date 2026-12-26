@@ -1,4 +1,4 @@
-// Erros do runner G2 (v1.2). Sem dependências externas.
+// Erros do runner G2 (v1.3). Sem dependências externas.
 export class ErroUso extends Error {
   constructor(mensagem) {
     super(mensagem);

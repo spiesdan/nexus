@@ -605,10 +605,10 @@
     "superficie": "auth_iam",
     "tipo": "positivo",
     "verbo": "POST/GET",
-    "alvo": "asserção SSO válida + BFF próprio",
+    "alvo": "asserção SSO válida + troca interna + BFF próprio",
     "ator": "staff A com asserção válida Nexus",
-    "acao": "trocar asserção por token curto (só no servidor) e ler recurso próprio",
-    "esperado": "200; token nunca chega ao browser; auditoria com ator/org/request id",
+    "acao": "trocar asserção válida no endpoint interno (só chamador de serviço) e ler recurso próprio via BFF; conferir sessão gravada só como SHA-256 e token exs_ só no servidor",
+    "esperado": "200 com token exs_ só no chamador de serviço e Cache-Control: no-store; token nunca chega ao browser/log; auditoria com ator/org/request id",
     "efeito": "controle_positivo",
     "parecer": [
       "C-07",
@@ -616,7 +616,9 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
   },
   {
     "id": "ADV-DRV-01",
@@ -2426,6 +2428,92 @@
     "evidencia": null,
     "rotas": [
       "PATCH /api/v1/expedicao/members/:id"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-15",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (auth de serviço x-internal-secret)",
+    "ator": "atacante sem segredo de serviço ou com segredo de outra instância/legado; operador com EXPEDICAO_SSO_SERVICE_SECRET não configurado ou curto",
+    "acao": "chamar o exchange sem x-internal-secret, com valor vazio/errado e com INTERNAL_SECRET no lugar do segredo dedicado; repetir com EXPEDICAO_SSO_SERVICE_SECRET ausente/<32 chars no ambiente de staging; enviar body inválido com segredo errado",
+    "esperado": "401 uniforme auditado (sem token/sessão/assertion no log) para header ausente/errado e para INTERNAL_SECRET; 503 fail-closed quando o segredo dedicado falta ou tem <32 chars, sem cair para INTERNAL_SECRET; auth antes do body (body inválido + segredo errado = 401); zero sessão/replay",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-16",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (body estrito e limites)",
+    "ator": "atacante com segredo de serviço válido tentando ampliar tenant/papel ou forjar campos no body",
+    "acao": "enviar {assertion} com campos extras organization_id/company_uuid/role/scope (um por vez e combinados); Content-Type text/plain ou form; JSON inválido; corpo >16 KiB; assertion vazia/curta/longa/não-string",
+    "esperado": "422 para campo extra/assertion inválida (body .strict()), 415 para Content-Type != application/json, 400 para JSON inválido, 413 para corpo >16 KiB; Cache-Control: no-store; nenhum campo do body é usado como tenant/papel; zero sessão/replay/efeito",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "C-11",
+      "S-05",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-17",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (claim/tenant/papel conferidos no banco)",
+    "ator": "portador de asserção válida de A com claim divergente; membro A revogado/não aceito/rebaixado",
+    "acao": "trocar company_uuid/org_id/papel/scope na asserção; usar company divergente de expedicao_conexoes, conexão ausente/inativa, membership ausente/não aceita/revogada, papel atual diferente do claim ou escopo trocado; tentar emitir sessão para B com claim/empresa de A",
+    "esperado": "401 uniforme auditado em toda divergência (claim/tenant/papel nunca vêm do body); zero sessão emitida; vínculo da sessão preso a org+company+user+papel+scope do banco; nenhum cross-tenant",
+    "efeito": "zero_cross",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "S-05",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-18",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (anti-replay concorrente do jti)",
+    "ator": "atacante/mesmo cliente legítimo enviando N requisições simultâneas com a mesma asserção válida/jti",
+    "acao": "disparar N (>=2, ex.: 8) trocas concorrentes da mesma asserção/jti válida e conferir expedicao_sso_replay/expedicao_sso_sessoes; repetir sequencialmente depois",
+    "esperado": "exatamente 1 troca 200 com 1 token/sessão; N-1 respostas 401 uniformes auditadas como replay; no máximo 1 linha por jti em expedicao_sso_replay e 1 sessão emitida; jti global one-time; zero token no log",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-04",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
     ]
   },
   {

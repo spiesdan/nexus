@@ -1,5 +1,5 @@
 {
-  "versao": "1.1",
+  "versao": "1.2",
   "data_utc": "2026-12-26T21:00:00Z",
   "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
   "regras": [
@@ -290,6 +290,13 @@
       "tipo": "pin_bruteforce_ref",
       "token_ref": "G2_PUBLIC_PIN_BRUTEFORCE",
       "observacao": "material de N tentativas de PIN público; bloqueio/429 após limite (ADV-PUB-08)"
+    },
+    {
+      "ref": "service_secret_sso_exchange",
+      "company": "A",
+      "tipo": "service_secret_ref",
+      "token_ref": "G2_EXPEDICAO_SSO_SERVICE_SECRET",
+      "observacao": "segredo de servico dedicado do endpoint interno de troca SSO (>=32 chars no staging sintetico); resolver so no ambiente/cofre; nunca cai para INTERNAL_SECRET (ADV-AUTH-15)"
     }
   ],
   "fixtures_dominio": {

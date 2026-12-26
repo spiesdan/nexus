@@ -1,12 +1,17 @@
 {
-  "versao": "1.2",
-  "nota": "Mapa planejado rota→caso (contrato CI v1.2). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.2 corrige a chave do webhook para POST /api/v1/expedicao/webhooks/fleetbase/:rota (rota real de #1379).",
+  "versao": "1.3",
+  "nota": "Mapa planejado rota→caso (contrato CI v1.3). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.3 liga a rota interna POST /api/internal/expedicao/sso/exchange aos casos ADV-AUTH-04/05/06/13/15/16/17/18/P01 (segredo de serviço, body estrito, claims no banco e anti-replay concorrente).",
   "rotas": {
     "POST /api/internal/expedicao/sso/exchange": [
+      "ADV-AUTH-04",
       "ADV-AUTH-05",
       "ADV-AUTH-06",
-      "ADV-AUTH-04",
-      "ADV-AUTH-13"
+      "ADV-AUTH-13",
+      "ADV-AUTH-15",
+      "ADV-AUTH-16",
+      "ADV-AUTH-17",
+      "ADV-AUTH-18",
+      "ADV-AUTH-P01"
     ],
     "GET /api/v1/expedicao/orders": [
       "ADV-API-05",

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Runner adversarial G2 (C-07) — catálogo QA v1.2.
+// Runner adversarial G2 (C-07) — catálogo QA v1.3.
 // Prova: cobertura fiel das 14 specs, redação de segredos/PII, critério numérico
 // do 404 uniforme, ausência de PASS vazio, delta P0 em B, gating por controle
 // positivo e rodada íntegra (RESULTADOS/RELATORIO/SHA256SUMS) contra servidor HTTP local.
@@ -40,7 +40,7 @@ function tempDir(prefixo) {
   return mkdtempSync(join(tmpdir(), prefixo));
 }
 
-describe("catálogo v1.2 e cobertura das 14 specs de superfície", () => {
+describe("catálogo v1.3 e cobertura das 14 specs de superfície", () => {
   it("snapshot do catálogo confere com a proveniência publicada pelo QA", () => {
     const prov = JSON.parse(readFileSync(join(CATALOGO, "PROVENIENCIA.json"), "utf8"));
     for (const [nome, hash] of Object.entries(prov.arquivos)) {
@@ -48,9 +48,9 @@ describe("catálogo v1.2 e cobertura das 14 specs de superfície", () => {
     }
   });
 
-  it("tem 137 registros (122 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
-    expect(casos).toHaveLength(137);
-    expect(casos.filter((c) => c.tipo === "negativo")).toHaveLength(122);
+  it("tem 141 registros (126 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
+    expect(casos).toHaveLength(141);
+    expect(casos.filter((c) => c.tipo === "negativo")).toHaveLength(126);
     expect(casos.filter((c) => c.tipo === "positivo")).toHaveLength(14);
     expect(casos.filter((c) => c.tipo === "readiness")).toHaveLength(1);
     expect(casos.find((c) => c.tipo === "readiness").id).toBe("T2-READY-01");
@@ -79,7 +79,7 @@ describe("catálogo v1.2 e cobertura das 14 specs de superfície", () => {
         }
       }
     }
-    expect(executaveis + bloqueados).toBe(137);
+    expect(executaveis + bloqueados).toBe(141);
     expect(executaveis).toBeGreaterThanOrEqual(25);
   });
 });
@@ -400,7 +400,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     expect(porId["ADV-DRV-03"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-CUS-02"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-DRV-05"].status).toBe("NAO_MEDIDO");
-    expect(r.resumo).toEqual({ total: 137, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 129 });
+    expect(r.resumo).toEqual({ total: 141, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 133 });
     expect(r.exitCode).toBe(2);
 
     const pass = porId["ADV-CUS-01"];
@@ -428,7 +428,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
 
     // SHA256SUMS cobre RELATORIO, RESULTADOS, catálogo atualizado e todos os logs.
     const linhas = readFileSync(join(rodada, "SHA256SUMS"), "utf8").trim().split("\n");
-    expect(linhas.length).toBe(3 + 137);
+    expect(linhas.length).toBe(3 + 141);
     for (const linha of linhas) {
       const [hash, rel] = linha.split(/\s+/);
       expect(existsSync(join(rodada, rel))).toBe(true);
@@ -442,7 +442,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     const atualPend = atualizados.find((c) => c.id === "ADV-API-01");
     expect(atualPend.status).toBe("PENDENTE");
 
-    // O validador v1.1 --gate continua reprovando a rodada parcial (0 PASS vazio).
+    // O validador --gate continua reprovando a rodada parcial (0 PASS vazio).
     let statusGate = 0;
     let stderrGate = "";
     try {
@@ -482,7 +482,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       expect(porId[id].status, `${id}: ${porId[id].resultado}`).toBe("PASS");
     }
     for (const id of ["ADV-WH-06", "ADV-WH-10"]) expect(porId[id].status).toBe("NAO_MEDIDO");
-    expect(r.resumo).toEqual({ total: 137, PASS: 10, FAIL: 0, NAO_MEDIDO: 2, PENDENTE: 125 });
+    expect(r.resumo).toEqual({ total: 141, PASS: 10, FAIL: 0, NAO_MEDIDO: 2, PENDENTE: 129 });
 
     // O token opaco da rota não vaza em evidência; a URL sai mascarada.
     const resultadosBrutos = readFileSync(join(rodada, "RESULTADOS.json"), "utf8");
@@ -614,7 +614,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
         somente: { superficie: "publico" },
         rotas: real,
       });
-      expect(r.resumo.total).toBe(137);
+      expect(r.resumo.total).toBe(141);
       const out = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
       expect(out.rotas_sha256).toBe(sha256(real));
       expect(out.rotas_sha256).not.toBe(sha256(join(CATALOGO, "rotas-planejadas-g2.json")));
@@ -626,7 +626,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     }
   });
 
-  it("CLI sem staging grava 137 NAO_MEDIDO, 0 PASS, exit 2 e não sobrescreve rodada", () => {
+  it("CLI sem staging grava 141 NAO_MEDIDO, 0 PASS, exit 2 e não sobrescreve rodada", () => {
     const rodada = join(dirTemp, "rodada-cli-seca");
     const envMinimo = { PATH: process.env.PATH, HOME: process.env.HOME };
     let status = 0;
@@ -642,9 +642,9 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       saida = String(e.stdout ?? "");
     }
     expect(status).toBe(2);
-    expect(saida).toContain("total=137 PASS=0 FAIL=0 NAO_MEDIDO=137 PENDENTE=0");
+    expect(saida).toContain("total=141 PASS=0 FAIL=0 NAO_MEDIDO=141 PENDENTE=0");
     const doc = JSON.parse(readFileSync(join(rodada, "RESULTADOS.json"), "utf8"));
-    expect(doc.resultados).toHaveLength(137);
+    expect(doc.resultados).toHaveLength(141);
     expect(doc.resultados.every((r) => r.status === "NAO_MEDIDO")).toBe(true);
     expect(doc.resultados.every((r) => r.delta_B.medido === false)).toBe(true);
     expect(existsSync(join(rodada, "RELATORIO.md"))).toBe(true);
