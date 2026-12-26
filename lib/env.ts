@@ -359,6 +359,10 @@ const schema = z.object({
   // Prévia F1 Live Ops (/app/expedicao/preview): 1 liga, 0/ausente = 404
   // (fail-closed). Validada no schema (DoD 9) e lida só no servidor.
   EXPEDICAO_F1_PREVIEW: z.enum(["0", "1"]).optional().default("0").catch("0"),
+  // Fonte de leitura da prévia F1: "api" (padrão — endpoints reais do #1371,
+  // somente GET/RLS por sessão) ou "fixtures" (dados sintéticos para medição
+  // visual/estados; o E2E usa fixtures por padrão e ?fonte=api exercita a API).
+  EXPEDICAO_F1_FONTE: z.enum(["api", "fixtures"]).optional().default("api"),
   // URL de tiles/fallback declarada para o mapa do app motorista (opcional).
   MOTORISTA_APP_TILES_URL: z.string().optional().default(""),
   // Identidade de fonte/versão do app AGPL exposta em config (link nunca vazio).

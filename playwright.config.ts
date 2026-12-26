@@ -43,6 +43,9 @@ function envDoE2E(): Record<string, string> {
   // servidor de E2E ela é habilitada por padrão para as specs da prévia; em
   // produção o valor ausente/0 mantém a rota em 404.
   if (env.EXPEDICAO_F1_PREVIEW === undefined) env.EXPEDICAO_F1_PREVIEW = "1";
+  // A suíte visual/estados usa fixtures sintéticas determinísticas; a spec de
+  // API real (#1375) abre ?fonte=api explicitamente contra o Supabase local.
+  if (env.EXPEDICAO_F1_FONTE === undefined) env.EXPEDICAO_F1_FONTE = "fixtures";
   return env;
 }
 

@@ -9,7 +9,8 @@
  *
  * Evidências em `.superpowers/evidence/expedicao-live-ops/`.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -947,6 +948,94 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   await expect(page.locator("main")).toBeVisible();
 
   writeFileSync(path.join(EVIDENCE, "medicoes-interacoes.json"), JSON.stringify(out, null, 2));
+});
+
+
+test("API real (#1371): prévia lê /api/v1/shipments/mapa e /timeline somente com GET, sem escrita", async ({
+  page,
+  context,
+}) => {
+  const { out, capture, axe } = criarColetor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAdmin(page, context);
+
+  const idsPath = path.join(process.cwd(), "docs", "auditoria", "capturas", "ids-cargas.json");
+  const idsOriginal = existsSync(idsPath) ? readFileSync(idsPath, "utf8") : null;
+  execFileSync("pnpm", ["exec", "tsx", "scripts/seed-e2e-expedicao.ts"], {
+    env: process.env,
+    stdio: "pipe",
+  });
+
+  const rede: Array<{ method: string; path: string; status?: number }> = [];
+  page.on("request", (req) => {
+    const u = new URL(req.url());
+    if (u.pathname.startsWith("/api/v1/shipments/")) {
+      rede.push({ method: req.method(), path: `${u.pathname}${u.search}` });
+    }
+  });
+  const respostasApi: Array<{ url: string; status: number }> = [];
+  page.on("response", (res) => {
+    const u = new URL(res.url());
+    if (u.pathname.startsWith("/api/v1/shipments/")) {
+      respostasApi.push({ url: `${u.pathname}${u.search}`, status: res.status() });
+      const alvo = [...rede].reverse().find((r) => r.path === `${u.pathname}${u.search}`);
+      if (alvo) alvo.status = res.status();
+    }
+  });
+
+  try {
+    await page.goto(`${PREVIEW}?fonte=api&mapa=osm`);
+    await expect(preview(page)).toHaveAttribute("data-fonte", "api");
+    await expect(page.locator('[data-f1-estado="carregando"]')).toHaveCount(0, { timeout: 20_000 });
+    await expect
+      .poll(async () => Number(await preview(page).getAttribute("data-f1-total")), { timeout: 20_000 })
+      .toBeGreaterThanOrEqual(3);
+    await esperarMapa(page);
+    await setTheme(page, "light");
+    await expect(card(page, 9002)).toBeVisible({ timeout: 10_000 });
+    await capture(page, "f1-1440-api-real-lista");
+
+    const mapaResp = await page.request.get("/api/v1/shipments/mapa?limite=200");
+    expect(mapaResp.status()).toBe(200);
+    const mapaBody = (await mapaResp.json()) as {
+      data: { cargas: Array<{ id: string; numero: number }> };
+      meta: { total: number };
+    };
+    expect(Array.isArray(mapaBody.data.cargas)).toBe(true);
+    expect(mapaBody.meta.total).toBeGreaterThanOrEqual(3);
+
+    await card(page, 9002).click();
+    const drawer = page.locator('[data-f1-detalhe-desktop="true"]');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
+    await expect
+      .poll(() => rede.some((r) => r.path.includes("/timeline")), { timeout: 10_000 })
+      .toBe(true);
+    await expect(drawer.getByText(/Linha do tempo/i).first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await capture(page, "f1-1440-api-real-drawer");
+    await axe(page, "1440-api-real-drawer");
+
+    const mapaReq = rede.filter((r) => r.path.startsWith("/api/v1/shipments/mapa"));
+    const timelineReq = rede.filter((r) => r.path.includes("/timeline"));
+    const mutantes = rede.filter((r) => ["POST", "PATCH", "PUT", "DELETE"].includes(r.method));
+    expect(mapaReq.length).toBeGreaterThan(0);
+    expect(mapaReq.every((r) => r.method === "GET")).toBe(true);
+    expect(timelineReq.length).toBeGreaterThan(0);
+    expect(timelineReq.every((r) => r.method === "GET")).toBe(true);
+    expect(mutantes, `métodos mutantes: ${JSON.stringify(mutantes)}`).toEqual([]);
+
+    out.estados["api-real"] = {
+      total: mapaBody.meta.total,
+      mapaReq,
+      timelineReq,
+      mutantes,
+    };
+    expect(mapaReq.every((r) => (r.status ?? 200) < 500)).toBe(true);
+    writeFileSync(path.join(EVIDENCE, "medicoes-api-real.json"), JSON.stringify(out, null, 2));
+  } finally {
+    if (idsOriginal !== null) writeFileSync(idsPath, idsOriginal);
+  }
 });
 
 test("viewer: sem nenhuma ação de escrita nem requisição mutante na prévia", async ({

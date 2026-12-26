@@ -212,6 +212,10 @@ describe("fonte de prévia — hooks de avaliação (QA F1.QA6/QA7/QA10)", () =>
     expect(lerOpcoesDaPrevia({ f1: "carregando" }).atrasoMs).toBe(1800);
     expect(lerOpcoesDaPrevia({ f1: "filtro-vazio" }).filtroVazio).toBe(true);
     expect(lerOpcoesDaPrevia({ f1: "vazio" }).cenario).toBe("vazio");
+    expect(lerOpcoesDaPrevia({}).fonte).toBe("fixtures");
+    expect(lerOpcoesDaPrevia({}, "api").fonte).toBe("api");
+    expect(lerOpcoesDaPrevia({ fonte: "api" }, "fixtures").fonte).toBe("api");
+    expect(lerOpcoesDaPrevia({ fonte: "fixtures" }, "api").fonte).toBe("fixtures");
   });
 
   it("falha simulada de leitura acontece uma vez e Tentar novamente recupera", async () => {

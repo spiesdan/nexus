@@ -33,7 +33,7 @@ export default async function ExpedicaoPreviewPage({
   if (!activeOrg) redirect("/app");
   if (activeOrg.motorista === true) redirect("/app/expedicao");
 
-  const opcoes = lerOpcoesDaPrevia(await searchParams);
+  const opcoes = lerOpcoesDaPrevia(await searchParams, env.EXPEDICAO_F1_FONTE);
   return (
     <LiveOpsPreview
       opcoes={opcoes}

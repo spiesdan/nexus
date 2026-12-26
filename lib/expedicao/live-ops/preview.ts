@@ -13,6 +13,7 @@ export function previewF1Habilitada(valor: string | undefined): boolean {
 export type CenarioDaPrevia = "normal" | "erro" | "carregando" | "vazio";
 export type ConjuntoDaPrevia = "padrao" | "massa";
 export type MapaForcadoDaPrevia = "osm" | null;
+export type FonteDaPrevia = "api" | "fixtures";
 
 export interface OpcoesDaPrevia {
   cenario: CenarioDaPrevia;
@@ -20,6 +21,7 @@ export interface OpcoesDaPrevia {
   atrasoMs: number;
   mapaForcado: MapaForcadoDaPrevia;
   filtroVazio: boolean;
+  fonte: FonteDaPrevia;
 }
 
 /**
@@ -30,7 +32,10 @@ export interface OpcoesDaPrevia {
  * `?conjunto=250` usa a massa de 250 cargas; `?f1=filtro-vazio` já abre com
  * uma busca sem resultado; `?f1=vazio` devolve o acervo vazio legítimo.
  */
-export function lerOpcoesDaPrevia(parametros: Record<string, string | string[] | undefined>): OpcoesDaPrevia {
+export function lerOpcoesDaPrevia(
+  parametros: Record<string, string | string[] | undefined>,
+  fontePadrao: FonteDaPrevia = "fixtures",
+): OpcoesDaPrevia {
   const pegar = (nome: string): string | undefined => {
     const v = parametros[nome];
     return Array.isArray(v) ? v[0] : v;
@@ -44,11 +49,15 @@ export function lerOpcoesDaPrevia(parametros: Record<string, string | string[] |
   const atrasoBruto = atrasoTexto === undefined || atrasoTexto === "" ? Number.NaN : Number(atrasoTexto);
   const atrasoPadrao = cenario === "carregando" ? 1800 : 0;
   const atrasoMs = Number.isFinite(atrasoBruto) && atrasoBruto >= 0 ? Math.min(atrasoBruto, 10_000) : atrasoPadrao;
+  const fonteBruta = pegar("fonte");
+  const fonte: FonteDaPrevia =
+    fonteBruta === "api" || fonteBruta === "fixtures" ? fonteBruta : fontePadrao;
   return {
     cenario,
     conjunto,
     atrasoMs,
     mapaForcado,
     filtroVazio: f1 === "filtro-vazio",
+    fonte,
   };
 }
