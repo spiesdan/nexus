@@ -20,7 +20,8 @@ import {
   type RespostaDoMapa,
 } from "@/lib/expedicao/live-ops/contrato";
 import { IDS_NUCLEARES } from "@/lib/expedicao/live-ops/fixtures";
-import { criarFonteFixtures } from "@/lib/expedicao/live-ops/fonte";
+import { criarFonteFixtures, type FonteLiveOps } from "@/lib/expedicao/live-ops/fonte";
+import { criarFonteApi } from "@/lib/expedicao/live-ops/fonte-api";
 import { formatarHora, formatarMoeda } from "@/lib/expedicao/live-ops/formato";
 import type { OpcoesDaPrevia } from "@/lib/expedicao/live-ops/preview";
 import type {
@@ -36,6 +37,7 @@ import {
   CaretRight,
   CircleNotch,
   Funnel,
+  Info,
   List,
   MagnifyingGlass,
   MapPin,
@@ -142,7 +144,10 @@ export function LiveOpsPreview({
   papel: string;
   chaveGoogleMapa?: string;
 }) {
-  const fonte = React.useMemo(() => criarFonteFixtures(opcoes), [opcoes]);
+  const fonte = React.useMemo<FonteLiveOps>(
+    () => (opcoes.fonte === "api" ? criarFonteApi() : criarFonteFixtures(opcoes)),
+    [opcoes],
+  );
   const tagIdioma = useTagDeIdioma();
   const filtrosIniciais = React.useMemo<FiltrosAplicados>(
     () => ({
@@ -582,6 +587,7 @@ export function LiveOpsPreview({
       aria-label="Expedição Live Ops"
       data-f1-preview="true"
       data-cenario={opcoes.cenario}
+      data-fonte={opcoes.fonte}
       data-papel={papel}
       data-f1-total={respostaMapa ? totalMapa : undefined}
       className="f1-preview-shell flex min-h-0 flex-col overflow-hidden bg-background"
@@ -639,6 +645,17 @@ export function LiveOpsPreview({
           )}
         </div>
       </header>
+
+      {opcoes.fonte === "fixtures" ? (
+        <div
+          data-testid="f1-banner-fixtures"
+          data-fonte-efetiva="fixtures"
+          className="flex shrink-0 items-center gap-2 border-b border-warning-fg bg-warning-bg px-3 py-1 text-[12px] leading-4 font-medium text-text lg:px-4"
+        >
+          <Info size={15} weight="fill" aria-hidden className="shrink-0 text-warning-fg" />
+          <span className="min-w-0">Dados de exemplo: esta tela não mostra cargas reais.</span>
+        </div>
+      ) : null}
 
       {estadoTela === "carregando" ? (
         <div

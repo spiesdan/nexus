@@ -43,6 +43,10 @@ function envDoE2E(): Record<string, string> {
   // servidor de E2E ela é habilitada por padrão para as specs da prévia; em
   // produção o valor ausente/0 mantém a rota em 404.
   if (env.EXPEDICAO_F1_PREVIEW === undefined) env.EXPEDICAO_F1_PREVIEW = "1";
+  // Sem parâmetro a prévia lê a API real (default "api" no schema). A suíte
+  // visual/estados opta por fixtures sintéticas explicitamente em
+  // `?fonte=fixtures`; aqui nunca se troca o padrão do servidor em silêncio.
+  if (env.EXPEDICAO_F1_FONTE === undefined) env.EXPEDICAO_F1_FONTE = "api";
   return env;
 }
 

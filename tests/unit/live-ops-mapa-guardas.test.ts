@@ -94,6 +94,7 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     "lib/expedicao/live-ops/contrato.ts",
     "lib/expedicao/live-ops/fixtures.ts",
     "lib/expedicao/live-ops/fonte.ts",
+    "lib/expedicao/live-ops/fonte-api.ts",
     "lib/expedicao/live-ops/formato.ts",
     "lib/expedicao/live-ops/preview.ts",
     "lib/mapas/provedor.ts",
@@ -135,15 +136,50 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     const page = textos.get("app/app/expedicao/preview/page.tsx")!;
     expect(page).toContain("if (!previewF1Habilitada(env.EXPEDICAO_F1_PREVIEW)) notFound();");
     expect(page).toContain("chaveGoogleMapa={env.EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY.trim()}");
+    expect(page).toContain("lerOpcoesDaPrevia(await searchParams, env.EXPEDICAO_F1_FONTE)");
     expect(page).toContain('if (activeOrg.motorista === true) redirect("/app/expedicao");');
     expect(page).not.toContain("createAdminClient");
     const envTs = fs.readFileSync(path.join(RAIZ, "lib/env.ts"), "utf8");
     expect(envTs).toContain("EXPEDICAO_F1_PREVIEW: z.enum([\"0\", \"1\"]).optional().default(\"0\").catch(\"0\")");
     expect(envTs).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(\"\")");
+    expect(envTs).toContain('EXPEDICAO_F1_FONTE: z.enum(["api", "fixtures"]).optional().default("api").catch("api")');
     const exemplo = fs.readFileSync(path.join(RAIZ, ".env.example"), "utf8");
     expect(exemplo).toContain("EXPEDICAO_F1_PREVIEW=0");
     expect(exemplo).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY=");
+    expect(exemplo).toContain("EXPEDICAO_F1_FONTE=api");
     expect(exemplo).toContain("NUNCA use GOOGLE_MAPS_API_KEY");
+  });
+
+  it("condição (d): fixtures só no cliente da prévia; nenhum endpoint em app/api serve fixture", () => {
+    const listarTs = (dir: string): string[] => {
+      const saida: string[] = [];
+      for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+        const caminho = path.join(dir, entrada.name);
+        if (entrada.isDirectory()) saida.push(...listarTs(caminho));
+        else if (/\.(ts|tsx)$/.test(entrada.name)) saida.push(caminho);
+      }
+      return saida;
+    };
+    const api = listarTs(path.join(RAIZ, "app", "api"));
+    expect(api.length).toBeGreaterThan(100);
+    for (const arquivo of api) {
+      const texto = fs.readFileSync(arquivo, "utf8");
+      const rel = path.relative(RAIZ, arquivo);
+      expect(texto, rel).not.toContain("live-ops/fixtures");
+      expect(texto, rel).not.toContain("live-ops/fonte");
+      expect(texto, rel).not.toContain("criarFonteFixtures");
+    }
+    const consumidores = [
+      ...listarTs(path.join(RAIZ, "app")),
+      ...listarTs(path.join(RAIZ, "components")),
+    ]
+      .filter((arquivo) => {
+        const texto = fs.readFileSync(arquivo, "utf8");
+        return texto.includes("live-ops/fixtures") || texto.includes("criarFonteFixtures");
+      })
+      .map((arquivo) => path.relative(RAIZ, arquivo))
+      .sort();
+    expect(consumidores).toEqual(["app/app/expedicao/preview/_cliente.tsx"]);
   });
 
   it("O-1: chave de navegador chega por prop do servidor; nenhum NEXT_PUBLIC_ de Google Maps no cliente", () => {
@@ -167,6 +203,20 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     expect(marcadores).toContain("inteiroSeguroParaMarcador(dados.ordem)");
     expect(marcadores).not.toContain("${dados.ordem}");
     expect(marcadores).not.toContain("${quantidade}");
+  });
+
+  it("#1375: fonte real usa somente GET same-origin/no-store nos endpoints do #1371", () => {
+    const api = textos.get("lib/expedicao/live-ops/fonte-api.ts")!;
+    expect(api).toContain('const ENDPOINT_MAPA = "/api/v1/shipments/mapa";');
+    expect(api).toContain("/api/v1/shipments/${encodeURIComponent(cargaId)}/timeline");
+    expect(api).toContain('method: "GET"');
+    expect(api).toContain('credentials: "same-origin"');
+    expect(api).toContain('cache: "no-store"');
+    expect(api).not.toMatch(/method\s*:\s*["'](POST|PATCH|PUT|DELETE)["']/i);
+    expect(api).not.toContain("supabase");
+    expect(api).not.toContain("createAdminClient");
+    expect(api).not.toContain("service_role");
+    expect(textos.get("app/app/expedicao/preview/_cliente.tsx")!).toContain("opcoes.fonte === \"api\" ? criarFonteApi()");
   });
 
   it("pinos mantêm o anel do pino nos dois renderizadores", () => {

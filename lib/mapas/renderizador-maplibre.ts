@@ -56,6 +56,37 @@ function limitesDosPontos(pontos: { lat: number; lng: number }[]) {
   ] as [[number, number], [number, number]];
 }
 
+/**
+ * Paradas/clusters parcialmente cobertos por controles, legenda ou atribuição
+ * (todos interativos) não podem ficar atrás deles: além de não clicáveis,
+ * quebram o alvo de 24 px (axe target-size) e escondem o stop. A referência
+ * continua na fila lateral; aqui o marcador colidente é ocultado até que o
+ * mapa se mova e ele saia de baixo do overlay.
+ */
+function ocultarMarcadoresSobOverlays(container: HTMLElement) {
+  const area = container.closest<HTMLElement>('[data-f1-mapa-area="true"]');
+  if (!area) return;
+  const overlays = [
+    ...area.querySelectorAll<HTMLElement>(
+      '[role="group"][aria-label="Controles do mapa"], [data-f1-atribuicao="true"], #f1-legenda, button[aria-label="Camadas e legenda"]',
+    ),
+  ];
+  const rects = overlays
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+  for (const marcador of container.querySelectorAll<HTMLElement>(".maplibregl-marker")) {
+    const r = marcador.getBoundingClientRect();
+    const colide = rects.some(
+      (ov) => !(r.right <= ov.left || r.left >= ov.right || r.bottom <= ov.top || r.top >= ov.bottom),
+    );
+    if (colide) {
+      marcador.style.visibility = "hidden";
+      marcador.setAttribute("aria-hidden", "true");
+      marcador.tabIndex = -1;
+    }
+  }
+}
+
 export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado {
   instalarEstilosDosMarcadores();
   maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
@@ -217,17 +248,25 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
       el.setAttribute("data-sem-sinal", m.semSinal ? "true" : "false");
       marcadores.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([m.lng, m.lat]).addTo(map));
     }
+    ocultarMarcadoresSobOverlays(opcoes.container);
   }
 
   function enquadrarCargaInterno(cargaId: string, padding?: PaddingDoMapa) {
-    const rota = dados.rotas.find((r) => r.cargaId === cargaId);
-    const pontos: { lat: number; lng: number }[] = [];
-    if (rota) {
-      for (const [lng, lat] of rota.geometria) {
-        if (Number.isFinite(lng) && Number.isFinite(lat)) pontos.push({ lat: lat as number, lng: lng as number });
+    // Enquadra as PARADAS da carga (não a geometria inteira da rota, que
+    // pode ter dezenas de km): no zoom resultante cada pino da carga fica
+    // solto e fora do agrupamento. Sem paradas, cai para a rota.
+    const paradas = dados.paradas
+      .filter((x) => x.cargaId === cargaId)
+      .map((p) => ({ lat: p.lat, lng: p.lng }));
+    const pontos: { lat: number; lng: number }[] = paradas.length > 0 ? paradas : [];
+    if (pontos.length === 0) {
+      const rota = dados.rotas.find((r) => r.cargaId === cargaId);
+      if (rota) {
+        for (const [lng, lat] of rota.geometria) {
+          if (Number.isFinite(lng) && Number.isFinite(lat)) pontos.push({ lat: lat as number, lng: lng as number });
+        }
       }
     }
-    for (const p of dados.paradas.filter((x) => x.cargaId === cargaId)) pontos.push({ lat: p.lat, lng: p.lng });
     const bounds = limitesDosPontos(pontos);
     if (!bounds) return;
     map.fitBounds(bounds, {
@@ -276,6 +315,11 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
     renderizarMarcadores();
   });
 
+  map.on("moveend", () => {
+    if (!estiloCarregado || destruido) return;
+    renderizarMarcadores();
+  });
+
   map.on("dragstart", () => {
     opcoes.aoArrastarMapa?.();
   });
@@ -283,6 +327,7 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
   const observador = new ResizeObserver(() => {
     if (destruido) return;
     map.resize();
+    if (estiloCarregado) renderizarMarcadores();
   });
   observador.observe(opcoes.container);
 
@@ -294,13 +339,16 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
 
   return {
     provedorId: opcoes.provedor.id,
-    focarParada(id, padding) {
+    focarParada(id, _padding) {
       const p = dados.paradas.find((x) => x.id === id);
       if (!p) return;
+      // Sem `padding` no easeTo: no MapLibre 6 o padding persistente do
+      // easeTo desloca o alvo para a borda inferior (o pino chegava a sair do
+      // mapa). O alvo centralizado fica longe de atribuição/controles e do
+      // sheet; quem precisa enquadrar com margens usa fitBounds.
       map.easeTo({
         center: [p.lng, p.lat],
         zoom: Math.max(map.getZoom(), 14),
-        padding: padding ?? paddingPadrao(),
         duration: 350,
       });
     },
@@ -313,13 +361,12 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
     visaoGeral(padding) {
       enquadrarTudoInterno(padding, 9);
     },
-    seguirCarga(cargaId, padding) {
+    seguirCarga(cargaId, _padding) {
       const m = dados.motoristas.find((x) => x.cargaId === cargaId);
       if (!m) return;
       map.easeTo({
         center: [m.lng, m.lat],
         zoom: Math.max(map.getZoom(), 13),
-        padding: padding ?? paddingPadrao(),
         duration: 260,
       });
     },
