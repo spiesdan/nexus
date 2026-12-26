@@ -382,6 +382,12 @@ const RAZOES_DO_DELTA: ReadonlyArray<{ prefixo: string; area: string; razao: str
     razao: "Catálogo, identidade e pedidos do APK sem cookie de sessão.",
   },
   {
+    prefixo: "app/api/v1/expedicao/webhooks/fleetbase/",
+    area: "Expedição — ponte MIT (P1)",
+    razao:
+      "Ingress de webhook da zona AGPL (C-05): rota opaca por endpoint/org, HMAC X-Fleetbase-Signature sobre corpo bruto, janela de 300 s, inbox idempotente (org, event_id) e rejeição/auditoria de company_uuid divergente.",
+  },
+  {
     prefixo: "app/api/v1/motorista-app/",
     area: "App motorista — N1 (0397)",
     razao:

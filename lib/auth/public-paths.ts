@@ -14,6 +14,13 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/503$/,
   /^\/api\/v1\/health$/,
   /^\/api\/v1\/webhooks\//,
+  // PONTE MIT DA EXPEDIÇÃO (P1, C-05): ingress de webhook da zona AGPL. Sem
+  // cookie/sessão por definição (quem entrega é o servidor da zona); a auth é
+  // HMAC `X-Fleetbase-Signature` + segredo do endpoint/org conferidos DENTRO
+  // da rota, e a org vem do hash do token opaco da rota — nunca do payload.
+  // Ancorado em UM segmento (`[rota]`): um sub-path novo não nasce público de
+  // carona (F-4).
+  /^\/api\/v1\/expedicao\/webhooks\/fleetbase\/[^/]+$/,
   /^\/api\/v1\/cron\//,
   // Heartbeat do agente do host (bearer INTERNAL_SECRET/INTERNAL_CRON_SECRET,
   // checado dentro da própria rota) — sem cookie de sessão, igual /cron/.

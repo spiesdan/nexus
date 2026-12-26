@@ -39,6 +39,8 @@ export const ApiErrorCodes = {
 
   // 404
   not_found: "not_found",
+  /** 405 — método não permitido na rota (ex.: GET/DELETE no ingress de webhook). */
+  method_not_allowed: "method_not_allowed",
 
   // ⚠️ AGENDA — declarados AQUI, e não no `fail()`, porque `fail()` NÃO protege.
   //
