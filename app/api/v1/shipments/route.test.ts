@@ -209,30 +209,72 @@ describe("POST /api/v1/shipments", () => {
   });
 });
 
-describe("GET /api/v1/shipments — busca sem lista de ids na URL", () => {
-  it("o cliente entra por embed na FK e a URL não carrega id.in", async () => {
+describe("GET /api/v1/shipments — busca sem caminho pontilhado no or= (PostgREST 16)", () => {
+  it("busca separa cláusulas da carga × cliente com referencedTable e busca a página por id", async () => {
+    const chamadas: { tabela: string; metodo: string; args: unknown[] }[] = [];
     const selects: string[] = [];
-    const ors: string[] = [];
-    const ins: unknown[] = [];
+    const ors: { expr: string; opcoes?: unknown }[] = [];
+    const ins: [string, string[]][] = [];
 
     const cliente = {
       from: (tabela: string) => {
         const q: Record<string, unknown> = {};
+        let select = "";
+        let exprAtual = "";
+        let opcoesAtual: Record<string, unknown> | undefined;
+        const resultado = () => {
+          if (tabela !== "shipments") return { data: [], count: null, error: null };
+          if (select.startsWith("id, created_at")) {
+            const ehCliente = opcoesAtual?.referencedTable === "shipment_orders.commercial_orders";
+            return {
+              data: [
+                {
+                  id: ehCliente ? "s2" : "s1",
+                  created_at: ehCliente ? "2026-12-25T11:00:00Z" : "2026-12-25T10:00:00Z",
+                },
+              ],
+              count: null,
+              error: null,
+            };
+          }
+          const ids = ins.find(([campo]) => campo === "id")?.[1] ?? [];
+          return {
+            data: [...ids].sort().map((id) => ({ id, numero: id === "s1" ? 7 : 8 })),
+            count: null,
+            error: null,
+          };
+        };
         q.select = (s: string) => {
+          select = s;
           selects.push(s);
+          chamadas.push({ tabela, metodo: "select", args: [s] });
           return q;
         };
-        q.eq = () => q;
+        q.eq = (...args: unknown[]) => {
+          chamadas.push({ tabela, metodo: "eq", args });
+          return q;
+        };
         q.in = (...args: unknown[]) => {
-          ins.push([tabela, ...args]);
+          if (tabela === "shipments" && args[0] === "id") ins.push([String(args[0]), args[1] as string[]]);
+          chamadas.push({ tabela, metodo: "in", args });
           return q;
         };
-        q.or = (s: string) => {
-          ors.push(s);
+        q.or = (...args: unknown[]) => {
+          exprAtual = String(args[0]);
+          opcoesAtual =
+            args[1] && typeof args[1] === "object" ? (args[1] as Record<string, unknown>) : undefined;
+          ors.push({ expr: exprAtual, opcoes: opcoesAtual });
+          chamadas.push({ tabela, metodo: "or", args });
           return q;
         };
-        q.order = () => q;
-        q.range = () => Promise.resolve({ data: [{ id: "s1", numero: 7 }], error: null, count: 1 });
+        for (const metodo of ["order", "range", "gte", "lte"]) {
+          q[metodo] = (...args: unknown[]) => {
+            chamadas.push({ tabela, metodo, args });
+            return q;
+          };
+        }
+        q.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+          Promise.resolve(resultado()).then(resolve, reject);
         return q;
       },
     };
@@ -240,15 +282,49 @@ describe("GET /api/v1/shipments — busca sem lista de ids na URL", () => {
 
     const { GET } = await import("./route");
     const res = await GET(new NextRequest("http://localhost/api/v1/shipments?busca=ACME"));
-
     expect(res.status).toBe(200);
-    expect(selects[0]).toContain("shipment_orders!inner");
-    expect(selects[0]).toContain("commercial_orders!inner(cliente_nome)");
-    expect(ors.join(" ")).toContain("shipment_orders.commercial_orders.cliente_nome.ilike");
-    // O defeito de produção era `id=in.(~200 UUIDs)`. Aqui não existe `.in`.
-    expect(ins).toEqual([]);
-    // A resposta mantém o contrato de cargas, sem o embed de filtro.
-    const corpo = (await res.json()) as { data: unknown[] };
-    expect(corpo.data).toEqual([{ id: "s1", numero: 7 }]);
+    const corpo = (await res.json()) as {
+      data: Array<{ id: string; numero: number }>;
+      meta: { total: number; pagina: number; limite: number };
+    };
+    expect(corpo.data).toEqual([
+      { id: "s2", numero: 8 },
+      { id: "s1", numero: 7 },
+    ]);
+    expect(corpo.meta).toEqual({ total: 2, pagina: 1, limite: 50 });
+
+    // Cláusula da carga (top-level) e do cliente (recurso embutido via
+    // referencedTable): nenhuma condição leva caminho pontilhado.
+    expect(ors.some((o) => o.expr.includes("placa.ilike.%ACME%"))).toBe(true);
+    expect(ors.some((o) => o.expr.includes("cliente_nome.ilike.%ACME%"))).toBe(true);
+    for (const o of ors) {
+      expect(o.expr).not.toContain("shipment_orders.");
+      expect(o.expr).not.toContain("commercial_orders.");
+    }
+    expect(
+      ors.some(
+        (o) =>
+          o.expr === "cliente_nome.ilike.%ACME%" &&
+          (o.opcoes as { referencedTable?: string } | undefined)?.referencedTable ===
+            "shipment_orders.commercial_orders",
+      ),
+    ).toBe(true);
+    expect(selects.some((s) => s.includes("shipment_orders!inner(commercial_orders!inner(cliente_nome))"))).toBe(
+      true,
+    );
+    // A página final é lida por `.in("id")` em lote com filtro de organização.
+    expect(ins.length).toBeGreaterThan(0);
+    expect(ins[0]?.[1]).toEqual(expect.arrayContaining(["s1", "s2"]));
+    expect(ins[0]?.[1]).toHaveLength(2);
+    expect(ins[0]?.[1]).toEqual(["s2", "s1"]);
+    expect(
+      chamadas.some(
+        (c) =>
+          c.tabela === "shipments" &&
+          c.metodo === "eq" &&
+          c.args[0] === "organization_id" &&
+          c.args[1] === ORG_ID,
+      ),
+    ).toBe(true);
   });
 });

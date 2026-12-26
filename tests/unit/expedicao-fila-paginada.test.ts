@@ -38,7 +38,18 @@ function clienteFalso(cargas: Carga[]) {
         if (tabela === "shipments") dados = dados.filter((r) => (r as never)[coluna as never] === valor);
         return q;
       };
-      q.or = (expr: string) => {
+      q.in = (coluna: string, valores: unknown[]) => {
+        if (tabela === "shipments") {
+          dados = dados.filter((r) => valores.includes((r as never)[coluna as never]));
+        }
+        return q;
+      };
+      q.or = (expr: string, opcoes?: { referencedTable?: string }) => {
+        if (opcoes?.referencedTable === "shipment_orders.commercial_orders") {
+          // Fixture sem commercial_orders: a cláusula do cliente não casa.
+          dados = [];
+          return q;
+        }
         const numero = expr.match(/numero\.eq\.(\d+)/)?.[1];
         if (numero) dados = dados.filter((r) => r.numero === Number(numero));
         return q;
