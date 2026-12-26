@@ -183,6 +183,7 @@ export const spec = {
     "ADV-AUTH-17": NAO("depende:sso_gerador_jwt_e_exchange_banco"),
     "ADV-AUTH-18": NAO("depende:sso_gerador_jwt_exchange_e_concorrencia_jti"),
     "ADV-AUTH-19": NAO("depende:sso_rate_limit_e_config_proxy"),
+    "ADV-AUTH-20": NAO("depende:sso_par_segredos_rotacao_e_config"),
     "ADV-AUTH-P01": {
       executar: async (ctx) => {
         await ctx.probe({

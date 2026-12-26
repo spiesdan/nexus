@@ -1,6 +1,6 @@
 {
-  "versao": "1.2",
-  "data_utc": "2026-12-26T21:00:00Z",
+  "versao": "1.3",
+  "data_utc": "2026-12-26T23:40:00Z",
   "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
   "regras": [
     "Seed idempotente: rodar 2x produz o mesmo estado e contagens (chave natural = id determinístico).",
@@ -10,7 +10,8 @@
     "O seed registra um manifesto de contagens por tabela/arquivo (esperado_contagens) para provar efeito colateral zero após cada caso.",
     "SUSPENSA é executável: tem usuário, API key, sessão de console, driver token, order e proof próprios.",
     "Cenários adicionais só por referência G2_*: idempotência, sessão ndm_ de dispositivo, kid antigo, segredo arquivado, token expirado e PIN para força bruta.",
-    "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real."
+    "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real.",
+    "Rotação do segredo SSO (F-6): atual e previous só por refs G2_EXPEDICAO_SSO_SERVICE_SECRET e G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS no ambiente/cofre; previous é aceito só na verificação durante a janela <=24 h, nunca substitui o atual ausente; nenhum valor literal aqui."
   ],
   "companies": [
     {
@@ -297,6 +298,13 @@
       "tipo": "service_secret_ref",
       "token_ref": "G2_EXPEDICAO_SSO_SERVICE_SECRET",
       "observacao": "segredo de servico dedicado do endpoint interno de troca SSO (>=32 chars no staging sintetico); resolver so no ambiente/cofre; nunca cai para INTERNAL_SECRET (ADV-AUTH-15)"
+    },
+    {
+      "ref": "service_secret_sso_exchange_previous",
+      "company": "A",
+      "tipo": "service_secret_ref",
+      "token_ref": "G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS",
+      "observacao": "segredo anterior (previous) do endpoint interno de troca SSO, aceito so na verificacao durante a janela de rotacao <=24 h (>=32 chars no staging sintetico); nunca substitui o atual ausente nem cai para INTERNAL_SECRET; resolver so no ambiente/cofre (ADV-AUTH-20)"
     }
   ],
   "fixtures_dominio": {

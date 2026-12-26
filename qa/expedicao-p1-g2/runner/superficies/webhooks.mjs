@@ -2,11 +2,11 @@ import { agoraEmSegundos, assinarWebhook } from "../lib/assinatura.mjs";
 import { FalhaCasoError } from "../lib/erros.mjs";
 import { corpoEventoSintetico, doDominio, marcadoresDaCompany, NAO } from "./_comum.mjs";
 
-// Catálogo QA v1.4 (errata de 26/12/2026; regras v1.2/v1.3 mantidas) + contrato real do Backend (PR #1379,
+// Catálogo QA v1.5 (errata de 26/12/2026; regras v1.2/v1.3/v1.4 mantidas) + contrato real do Backend (PR #1379,
 // head ea461e35…): o ingresso do webhook da zona vive em
 // POST /api/v1/expedicao/webhooks/fleetbase/:rota (origem bff), com org/company
 // resolvidas pelo SHA-256 do token opaco da rota + expedicao_conexoes. O caminho
-// sem `:rota` só existe em manifesto v1.1 antigo; com o manifesto v1.4/real,
+// sem `:rota` só existe em manifesto v1.1 antigo; com o manifesto v1.5/real,
 // `ctx.temRota(ROTA_REAL)` escolhe a rota real e exige a ref G2_WEBHOOK_ROTA_A1.
 const ROTA_REAL = "POST /api/v1/expedicao/webhooks/fleetbase/:rota";
 const ROTA_PLANEJADA = "POST /api/v1/expedicao/webhooks/fleetbase";

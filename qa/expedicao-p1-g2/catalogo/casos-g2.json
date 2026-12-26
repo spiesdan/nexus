@@ -407,7 +407,7 @@
     "alvo": "logout/revogação de sessão Nexus e token curto do BFF (inclui sessão SSO exs_ emitida pelo exchange)",
     "ator": "staff A autenticado com sessão SSO exs_ emitida",
     "acao": "emitir a sessão via POST /api/internal/expedicao/sso/exchange, consumi-la no BFF e fazer logout/revogação (inclui remoção/rebaixamento); reusar sessão/token antigo no consumidor BFF e conferir expedicao_sso_sessoes.revogado_em",
-    "esperado": "401 imediato no consumidor BFF para sessão/token antigo após logout/revogação (sem cache/refresh implícito); linha afetada em expedicao_sso_sessoes com revogado_em preenchido; zero efeito; token nunca no browser/log; NÃO mede token Fleetbase (§2.2/A-03 em aberto)",
+    "esperado": "401 imediato no consumidor BFF para sessão/token antigo após logout/revogação (sem cache/refresh implícito); linha afetada em expedicao_sso_sessoes com revogado_em preenchido; zero efeito; token nunca no browser/log; recorte A-03a/A-03b (decisão Tech Lead 26/12/2026, aceita pela Segurança): A-03a só fecha no #1381 se o PR entregar revogação/revalidação evidenciada no mesmo head, senão fecha com o primeiro consumidor BFF; NÃO mede token curto de usuário Fleetbase (A-03b, obrigatória no PR do BFF antes de dado real/P2, com caso adversarial próprio e rota real — nunca rotas:[]: token Fleetbase 15–30 min preso a org/company/usuário/papel/escopo, só na sessão do servidor do BFF, nunca no browser/log/auditoria/Sentry; uso próprio 200, outra company 404 uniforme, papel divergente/rebaixado 401/403, expiração/logout/revogação/remoção imediatas, refresh só por nova asserção/BFF, sem senha/OTP/self-signup/join, platform token/API key nunca no browser; varredura negativa de browser/log/resposta); PASS de A-03 no G2 exige A-03a + A-03b no mesmo head",
     "efeito": "zero_cross",
     "parecer": [
       "C-07",
@@ -489,7 +489,7 @@
     "alvo": "BFF /api/v1/expedicao/* (papel manager rebaixado para viewer ou removido após sessão exs_ emitida)",
     "ator": "staff A rebaixado/removido após sessão exs_ emitida",
     "acao": "emitir sessão exs_ no exchange, rebaixar/remover o papel no banco e usar o token antigo no consumidor BFF e no PATCH de membros; conferir revalidação por requisição e expedicao_sso_sessoes.revogado_em",
-    "esperado": "401/403 imediato na revalidação do BFF (nunca 2xx; zero escrita); sessão afetada com revogado_em preenchido; sem cache de papel; NÃO mede token Fleetbase (§2.2/A-03 em aberto)",
+    "esperado": "401/403 imediato na revalidação do BFF (nunca 2xx; zero escrita); sessão afetada com revogado_em preenchido; sem cache de papel; recorte A-03a/A-03b (decisão Tech Lead aceita pela Segurança): A-03a só fecha com revogação/revalidação evidenciada no mesmo head (senão no primeiro consumidor BFF); NÃO mede token curto de usuário Fleetbase (A-03b, caso próprio com rota real no PR do BFF); PASS de A-03 no G2 exige A-03a + A-03b no mesmo head",
     "efeito": "zero_cross",
     "parecer": [
       "C-07",
@@ -608,7 +608,7 @@
     "alvo": "asserção SSO válida + troca interna (sessão local exs_) + BFF próprio",
     "ator": "staff A com asserção válida Nexus",
     "acao": "trocar asserção válida no endpoint interno (só chamador de serviço) e ler recurso próprio via BFF; conferir sessão gravada só como SHA-256 e token exs_ só no servidor",
-    "esperado": "200 com token local exs_ só no chamador de serviço e Cache-Control: no-store; token nunca chega ao browser/log; auditoria com ator/org/request id; este caso mede só a sessão local do exchange — NÃO comprova token curto de usuário Fleetbase nem consumidor BFF (A-03 em aberto até decisão)",
+    "esperado": "200 com token local exs_ só no chamador de serviço e Cache-Control: no-store; token nunca chega ao browser/log; auditoria com ator/org/request id; mede só a sessão local exs_ (A-03a, parcial) — NÃO comprova token curto de usuário Fleetbase nem consumidor BFF (A-03b); sozinho não fecha A-03, cujo PASS exige A-03a + A-03b evidenciados no mesmo head (A-03b com caso adversarial próprio e rota real no PR do BFF; decisão Tech Lead aceita pela Segurança em 26/12/2026)",
     "efeito": "controle_positivo",
     "parecer": [
       "C-07",
@@ -2524,12 +2524,33 @@
     "alvo": "POST /api/internal/expedicao/sso/exchange (rate limit e anti-flood de auth/auditoria)",
     "ator": "atacante em rajada de segredo inválido sem X-Forwarded-For e com IPs variados; cliente de serviço legítimo em rajada",
     "acao": "disparar rajada de x-internal-secret inválido/ausente sem X-Forwarded-For (e com X-Forwarded-For variado) acima do limite; repetir com segredo válido em rajada por identificador; medir 429, auditoria, uso de banco e leitura do body",
-    "esperado": "429 + Retry-After a partir do limite, inclusive sem X-Forwarded-For; segredo inválido em excesso para antes de audit/DB e sem ler o body, com auditoria limitada (não 1 linha por requisição); rajada com segredo válido também é limitada por identificador/IP (não balde global único que derrube outro chamador legítimo) → 429 sem sessão/replay/token no excesso; zero segredo em log",
+    "esperado": "429 + Retry-After a partir do limite com dois buckets fixados na redação: (a) segredo inválido/ausente com IPs variados e sem X-Forwarded-For → 429 incluindo fallback global/processo além do bucket por IP, antes de audit/DB e sem ler o body, com auditoria limitada (não 1 linha por requisição); (b) rajada com segredo válido → limitada por identificador real (subject/org após validar a asserção ou credencial por chamador/IP), nunca pelo hash do segredo único compartilhado (que seria constante e viraria balde global, derrubando outro chamador legítimo) → 429 sem sessão/replay/token no excesso; zero segredo em log",
     "efeito": "rejeitado",
     "parecer": [
       "C-07",
       "S-04",
       "S-13",
+      "A-03"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /api/internal/expedicao/sso/exchange"
+    ]
+  },
+  {
+    "id": "ADV-AUTH-20",
+    "superficie": "auth_iam",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "POST /api/internal/expedicao/sso/exchange (F-6 rotação por par de segredos: atual + previous opcional, só verificação)",
+    "ator": "operador que rotaciona o segredo de serviço; atacante com o valor anterior aposentado/errado ou com previous curto no ambiente",
+    "acao": "com EXPEDICAO_SSO_SERVICE_SECRET (atual, >=32) e EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS (>=32) configurados, chamar o exchange com x-internal-secret igual ao atual e depois igual ao previous; retirar _PREVIOUS do ambiente e repetir com o atual, com o valor do previous e com INTERNAL_SECRET; com atual ausente/<32 mas previous valido presente; com previous presente/<32; conferir status, rate limit antes do audit, auditoria, sessao/replay, log e config do staging (ingresso externo 404/403/ausencia de rota, proxy/compose mascarados)",
+    "esperado": "atual + previous (ambos >=32) configurados: x-internal-secret com o atual e com o previous sao aceitos (200 com sessao local exs_); somente atual (sem _PREVIOUS, apos a janela de rotacao <=24 h): o atual passa e o valor do previous, qualquer outro valor e INTERNAL_SECRET → 401 uniforme auditado; atual ausente ou <32 → 503 fail-closed mesmo com previous valido (previous nunca substitui o atual, sem fallback INTERNAL_SECRET); previous presente com <32 → 503 fail-closed; rate limit antes do audit/DB tambem neste endpoint; zero sessao/replay/token no rejeitado; zero segredo em log; nenhuma tabela nova (par de segredos implicito, equivalencia a kid de 2 chaves). Configuracao do staging no relatorio G1/G2 (nao em assercao de rota): exchange nao publicado em ingresso publico, so na rede interna do compose/BFF; requisicao externa → 404/403/ausencia de rota; proxy/compose mascarados sem segredo",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-04",
       "A-03"
     ],
     "status": "PENDENTE",
