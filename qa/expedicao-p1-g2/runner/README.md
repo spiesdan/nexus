@@ -18,18 +18,18 @@ Runner de execução da suíte adversarial G2 da Expedição P1 contra **staging
 pnpm exec vitest run tests/unit/g2-runner.test.mjs
 ```
 
-Resultado esperado: **22 PASS** (cobre snapshot/proveniência, cobertura 137 registros nas 14 specs, redação de segredo/PII, critério numérico do 404, delta P0 em B, gating por controle positivo, rodada íntegra e `--gate`).
+Resultado esperado: **22 PASS** (cobre snapshot/proveniência v1.2, cobertura 137 registros nas 14 specs, redação de segredo/PII, critério numérico do 404, delta P0 em B, gating por controle positivo, rodada íntegra e `--gate`; inclui servidor HTTP local com `driver_customer` (4 PASS) e `webhooks` no contrato real v1.2 (10 PASS, incluindo `ADV-WH-08` reescrito)).
 
 ## Cobertura executável atual
 
-**41 registros executáveis + 96 `NAO_MEDIDO` explícitos = 137.** O `NAO_MEDIDO` não é sucesso: bloqueia o gate enquanto o insumo/adaptador não existir.
+**42 registros executáveis + 95 `NAO_MEDIDO` explícitos = 137.** O `NAO_MEDIDO` não é sucesso: bloqueia o gate enquanto o insumo/adaptador não existir.
 
 | Superfície | executáveis | NAO_MEDIDO |
 |---|---:|---:|
 | api_v1_int_v1 | 14 | 7 |
 | auth_iam | 7 | 8 |
 | driver_customer | 8 | 0 |
-| webhooks | 9 | 3 |
+| webhooks | 10 | 2 |
 | arquivos_provas | 0 | 12 |
 | relatorios_exports | 2 | 6 |
 | jobs_fila_scheduler | 0 | 8 |
@@ -41,7 +41,9 @@ Resultado esperado: **22 PASS** (cobre snapshot/proveniência, cobertura 137 reg
 | config_egress_auditoria | 0 | 7 |
 | licenca_marca_agpl | 0 | 6 |
 
-Principais dependências ainda `NAO_MEDIDO` (motivo literal `depende:*` na spec): fixture/contrato de upload, storage e download (`arquivos_provas`, exportações), adaptador de fila/worker/scheduler (`jobs_fila_scheduler`), adaptador socket WS e canais, coletor sintético de notificações/contagens, fixture de pendência Google/CAS/complemento e rotas diretas da zona (`gate_publicacao`), credenciais admin/2FA/IP allowlist/trilha (`admin_console`), captura de egress/DNS/logs/backup/Sentry (`config_egress_auditoria`), repo AGPL público/L1/L6/secret scan (`licenca_marca_agpl`), SSO/JWT e gerador de assinatura (`auth_iam`), coletor controlado de redirect/TLS/rebinding (`webhooks`), e fixtures de contagem/Company desconhecida em webhook.
+Principais dependências ainda `NAO_MEDIDO` (motivo literal `depende:*` na spec): fixture/contrato de upload, storage e download (`arquivos_provas`, exportações), adaptador de fila/worker/scheduler (`jobs_fila_scheduler`), adaptador socket WS e canais, coletor sintético de notificações/contagens, fixture de pendência Google/CAS/complemento e rotas diretas da zona (`gate_publicacao`), credenciais admin/2FA/IP allowlist/trilha (`admin_console`), captura de egress/DNS/logs/backup/Sentry (`config_egress_auditoria`), repo AGPL público/L1/L6/secret scan (`licenca_marca_agpl`), SSO/JWT e gerador de assinatura (`auth_iam`), coletor controlado de redirect/TLS/rebinding e concorrência do mesmo `event.id` em webhook (`webhooks`).
+
+O handoff completo (contrato de webhook v1.2, fontes de contagens, achados de executabilidade e teto de PASS com staging) está em `qa/expedicao-p1-g2/README.md`.
 
 ## Como rodar contra o staging sintético real
 
@@ -69,6 +71,6 @@ Códigos de saída: `0` = todos os registros selecionados PASS nos critérios ob
 ## Limites conhecidos desta entrega
 
 - Staging sintético não existe ainda; em ambiente sem URLs/fixtures o resultado é **137 `NAO_MEDIDO`, 0 PASS** (dry-run local em pasta temporária, 26/12/2026).
-- 96 registros dependem de adaptadores/contratos e fixtures ainda não entregues pelo Backend/DevOps; não contam como cobertos.
+- 95 registros dependem de adaptadores/contratos e fixtures ainda não entregues pelo Backend/DevOps; não contam como cobertos.
 - BFF de domínio `/api/v1/expedicao-bff/**`, SSO, gate C-08 e manifesto real completo ainda não existem no head; o ingress de webhook de `#1379` é a única rota real hoje e usa `POST /api/v1/expedicao/webhooks/fleetbase/:rota` (já alinhado no catálogo v1.2).
 - Sem dado real, sem deploy/tag/release, produção 5.6.0 e `#1373/#1374/#1375` intocados.
