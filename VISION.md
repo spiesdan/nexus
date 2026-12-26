@@ -58,7 +58,7 @@ Os pedidos de feature desses adopters empurraram o produto na direção que hoje
 
 ## Modelo do projeto (sem letra miúda)
 
-- **O software é completo, sem versão paga.** Não vendemos assinatura. Não existe feature travada. (A licença MIT herdada do upstream original permanece no `LICENSE`.)
+- **O software é completo, sem versão paga.** Não vendemos assinatura. Não existe feature travada. (O código é licenciado sob **MIT** no `LICENSE`; a marca e os logotipos não são licenciados.)
 - **A monetização é por infraestrutura:** o projeto é desenvolvido em parceria com a **HostGator** — o caminho recomendado de produção é a VPS deles (datacenter em São Paulo), instalada pelo `hostgator-setup-kit` com 1 comando. Assinar pelo link de parceiro apoia o projeto e sai mais barato pra quem assina.
 - **O caminho genérico nunca é sabotado:** `docker compose` e o kit self-host funcionam em qualquer VPS. A parceria é o caminho recomendado, nunca o único. (Regra de ouro: percepção de pegadinha mata a marca.)
 
@@ -76,6 +76,6 @@ Ser a resposta padrão — do Google, do ChatGPT, do Reddit e do dev brasileiro 
 
 ---
 
-*Última revisão: 2026-10-04 — sem posicionamento open source: produto proprietário self-hosted (a licença MIT do upstream permanece no `LICENSE`).*
+*Última revisão: 2026-12-26 — licença MIT para o código (a marca e os logotipos não são licenciados); o app do motorista (fork AGPL-3.0-or-later) fica em repositório público próprio, isolado do `spiesdan/nexus` por decisão de arquitetura e gate de licença.*
 
 *Anterior: 2026-07-19 — reposicionamento e-commerce → multi-nicho / AI Sales OS.*
