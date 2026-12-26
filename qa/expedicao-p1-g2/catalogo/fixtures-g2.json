@@ -1,6 +1,6 @@
 {
-  "versao": "1.4",
-  "data_utc": "2026-12-26T23:59:00Z",
+  "versao": "1.5",
+  "data_utc": "2026-12-26T23:33:44Z",
   "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
   "regras": [
     "Seed idempotente: rodar 2x produz o mesmo estado e contagens (chave natural = id determinístico).",
@@ -12,7 +12,8 @@
     "Cenários adicionais só por referência G2_*: idempotência, sessão ndm_ de dispositivo, kid antigo, segredo arquivado, token expirado e PIN para força bruta.",
     "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real.",
     "Rotação do segredo SSO (F-6): atual e previous só por refs G2_EXPEDICAO_SSO_SERVICE_SECRET e G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS no ambiente/cofre; previous é aceito só na verificação durante a janela <=24 h, nunca substitui o atual ausente; nenhum valor literal aqui.",
-    "Sessões BFF exs_ (A-03a/A-03b) só por refs G2_EXPEDICAO_BFF_SESSION_* no ambiente/cofre: semente do staging grava o SHA-256 do token em expedicao_sso_sessoes (nunca o token em claro), com sessão válida de admin/manager/viewer/agent A, manager B/SUSPENSA e cenários divergente/rebaixado, removida e expirada; nenhum valor literal aqui."
+    "Sessões BFF exs_ (A-03a/A-03b) só por refs G2_EXPEDICAO_BFF_SESSION_* no ambiente/cofre: semente do staging grava o SHA-256 do token em expedicao_sso_sessoes (nunca o token em claro), com sessão válida de admin/manager/viewer/agent A, manager B/SUSPENSA e cenários divergente/rebaixado, removida e expirada; nenhum valor literal aqui.",
+    "Contrato de seed das sessões BFF (v1.5): A_REMOVIDA usa o usuário sintético dedicado u0000000-0000-4000-8000-0000000000a4 (company A), cuja membership em user_organizations é semeada com revoked_at preenchido — a2 (A_VIEWER) permanece com membership ativa; A_REBAIXADA e A_EXPIRADA reutilizam a1 somente por sessão com papel divergente ou expira_em no passado, sem alterar a membership ativa de a1; A_AGENT (a3) só é rebaixado pelo fluxo executado em ADV-AUTH-07 e o seed reinicia antes de cada rodada."
   ],
   "companies": [
     {
@@ -65,6 +66,13 @@
       "papel": "agent",
       "nome": "Staff Sintético A Agent",
       "email": "staff-a-agent@example.invalid"
+    },
+    {
+      "id": "u0000000-0000-4000-8000-0000000000a4",
+      "company": "A",
+      "papel": "viewer",
+      "nome": "Staff Sintético A Removido",
+      "email": "staff-a-removido@example.invalid"
     },
     {
       "id": "u0000000-0000-4000-8000-0000000000b1",
@@ -360,15 +368,15 @@
       "usuario": "u0000000-0000-4000-8000-0000000000a1",
       "tipo": "sessao_bff",
       "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_REBAIXADA",
-      "observacao": "sessão exs_ com papel divergente do papel atual no banco (simula rebaixamento após emissão) → 401 imediato e revogado_em (ADV-AUTH-03/07/ADV-API-21)"
+      "observacao": "sessão exs_ com papel divergente do papel atual no banco (simula rebaixamento após emissão) → 401 imediato e revogado_em (ADV-AUTH-03/07/ADV-API-21); o seed grava só a divergência na sessão e NÃO altera a membership ativa de a1"
     },
     {
       "ref": "sessao_bff_A_removida",
       "company": "A",
-      "usuario": "u0000000-0000-4000-8000-0000000000a2",
+      "usuario": "u0000000-0000-4000-8000-0000000000a4",
       "tipo": "sessao_bff",
       "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_REMOVIDA",
-      "observacao": "sessão exs_ cuja membership em user_organizations está revogada/removida (revoked_at preenchido) → 401 imediato (ADV-AUTH-03/07/ADV-API-21)"
+      "observacao": "sessão exs_ do usuário sintético dedicado a4 (não reutiliza a2/A_VIEWER), cuja membership em user_organizations foi semeada com revoked_at preenchido → 401 imediato (ADV-AUTH-03/07/ADV-API-21)"
     },
     {
       "ref": "sessao_bff_A_expirada",
@@ -376,7 +384,7 @@
       "usuario": "u0000000-0000-4000-8000-0000000000a1",
       "tipo": "sessao_bff",
       "token_ref": "G2_EXPEDICAO_BFF_SESSION_A_EXPIRADA",
-      "observacao": "sessão exs_ com expira_em no passado → 401 imediato no BFF (ADV-AUTH-03/ADV-API-21)"
+      "observacao": "sessão exs_ com expira_em no passado → 401 imediato no BFF (ADV-AUTH-03/ADV-API-21); o seed grava só a expiração da sessão e NÃO altera a membership ativa de a1"
     },
     {
       "ref": "sessao_bff_B_manager",

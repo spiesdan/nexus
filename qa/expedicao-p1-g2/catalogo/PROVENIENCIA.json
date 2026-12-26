@@ -1,18 +1,19 @@
 {
-  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.7 publicada pelo QA em 26/12/2026; substitui a v1.6)",
-  "snapshot": "cópia fiel e imutável do catálogo v1.7 (144 registros) para o runner e os testes de CI; atualizar só junto com o QA",
-  "mudancas_v1_7": "BFF de domínio /api/v1/expedicao-bff/** da PR #1382: 7 rotas reais declaradas em rotas[] de 17 casos existentes; caso próprio ADV-API-21 (A-03b, rota real GET /api/v1/expedicao-bff/orders/:id); mapa planejado com 64 chaves e manifesto planejado com 61 entradas -> 64 chaves; fixtures v1.4 com usuario admin A e refs G2_EXPEDICAO_BFF_SESSION_* (sessões exs_ só por ambiente/cofre, seed grava SHA-256); validador inalterado; 144 = 129 negativos + 14 positivos + 1 readiness.",
+  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.8 publicada pelo QA em 26/12/2026; substitui a v1.7)",
+  "snapshot": "cópia fiel e imutável do catálogo v1.8 (144 registros) para o runner e os testes de CI; atualizar só junto com o QA",
+  "mudancas_v1_8": "fixtures v1.5: usuário sintético dedicado u0000000-0000-4000-8000-0000000000a4 para sessao_bff_A_removida (membership semeada com revoked_at; a2/A_VIEWER permanece ativa) e contrato explícito de que A_REBAIXADA/A_EXPIRADA só divergem/expiram na sessão sem alterar a membership ativa de a1. Validador v1.2: reciprocidade caso→mapa (todo caso da mesma superfície que declara rota do manifesto precisa constar em mapa[chave]); --self-test com 15 mutações. Sem mudança de casos, contagem (144 = 129 negativos + 14 positivos + 1 readiness), mapa planejado (64 chaves) ou manifesto planejado (61 entradas); 0 PASS, 0 rodada real.",
   "arquivos": {
     "casos-g2.json": "7a50ef0ab1ab5f50cd41ebfca8c76c7fef0943afcc69cdf21f6c357ee41f888a",
-    "fixtures-g2.json": "0d0d6a11c205914efe77755c0448b6828277d2291b9d1072b823101989d5b71e",
+    "fixtures-g2.json": "95c9ce9dcea2c73f61ed460d1192a36cef0edd11c9e71380bf9d494e03228f82",
     "mapa-rotas-g2.json": "a07c51ed481c9ceaf614e247b96e02f9dfe047683bd439a872c982721479c445",
     "rotas-planejadas-g2.json": "d110574e8ba77a9f9fc9313c234b76d0b7218c998c10d276c5ff0b0feb45c5f5",
-    "validar_suite_g2.mjs": "21507befc9134f5c647b2be421b0a9a316f06c916118a1f803a185b8fa976c77",
+    "validar_suite_g2.mjs": "041da7836cf47cdab28799ab383f29c7ca51236df6aafc0a48edd28cdd3a6208",
     "ERRATA-v1.2.md": "c0b2a3148c22c956bb17bbbd01c17c3429a1499a3d2d2a7721521b211fdf7a81",
     "ERRATA-v1.3.md": "a2c8045743dbdc00cea179f008507e23245fc4e9b159512b249dd2a065bfd0c2",
     "ERRATA-v1.4.md": "46fcf302905da73f7dca1d7fa4fa74aa5eadc277172bd9e2d164c8cf91372815",
     "ERRATA-v1.5.md": "1bbcc6122e6f85bcbb466785482bccc664390e8b41a4878ec79e5db26e314d74",
     "ERRATA-v1.6.md": "148376592ce244fbaa9ffc9ae83939fa2f2eb7458ddc2c013a79ec16e796f18b",
-    "ERRATA-v1.7.md": "4430e576e6af63584abaf75aaf73d2de991917e18fd03d2967f942165ca269af"
+    "ERRATA-v1.7.md": "4430e576e6af63584abaf75aaf73d2de991917e18fd03d2967f942165ca269af",
+    "ERRATA-v1.8.md": "404b516bf397c2692c47136ff402bbd66d48759ebc233ad35b01d48c4f20dae0"
   }
 }

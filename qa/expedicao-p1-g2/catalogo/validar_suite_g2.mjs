@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Validador v1.1 do catálogo adversarial G2 (C-07) — QA Expedição P1.
+// Validador v1.2 do catálogo adversarial G2 (C-07) — QA Expedição P1.
+// v1.2: além de rota→caso, exige a reciprocidade caso→mapa para toda rota do manifesto:
+//       todo caso da mesma superfície que declara a chave em rotas[] precisa estar no mapa[chave].
 // Uso:
 //   node validar_suite_g2.mjs                     # validação estática (NÃO é PASS; --gate é o único modo de veredito)
 //   node validar_suite_g2.mjs --gate --rodada <dir> --rotas <manifesto-real.json> --mapa <mapa-real.json>
@@ -248,6 +250,11 @@ export function validarMapa(casos, rotasDoc, mapaDoc) {
       if (c.tipo === "negativo") temNegativo = true;
     }
     if (!temNegativo) erros.push(`rota sem caso ADVERSARIAL NEGATIVO (só controle positivo/readiness não basta): ${chave}`);
+    for (const c of casos) {
+      if (c.superficie !== info.superficie) continue;
+      if (!Array.isArray(c.rotas) || !c.rotas.includes(chave)) continue;
+      if (!ids.includes(c.id)) erros.push(`vínculo semântico caso×rota: ${c.id} declara ${chave} (superfície ${info.superficie}) mas o mapa não lista o caso em ${chave}`);
+    }
   }
   return erros;
 }
@@ -448,6 +455,12 @@ function selfTest() {
   testar("fixture sem domínio", "domínio ausente", () => { const f = clone(fx); delete f.fixtures_dominio.notifications; return validarFixtures(f); });
   // 9) mapa aponta rota inexistente
   testar("mapa aponta rota inexistente", "rota inexistente", () => { const m = clone(mapa); m.rotas["GET /rota-que-nao-existe"] = ["ADV-API-01"]; return validarMapa(casos, rotas, m); });
+  // 9b) reciprocidade caso→mapa: caso declara a rota real, mas o mapa não o lista
+  testar("caso declara rota real fora do mapa", "mapa não lista o caso", () => {
+    const key = "GET /api/v1/expedicao-bff/orders/:id";
+    const m = clone(mapa); m.rotas[key] = m.rotas[key].filter((id) => id !== "ADV-API-21");
+    return validarMapa(casos, rotas, m);
+  });
 
   // base de gate tudo PASS no mesmo head
   const gateBase = clone(casos);
@@ -485,7 +498,7 @@ function selfTest() {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 
   if (falhas.length) { console.error("SELF-TEST FALHOU:", falhas); return 1; }
-  console.log(`SELF-TEST OK: ${mutacoes} mutações reprovadas (rota nova sem caso, rota só positiva, superfície sem negativo, PASS sem head/evidência, token literal, método incompatível, superfície incompatível, fixture sem domínio, rota inexistente no mapa, NAO_MEDIDO no gate, evidência ausente no gate, head divergente no gate, SHA256SUMS inválido na rodada, relatório sem head_nexus).`);
+  console.log(`SELF-TEST OK: ${mutacoes} mutações reprovadas (rota nova sem caso, rota só positiva, superfície sem negativo, PASS sem head/evidência, token literal, método incompatível, superfície incompatível, fixture sem domínio, rota inexistente no mapa, caso declara rota real fora do mapa, NAO_MEDIDO no gate, evidência ausente no gate, head divergente no gate, SHA256SUMS inválido na rodada, relatório sem head_nexus).`);
   return 0;
 }
 

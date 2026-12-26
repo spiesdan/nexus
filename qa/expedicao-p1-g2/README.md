@@ -1,20 +1,22 @@
-# Runner adversarial G2 (C-07) — catálogo QA v1.7
+# Runner adversarial G2 (C-07) — catálogo QA v1.8
 
 Automação da suíte adversarial G2 da nova Expedição: **14 specs de superfície**,
-zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.7**
+zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.8**
 de 26/12/2026 (**144 registros = 129 negativos + 14 controles positivos + 1
-readiness `T2-READY-01`**). A v1.7 incorpora o BFF de domínio
-`/api/v1/expedicao-bff/**` da PR `#1382`: as 7 rotas reais entram em `rotas[]`
-dos casos existentes, nasce o caso próprio `ADV-API-21` (A-03b, rota real
-`GET /api/v1/expedicao-bff/orders/:id`), fixtures v1.4 ganham o usuário admin A e
-as refs `G2_EXPEDICAO_BFF_SESSION_*` (sessões `exs_` só no ambiente/cofre;
-seed grava apenas SHA-256), e o mapa planejado passa a 64 chaves. A v1.6 trouxe
-as notas de execução da revalidação Segurança v1.5 (`ADV-AUTH-20` com duas
-asserções/`jti` distintos; `ADV-AUTH-19` com identificador real do bucket);
-a v1.5 trouxe `ADV-AUTH-20` (F-6) e o recorte A-03a/A-03b; a v1.4 trouxe F-1,
-F-4, F-5 e transporte; a v1.3 trouxe `ADV-AUTH-15..18`; a v1.2 corrigiu o webhook
-para `POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
-`validar_suite_g2.mjs` segue inalterado.
+readiness `T2-READY-01`**). A v1.8 ajusta o contrato de seed (`fixtures v1.5`:
+`sessao_bff_A_removida` usa o usuário sintético dedicado
+`u0000000-0000-4000-8000-0000000000a4` com membership revogada; `a2`/`A_VIEWER`
+segue ativa; `A_REBAIXADA`/`A_EXPIRADA` não alteram a membership ativa de `a1`) e
+sobe o validador para v1.2 (reciprocidade caso→mapa; `--self-test` com 15
+mutações). A v1.7 trouxe o BFF de domínio `/api/v1/expedicao-bff/**` da PR
+`#1382`: 7 rotas reais em `rotas[]` dos casos existentes, caso próprio
+`ADV-API-21` (A-03b, rota real `GET /api/v1/expedicao-bff/orders/:id`), usuário
+admin A e refs `G2_EXPEDICAO_BFF_SESSION_*` (sessões `exs_` só no
+ambiente/cofre; seed grava apenas SHA-256), mapa planejado com 64 chaves. A v1.6
+trouxe notas de execução (`ADV-AUTH-20`/`ADV-AUTH-19`); a v1.5, `ADV-AUTH-20`
+(F-6) e o recorte A-03a/A-03b; a v1.4, F-1/F-4/F-5 e transporte; a v1.3,
+`ADV-AUTH-15..18`; a v1.2 corrigiu o webhook para
+`POST /api/v1/expedicao/webhooks/fleetbase/:rota`.
 
 O runner **não dá veredito de aceite**. Ele mede, registra `RESULTADOS.json` por
 caso e só considera um caso `PASS` quando há sonda executada, contrato atendido e
@@ -26,24 +28,25 @@ exigindo `validar_suite_g2.mjs --gate` + assinatura de QA e Segurança no mesmo 
 ```
 qa/expedicao-p1-g2/
   README.md                      este handoff
-  catalogo/                      snapshot fiel do catálogo v1.7 do QA
+  catalogo/                      snapshot fiel do catálogo v1.8 do QA
     casos-g2.json                sha256 7a50ef0a…41f888a (144 registros)
-    fixtures-g2.json             sha256 0d0d6a11…d5b71e (revisão v1.4: admin A e refs G2_EXPEDICAO_BFF_SESSION_*)
+    fixtures-g2.json             sha256 95c9ce9d…3228f82 (revisão v1.5: usuário dedicado a4 para A_REMOVIDA e contrato de seed)
     rotas-planejadas-g2.json     sha256 d110574e…45c5f5 (61 entradas → 64 chaves)
     mapa-rotas-g2.json           sha256 a07c51ed…79c445 (64 chaves)
-    validar_suite_g2.mjs         sha256 21507bef…a976c77 (inalterado)
+    validar_suite_g2.mjs         sha256 041da783…d3a6208 (v1.2: reciprocidade caso→mapa; 15 mutações no --self-test)
     ERRATA-v1.2.md               sha256 c0b2a314…fdf7a81 (histórico)
     ERRATA-v1.3.md               sha256 a2c80457…bfd0c2 (histórico)
     ERRATA-v1.4.md               sha256 46fcf302…a4c0 (histórico)
     ERRATA-v1.5.md               sha256 1bbcc612…6e314d74 (histórico)
     ERRATA-v1.6.md               sha256 14837659…e796f18b (histórico)
-    ERRATA-v1.7.md               sha256 4430e576…a269af (ver SHA256SUMS da suíte)
+    ERRATA-v1.7.md               sha256 4430e576…a269af (histórico)
+    ERRATA-v1.8.md               sha256 904a9a32…5833db09 (ver SHA256SUMS da suíte)
     PROVENIENCIA.json            hashes conferidos pelo teste unitário
   runner/
     cli.mjs                      entrada de linha de comando
     lib/                         motor, contagens, estatística, redação, assinatura…
     superficies/index.mjs        14 specs (uma por superfície)
-tests/unit/g2-runner.test.mjs    22 testes (cobertura, redação, §1.2, HTTP local, rodada)
+tests/unit/g2-runner.test.mjs    24 testes (cobertura, redação, §1.2, HTTP local, rodada)
 ```
 
 O snapshot em `catalogo/` não é editado pelo runner. Atualizar só junto com o QA
@@ -332,7 +335,7 @@ assinaturas pendentes), `logs/<ID>.log`, `casos-atualizados-g2.json`,
 ## Testes do runner
 
 ```bash
-pnpm exec vitest run tests/unit/g2-runner.test.mjs   # 22/22
+pnpm exec vitest run tests/unit/g2-runner.test.mjs   # 24/24
 pnpm exec eslint qa/expedicao-p1-g2/runner tests/unit/g2-runner.test.mjs
 ```
 

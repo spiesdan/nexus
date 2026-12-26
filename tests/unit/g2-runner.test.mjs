@@ -40,12 +40,27 @@ function tempDir(prefixo) {
   return mkdtempSync(join(tmpdir(), prefixo));
 }
 
-describe("catálogo v1.5 e cobertura das 14 specs de superfície", () => {
+describe("catálogo v1.8 e cobertura das 14 specs de superfície", () => {
   it("snapshot do catálogo confere com a proveniência publicada pelo QA", () => {
     const prov = JSON.parse(readFileSync(join(CATALOGO, "PROVENIENCIA.json"), "utf8"));
     for (const [nome, hash] of Object.entries(prov.arquivos)) {
       expect(sha256(join(CATALOGO, nome))).toBe(hash);
     }
+  });
+
+  it("fixtures v1.5: A_REMOVIDA usa usuário sintético dedicado, separado de A_VIEWER", () => {
+    expect(fixtures.versao).toBe("1.5");
+    const cred = (ref) => fixtures.credenciais_e_tokens.find((t) => t.ref === ref);
+    expect(cred("sessao_bff_A_removida").usuario).toBe("u0000000-0000-4000-8000-0000000000a4");
+    expect(cred("sessao_bff_A_viewer").usuario).toBe("u0000000-0000-4000-8000-0000000000a2");
+    expect(cred("sessao_bff_A_removida").usuario).not.toBe(cred("sessao_bff_A_viewer").usuario);
+    expect(fixtures.usuarios_console.find((u) => u.id === "u0000000-0000-4000-8000-0000000000a4")).toMatchObject({
+      company: "A",
+      papel: "viewer",
+      email: "staff-a-removido@example.invalid",
+    });
+    expect(cred("sessao_bff_A_rebaixada").usuario).toBe("u0000000-0000-4000-8000-0000000000a1");
+    expect(cred("sessao_bff_A_expirada").usuario).toBe("u0000000-0000-4000-8000-0000000000a1");
   });
 
   it("tem 144 registros (129 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
