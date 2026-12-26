@@ -81,7 +81,12 @@ const PROIBIDOS = /(dados-de-mentira|fixtures?|mock|stub|dados-falsos|seed-de-te
  * Exceção precisa de MOTIVO ESCRITO, e o teste cobra o motivo — allowlist sem
  * razão vira depósito, e depósito não é exceção, é a regra desmontada.
  */
-const PERMITIDOS: Record<string, string> = {};
+const PERMITIDOS: Record<string, string> = {
+  "app/app/expedicao/preview/page.tsx":
+    "Prévia F1 atrás de EXPEDICAO_F1_PREVIEW (ausente/0 = 404, fora do menu e da UI de produção); a fonte padrão é a API real do #1371 e as fixtures 100% sintéticas só são alcançáveis pelo gancho ?fonte=fixtures para medição visual/estados, nunca com dado real de cliente.",
+  "app/app/expedicao/preview/_cliente.tsx":
+    "Cliente da prévia F1 atrás de flag: importa a fonte de fixtures apenas para o gancho de avaliação ?fonte=fixtures (E2E de layout/estados); no uso normal a tela lê /api/v1/shipments/mapa e /api/v1/shipments/[id]/timeline com RLS/sessão e sem escrita.",
+};
 
 function arquivosDeTela(dir: string): string[] {
   const achados: string[] = [];

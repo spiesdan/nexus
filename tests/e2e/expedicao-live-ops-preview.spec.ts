@@ -343,7 +343,7 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
     .toMatchObject({ tag: "H2" });
   await expect(drawer.getByText("Publicação não registrada (F1)")).toBeVisible();
   await expect(drawer.getByText("Confirmada pelo motorista: v3")).toBeVisible();
-  await expect(drawer.getByText("Linha do tempo")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
   await expect(drawer.getByText("Carga criada").first()).toBeVisible({ timeout: 8_000 });
   await expect(drawer.getByText("Sem eventos registrados neste período")).toBeVisible();
   await expect(drawer.getByText("Comprovante registrado").first()).toBeVisible();
@@ -396,7 +396,7 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   await axe(page, "1440-escuro-fechado");
   await card(page, 102).click();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText("Linha do tempo")).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Linha do tempo" })).toBeVisible();
   await capture(page, "f1-1440-escuro-drawer");
   await axe(page, "1440-escuro-drawer");
   const m1440EscuroAberto = await medirDesktop(page);

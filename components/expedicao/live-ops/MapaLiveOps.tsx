@@ -256,7 +256,7 @@ export function MapaLiveOps({
         data-testid="f1-mapa"
         data-provedor={provedor.id}
         data-mapa-pronto={mapaPronto && !erroMapa ? "true" : "false"}
-        className="absolute inset-0 h-full w-full"
+        className="absolute inset-0 isolate z-0 h-full w-full"
       />
 
       {!mapaPronto && !erroMapa ? (
@@ -298,7 +298,7 @@ export function MapaLiveOps({
             </p>
           ) : null}
 
-          <button
+          <Button variant="ghost" size="sm"
             ref={botaoLegendaRef}
             type="button"
             aria-label="Camadas e legenda"
@@ -312,7 +312,7 @@ export function MapaLiveOps({
           >
             <Funnel size={16} aria-hidden />
             <span className="hidden sm:inline">Legenda</span>
-          </button>
+          </Button>
 
           {legendaAberta ? (
             <section
@@ -326,7 +326,7 @@ export function MapaLiveOps({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[13px] font-semibold text-text">Camadas e legenda</h3>
-                <button
+                <Button variant="ghost" size="icon"
                   type="button"
                   aria-label="Fechar camadas e legenda"
                   onClick={() => {
@@ -336,35 +336,35 @@ export function MapaLiveOps({
                   className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-muted hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:h-9 lg:w-9"
                 >
                   <X size={16} aria-hidden />
-                </button>
+                </Button>
               </div>
 
               <div className="mt-1 space-y-1">
-                <button
+                <Button variant="ghost" size="sm"
                   type="button"
                   aria-pressed={mostrarRotas}
                   onClick={() => setMostrarRotas((v) => !v)}
                   className={cn(
-                    "flex min-h-11 w-full items-center gap-2 rounded-lg border px-2 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-9",
+                    "flex h-auto min-h-11 w-full items-center justify-start gap-2 whitespace-normal rounded-lg border px-2 text-left text-[13px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-9",
                     mostrarRotas ? "border-border bg-muted text-text" : "border-dashed border-border text-text-muted line-through",
                   )}
                 >
                   <span
                     aria-hidden
-                    className="inline-block h-4 w-4 rounded border-2"
+                    className="inline-block h-4 w-4 rounded-md border-2"
                     style={{
                       borderColor: mostrarRotas ? "var(--map-route)" : "var(--color-border-control)",
                       background: mostrarRotas ? "var(--map-route)" : "transparent",
                     }}
                   />
                   Mostrar rotas
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" size="sm"
                   type="button"
                   aria-pressed={mostrarParadas}
                   onClick={() => setMostrarParadas((v) => !v)}
                   className={cn(
-                    "flex min-h-11 w-full items-center gap-2 rounded-lg border px-2 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-9",
+                    "flex h-auto min-h-11 w-full items-center justify-start gap-2 whitespace-normal rounded-lg border px-2 text-left text-[13px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-9",
                     mostrarParadas ? "border-border bg-muted text-text" : "border-dashed border-border text-text-muted line-through",
                   )}
                 >
@@ -377,7 +377,7 @@ export function MapaLiveOps({
                     }}
                   />
                   Mostrar paradas e motoristas
-                </button>
+                </Button>
               </div>
 
               <div className="mt-2 border-t border-border pt-2">
@@ -387,14 +387,14 @@ export function MapaLiveOps({
                     const token = PINOS[estado];
                     const ativo = !ocultos.has(estado);
                     return (
-                      <button
+                      <Button variant="ghost" size="sm"
                         key={estado}
                         type="button"
                         aria-pressed={ativo}
                         aria-label={`${token.rotulo} no mapa (${contagemPorEstado[estado]})`}
                         onClick={() => alternarEstado(estado)}
                         className={cn(
-                          "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2 py-1 text-[12px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-8",
+                          "inline-flex h-auto min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-[12px] font-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden lg:min-h-8",
                           ativo
                             ? "border-border bg-muted text-text"
                             : "border-dashed border-border text-text-muted line-through",
@@ -411,7 +411,7 @@ export function MapaLiveOps({
                           {SIMBOLO_DO_ESTADO[estado]}
                         </span>
                         {token.rotulo} ({contagemPorEstado[estado]})
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -433,7 +433,7 @@ export function MapaLiveOps({
             compactoMobile ? "hidden lg:flex" : "flex",
           )}
         >
-          <button
+          <Button variant="ghost" size="icon"
             type="button"
             aria-label="Aumentar zoom"
             title="Aumentar zoom"
@@ -441,8 +441,8 @@ export function MapaLiveOps({
             className={BOTAO_MAPA}
           >
             <Plus size={17} aria-hidden />
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="icon"
             type="button"
             aria-label="Diminuir zoom"
             title="Diminuir zoom"
@@ -452,8 +452,8 @@ export function MapaLiveOps({
             <span aria-hidden className="text-[18px] leading-none">
               −
             </span>
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="icon"
             type="button"
             aria-label={cargaSelecionadaId ? "Enquadrar carga selecionada" : "Enquadrar todas as cargas"}
             title={cargaSelecionadaId ? "Enquadrar carga selecionada" : "Enquadrar todas as cargas"}
@@ -464,8 +464,8 @@ export function MapaLiveOps({
             className={BOTAO_MAPA}
           >
             <Crosshair size={17} aria-hidden />
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="icon"
             type="button"
             aria-label="Visão geral com agrupamento de paradas"
             title="Visão geral (agrupar paradas)"
@@ -473,8 +473,8 @@ export function MapaLiveOps({
             className={BOTAO_MAPA}
           >
             <ArrowsOutSimple size={17} aria-hidden />
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="icon"
             type="button"
             aria-label="Seguir carga selecionada"
             title={
@@ -490,7 +490,7 @@ export function MapaLiveOps({
             className={cn(BOTAO_MAPA, seguindo && "border-accent bg-accent text-accent-foreground hover:bg-accent-hover")}
           >
             <NavigationArrow size={17} aria-hidden />
-          </button>
+          </Button>
         </div>
 
         {principal ? null : (

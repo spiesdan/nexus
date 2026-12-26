@@ -761,50 +761,7 @@ export function montarTimelineDaCarga(carga: CargaDoMapa, ordem: "asc" | "desc" 
   };
 }
 
-/** Rótulo curto do evento para a timeline (fonte única de tradução). */
-export function rotuloDoEventoDaTimeline(tipo: string): string {
-  switch (tipo) {
-    case "shipment.created":
-      return "Carga criada";
-    case "carga_criada":
-      return "Carga criada";
-    case "shipment.updated":
-      return "Carga atualizada";
-    case "shipment_order.separado":
-    case "pedido_separado":
-      return "Pedido separado";
-    case "shipment.separacao_lote":
-      return "Separação em lote";
-    case "shipment_order.status":
-      return "Status do pedido alterado";
-    case "shipment.rota.iniciada":
-    case "rota_iniciada":
-      return "Rota iniciada";
-    case "shipment.rota.finalizada":
-    case "rota_finalizada":
-      return "Rota finalizada";
-    case "shipment.rota.confirmada":
-    case "rota_confirmada_pelo_motorista":
-      return "Rota confirmada pelo motorista";
-    case "shipment.rota.geocodificada":
-      return "Endereço geocodificado";
-    case "geocodificacao_solicitada":
-      return "Pedido de geocodificação";
-    case "shipment.rota.entrada_confirmada":
-    case "entrada_confirmada":
-      return "Entrada confirmada";
-    case "shipment.proof_uploaded":
-    case "comprovante":
-      return "Comprovante registrado";
-    case "pedido_entregue":
-      return "Pedido entregue";
-    case "shipment.fechamento_salvo":
-    case "fechamento_salvo":
-      return "Fechamento salvo";
-    default:
-      return tipo;
-  }
-}
+export { rotuloDoEventoDaTimeline } from "./formato";
 
 /** Rótulo do estado do pino por parada (reexportado para conveniência da UI). */
 export { estadoDoPinoDaParada };
