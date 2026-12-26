@@ -17,7 +17,7 @@ import { PAPEIS_HUMANOS } from "@/lib/auth/types";
  * não aqui). Repetir um vocabulário que o banco restringe por CHECK é pedir
  * para o formulário aceitar algo que o banco recusa.
  */
-export const ROLES = PAPEIS_HUMANOS as unknown as readonly string[] as readonly ["viewer", "agent", "vendedor", "manager", "admin"];
+export const ROLES = PAPEIS_HUMANOS as unknown as readonly string[] as readonly ["motorista", "viewer", "agent", "vendedor", "manager", "admin"];
 export type Role = (typeof ROLES)[number];
 
 export const inviteMemberSchema = z.object({

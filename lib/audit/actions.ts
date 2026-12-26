@@ -725,6 +725,17 @@ export const AUDIT_ACTIONS = [
   "ai.approval_rejected",
   "ai.approval_executed",
   "ai.approval_failed",
+  /**
+   * App motorista (0397): login/logout, revogação de credencial, mutações de
+   * entrega e gestão de aparelhos. Metadata sem token/hash/senha/PII.
+   */
+  "motorista_app.login",
+  "motorista_app.logout",
+  "motorista_app.credential_revoked",
+  "motorista_app.device_revoked",
+  "motorista_app.order_status",
+  "motorista_app.proof_uploaded",
+  "motorista_app.route_confirmed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

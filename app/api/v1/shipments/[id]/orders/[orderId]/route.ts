@@ -89,7 +89,7 @@ export async function PATCH(
 
   const { data: item, error: erroItem } = await supabase
     .from("shipment_orders")
-    .select("id, status")
+    .select("id, status, em_atendimento_em, em_atendimento_por")
     .eq("shipment_id", id)
     .eq("order_id", orderId)
     .eq("organization_id", authz.org.orgId)
@@ -166,11 +166,23 @@ export async function PATCH(
   const status = parsed.data.status;
   if (!status) return fail("validation_failed", "Informe status ou separado.", 422, { requestId });
 
+  const linhaAtual = item as unknown as {
+    em_atendimento_em?: string | null;
+    em_atendimento_por?: string | null;
+  };
   const { data: atualizado, error: erroUpd } = await supabase
     .from("shipment_orders")
     .update({
       status,
       ...(status === "devolvido" ? { motivo: parsed.data.motivo ?? null } : {}),
+      ...(status === "em_atendimento"
+        ? {
+            ...(linhaAtual.em_atendimento_em
+              ? {}
+              : { em_atendimento_em: parsed.data.ocorrido_em ?? new Date().toISOString() }),
+            ...(linhaAtual.em_atendimento_por ? {} : { em_atendimento_por: authz.user.id }),
+          }
+        : {}),
       ...(status === "entregue"
         ? {
             // Offline: vale a hora do fato, não a do envio.

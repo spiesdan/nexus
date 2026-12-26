@@ -48,7 +48,43 @@ export default async function PrivacyPage() {
           {t("O controlador dos dados tratados aqui é")} <strong>{operador}</strong>
           {op.cnpj ? ` (CNPJ ${op.cnpj})` : ""} —{" "}
           {t(
-            "quem instalou e opera este sistema. Os autores do software não têm acesso a este servidor nem aos dados guardados nele, e não são controladores nem operadores desses dados.",
+            "quem instalou e opera este sistema. O Nexus é o fornecedor do software e não decide como os seus dados são tratados. Os autores do software não têm acesso a este servidor nem aos dados guardados nele, e não são controladores nem operadores desses dados.",
+          )}
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">{t("1.1 App motorista (entregas)")}</h2>
+        <p>
+          {t(
+            "Para o app do motorista, o controlador trata: localização durante a rota (somente com o app aberto e a carga em rota), eventos de entrega (chegada, entrega e devolução), foto de comprovante opcional, fila offline de desfechos no aparelho, credencial de acesso ndm_ e o último endereço IP. O Nexus é o fornecedor do software e não decide como esses dados são tratados.",
+          )}
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            {t(
+              "Finalidades e bases: execução do contrato de entrega (rota, chegada, entrega/devolução) e legítimo interesse do controlador, com LIA própria, para segurança, prevenção a fraude e monitoramento operacional. Não há decisão automatizada sobre o motorista.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Compartilhamento: apenas com terceiros necessários à operação escolhidos pelo controlador (hospedagem, mapas/geocodificação), sem venda de dados nem publicidade.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Retenção: posição por até 90 dias após a conclusão da carga; credencial apagada em até 30 dias após expirar ou ser revogada; último IP por até 90 dias; idempotência por 7 dias; foto de comprovante pelo prazo definido pelo controlador na política. A fila offline é apagada ao sair da conta.",
+            )}
+          </li>
+          <li>
+            {t(
+              "A foto é opcional: o motorista pode concluir a entrega sem foto. Se alguém aparecer na imagem, avise a pessoa.",
+            )}
+          </li>
+        </ul>
+        <p>
+          {t(
+            "O motorista pode exercer os direitos LGPD pelos canais do controlador indicados nesta política, inclusive acesso, correção, eliminação quando aplicável e informação sobre compartilhamento.",
           )}
         </p>
       </section>
@@ -140,6 +176,11 @@ export default async function PrivacyPage() {
                 {op.dpoEmail}
               </a>
               .
+            </>
+          ) : op.contactChannel ? (
+            <>
+              {t("Para exercer seus direitos ou tirar dúvidas sobre privacidade, use o canal de contato do controlador:")}{" "}
+              <strong>{op.contactChannel}</strong>.
             </>
           ) : (
             <>

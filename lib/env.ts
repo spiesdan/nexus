@@ -347,6 +347,29 @@ const schema = z.object({
   MAPS_BROWSER_URL: z.string().optional().default(""),
   // Token opcional do sidecar (Authorization: Bearer), nunca no browser.
   MAPS_BROWSER_TOKEN: z.string().optional().default(""),
+  // App motorista (N1): chave browser do Google Maps, restrita por HTTP referrer
+  // e pela API Maps JavaScript no console Google. Pública por natureza (entregue
+  // só em GET /api/v1/motorista-app/config, nunca no bundle do app AGPL).
+  MOTORISTA_APP_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(""),
+  // URL de tiles/fallback declarada para o mapa do app motorista (opcional).
+  MOTORISTA_APP_TILES_URL: z.string().optional().default(""),
+  // Identidade de fonte/versão do app AGPL exposta em config (link nunca vazio).
+  MOTORISTA_APP_SOURCE_URL: z
+    .string()
+    .optional()
+    .default("https://github.com/spiesdan/nexus-motorista"),
+  MOTORISTA_APP_VERSION: z.string().optional().default(""),
+  MOTORISTA_APP_COMMIT: z.string().optional().default(""),
+  // Origem separada opcional (ex.: https://motorista.exemplo.com). Vazio = o app
+  // é servido same-origin em /motorista/ (decisão N0-1). Quando preenchido,
+  // aceita somente igualdade exata (sem curinga) em CORS, sem credenciais.
+  MOTORISTA_APP_ORIGIN: z
+    .string()
+    .optional()
+    .default("")
+    .refine((v) => v.trim() === "" || /^https:\/\/[^\s/*]+$/i.test(v.trim()), {
+      message: "MOTORISTA_APP_ORIGIN deve ser vazia ou uma origem https exata (sem wildcard/caminho).",
+    }),
   // Overpass: espelho público padrão; trocar sem código (uso justo do espelho).
   OSM_OVERPASS_URL: z.string().optional().default(""),
   // Expansão de categoria (§5 da spec 19): "true" faz o motor varrer termos
@@ -518,6 +541,17 @@ const schema = z.object({
   AI_QUERY_LOG_PEPPER: z.string().optional().default(""),
   LGPD_EXPORT_EXPIRES_HOURS: z.string().optional().default("72"),
   LGPD_DPO_EMAIL: z.string().optional().default(""),
+  // Controlador da instalação (apps público/pré-login). Em produção o login do
+  // app motorista exige nome + DPO (ou agente de pequeno porte declarado com
+  // canal de contato) e política/termos identificáveis.
+  LGPD_CONTROLLER_NAME: z.string().optional().default(""),
+  LGPD_CONTROLLER_CNPJ: z.string().optional().default(""),
+  LGPD_DPO_NAME: z.string().optional().default(""),
+  LGPD_CONTROLLER_CONTACT_CHANNEL: z.string().optional().default(""),
+  LGPD_SMALL_AGENT_DECLARED: z.enum(["true", "false"]).optional().default("false"),
+  LGPD_PRIVACY_URL: z.string().optional().default(""),
+  LGPD_TERMS_URL: z.string().optional().default(""),
+  LGPD_SUPPORT_URL: z.string().optional().default(""),
 
   // Google Agenda — opcional, e é a DECISÃO 3.1 em forma de schema. Sem as
   // duas, o módulo de agenda funciona INTEIRO: some o botão "Conectar Google" e

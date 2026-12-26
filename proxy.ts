@@ -83,6 +83,40 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  // APP MOTORISTA: same-origin é o padrão (zero CORS, zero OPTIONS permissivo).
+  // Origem separada é opt-in por MOTORISTA_APP_ORIGIN (igualdade exata, sem
+  // wildcard, sem credenciais, Vary: Origin); qualquer outra origem não recebe
+  // cabeçalho CORS.
+  if (pathname.startsWith("/api/v1/motorista-app/")) {
+    const origem = request.headers.get("origin");
+    const permitida = env.MOTORISTA_APP_ORIGIN.trim();
+    if (origem && permitida && origem === permitida) {
+      response.headers.set("Access-Control-Allow-Origin", origem);
+      response.headers.set("Vary", "Origin");
+      if (request.method === "OPTIONS") {
+        const preflight = new NextResponse(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": origem,
+            "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+            "Access-Control-Allow-Headers":
+              "Authorization, Content-Type, Idempotency-Key, X-Request-Id",
+            "Access-Control-Max-Age": "600",
+            "Cache-Control": "no-store",
+            Vary: "Origin",
+            "X-Request-Id": requestId,
+          },
+        });
+        return preflight;
+      }
+    } else if (request.method === "OPTIONS") {
+      return new NextResponse(null, {
+        status: 405,
+        headers: { "Cache-Control": "no-store", "X-Request-Id": requestId },
+      });
+    }
+  }
+
   if (isPublicPath(pathname)) {
     return response;
   }
