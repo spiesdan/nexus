@@ -23,6 +23,7 @@ import type {
 import { lerPaletaDoMapa } from "@/lib/mapas/tokens-mapa";
 import { PINOS } from "@/lib/rotas/pinos";
 
+const LIMIAR_ZOOM_ROTA = 12;
 const FONTE_ROTAS = "f1-rotas";
 const FONTE_SELECIONADA = "f1-rota-selecionada";
 const CAMADA_SECUNDARIA = "f1-rota-secundaria";
@@ -155,9 +156,11 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
         paint: { "line-color": paleta.route, "line-width": 5, "line-opacity": 0.96 },
       });
     }
+    const rotasVisiveis = visibilidade.mostrarRotas && map.getZoom() >= LIMIAR_ZOOM_ROTA;
+    opcoes.container.dataset.rotaVisivel = rotasVisiveis ? "true" : "false";
     for (const camada of [CAMADA_SECUNDARIA, CAMADA_HALO, CAMADA_LINHA]) {
       if (map.getLayer(camada)) {
-        map.setLayoutProperty(camada, "visibility", visibilidade.mostrarRotas ? "visible" : "none");
+        map.setLayoutProperty(camada, "visibility", rotasVisiveis ? "visible" : "none");
       }
     }
   }
@@ -267,6 +270,9 @@ export function criarMapaMaplibre(opcoes: OpcoesDoRenderizador): MapaRenderizado
 
   map.on("zoomend", () => {
     opcoes.container.dataset.zoom = map.getZoom().toFixed(2);
+    // Em zoom regional a rota vira um nó sobre a cidade; só aparece a partir
+    // do zoom de rua (≥12), quando tem leitura útil.
+    atualizarRotasNoEstilo();
     renderizarMarcadores();
   });
 

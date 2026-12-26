@@ -351,6 +351,14 @@ const schema = z.object({
   // e pela API Maps JavaScript no console Google. Pública por natureza (entregue
   // só em GET /api/v1/motorista-app/config, nunca no bundle do app AGPL).
   MOTORISTA_APP_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(""),
+  // Expedição F1 (prévia, atrás de EXPEDICAO_F1_PREVIEW): chave de NAVEGADOR do
+  // Google Maps, restrita por HTTP referrer do domínio Nexus + Maps JavaScript
+  // API. Pública por natureza, mas entregue por prop do servidor só na prévia;
+  // NUNCA reutilizar GOOGLE_MAPS_API_KEY (servidor/Places) aqui.
+  EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(""),
+  // Prévia F1 Live Ops (/app/expedicao/preview): 1 liga, 0/ausente = 404
+  // (fail-closed). Validada no schema (DoD 9) e lida só no servidor.
+  EXPEDICAO_F1_PREVIEW: z.enum(["0", "1"]).optional().default("0"),
   // URL de tiles/fallback declarada para o mapa do app motorista (opcional).
   MOTORISTA_APP_TILES_URL: z.string().optional().default(""),
   // Identidade de fonte/versão do app AGPL exposta em config (link nunca vazio).

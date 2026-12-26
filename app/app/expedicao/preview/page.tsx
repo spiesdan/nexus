@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { env } from "@/lib/env";
 import { lerOpcoesDaPrevia, previewF1Habilitada } from "@/lib/expedicao/live-ops/preview";
 
 import { LiveOpsPreview } from "./_cliente";
@@ -25,7 +26,7 @@ export default async function ExpedicaoPreviewPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!previewF1Habilitada()) notFound();
+  if (!previewF1Habilitada(env.EXPEDICAO_F1_PREVIEW)) notFound();
 
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
@@ -33,5 +34,11 @@ export default async function ExpedicaoPreviewPage({
   if (activeOrg.motorista === true) redirect("/app/expedicao");
 
   const opcoes = lerOpcoesDaPrevia(await searchParams);
-  return <LiveOpsPreview opcoes={opcoes} papel={activeOrg.role} />;
+  return (
+    <LiveOpsPreview
+      opcoes={opcoes}
+      papel={activeOrg.role}
+      chaveGoogleMapa={env.EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY.trim()}
+    />
+  );
 }

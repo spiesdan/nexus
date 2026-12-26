@@ -70,7 +70,6 @@ interface DetalheCargaProps {
   aoSelecionarParada: (parada: ParadaDoMapa, gatilho?: HTMLElement) => void;
   aoFechar: () => void;
   idSuffix: string;
-  prenderFoco?: boolean;
   aoFocarTitulo?: (el: HTMLHeadingElement | null) => void;
 }
 
@@ -113,7 +112,6 @@ export function DetalheCarga({
   aoSelecionarParada,
   aoFechar,
   idSuffix,
-  prenderFoco = false,
   aoFocarTitulo,
 }: DetalheCargaProps) {
   const [timeline, setTimeline] = React.useState<RespostaTimeline | null>(null);
@@ -144,40 +142,19 @@ export function DetalheCarga({
     };
   }, [fonte, carga.id, tentativa]);
 
-  // Foco preso apenas quando o sheet mobile se apresenta como diálogo modal.
-  React.useEffect(() => {
-    if (!prenderFoco) return;
-    const aoTeclar = (ev: KeyboardEvent) => {
-      if (ev.key !== "Tab") return;
-      const raiz = conteudoRef.current?.closest<HTMLElement>("[data-f1-detalhe]");
-      if (!raiz) return;
-      const focaveis = [
-        ...raiz.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter((el) => el.offsetParent !== null);
-      if (focaveis.length === 0) return;
-      const primeiro = focaveis[0]!;
-      const ultimo = focaveis[focaveis.length - 1]!;
-      if (ev.shiftKey && document.activeElement === primeiro) {
-        ev.preventDefault();
-        ultimo.focus();
-      } else if (!ev.shiftKey && document.activeElement === ultimo) {
-        ev.preventDefault();
-        primeiro.focus();
-      }
-    };
-    document.addEventListener("keydown", aoTeclar);
-    return () => document.removeEventListener("keydown", aoTeclar);
-  }, [prenderFoco]);
-
   const sinal = sinalDaPosicao(carga.ultima_posicao, carga.status, agoraMs, limiteMin);
   const paradasComCoordenada = carga.paradas.filter((p) => p.latitude != null && p.longitude != null);
   const foraDoMapa = carga.paradas.filter((p) => p.latitude == null || p.longitude == null);
   const rota = carga.rotas[0] ?? null;
 
   return (
-    <div data-f1-detalhe={idSuffix} className="flex h-full min-h-0 flex-col bg-surface">
+    <div
+      id={`f1-detalhe-${idSuffix}`}
+      role="region"
+      aria-labelledby={tituloId}
+      data-f1-detalhe={idSuffix}
+      className="flex h-full min-h-0 flex-col bg-surface"
+    >
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <p className="text-[12px] leading-tight font-medium tracking-wide text-text-muted uppercase">

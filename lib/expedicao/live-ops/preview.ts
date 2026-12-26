@@ -5,7 +5,7 @@
  * A flag é lida no servidor; padrão ausente/qualquer outro valor = 404. O
  * `.env.example` documenta a variável desligada por padrão.
  */
-export function previewF1Habilitada(valor: string | undefined = process.env.EXPEDICAO_F1_PREVIEW): boolean {
+export function previewF1Habilitada(valor: string | undefined): boolean {
   return valor === "1";
 }
 

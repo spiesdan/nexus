@@ -132,7 +132,15 @@ function emptyStateFields() {
   return { ...FILTROS_VAZIOS };
 }
 
-export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; papel: string }) {
+export function LiveOpsPreview({
+  opcoes,
+  papel,
+  chaveGoogleMapa,
+}: {
+  opcoes: OpcoesDaPrevia;
+  papel: string;
+  chaveGoogleMapa?: string;
+}) {
   const fonte = React.useMemo(() => criarFonteFixtures(opcoes), [opcoes]);
   const filtrosIniciais = React.useMemo<FiltrosAplicados>(
     () => ({
@@ -684,7 +692,7 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
         </div>
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className={cn("min-h-0 min-w-0 flex-col lg:flex lg:flex-1 lg:flex-row", detalheAberto ? "hidden" : "flex flex-1")}>
             <section
               aria-labelledby="f1-fila-titulo"
               data-f1-fila="true"
@@ -991,6 +999,12 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                               data-f1-carga-id={carga.id}
                               data-f1-carga-numero={carga.numero}
                               aria-current={selecionada ? "true" : undefined}
+                              aria-expanded={detalheAberto && selecionada}
+                              aria-controls={
+                                detalheAberto && selecionada
+                                  ? "f1-detalhe-desktop f1-detalhe-mobile"
+                                  : undefined
+                              }
                               onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
                               className={cn(
                                 "flex min-h-11 w-full flex-col gap-0.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
@@ -1076,6 +1090,12 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                               type="button"
                               data-f1-parada-linha={`${carga.id}::${parada.chave}`}
                               aria-current={selecionada ? "true" : undefined}
+                              aria-expanded={detalheAberto && selecionada}
+                              aria-controls={
+                                detalheAberto && selecionada
+                                  ? "f1-detalhe-desktop f1-detalhe-mobile"
+                                  : undefined
+                              }
                               onClick={(ev) => selecionarParada(parada, carga, ev.currentTarget)}
                               className={cn(
                                 "flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden",
@@ -1166,6 +1186,12 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                                     <button
                                       type="button"
                                       data-f1-excecao-carga={carga.id}
+                                      aria-expanded={detalheAberto && cargaSelecionadaId === carga.id}
+                                      aria-controls={
+                                        detalheAberto && cargaSelecionadaId === carga.id
+                                          ? "f1-detalhe-desktop f1-detalhe-mobile"
+                                          : undefined
+                                      }
                                       onClick={(ev) => selecionarCarga(carga, ev.currentTarget)}
                                       className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] text-text hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                                     >
@@ -1234,7 +1260,7 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
             <div
               className={cn(
                 "relative min-h-0 min-w-0 flex-1 flex-col",
-                abaMobile === "lista" ? "hidden lg:flex" : "flex",
+                abaMobile === "lista" || detalheAberto ? "hidden lg:flex" : "flex",
               )}
             >
               <MapaLiveOps
@@ -1246,6 +1272,7 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                 compactoMobile={detalheAberto}
                 focoCargaNonce={focoCargaNonce}
                 mapaForcado={opcoes.mapaForcado}
+                chaveGoogle={chaveGoogleMapa}
                 aoSelecionarParada={aoSelecionarParadaDoMapa}
                 aoArrastarMapa={aoArrastarMapa}
                 aoAlternarSeguir={aoAlternarSeguir}
@@ -1263,6 +1290,7 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
 
             {detalheAberto && cargaSelecionada ? (
               <aside
+                aria-label="Detalhes da carga"
                 data-f1-detalhe-desktop="true"
                 className="hidden w-[328px] shrink-0 flex-col border-l border-border bg-surface lg:flex"
               >
@@ -1282,11 +1310,17 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
             ) : null}
           </div>
 
-          <div className="shrink-0 lg:hidden">
+          <div
+            className={cn(
+              "lg:hidden",
+              detalheAberto && cargaSelecionada ? "flex min-h-0 flex-1 flex-col" : "shrink-0",
+            )}
+          >
+            {!detalheAberto ? <span id="f1-detalhe-mobile" hidden /> : null}
             {detalheAberto && cargaSelecionada ? (
               <div
                 data-f1-detalhe-mobile="true"
-                className="h-[min(60dvh,600px)] overflow-hidden border-t border-border bg-surface shadow-lg"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border bg-surface shadow-lg"
               >
                 <DetalheCarga
                   carga={cargaSelecionada}
@@ -1299,7 +1333,6 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                   }
                   aoFechar={fecharDetalhe}
                   idSuffix="mobile"
-                  prenderFoco
                 />
               </div>
             ) : abaMobile === "mapa" ? (
@@ -1347,6 +1380,8 @@ export function LiveOpsPreview({ opcoes, papel }: { opcoes: OpcoesDaPrevia; pape
                         type="button"
                         size="sm"
                         className="flex-1"
+                        aria-expanded={false}
+                        aria-controls="f1-detalhe-mobile"
                         onClick={(ev) => {
                           gatilhoDetalheRef.current = ev.currentTarget;
                           setDetalheAberto(true);

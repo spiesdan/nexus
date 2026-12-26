@@ -211,11 +211,14 @@ export function cargasNucleares(agoraMs: number): CargaDoMapa[] {
     precisao_m: 12.5,
     em: new Date(agoraMs - 45_000).toISOString(),
   };
+  // Carga 102: última posição há 30 min (> limite de 15 min do contrato) —
+  // exercita o estado "Sem sinal há 30 min" com hora, sem confundir com a
+  // carga 103, que nunca recebeu posição.
   const pos102: UltimaPosicao = {
     latitude: -26.104,
     longitude: -50.342,
     precisao_m: 18,
-    em: new Date(agoraMs - 70_000).toISOString(),
+    em: new Date(agoraMs - 30 * 60_000 - 5_000).toISOString(),
   };
 
   const c101 = cargaDe({

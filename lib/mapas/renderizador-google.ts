@@ -1,6 +1,6 @@
 /**
  * RENDERIZADOR GOOGLE MAPS — caminho principal quando há chave de navegador
- * (`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`), com estilos limpos da casa derivados dos
+ * (`EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY`), com estilos limpos da casa derivados dos
  * tokens `--map-*` (sem hex solto). Sem chave, `escolherProvedor` degrada
  * automaticamente para OpenFreeMap/OSM; nenhum seletor é exposto ao operador.
  *
@@ -131,6 +131,8 @@ function carregarSdkGoogleMaps(
   return promessaGoogle;
 }
 
+const LIMIAR_ZOOM_ROTA = 12;
+
 function estilosGoogle(paleta: PaletaDoMapa): Array<Record<string, unknown>> {
   return [
     { featureType: "poi", stylers: [{ visibility: "off" }] },
@@ -199,7 +201,7 @@ export function criarMapaGoogle(opcoes: OpcoesDoRenderizador): MapaRenderizado {
   function atualizarLinhas() {
     if (!mapa || !sdk) return;
     limparLinhas();
-    if (!visibilidade.mostrarRotas) return;
+    if (!visibilidade.mostrarRotas || mapa.getZoom() < LIMIAR_ZOOM_ROTA) return;
     for (const r of dados.rotas) {
       if (r.geometria.length < 2) continue;
       const path = r.geometria.map(([lng, lat]) => ({ lat: lat as number, lng: lng as number }));
@@ -345,7 +347,10 @@ export function criarMapaGoogle(opcoes: OpcoesDoRenderizador): MapaRenderizado {
         styles: estilosGoogle(paleta),
       });
       opcoes.container.dataset.provedorMapa = "google";
-      mapa.addListener("zoom_changed", () => atualizarMarcadores());
+      mapa.addListener("zoom_changed", () => {
+        atualizarLinhas();
+        atualizarMarcadores();
+      });
       mapa.addListener("dragstart", () => opcoes.aoArrastarMapa?.());
       mapa.addListener("idle", () => {
         atualizarMarcadores();

@@ -53,6 +53,21 @@ async function setTheme(page: Page, theme: "light" | "dark") {
   }
 }
 
+async function afirmarTema(page: Page, theme: "light" | "dark") {
+  const medido = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('[data-f1-preview="true"]');
+    const bg = el ? getComputedStyle(el).backgroundColor : "";
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg);
+    const avg = m ? (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3 : null;
+    return { dataTheme: document.documentElement.dataset.theme, bg, avg };
+  });
+  expect(medido.dataTheme, `data-theme em ${theme}`).toBe(theme);
+  expect(medido.avg, `fundo ${medido.bg} em ${theme}`).not.toBeNull();
+  if (theme === "light") expect(medido.avg!).toBeGreaterThan(180);
+  else expect(medido.avg!).toBeLessThan(80);
+  return medido;
+}
+
 async function loginAdmin(page: Page, context: import("@playwright/test").BrowserContext) {
   await context.addCookies([
     { name: "sidebar_collapsed", value: "0", domain: "localhost", path: "/" },
@@ -65,7 +80,8 @@ function criarColetor() {
     capturas: string[];
     estados: Record<string, unknown>;
     axe: Record<string, unknown>;
-  } = { capturas: [], estados: {}, axe: {} };
+    axeCompleto: Record<string, unknown>;
+  } = { capturas: [], estados: {}, axe: {}, axeCompleto: {} };
   const capture = async (page: Page, nome: string) => {
     await page.screenshot({ path: path.join(EVIDENCE, `${nome}.png`), fullPage: false });
     out.capturas.push(nome);
@@ -85,7 +101,21 @@ function criarColetor() {
       `axe ${nome}: ${result.violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")}`,
     ).toEqual([]);
   };
-  return { out, capture, axe };
+  const axeCompleto = async (page: Page, nome: string) => {
+    // Régua padrão do axe (inclui best-practices além do WCAG 2.0/2.1/2.2 AA).
+    const result = await new AxeBuilder({ page }).analyze();
+    out.axeCompleto[nome] = result.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      nodes: v.nodes.length,
+      targets: v.nodes.slice(0, 3).map((n) => n.target),
+    }));
+    expect(
+      result.violations,
+      `axe completo ${nome}: ${result.violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")}`,
+    ).toEqual([]);
+  };
+  return { out, capture, axe, axeCompleto };
 }
 
 const medirDesktop = (page: Page) =>
@@ -206,9 +236,11 @@ const medirMobile = (page: Page) =>
       const s = getComputedStyle(el);
       return b.width > 0 && b.height > 0 && s.visibility !== "hidden" && s.display !== "none";
     });
+    const mapVisivel = Boolean(rMapa && rMapa.width > 0 && rMapa.height > 0);
     return {
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
+      mapVisivel,
       mapWidth: Math.round(rMapa?.width ?? 0),
       mapHeight: Math.round(rMapa?.height ?? 0),
       mapTop: Math.round(rMapa?.top ?? 0),
@@ -217,15 +249,19 @@ const medirMobile = (page: Page) =>
       sheetTop: Math.round(rSheet?.top ?? 0),
       sheetBottom: Math.round(rSheet?.bottom ?? 0),
       sheetRatio: rSheet ? Number((rSheet.height / window.innerHeight).toFixed(3)) : null,
-      mapRatioAltura: rMapa ? Number((rMapa.height / window.innerHeight).toFixed(3)) : null,
+      mapRatioAltura: mapVisivel && rMapa ? Number((rMapa.height / window.innerHeight).toFixed(3)) : 0,
       dockTop: rDock ? Math.round(rDock.top) : null,
       sheetAcimaDoDock: rSheet && rDock ? rSheet.bottom <= rDock.top + 1.5 : null,
-      atribuicaoVisivel:
-        rAtrib && rMapa
-          ? rAtrib.top >= rMapa.top &&
-            rAtrib.bottom <= rMapa.bottom + 1 &&
-            (!rSheet || rAtrib.bottom <= rSheet.top + 1)
-          : false,
+      atribuicaoVisivel: Boolean(
+        mapVisivel &&
+          rAtrib &&
+          rMapa &&
+          rAtrib.width > 0 &&
+          rAtrib.height > 0 &&
+          rAtrib.top >= rMapa.top &&
+          rAtrib.bottom <= rMapa.bottom + 1 &&
+          (!rSheet || rAtrib.bottom <= rSheet.top + 1),
+      ),
       overflowX:
         document.documentElement.scrollWidth > window.innerWidth + 1 ||
         document.body.scrollWidth > window.innerWidth + 1 ||
@@ -243,7 +279,7 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   page,
   context,
 }) => {
-  const { out, capture, axe } = criarColetor();
+  const { out, capture, axe, axeCompleto } = criarColetor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await loginAdmin(page, context);
   await page.goto(`${PREVIEW}?mapa=osm`);
@@ -273,12 +309,35 @@ test("desktop: 1440/1280, geometria, drawer em coluna, timeline, foco, axe e cap
   await expect(page.getByTestId("f1-contagens")).toContainText("1 em atenção");
   await capture(page, "f1-1440-claro-fechado");
   await axe(page, "1440-claro-fechado");
+  await axeCompleto(page, "1440-claro-fechado");
+  // Em zoom regional (~11) a rota selecionada não vira borrão: fica oculta até ≥13.
+  await expect(mapaBox(page)).toHaveAttribute("data-rota-visivel", "false");
+  // Legenda e painel de filtros abertos: axe completo (best-practices) e captura.
+  const botaoLegenda = page.getByRole("button", { name: "Camadas e legenda" });
+  await botaoLegenda.click();
+  await expect(page.locator("#f1-legenda")).toBeVisible();
+  await capture(page, "f1-1440-claro-legenda");
+  await axe(page, "1440-claro-legenda");
+  await axeCompleto(page, "1440-claro-legenda");
+  await page.locator("#f1-legenda").getByRole("button", { name: "Fechar camadas e legenda" }).click();
+  await expect(page.locator("#f1-legenda")).toHaveCount(0);
+  await fila(page).getByRole("button", { name: /Filtros/ }).click();
+  await expect(page.locator("#f1-filtros")).toBeVisible();
+  await capture(page, "f1-1440-claro-filtros");
+  await axe(page, "1440-claro-filtros");
+  await axeCompleto(page, "1440-claro-filtros");
+  await page.locator("#f1-filtros").getByRole("button", { name: "Fechar" }).click();
+  await expect(page.locator("#f1-filtros")).toHaveCount(0);
 
   // Abre drawer pela linha: terceira coluna, mapa redimensiona (ResizeObserver),
   // foco no título, timeline real com lacuna/auditoria/estado/comprovante.
   await card(page, 101).click();
   const drawer = page.locator('[data-f1-detalhe-desktop="true"]');
   await expect(drawer).toBeVisible();
+  await expect(mapaBox(page)).toHaveAttribute("data-rota-visivel", "true", { timeout: 5_000 });
+  await expect(card(page, 101)).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, 101)).toHaveAttribute("aria-controls", /f1-detalhe-desktop/);
+  await expect(page.getByRole("region", { name: /Ana Ferreira/ })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => ({ tag: document.activeElement?.tagName, text: (document.activeElement?.textContent ?? "").trim() })))
     .toMatchObject({ tag: "H2" });
@@ -379,7 +438,7 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   page,
   context,
 }) => {
-  const { out, capture, axe } = criarColetor();
+  const { out, capture, axe, axeCompleto } = criarColetor();
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAdmin(page, context);
   await page.goto(`${PREVIEW}?mapa=osm`);
@@ -392,6 +451,7 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   out.estados["390-claro-recolhido"] = m390;
   expect(m390.sheetRatio).toBeLessThanOrEqual(0.34);
   expect(m390.mapRatioAltura).toBeGreaterThanOrEqual(0.6);
+  expect(m390.mapVisivel).toBe(true);
   expect(m390.overflowX).toBe(false);
   expect(m390.atribuicaoVisivel).toBe(true);
   expect(m390.sheetAcimaDoDock).toBe(true);
@@ -401,9 +461,21 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   const sheet = page.locator('[data-f1-sheet="recolhido"]');
   await expect(sheet).toContainText("Carga 101");
   await expect(sheet).toContainText("Próxima:");
-  await expect(sheet).toContainText("Ver detalhes");
+  const verDetalhes = sheet.getByRole("button", { name: "Ver detalhes" });
+  await expect(verDetalhes).toContainText("Ver detalhes");
+  await expect(verDetalhes).toHaveAttribute("aria-expanded", "false");
+  await expect(verDetalhes).toHaveAttribute("aria-controls", "f1-detalhe-mobile");
   await capture(page, "f1-390-claro-mapa");
   await axe(page, "390-claro-mapa");
+  await axeCompleto(page, "390-claro-mapa");
+  // Legenda aberta no mobile: símbolo + palavra + axe completo.
+  await page.getByRole("button", { name: "Camadas e legenda" }).click();
+  await expect(page.locator("#f1-legenda")).toBeVisible();
+  await capture(page, "f1-390-claro-legenda");
+  await axe(page, "390-claro-legenda");
+  await axeCompleto(page, "390-claro-legenda");
+  await page.locator("#f1-legenda").getByRole("button", { name: "Fechar camadas e legenda" }).click();
+  await expect(page.locator("#f1-legenda")).toHaveCount(0);
 
   // Alternância acessível Mapa/Lista (44 px) e Lista preserva a seleção.
   const alternar = page.locator("[data-f1-alternar-vista]");
@@ -412,6 +484,8 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await expect(card(page, 101)).toBeVisible();
   const m390Lista = await medirMobile(page);
   out.estados["390-claro-lista"] = m390Lista;
+  expect(m390Lista.mapVisivel).toBe(false);
+  expect(m390Lista.atribuicaoVisivel).toBe(false);
   expect(m390Lista.overflowX).toBe(false);
   expect(m390Lista.minBotaoW).toBeGreaterThanOrEqual(44);
   expect(m390Lista.minBotaoH).toBeGreaterThanOrEqual(44);
@@ -420,22 +494,45 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
 
   // Linha -> sheet expandido (rolagem única, cabeçalho fixo), foco no título,
   // Esc fecha e devolve foco ao gatilho (a linha continua montada na Lista).
+  await expect(card(page, 103)).toHaveAttribute("aria-expanded", "false");
   await card(page, 103).click();
   const detalheMobile = page.locator('[data-f1-detalhe-mobile="true"]');
   await expect(detalheMobile).toBeVisible();
+  await expect(card(page, 103)).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, 103)).toHaveAttribute("aria-controls", /f1-detalhe-mobile/);
+  const regiaoDetalhe = page.getByRole("region", { name: /Carla Mendes/ });
+  await expect(regiaoDetalhe).toBeVisible();
+  await expect(regiaoDetalhe).not.toHaveAttribute("aria-modal");
   await expect
     .poll(() => page.evaluate(() => ({ tag: document.activeElement?.tagName, text: (document.activeElement?.textContent ?? "").trim() })))
     .toMatchObject({ tag: "H2" });
+  // Painel não modal: Shift+Tab a partir do título sai do painel (sem armadilha
+  // quebrada) e Tab a partir do título alcança o fechar.
+  await page.keyboard.press("Shift+Tab");
+  const saiuDoPainel = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    return el !== null && el.closest('[data-f1-detalhe-mobile="true"]') === null;
+  });
+  expect(saiuDoPainel).toBe(true);
+  await detalheMobile.locator("h2[tabindex]").focus();
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+    .toBe("Fechar detalhes");
   await expect(detalheMobile.getByText("Sem eventos registrados neste período")).toBeVisible();
   await expect(detalheMobile.getByText("Carga 103", { exact: false }).first()).toBeVisible();
   const m390Exp = await medirMobile(page);
   out.estados["390-claro-detalhe"] = m390Exp;
+  expect(m390Exp.mapVisivel).toBe(false);
+  expect(m390Exp.atribuicaoVisivel).toBe(false);
   expect(m390Exp.overflowX).toBe(false);
   await capture(page, "f1-390-claro-detalhe");
   await axe(page, "390-claro-detalhe");
+  await axeCompleto(page, "390-claro-detalhe");
   await page.keyboard.press("Escape");
   await expect(detalheMobile).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-f1-carga-numero"))).toBe("103");
+  await expect(card(page, 103)).toHaveAttribute("aria-expanded", "false");
 
   // Escuro: mapa, lista e detalhe.
   await setTheme(page, "dark");
@@ -446,10 +543,12 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await axe(page, "390-escuro-mapa");
   await sheet.getByRole("button", { name: "Ver detalhes" }).click();
   await expect(detalheMobile).toBeVisible();
+  await expect(page.locator('[data-f1-mapa-area="true"]')).toBeHidden();
   await capture(page, "f1-390-escuro-detalhe");
   await axe(page, "390-escuro-detalhe");
   await page.keyboard.press("Escape");
   await expect(detalheMobile).toHaveCount(0);
+  await expect(page.locator('[data-f1-mapa-area="true"]')).toBeVisible();
 
   // 320×700: reflow sem rolagem horizontal no mapa, na lista e no detalhe.
   await page.setViewportSize({ width: 320, height: 700 });
@@ -458,6 +557,8 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Mapa" }).click();
   const m320Mapa = await medirMobile(page);
   out.estados["320-claro-mapa"] = m320Mapa;
+  expect(m320Mapa.mapVisivel).toBe(true);
+  expect(m320Mapa.atribuicaoVisivel).toBe(true);
   expect(m320Mapa.overflowX).toBe(false);
   expect(m320Mapa.minBotaoW).toBeGreaterThanOrEqual(44);
   expect(m320Mapa.minBotaoH).toBeGreaterThanOrEqual(44);
@@ -465,8 +566,12 @@ test("mobile: 390×844 e 320×700, mapa/lista, sheet recolhido/expandido, foco, 
   await capture(page, "f1-320-claro-mapa");
   await page.locator('[data-f1-sheet="recolhido"]').getByRole("button", { name: "Ver detalhes" }).click();
   await expect(detalheMobile).toBeVisible();
+  await expect(page.locator('[data-f1-mapa-area="true"]')).toBeHidden();
   const m320Detalhe = await medirMobile(page);
   out.estados["320-claro-detalhe"] = m320Detalhe;
+  expect(m320Detalhe.mapVisivel).toBe(false);
+  expect(m320Detalhe.atribuicaoVisivel).toBe(false);
+  expect(m320Detalhe.sheetHeight).toBeGreaterThan(400);
   expect(m320Detalhe.overflowX).toBe(false);
   await capture(page, "f1-320-claro-detalhe");
   await axe(page, "320-claro-detalhe");
@@ -499,11 +604,8 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     // Carregando: esqueleto com forma; nunca "Nenhuma carga".
     await page.goto(`${PREVIEW}?mapa=osm&f1=carregando&atraso=5000`);
     await expect(page.locator('[data-f1-estado="carregando"]')).toBeVisible();
-    if (combo.theme === "dark") {
-      await page.evaluate(() => {
-        document.documentElement.dataset.theme = "dark";
-      });
-    }
+    await setTheme(page, combo.theme);
+    out.estados[`${combo.sufixo}-tema-carregando`] = await afirmarTema(page, combo.theme);
     await expect(preview(page).getByText("Carregando o mapa…")).toBeVisible();
     await expect(preview(page)).not.toContainText("Nenhuma carga");
     await capture(page, `f1-${combo.sufixo}-carregando`);
@@ -512,7 +614,8 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     // Erro: título próprio + Tentar novamente; nunca vazio; retry recupera.
     await page.goto(`${PREVIEW}?mapa=osm&f1=erro`);
     await expect(page.locator('[data-f1-estado="erro"]')).toBeVisible();
-    if (combo.theme === "dark") await setTheme(page, "dark");
+    await setTheme(page, combo.theme);
+    out.estados[`${combo.sufixo}-tema-erro`] = await afirmarTema(page, combo.theme);
     const erroBox = page.locator('[data-f1-estado="erro"]');
     await expect(erroBox.getByRole("heading", { name: "Não foi possível carregar as cargas" })).toBeVisible();
     await expect(erroBox).not.toContainText("Nenhuma carga");
@@ -527,8 +630,8 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     // Vazio legítimo: distinto de falha.
     await page.goto(`${PREVIEW}?mapa=osm&f1=vazio`);
     await esperarDados(page, 0);
-    if (combo.theme === "dark") await setTheme(page, "dark");
-    else await setTheme(page, "light");
+    await setTheme(page, combo.theme);
+    out.estados[`${combo.sufixo}-tema-vazio`] = await afirmarTema(page, combo.theme);
     await expect(preview(page)).not.toContainText("Não foi possível carregar");
     await esperarMapa(page);
     if (combo.width < 1024) {
@@ -544,8 +647,8 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
     // Filtro sem resultado: "Limpar filtros" devolve a lista.
     await page.goto(`${PREVIEW}?mapa=osm&f1=filtro-vazio`);
     await esperarDados(page, 0);
-    if (combo.theme === "dark") await setTheme(page, "dark");
-    else await setTheme(page, "light");
+    await setTheme(page, combo.theme);
+    out.estados[`${combo.sufixo}-tema-filtro-vazio`] = await afirmarTema(page, combo.theme);
     await esperarMapa(page);
     if (combo.width < 1024) {
       await expect(page.locator('[data-f1-sheet="recolhido"]').getByText("Nenhuma carga encontrada com esses filtros")).toBeVisible();
@@ -562,6 +665,36 @@ test("estados honestos (carregando/erro/vazio/filtro) e massa de 250 cargas", as
       await esperarDados(page, 4);
       await expect(card(page, 101)).toBeVisible();
     }
+  }
+
+  // ── "Sem sinal há X min" com idade real (carga 102: última posição há 30 min)
+  for (const combo of combos) {
+    await page.setViewportSize({ width: combo.width, height: combo.height });
+    await page.goto(`${PREVIEW}?mapa=osm`);
+    await esperarDados(page);
+    await esperarMapa(page);
+    await setTheme(page, combo.theme);
+    await afirmarTema(page, combo.theme);
+    if (combo.width < 1024) {
+      await page.locator("[data-f1-alternar-vista]").getByRole("button", { name: "Lista" }).click();
+      await expect(card(page, 102)).toBeVisible();
+    }
+    await expect(card(page, 102)).toContainText(/Sem sinal há 3\d min/);
+    await expect(
+      page.locator('[data-motorista-carga-id="c1020000-0000-4000-8000-000000000102"]'),
+    ).toHaveAttribute("data-sem-sinal", "true");
+    await card(page, 102).click();
+    const detalheSemSinal =
+      combo.width < 1024
+        ? page.locator('[data-f1-detalhe-mobile="true"]')
+        : page.locator('[data-f1-detalhe-desktop="true"]');
+    await expect(detalheSemSinal).toBeVisible();
+    await expect(detalheSemSinal.getByText(/Sem sinal há 3\d min/).first()).toBeVisible();
+    await expect(detalheSemSinal.getByText(/Última posição às/).first()).toBeVisible();
+    await capture(page, `f1-${combo.sufixo}-sem-sinal`);
+    await axe(page, `${combo.sufixo}-sem-sinal`);
+    await page.keyboard.press("Escape");
+    await expect(detalheSemSinal).toHaveCount(0);
   }
 
   // ── Massa de 250 cargas (F1.4 / F1.QA6) ──────────────────────────────────
@@ -657,13 +790,33 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   };
   await capture(page, "f1-1440-fallback-claro");
   await axe(page, "1440-fallback-claro");
+  await setTheme(page, "dark");
+  await capture(page, "f1-1440-fallback-escuro");
+  await axe(page, "1440-fallback-escuro");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setTheme(page, "light");
+  await page.waitForTimeout(250);
+  await expect(preview(page).getByText(/Mapa em modo simplificado/)).toBeVisible();
+  await expect(atr).toContainText(/OpenStreetMap|OpenFreeMap/);
+  await capture(page, "f1-390-fallback-claro");
+  await axe(page, "390-fallback-claro");
+  await setTheme(page, "dark");
+  await capture(page, "f1-390-fallback-escuro");
+  out.estados["fallback-capturas"] = [
+    "f1-1440-fallback-claro",
+    "f1-1440-fallback-escuro",
+    "f1-390-fallback-claro",
+    "f1-390-fallback-escuro",
+  ];
 
   // Força OSM raster para o resto das medições determinísticas.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${PREVIEW}?mapa=osm`);
   await esperarDados(page);
   await esperarMapa(page);
   await setTheme(page, "light");
   await expect(page.locator('[data-testid="f1-mapa"]')).toHaveAttribute("data-provedor", "osm");
+  await expect(mapaBox(page)).toHaveAttribute("data-rota-visivel", "false");
 
   // Carga sem posição: "Sem sinal · nenhuma posição recebida", sem pino de motorista.
   await expect(page.locator('[data-marcador="motorista"]')).toHaveCount(2);
@@ -732,9 +885,12 @@ test("interações: fallback, pinos/clusters/legenda, follow, polling, sem coord
   await expect
     .poll(async () => page.locator('[data-marcador="grupo"]').count(), { timeout: 5_000 })
     .toBeGreaterThan(0);
+  const textoCluster = await page.locator('[data-marcador="grupo"]').first().innerText();
+  expect(textoCluster).toMatch(/[→◉✓!•]/);
   out.estados["clusters"] = {
     grupos: await page.locator('[data-marcador="grupo"]').count(),
     soltos: await page.locator('[data-pino]').count(),
+    simboloVisivel: textoCluster,
   };
   await capture(page, "f1-1440-clusters");
   await page.getByRole("button", { name: "Enquadrar carga selecionada" }).click();

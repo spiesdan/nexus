@@ -70,7 +70,7 @@ export interface PedidoDeProvedor {
   principal?: IdProvedorMapa;
   /** Ordem de degradação; padrão: OpenFreeMap vetorial → OSM raster. */
   fallbacks?: readonly IdProvedorMapa[];
-  /** Chave de navegador do Google Maps (NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). */
+  /** Chave de navegador do Google Maps (EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY). */
   chaveGoogle?: string | null;
   /** O teto de quota do provedor principal foi atingido nesta sessão/cota. */
   tetoDeQuotaAtingido?: boolean;

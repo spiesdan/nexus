@@ -11,7 +11,7 @@ import type {
   ParadaNoMapa,
   VisibilidadeDoMapa,
 } from "@/lib/mapas/renderizador-tipos";
-import { corDoEstadoCss } from "@/lib/mapas/tokens-mapa";
+import { corDoEstadoCss, SIMBOLO_DO_ESTADO } from "@/lib/mapas/tokens-mapa";
 import { ORDEM_DA_LEGENDA, PINOS, type EstadoDoPino } from "@/lib/rotas/pinos";
 import {
   ArrowsOutSimple,
@@ -33,6 +33,8 @@ interface MapaLiveOpsProps {
   compactoMobile?: boolean;
   focoCargaNonce: number;
   mapaForcado: MapaForcadoDaPrevia;
+  /** Chave de navegador validada no servidor (lib/env.ts), nunca NEXT_PUBLIC_. */
+  chaveGoogle?: string;
   aoSelecionarParada: (paradaId: string, cargaId: string) => void;
   aoArrastarMapa: () => void;
   aoAlternarSeguir: () => void;
@@ -64,6 +66,7 @@ export function MapaLiveOps({
   compactoMobile = false,
   focoCargaNonce,
   mapaForcado,
+  chaveGoogle: chaveGoogleProp = "",
   aoSelecionarParada,
   aoArrastarMapa,
   aoAlternarSeguir,
@@ -80,7 +83,7 @@ export function MapaLiveOps({
   const onArrastarRef = React.useRef(aoArrastarMapa);
 
   const tema = useTemaDoDocumento();
-  const chaveGoogle = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "").trim();
+  const chaveGoogle = chaveGoogleProp.trim();
   const [googleFalhou, setGoogleFalhou] = React.useState(false);
   const [openFreeFalhou, setOpenFreeFalhou] = React.useState(mapaForcado === "osm");
   const [erroMapa, setErroMapa] = React.useState<string | null>(null);
@@ -405,7 +408,7 @@ export function MapaLiveOps({
                             color: "var(--map-pin-text)",
                           }}
                         >
-                          {token.simbolo ?? ""}
+                          {SIMBOLO_DO_ESTADO[estado]}
                         </span>
                         {token.rotulo} ({contagemPorEstado[estado]})
                       </button>

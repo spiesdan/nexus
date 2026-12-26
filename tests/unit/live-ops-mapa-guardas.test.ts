@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { agruparPinosLiveOps } from "@/lib/mapas/agrupar-live-ops";
+import { inteiroSeguroParaMarcador } from "@/lib/mapas/marcadores";
 import { escolherProvedor, mensagemDeDegradacao } from "@/lib/mapas/provedor";
 import type { ParadaNoMapa } from "@/lib/mapas/renderizador-tipos";
 
@@ -130,11 +131,42 @@ describe("guardas da prévia F1 (F1.9/F1.QA9/F1.QA10)", () => {
     }
   });
 
-  it("a rota exige a flag de preview e redireciona motorista para Minhas entregas", () => {
+  it("a rota exige a flag validada em lib/env.ts e redireciona motorista para Minhas entregas", () => {
     const page = textos.get("app/app/expedicao/preview/page.tsx")!;
-    expect(page).toContain("if (!previewF1Habilitada()) notFound();");
+    expect(page).toContain("if (!previewF1Habilitada(env.EXPEDICAO_F1_PREVIEW)) notFound();");
+    expect(page).toContain("chaveGoogleMapa={env.EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY.trim()}");
     expect(page).toContain('if (activeOrg.motorista === true) redirect("/app/expedicao");');
     expect(page).not.toContain("createAdminClient");
+    const envTs = fs.readFileSync(path.join(RAIZ, "lib/env.ts"), "utf8");
+    expect(envTs).toContain("EXPEDICAO_F1_PREVIEW: z.enum([\"0\", \"1\"]).optional().default(\"0\")");
+    expect(envTs).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY: z.string().optional().default(\"\")");
+    const exemplo = fs.readFileSync(path.join(RAIZ, ".env.example"), "utf8");
+    expect(exemplo).toContain("EXPEDICAO_F1_PREVIEW=0");
+    expect(exemplo).toContain("EXPEDICAO_F1_GOOGLE_MAPS_BROWSER_KEY=");
+    expect(exemplo).toContain("NUNCA use GOOGLE_MAPS_API_KEY");
+  });
+
+  it("O-1: chave de navegador chega por prop do servidor; nenhum NEXT_PUBLIC_ de Google Maps no cliente", () => {
+    for (const [rel, texto] of textos) {
+      expect(texto, rel).not.toContain("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY");
+    }
+    const mapa = textos.get("components/expedicao/live-ops/MapaLiveOps.tsx")!;
+    expect(mapa).not.toContain("process.env");
+    expect(mapa).toContain("chaveGoogleProp");
+    expect(textos.get("app/app/expedicao/preview/_cliente.tsx")!).toContain("chaveGoogle={chaveGoogleMapa}");
+  });
+
+  it("O-3: marcador coage ordem/quantidade a número antes do innerHTML", () => {
+    expect(inteiroSeguroParaMarcador(12)).toBe("12");
+    expect(inteiroSeguroParaMarcador("7")).toBe("7");
+    expect(inteiroSeguroParaMarcador(3.9)).toBe("3");
+    expect(inteiroSeguroParaMarcador("3; alert(1)")).toBe("");
+    expect(inteiroSeguroParaMarcador(null)).toBe("0");
+    expect(inteiroSeguroParaMarcador("x")).toBe("");
+    const marcadores = textos.get("lib/mapas/marcadores.ts")!;
+    expect(marcadores).toContain("inteiroSeguroParaMarcador(dados.ordem)");
+    expect(marcadores).not.toContain("${dados.ordem}");
+    expect(marcadores).not.toContain("${quantidade}");
   });
 
   it("pinos mantêm o anel do pino nos dois renderizadores", () => {

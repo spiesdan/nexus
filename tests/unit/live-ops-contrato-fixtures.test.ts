@@ -45,6 +45,11 @@ describe("contrato B1 — fixtures nucleares (F1.2/F1.3/F1.5)", () => {
     expect(sinalDaPosicao(semPosicao.ultima_posicao, semPosicao.status, AGORA, 15).texto).toBe(
       "Sem sinal · nenhuma posição recebida",
     );
+    // Carga 102 tem posição antiga (> 15 min): "Sem sinal há X min" com hora.
+    const comPosicaoAntiga = acervo.find((c) => c.id === IDS_NUCLEARES.comPosicao102)!;
+    const sinalAntigo = sinalDaPosicao(comPosicaoAntiga.ultima_posicao, comPosicaoAntiga.status, AGORA, 15);
+    expect(sinalAntigo.tipo).toBe("sem_sinal");
+    expect(sinalAntigo.texto).toMatch(/^Sem sinal há 30 min$/);
   });
 
   it("ponteiro de publicação é null na F1 em todas as cargas e rotas", () => {

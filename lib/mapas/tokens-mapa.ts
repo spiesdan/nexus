@@ -9,6 +9,15 @@
 import type { TemaDoMapa } from "@/lib/mapas/provedor";
 import type { EstadoDoPino } from "@/lib/rotas/pinos";
 
+/** Símbolo legível do estado (além da cor) para cluster/legenda/listas. */
+export const SIMBOLO_DO_ESTADO: Record<EstadoDoPino, string> = {
+  pendente: "•",
+  proxima: "→",
+  atendimento: "◉",
+  entregue: "✓",
+  problema: "!",
+};
+
 export const VAR_DO_ESTADO: Record<EstadoDoPino, string> = {
   pendente: "--map-state-queued",
   proxima: "--map-state-next",

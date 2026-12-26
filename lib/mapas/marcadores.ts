@@ -10,7 +10,7 @@
  *    já resolvida dos tokens computados.
  */
 import type { PaletaDoMapa } from "@/lib/mapas/tokens-mapa";
-import { corDoEstadoCss, corDoEstadoPaleta } from "@/lib/mapas/tokens-mapa";
+import { corDoEstadoCss, corDoEstadoPaleta, SIMBOLO_DO_ESTADO } from "@/lib/mapas/tokens-mapa";
 import { ALVO_TOQUE_PX, PINOS, type EstadoDoPino } from "@/lib/rotas/pinos";
 
 export interface DadosMarcadorPino {
@@ -22,9 +22,20 @@ export interface DadosMarcadorPino {
   selecionado?: boolean;
 }
 
+/**
+ * Coerção defensiva para texto de marcador (O-3): a API real pode entregar
+ * `sequencia`/contagem como string; nunca interpolar valor cru em `innerHTML`.
+ * Número finito vira inteiro decimal; qualquer outra coisa vira string vazia.
+ */
+export function inteiroSeguroParaMarcador(valor: unknown): string {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return "";
+  return String(Math.trunc(numero));
+}
+
 function textoDoPino(dados: DadosMarcadorPino): string {
   const token = PINOS[dados.estado];
-  return token.simbolo ?? String(dados.ordem);
+  return token.simbolo ?? inteiroSeguroParaMarcador(dados.ordem);
 }
 
 export function instalarEstilosDosMarcadores(): void {
@@ -76,8 +87,9 @@ export function criarElementoPino(dados: DadosMarcadorPino): HTMLButtonElement {
   const anel = dados.selecionado
     ? `0 0 0 3px var(--map-pin-ring), 0 0 0 6px var(--map-state-next)`
     : anelBase;
+  const numeroSeguro = inteiroSeguroParaMarcador(dados.ordem);
   const selo = token.numeroEmSelo
-    ? `<span aria-hidden="true" style="position:absolute;right:2px;top:0;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--map-pin-ring);color:var(--map-bg);font:800 12px/19px system-ui,-apple-system,sans-serif;text-align:center;border:1.5px solid ${cor};pointer-events:none">${dados.ordem}</span>`
+    ? `<span aria-hidden="true" style="position:absolute;right:2px;top:0;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--map-pin-ring);color:var(--map-bg);font:800 12px/19px system-ui,-apple-system,sans-serif;text-align:center;border:1.5px solid ${cor};pointer-events:none">${numeroSeguro}</span>`
     : "";
   botao.innerHTML =
     `<span aria-hidden="true" style="position:relative;display:flex;align-items:center;justify-content:center;` +
@@ -95,6 +107,7 @@ export function criarElementoCluster(
   piorEstado: EstadoDoPino,
   titulo: string,
 ): HTMLButtonElement {
+  const quantidadeSegura = inteiroSeguroParaMarcador(quantidade);
   const botao = document.createElement("button");
   botao.type = "button";
   botao.className = "f1-marcador f1-marcador-cluster";
@@ -103,12 +116,14 @@ export function criarElementoCluster(
   botao.setAttribute("aria-label", titulo);
   botao.title = titulo;
   const cor = corDoEstadoCss(piorEstado);
+  const simbolo = SIMBOLO_DO_ESTADO[piorEstado];
   botao.innerHTML =
-    `<span aria-hidden="true" style="min-width:44px;height:32px;padding:0 10px;border-radius:16px;` +
+    `<span aria-hidden="true" style="min-width:44px;height:32px;padding:0 10px 0 6px;border-radius:16px;` +
     `background:var(--map-attribution-bg);border:1.5px solid var(--color-border-strong);` +
-    `display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--color-text);` +
+    `display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--color-text);` +
     `font:700 13px/1 system-ui,-apple-system,sans-serif;box-shadow:0 2px 5px rgba(0,0,0,.25)">` +
-    `<span style="width:8px;height:8px;border-radius:9999px;background:${cor}"></span>${quantidade}</span>`;
+    `<span style="display:inline-flex;width:18px;height:18px;border-radius:9999px;background:${cor};` +
+    `color:var(--map-pin-text);align-items:center;justify-content:center;font-size:11px;line-height:1">${simbolo}</span>${quantidadeSegura}</span>`;
   return botao;
 }
 
@@ -150,7 +165,7 @@ export function svgPino(
     : "";
   const selo = token.numeroEmSelo
     ? `<circle cx="${cx + 15}" cy="${cy - 15}" r="10" fill="${paleta.pinRing}" stroke="${cor}" stroke-width="2"/>` +
-      `<text x="${cx + 15}" y="${cy - 10.5}" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="12" font-weight="800" fill="${paleta.bg}">${dados.ordem}</text>`
+      `<text x="${cx + 15}" y="${cy - 10.5}" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="12" font-weight="800" fill="${paleta.bg}">${inteiroSeguroParaMarcador(dados.ordem)}</text>`
     : "";
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
@@ -174,8 +189,9 @@ export function svgCluster(
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<rect x="2" y="4" width="${width - 4}" height="32" rx="16" fill="${paleta.surface}" stroke="${paleta.borderStrong}" stroke-width="2"/>` +
-    `<circle cx="17" cy="20" r="4.5" fill="${corDoEstadoPaleta(paleta, piorEstado)}"/>` +
-    `<text x="38" y="25" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="700" fill="${paleta.text}">${quantidade}</text>` +
+    `<circle cx="17" cy="20" r="9" fill="${corDoEstadoPaleta(paleta, piorEstado)}"/>` +
+    `<text x="17" y="24" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="11" font-weight="800" fill="${paleta.pinText}">${SIMBOLO_DO_ESTADO[piorEstado]}</text>` +
+    `<text x="40" y="25" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="700" fill="${paleta.text}">${inteiroSeguroParaMarcador(quantidade)}</text>` +
     `</svg>`;
   return { url: svgDataUrl(svg), width, height, anchorX: width / 2, anchorY: height / 2 };
 }
