@@ -63,6 +63,15 @@ export default async function TermsPage() {
       </section>
 
       <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">{t("2.1 App motorista")}</h2>
+        <p>
+          {t(
+            "O app do motorista registra rota, chegada, entrega, devolução e, quando houver, foto de comprovante opcional. A localização é enviada apenas com o app aberto e a carga em rota; a fila offline fica no aparelho e é apagada ao sair da conta. O Nexus é o fornecedor do software e não decide como os dados são tratados; o controlador identificado nesta instalação responde pelo tratamento, conforme a Política de Privacidade.",
+          )}
+        </p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-base font-medium text-text">{t("3. Sua conta")}</h2>
         <p>
           {t(

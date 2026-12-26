@@ -335,6 +335,21 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "lê 0 linhas da org E e ≥1 da própria org, por tabela (F-17).",
   })),
   {
+    tabela: "motorista_app_credentials",
+    razao:
+      "tests/invariants/motorista-app-n1.test.ts (0397) prova, com `set role " +
+      "authenticated`/`anon` e JWT simulado, que leitura e escrita são negadas " +
+      "(sem grants) e que apenas service_role lê as duas tabelas; fora de TABLES " +
+      "porque é service-role-only, sem policy de leitura para o usuário semeado.",
+  },
+  {
+    tabela: "motorista_app_idempotency",
+    razao:
+      "tests/invariants/motorista-app-n1.test.ts (0397) prova a recusa de " +
+      "authenticated/anon (permission denied) e o acesso só por service_role, " +
+      "além da unique por org+driver+endpoint+key e TTL mínimo de 7 dias.",
+  },
+  {
     tabela: "agent_case_events",
     razao:
       "tests/invariants/f17-restantes-do-debito.test.ts — admin da org D lê " +

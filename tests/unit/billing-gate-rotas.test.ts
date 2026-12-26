@@ -33,6 +33,9 @@ const GUARDAS: readonly RegExp[] = [
   /autenticarDispositivo\s*\(/,
   /auth\.getUser\s*\(/,
   /verificarTokenRealtime|realtime.*token/i,
+  // Superfície do app motorista: o guard único confere bearer ndm_, papel
+  // motorista, vínculo fleet_drivers, status da org e gate de cobrança ao vivo.
+  /requireMotoristaApp\s*\(/,
 ];
 
 /** Exceções PREEXISTENTES com autenticação própria — não é a allowlist do gate. */
@@ -40,6 +43,10 @@ const AUTORIZACAO_PROPRIA: Readonly<Record<string, string>> = {
   "/v1/auth/realtime-token/route.ts": "token de Realtime assinado, verificado na própria rota",
   "/v1/public/orcamento/[token]/route.ts": "token opaco do orçamento público resolve um pedido",
   "/v1/webhooks/in/[token]/route.ts": "path_token + HMAC resolvem uma fonte",
+  "/v1/motorista-app/drivers/login/route.ts":
+    "login público do app motorista: rate limit + lockout compartilhado e Supabase Auth sem cookie emitem ndm_ só para papel motorista + vínculo ativo",
+  "/v1/motorista-app/config/route.ts":
+    "config pública por allowlist fechada (maps/branding/controller/source), rate limit por IP e nenhum dado de tenant ou segredo",
 };
 
 function arquivos(dir: string): string[] {

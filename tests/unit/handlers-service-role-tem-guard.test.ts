@@ -48,6 +48,7 @@ const GUARDAS: ReadonlyArray<readonly [string, RegExp]> = [
   ["webhook com segredo/token próprio", /webhook_secret|WEBHOOK_SECRET|verifyInboundSignature|verifySignature|path_token|HMAC/i],
   ["escopo de token de API (MCP/API)", /requiresScope|requireScope/],
   ["credencial de dispositivo offline (Bearer nod_)", /autenticarDispositivo\s*\(/],
+  ["credencial do app motorista (Bearer ndm_)", /requireMotoristaApp\s*\(/],
 ];
 
 /**
@@ -65,6 +66,8 @@ const AUTORIZADAS_POR_TOKEN: Readonly<Record<string, string>> = {
     "webhook da Meta por sessão: verifySignature com o segredo da própria conexão",
   "app/api/v1/webhooks/channel/[token]/route.ts":
     "webhook do canal por token: mesmo padrão de sessão única",
+  "app/api/v1/motorista-app/drivers/login/route.ts":
+    "rota pública de login do app motorista: autentica e-mail+senha no Supabase Auth sem cookie, aplica lockout/rate limit e emite ndm_ só para papel motorista + vínculo ativo (tests/unit/motorista-app-credencial.test.ts e tests/invariants/motorista-app-n1.test.ts)",
 };
 
 function handlers(dir: string): string[] {

@@ -25,6 +25,12 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Ancorado em `/device/` de propósito: `/offline-devices` (gestão, com
   // sessão) NÃO é público.
   /^\/api\/v1\/device\//,
+  // APP MOTORISTA (0397): namespace bearer próprio (`ndm_`). O guard
+  // `requireMotoristaApp` é chamado DENTRO de cada rota; a allowlist pública
+  // real é só `POST drivers/login` e `GET config`. Ancorado no namespace:
+  // `/motorista/` é estático fora do Next e não entra aqui. Sem esta linha o
+  // proxy responderia 401 antes de a rota existir.
+  /^\/api\/v1\/motorista-app\//,
   // Relógio Hobby (GitHub Actions / cron-job.org). Auth é Bearer na própria
   // rota — sem isto o proxy devolve 401 e o follow-up waiting_reply nunca anda.
   /^\/api\/v1\/system\/relogio\/tick$/,

@@ -10,7 +10,7 @@ Gerado em 2026-11-24T04:46:09.524Z.
 |---|---|
 | Telas (`page.tsx` com JSX) | **149** |
 | Resolvers/redirects (sem JSX) | 13 |
-| Handlers de API (`app/api/**/route.ts`) | **455** |
+| Handlers de API (`app/api/**/route.ts`) | **511** |
 | Layouts | 13 |
 | Páginas de erro (`error.tsx`) | 8 |
 | Estados de rota (`loading`/`not-found`/`template`/`default`) | 9 |
@@ -334,7 +334,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/app/titulos` | redirect | 14 | `app/app/titulos/page.tsx` |
 | `/onboarding` | redirect, force-dynamic | 26 | `app/onboarding/page.tsx` |
 
-## APIs (455)
+## APIs (511)
 
 | Rota | Métodos | Flags | Linhas | Arquivo |
 |---|---|---|---|---|
@@ -790,7 +790,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 495)
+## Delta de handlers desde o baseline de 17/11 (419 → 511)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -803,6 +803,9 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 | Carteira de Clientes — tentativa em lote | 1 | Até 50 contatos por lote recebem a mesma tentativa (tipo, resultado, observação e data) com posse por tenant, guarda LGPD e audit por item. | `/api/v1/atividades/bulk` |
 | Carteira de Clientes — status em lote | 1 | Até 50 contatos por lote com status rápido da Carteira; reaproveita o PATCH (tenant, LGPD e audit) e devolve o resultado por item. | `/api/v1/contacts/carteira/bulk` |
 | Carteira de Clientes — resumo | 1 | Leitura da Carteira por cidade/UF canônica do IBGE, com total e contagem por status rápido e o mesmo recorte de filtros da lista. | `/api/v1/contacts/carteira/resumo` |
+| App motorista — N1 (0397) | 13 | Superfície bearer do app motorista: login/logout/me, config público com controlador, manifests derivados das cargas atribuídas, rota/confirmar CAS, chegada/entrega/devolução, foto opcional e posição; demais rotas respondem 501 nomeado. | `/api/v1/motorista-app/:naoHabilitado*`<br>`/api/v1/motorista-app/config`<br>`/api/v1/motorista-app/drivers/:driverId/manifests`<br>`/api/v1/motorista-app/drivers/:driverId/track`<br>`/api/v1/motorista-app/drivers/login`<br>`/api/v1/motorista-app/drivers/logout`<br>`/api/v1/motorista-app/drivers/me`<br>`/api/v1/motorista-app/manifest-stops/:stopId`<br>`/api/v1/motorista-app/manifests/:id/:recurso*`<br>`/api/v1/motorista-app/navigator/settings`<br>`/api/v1/motorista-app/orders`<br>`/api/v1/motorista-app/orders/:orderId/:recurso*`<br>`/api/v1/motorista-app/organizations/current` |
+| App motorista — aparelhos | 2 | Gestão manager+ dos aparelhos ndm_ do motorista: lista com projeção segura (sem hash) e revogação administrativa auditada. | `/api/v1/fleet/drivers/:id/credentials`<br>`/api/v1/fleet/drivers/:id/credentials/:credentialId` |
+| App motorista — retenção LGPD | 1 | Cron diário do expurgo técnico: idempotência 7 dias, credencial expirada/revogada 30 dias, posição 90 dias após a conclusão da carga e IP 90 dias. | `/api/v1/cron/motorista-app-retencao` |
 | Sentinel — correção de UF | 9 | Frente (c): o cron antigo de escrita sai e entra o fluxo do gerente com ensaio a seco, aplicação com hash, confirmação humana e reversão por contato, lote e legado. | `/api/v1/contacts/uf/ensaio`<br>`/api/v1/contacts/uf/correcao`<br>`/api/v1/contacts/uf/correcao/:id/reverter`<br>`/api/v1/contacts/uf/correcao/lote/:lote/reverter`<br>`/api/v1/contacts/uf/confirmacao`<br>`/api/v1/contacts/uf/confirmacao/:id/revogar`<br>`/api/v1/contacts/uf/historico`<br>`/api/v1/contacts/uf/legado`<br>`/api/v1/contacts/uf/legado/:id/reverter` |
 | Cobrança SaaS — tela e webhook | 4 | Assinatura lida do Stripe, checkout e portal com tenant da sessão, e webhook com assinatura sobre o corpo bruto e `stripe_event_id` único. | `/api/v1/billing/subscription`<br>`/api/v1/billing/checkout`<br>`/api/v1/billing/portal`<br>`/api/v1/webhooks/stripe` |
 | Cobrança SaaS — crons | 2 | Avisos D-3/D-2/D-1 persistidos e reconciliação local × Stripe. | `/api/v1/cron/billing-notices`<br>`/api/v1/cron/billing-reconcile` |

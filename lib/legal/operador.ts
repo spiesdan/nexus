@@ -14,6 +14,7 @@
  */
 import { env } from "@/lib/env";
 import { branding } from "@/lib/branding";
+import { controladorDaInstalacao } from "@/lib/legal/controlador";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,6 +28,8 @@ export interface Operador {
   cnpj: string | null;
   /** Contato do encarregado de dados (LGPD). */
   dpoEmail: string | null;
+  /** Canal declarado quando o controlador é agente de pequeno porte (Res. 18/2024). */
+  contactChannel: string | null;
   /** Política própria do operador, já checada — nunca o valor cru do banco. */
   politicaPropria: string | null;
   /**
@@ -63,15 +66,19 @@ export function urlDePoliticaSegura(valor: unknown): string | null {
   }
 }
 
-const SEM_SESSAO = (): Operador => ({
-  sistema: branding().name,
-  nome: null,
-  razaoSocial: null,
-  cnpj: null,
-  dpoEmail: env.LGPD_DPO_EMAIL.trim() || null,
-  politicaPropria: null,
-  resolvido: false,
-});
+const SEM_SESSAO = (): Operador => {
+  const c = controladorDaInstalacao();
+  return {
+    sistema: branding().name,
+    nome: c.name,
+    razaoSocial: c.name,
+    cnpj: c.cnpj ?? null,
+    dpoEmail: c.dpo_email,
+    contactChannel: c.contact_channel ?? null,
+    politicaPropria: null,
+    resolvido: false,
+  };
+};
 
 /**
  * Lê os dados do operador com o client de SESSÃO, nunca com o service role: a
@@ -117,6 +124,7 @@ export async function resolverOperador(): Promise<Operador> {
     cnpj: org.cnpj?.trim() || null,
     // Mesmo fallback que o resto do produto já usa para o encarregado.
     dpoEmail: org.dpo_email?.trim() || env.LGPD_DPO_EMAIL.trim() || null,
+    contactChannel: controladorDaInstalacao().contact_channel ?? null,
     politicaPropria: urlDePoliticaSegura(org.privacy_policy_url),
     resolvido: true,
   };

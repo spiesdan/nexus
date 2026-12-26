@@ -46,20 +46,23 @@ describe("recontagem de rotas da API", () => {
     // (resumo-historico, indicadores/perguntar e settings/ia-fase1).
 
     // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals).
-    expect(agora.length - baseline.length).toBe(76);
+    expect(agora.length - baseline.length).toBe(92);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
     // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals (57 + 8 + 3 + 1 + 2 + 4 + 3 + 3 = 81).
-    expect(novas).toHaveLength(81);
+    expect(novas).toHaveLength(97);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
-      const sufixo = caminho.replace(/^app\/api/, "").replace(/\/route\.ts$/, "");
-      expect(secao, `rota nova sem linha no doc: ${caminho}`).toContain(
-        sufixo.replace(/\[([^\]]+)\]/g, ":$1"),
-      );
+      const sufixo = caminho
+        .replace(/^app\/api/, "")
+        .replace(/\/route\.ts$/, "")
+        .replace(/\[\[\.\.\.([^\]]+)\]\]/g, ":$1*")
+        .replace(/\[\.\.\.([^\]]+)\]/g, ":$1*")
+        .replace(/\[([^\]]+)\]/g, ":$1");
+      expect(secao, `rota nova sem linha no doc: ${caminho}`).toContain(sufixo);
     }
     expect(secao).toContain("Sentinel — conversa");
     expect(secao).toContain("Offline — credencial");

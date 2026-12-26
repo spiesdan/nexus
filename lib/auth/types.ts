@@ -19,8 +19,11 @@ import type { Idioma } from "@/lib/i18n/idiomas";
  * consulta `fn_user_role_in_org`, que lê `user_organizations`. O agente não é
  * usuário. A RLS segue intacta.
  */
-export type Role = "viewer" | "agent" | "vendedor" | "ai_operator" | "manager" | "admin";
+export type Role = "motorista" | "viewer" | "agent" | "vendedor" | "ai_operator" | "manager" | "admin";
 export const ROLE_RANK: Record<Role, number> = {
+  // Motorista é conta de campo do app (`/api/v1/motorista-app/*`): fica abaixo
+  // de viewer e fora de `fn_user_org_ids()`, sem leitura org-flat no console.
+  motorista: 0,
   viewer: 1,
   agent: 2,
   // `vendedor` TEM O MESMO rank de `agent`, de propósito: quem vende precisa
@@ -57,6 +60,7 @@ export function roleAtLeast(role: string | null | undefined, min: Role): boolean
 
 /** Papéis que uma PESSOA pode ter. Espelha `user_organizations_role_check`. */
 export const PAPEIS_HUMANOS: ReadonlyArray<Role> = [
+  "motorista",
   "viewer",
   "agent",
   "vendedor",
@@ -66,6 +70,7 @@ export const PAPEIS_HUMANOS: ReadonlyArray<Role> = [
 
 /** Rótulo pt-BR para quem configura. `ai_operator` nunca aparece em seletor de time. */
 export const ROTULO_DO_PAPEL: Record<Role, string> = {
+  motorista: "Motorista (app)",
   viewer: "Somente leitura",
   agent: "Atendente",
   vendedor: "Vendedor",
@@ -82,6 +87,7 @@ export const ROTULO_DO_PAPEL: Record<Role, string> = {
  * venda" de "quero que ele atenda o inbox".
  */
 export const DESCRICAO_DO_PAPEL: Record<Role, string> = {
+  motorista: "Usa somente o app motorista nas cargas atribuídas.",
   viewer: "Só consulta. Não altera nada.",
   agent: "Atende o inbox e cria pedidos.",
   vendedor: "Vende: é dono dos prospects e dos pedidos dele.",
