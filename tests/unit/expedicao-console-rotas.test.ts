@@ -10,12 +10,17 @@ const ORG_A = "0a000000-0000-4000-8000-000000000001";
 const COMPANY_A = "a0000000-0000-4000-8000-000000000001";
 const ORIGEM = "http://console.local";
 
+type RequisicaoZonaMock = { method: string; caminho: string; headers?: Record<string, string> };
+type RespostaZonaMock = { status: number; json?: unknown };
+
 const state = vi.hoisted(() => ({
   logado: true,
   papel: "manager",
   audits: [] as Array<Record<string, unknown>>,
   registros: [] as Array<Record<string, unknown>>,
   registrar: null as null | ((i: Record<string, unknown>) => Promise<unknown>),
+  zona: null as null | ((r: RequisicaoZonaMock) => Promise<RespostaZonaMock>),
+  chamadasZona: [] as RequisicaoZonaMock[],
 }));
 
 vi.mock("@/lib/audit", () => ({
@@ -94,6 +99,20 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", async (importOriginal) => {
       origemUrl: null,
       credencial: null,
     }),
+    criarClienteZona: async () => ({
+      origem: "https://zona.example.invalid",
+      requisitar: async (r: RequisicaoZonaMock) => {
+        state.chamadasZona.push(r);
+        if (!state.zona) throw new Error("zona mock nao configurada");
+        const resp = await state.zona(r);
+        return {
+          status: resp.status,
+          json: resp.json ?? null,
+          bytes: Buffer.alloc(0),
+          headers: { "content-type": "application/json" },
+        };
+      },
+    }),
   };
 });
 
@@ -138,6 +157,7 @@ import { GET as socketAuth } from "@/app/api/v1/expedicao/socket/auth/route";
 import { POST as dispatchPost } from "@/app/api/v1/expedicao/orders/[id]/dispatch/route";
 import { POST as publishPost } from "@/app/api/v1/expedicao/orders/[id]/publish/route";
 import { GET as reportGet } from "@/app/api/v1/expedicao/reports/[id]/route";
+import { GET as trackerGet } from "@/app/api/v1/expedicao/orders/[id]/tracker/route";
 
 function req(
   path: string,
@@ -338,6 +358,145 @@ describe("console BFF — publicação/despacho", () => {
     const texto = await desp.text();
     expect(texto).toMatch(/selecao_max_200/);
     expect(texto).toMatch(/separacao_obrigatoria/);
+  });
+});
+
+describe("console BFF — tracker com token Bearer (customer/driver/admin)", () => {
+  const ZONA = "https://zona.example.invalid";
+  const BEARER_CLIENTE = "Bearer pat-sintetico-cliente-a1";
+  const BEARER_DRIVER = "Bearer pat-sintetico-driver-a1";
+  const CAMINHO_TRACKER_CLIENTE = (id: string) => `/v1/expedicao/orders/${id}/tracker`;
+
+  beforeEach(() => {
+    state.logado = true;
+    state.papel = "manager";
+    state.audits = [];
+    state.chamadasZona = [];
+    state.zona = null;
+    process.env.EXPEDICAO_ZONA_ORIGEM_PADRAO = ZONA;
+  });
+  afterEach(() => {
+    delete process.env.EXPEDICAO_ZONA_ORIGEM_PADRAO;
+    state.zona = null;
+  });
+
+  const pedirTracker = (id: string, authorization: string) =>
+    trackerGet(req(`/api/v1/expedicao/orders/${id}/tracker`, { headers: { Authorization: authorization } }), ctx(id));
+
+  it("driver/admin: /v1/orders/:id 200 → 200 sanitizado com numero; rota de cliente não é chamada", async () => {
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") {
+        return {
+          status: 200,
+          json: {
+            id: "o-a",
+            internal_id: "SYNTH-PED-A-0001",
+            company_uuid: COMPANY_A,
+            authorization: "Bearer nao-pode-vazar",
+          },
+        };
+      }
+      return { status: 500 };
+    };
+    const r = await pedirTracker("o-a", BEARER_DRIVER);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    const doc = (await r.json()) as { data: { pedido: Record<string, unknown> } };
+    expect(doc.data.pedido.numero).toBe("SYNTH-PED-A-0001");
+    expect(doc.data.pedido.authorization).toBeUndefined();
+    expect(state.chamadasZona.map((c) => c.caminho)).toEqual(["/v1/orders/o-a"]);
+    expect(state.chamadasZona[0]?.headers?.authorization).toBe(BEARER_DRIVER);
+  });
+
+  it("customer A1 no próprio pedido: /v1/orders/:id 403 → GET /v1/expedicao/orders/:id/tracker 200 → 200 com numero", async () => {
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") return { status: 403 };
+      if (r.caminho === CAMINHO_TRACKER_CLIENTE("o-a")) {
+        return {
+          status: 200,
+          json: { id: "o-a", numero: "SYNTH-PED-A-0001", company_uuid: COMPANY_A, meta: { numero: "SYNTH-PED-A-0001" } },
+        };
+      }
+      return { status: 500 };
+    };
+    const r = await pedirTracker("o-a", BEARER_CLIENTE);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    const doc = (await r.json()) as { data: { pedido: Record<string, unknown> } };
+    expect(doc.data.pedido.numero).toBe("SYNTH-PED-A-0001");
+    expect(state.chamadasZona.map((c) => c.caminho)).toEqual([
+      "/v1/orders/o-a",
+      "/v1/expedicao/orders/o-a/tracker",
+    ]);
+    for (const chamada of state.chamadasZona) {
+      expect(chamada.method).toBe("GET");
+      expect(chamada.headers?.authorization).toBe(BEARER_CLIENTE);
+    }
+  });
+
+  it("customer A1 em pedido de B e em inexistente → 404 uniforme no-store (mesmo corpo)", async () => {
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-b") return { status: 403 };
+      if (r.caminho === CAMINHO_TRACKER_CLIENTE("o-b")) return { status: 404 };
+      if (r.caminho === "/v1/orders/inexistente") return { status: 404 };
+      return { status: 500 };
+    };
+    const deB = await pedirTracker("o-b", BEARER_CLIENTE);
+    const inexistente = await pedirTracker("inexistente", BEARER_CLIENTE);
+    for (const r of [deB, inexistente]) {
+      expect(r.status).toBe(404);
+      expect(r.headers.get("cache-control")).toContain("no-store");
+    }
+    expect(await deB.text()).toBe(await inexistente.text());
+    // O id de B foi confirmado na rota escopada (403 → tracker 404), sem vazar dado de B.
+    expect(state.chamadasZona.some((c) => c.caminho === CAMINHO_TRACKER_CLIENTE("o-b"))).toBe(true);
+  });
+
+  it("token expirado/revogado/forjado (401 do upstream) → 401 no-store sem chamar rota de cliente", async () => {
+    state.zona = async () => ({ status: 401 });
+    const r = await pedirTracker("o-a", "Bearer token-forjado-sintetico-g2");
+    expect(r.status).toBe(401);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    expect(state.chamadasZona.map((c) => c.caminho)).toEqual(["/v1/orders/o-a"]);
+  });
+
+  it("token recusado só na rota escopada (403 → 401) → 401; erro/lixo → 503; 403 na escopada → 404 uniforme", async () => {
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") return { status: 403 };
+      if (r.caminho === CAMINHO_TRACKER_CLIENTE("o-a")) return { status: 401 };
+      return { status: 500 };
+    };
+    expect((await pedirTracker("o-a", BEARER_CLIENTE)).status).toBe(401);
+
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") return { status: 403 };
+      return { status: 403 };
+    };
+    expect((await pedirTracker("o-a", BEARER_CLIENTE)).status).toBe(404);
+
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") return { status: 403 };
+      return { status: 500 };
+    };
+    expect((await pedirTracker("o-a", BEARER_CLIENTE)).status).toBe(503);
+
+    state.zona = async (r) => {
+      if (r.caminho === "/v1/orders/o-a") return { status: 403 };
+      return { status: 422 };
+    };
+    expect((await pedirTracker("o-a", BEARER_CLIENTE)).status).toBe(503);
+  });
+
+  it("sem Bearer e sem cookie → 401; origem da zona ausente → 503 fail-closed", async () => {
+    state.logado = false;
+    const anon = await trackerGet(req("/api/v1/expedicao/orders/o-a/tracker"), ctx("o-a"));
+    expect(anon.status).toBe(401);
+    state.logado = true;
+    delete process.env.EXPEDICAO_ZONA_ORIGEM_PADRAO;
+    const semOrigem = await pedirTracker("o-a", BEARER_CLIENTE);
+    expect(semOrigem.status).toBe(503);
+    expect(semOrigem.headers.get("cache-control")).toContain("no-store");
+    expect(state.chamadasZona).toHaveLength(0);
   });
 });
 

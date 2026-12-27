@@ -5,6 +5,13 @@
  * - Token Bearer de cliente/motorista: encaminhado à zona sem nunca virar
  *   sessão de outra company; a zona decide posse/escopo. Resposta sanitizada,
  *   com `numero` no topo (a UI e o contrato leem o número do pedido);
+ * - Token de cliente (PAT Sanctum de Contact customer): `GET /v1/orders/:id`
+ *   do upstream só libera driver/Administrator (GatePersonalAccessToken) e
+ *   responde 403; nesse caso o handler chama a rota escopada da zona
+ *   `GET /v1/expedicao/orders/:id/tracker` (zona v0.1.7+), que valida o PAT,
+ *   resolve o Contact customer e só devolve o próprio pedido (200 sanitizado
+ *   com `numero`; outro/inexistente → 404 uniforme; expirado/revogado/forjado
+ *   → 401/404). Driver/Administrator seguem pelo `/v1/orders/:id`;
  * - Token de outra company, forjado, expirado ou revogado: 401/404 uniforme
  *   (mesmo corpo para pedido alheio e inexistente — não enumera);
  * - Console (cookie): mesma leitura autenticada da rota de pedido;
@@ -34,6 +41,16 @@ export const runtime = "nodejs";
 
 function origemZonaPadrao(): string {
   return (process.env.EXPEDICAO_ZONA_ORIGEM_PADRAO ?? "").trim();
+}
+
+/**
+ * Rota da zona escopada ao token de cliente (Contrato TL/Backend, zona
+ * v0.1.7+): usada só quando o upstream `GET /v1/orders/:id` recusa o Bearer
+ * com 403 (token de cliente). Se o Backend publicar a rota em outro caminho,
+ * este é o único ponto a ajustar.
+ */
+export function caminhoTrackerClienteZona(id: string): string {
+  return `/v1/expedicao/orders/${encodeURIComponent(id)}/tracker`;
 }
 
 function comNumeroNoTopo(valor: unknown): unknown {
@@ -75,20 +92,40 @@ export async function GET(
         caminho: `/v1/orders/${encodeURIComponent(id)}`,
         headers: { authorization },
       });
+      if (resp.status === 200) {
+        return ok({ pedido: comNumeroNoTopo(resp.json) }, { requestId, headers: NO_STORE });
+      }
       if (resp.status === 401) {
         return fail("unauthenticated", "Sessão inválida.", 401, {
           requestId,
           headers: NO_STORE,
         });
       }
-      if (resp.status === 403 || resp.status === 404) return naoEncontrado(requestId);
-      if (resp.status !== 200) {
+      // Token de cliente: `/v1/orders/:id` do upstream responde 403 (só
+      // driver/Administrator têm alcance). Chama a leitura escopada da zona,
+      // que resolve o Contact customer e só devolve o próprio pedido.
+      const respTracker =
+        resp.status === 403
+          ? await cliente.requisitar({
+              method: "GET",
+              caminho: caminhoTrackerClienteZona(id),
+              headers: { authorization },
+            })
+          : resp;
+      if (respTracker.status === 401) {
+        return fail("unauthenticated", "Sessão inválida.", 401, {
+          requestId,
+          headers: NO_STORE,
+        });
+      }
+      if (respTracker.status === 403 || respTracker.status === 404) return naoEncontrado(requestId);
+      if (respTracker.status !== 200) {
         return fail("unavailable", "Rastreamento indisponível.", 503, {
           requestId,
           headers: NO_STORE,
         });
       }
-      return ok({ pedido: comNumeroNoTopo(resp.json) }, { requestId, headers: NO_STORE });
+      return ok({ pedido: comNumeroNoTopo(respTracker.json) }, { requestId, headers: NO_STORE });
     } catch (erro) {
       if (
         erro instanceof OrigemInvalidaError ||

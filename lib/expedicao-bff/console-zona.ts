@@ -163,6 +163,70 @@ export async function listarPedidosConsole(input: {
   }
 }
 
+export interface EntradaPedidoZona {
+  numero: string;
+  cliente?: string;
+  waypoints?: number;
+  drivers?: string[];
+  notes?: string;
+}
+
+/**
+ * Pontos sintéticos fixos (sem PII, sem endereço real) usados como
+ * `pickup`/`dropoff` na criação de pedido pela zona. O `CreateOrderRequest`
+ * do Fleet-Ops exige `pickup`+`dropoff` (ou `waypoints` array min:2) em
+ * `POST /v1/orders`; enviar coordenadas fornecidas (não-zero) junto com o
+ * `street1` evita a geocodificação externa do `Place::createFromMixed`.
+ * Coordenadas claramente artificiais (±89.9/±179.9), nunca 0/0 (que o
+ * `Place::createFromMixed` pode tratar como ausente e geocodificar) nem
+ * coordenadas de lugar real.
+ */
+const ORIGEM_SINTETICA_ZONA = {
+  name: "Origem sintética G2",
+  street1: "Endereço sintético G2 (origem)",
+  city: "Cidade Sintética",
+  province: "DF",
+  postal_code: "00000-000",
+  country: "BR",
+  latitude: 89.9,
+  longitude: 179.9,
+} as const;
+
+const DESTINO_SINTETICO_ZONA = {
+  name: "Destino sintético G2",
+  street1: "Endereço sintético G2 (destino)",
+  city: "Cidade Sintética",
+  province: "DF",
+  postal_code: "00000-000",
+  country: "BR",
+  latitude: -89.9,
+  longitude: -179.9,
+} as const;
+
+/**
+ * Monta o corpo de `POST /v1/orders` da zona conforme o `CreateOrderRequest`
+ * real (Fleet-Ops): `internal_id` + `notes` + `pickup`/`dropoff` estruturados
+ * + `meta`. Não envia `type` (a zona resolve o config transport default da
+ * company; `"fleetops"` não é um identifier de OrderConfig) nem tenant
+ * (`company_uuid`/`organization_id` vêm só da sessão/credencial na zona).
+ */
+export function montarCorpoPedidoZona(input: EntradaPedidoZona): Record<string, unknown> {
+  return {
+    internal_id: input.numero,
+    notes: input.notes ?? "Pedido criado pelo console Nexus",
+    pickup: { ...ORIGEM_SINTETICA_ZONA },
+    dropoff: { ...DESTINO_SINTETICO_ZONA },
+    meta: {
+      numero: input.numero,
+      cliente: input.cliente ?? null,
+      waypoints: input.waypoints ?? null,
+      drivers: input.drivers ?? [],
+      synthetic: true,
+      origem: "console-nexus",
+    },
+  };
+}
+
 export async function criarPedidoConsole(input: {
   sessao: SessaoSsoValidada;
   numero: string;
@@ -177,17 +241,13 @@ export async function criarPedidoConsole(input: {
   const { sessao, idempotencyKey } = input;
   try {
     const { cliente, token } = await clienteComToken(sessao, input.opts ?? {});
-    const corpoZona: Record<string, unknown> = {
-      type: "fleetops",
-      internal_id: input.numero,
-      notes: input.notes ?? "Pedido criado pelo console Nexus",
-      meta: {
-        numero: input.numero,
-        waypoints: input.waypoints ?? null,
-        drivers: input.drivers ?? [],
-        synthetic: true,
-      },
-    };
+    const corpoZona = montarCorpoPedidoZona({
+      numero: input.numero,
+      cliente: input.cliente,
+      waypoints: input.waypoints,
+      drivers: input.drivers,
+      notes: input.notes,
+    });
     const resp = await cliente.requisitar({
       method: "POST",
       caminho: "/v1/orders",

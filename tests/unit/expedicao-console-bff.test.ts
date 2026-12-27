@@ -6,7 +6,7 @@ import {
   requestTentaTenant,
   respostaTenantNoRequest,
 } from "@/lib/expedicao-bff/console-auth";
-import { avaliarGateConsole } from "@/lib/expedicao-bff/console-zona";
+import { avaliarGateConsole, montarCorpoPedidoZona } from "@/lib/expedicao-bff/console-zona";
 import {
   EXPORT_TTL_MS,
   MAX_EXPORTS_POR_ORG,
@@ -267,5 +267,81 @@ describe("exportações privadas/efêmeras do console", () => {
         agoraMs: agora + 1000,
       }),
     ).not.toBeNull();
+  });
+});
+
+describe("corpo de POST /v1/orders enviado à zona (CreateOrderRequest real)", () => {
+  const entrada = {
+    numero: "SYNTH-API-18-IDEM-0001",
+    cliente: "k0000000-0000-4000-8000-0000000000a1",
+    waypoints: 1,
+    drivers: ["d0000000-0000-4000-8000-0000000000a1"],
+  };
+
+  it("envia pickup+dropoff estruturados (regra do CreateOrderRequest) e não manda type inexistente", () => {
+    const corpo = montarCorpoPedidoZona(entrada);
+    expect(corpo.internal_id).toBe(entrada.numero);
+    expect(corpo.notes).toBe("Pedido criado pelo console Nexus");
+    // Sem `payload`, a zona exige pickup+dropoff OU waypoints array min:2.
+    expect(corpo.waypoints).toBeUndefined();
+    expect(typeof corpo.type).toBe("undefined");
+    for (const ponto of [corpo.pickup, corpo.dropoff]) {
+      expect(ponto && typeof ponto === "object").toBe(true);
+      const p = ponto as Record<string, unknown>;
+      expect(typeof p.street1).toBe("string");
+      expect(typeof p.city).toBe("string");
+      expect(p.country).toBe("BR");
+      // Coordenadas fornecidas não-zero e claramente artificiais (±89.9/±179.9):
+      // Place::createFromMixed não trata como ausente nem chama geocodificação.
+      expect(typeof p.latitude).toBe("number");
+      expect(typeof p.longitude).toBe("number");
+      expect(p.latitude).not.toBe(0);
+      expect(p.longitude).not.toBe(0);
+      expect(Math.abs(p.latitude as number)).toBeGreaterThanOrEqual(89);
+      expect(Math.abs(p.longitude as number)).toBeGreaterThanOrEqual(179);
+    }
+    const corpoTxt = JSON.stringify(corpo);
+    expect(corpoTxt).toContain(entrada.numero);
+    expect(corpoTxt).toContain("synthetic");
+  });
+
+  it("tenant nunca entra no corpo (vem só da sessão/credencial) e campos extras são ignorados", () => {
+    const comTentativa = {
+      ...entrada,
+      company_uuid: "00000000-0000-4000-8000-0000000000bb",
+      organization_id: "00000000-0000-4000-8000-0000000000bb",
+    } as unknown as Parameters<typeof montarCorpoPedidoZona>[0];
+    const corpo = montarCorpoPedidoZona(comTentativa);
+    expect(corpo.company_uuid).toBeUndefined();
+    expect(corpo.organization_id).toBeUndefined();
+    const txt = JSON.stringify(corpo);
+    expect(txt).not.toContain("company_uuid");
+    expect(txt).not.toContain("organization_id");
+    expect(txt).not.toContain("0000000000bb");
+    // Sem PII/segredo/stack/SQL no corpo.
+    expect(txt).not.toMatch(/authorization|bearer|token|password|secret|stack|select\s+/i);
+  });
+
+  it("respeita notes do usuário e preserva metadados do console em meta", () => {
+    const corpo = montarCorpoPedidoZona({ ...entrada, notes: "Observação sintética" });
+    expect(corpo.notes).toBe("Observação sintética");
+    expect(corpo.meta).toEqual({
+      numero: entrada.numero,
+      cliente: entrada.cliente,
+      waypoints: 1,
+      drivers: entrada.drivers,
+      synthetic: true,
+      origem: "console-nexus",
+    });
+  });
+
+  it("origem e destino são pontos distintos e nenhum campo é '', null ou undefined", () => {
+    const corpo = montarCorpoPedidoZona(entrada);
+    expect(corpo.pickup).not.toEqual(corpo.dropoff);
+    for (const v of Object.values(corpo)) {
+      expect(v).not.toBe("");
+      expect(v).not.toBeNull();
+      expect(v).not.toBeUndefined();
+    }
   });
 });
