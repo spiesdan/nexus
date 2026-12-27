@@ -23,6 +23,7 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-clique-para-pino-28.spec.ts
 expedicao-clique-para-pino.spec.ts
 expedicao-editar-carga.spec.ts
+expedicao-fase0.spec.ts
 expedicao-lacunas-qa.spec.ts
 expedicao-mapa-sem-sobreposicao.spec.ts
 expedicao-nova-barra-mobile.spec.ts

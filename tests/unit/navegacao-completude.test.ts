@@ -35,6 +35,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "sub-fluxo de criar agente, alcançado pelo botão dentro da lista de Agentes",
   "/app/pedidos/novo":
     "sub-fluxo de criar pedido, alcançado pelo botão dentro da lista de Pedidos",
+  "/app/expedicao/fase0":
+    "rota interna temporária da P3-Fase 0 (dados sintéticos), deliberadamente NÃO linkada no menu e sem substituir /app/expedicao; some na virada P7",
   "/app/expedicao/nova":
     "sub-fluxo de montar carga, alcançado pelo botão Nova carga da lista de Expedição — tarefa com começo, meio e fim, com endereço próprio para sobreviver ao F5 e ser enviada a quem vai separar",
   "/app/radar/categorias":

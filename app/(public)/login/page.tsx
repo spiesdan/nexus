@@ -105,6 +105,20 @@ export default async function LoginPage({
             {t("Criar conta")}
           </Link>
         </p>
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <Link
+            href="/ajuda/sobre"
+            className="inline-flex min-h-11 items-center justify-center px-1 underline underline-offset-4 hover:text-foreground"
+          >
+            {t("Sobre e licenças")}
+          </Link>
+          <Link
+            href="/ajuda/sobre#codigo-fonte"
+            className="inline-flex min-h-11 items-center justify-center px-1 underline underline-offset-4 hover:text-foreground"
+          >
+            {t("Código-fonte (AGPL)")}
+          </Link>
+        </p>
       </div>
     </div>
   );

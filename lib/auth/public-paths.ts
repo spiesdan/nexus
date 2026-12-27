@@ -92,6 +92,10 @@ export const PUBLIC_PATHS: RegExp[] = [
   // não nasce público de carona.
   /^\/o\/[^/]+$/,
   /^\/api\/v1\/public\/orcamento\/[^/]+$/,
+  // Sobre e licenças da Fase 0 (Z3/C-06). Página pública de leitura: não pede
+  // login e não recebe dado de sessão. Ancorada no path EXATO de propósito:
+  // um sub-path novo em `/ajuda/` não nasce público de carona.
+  /^\/ajuda\/sobre$/,
   // Documentos legais. O checkbox obrigatório de `/onboarding/welcome` linka os
   // dois, e o aceite acontece antes de a pessoa ter qualquer coisa no sistema —
   // exigir sessão para LER o que se está aceitando inverte a ordem. Âncorado nos
