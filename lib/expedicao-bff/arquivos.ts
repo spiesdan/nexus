@@ -89,7 +89,7 @@ export async function enviarArquivoBff(input: {
     .from("expedicao_bff_arquivos")
     .insert({
       organization_id: sessao.organizationId,
-      session_id: sessao.id,
+      session_id: sessao.efemera ? null : sessao.id,
       enviado_por: sessao.userId,
       bucket: BUCKET_PROVAS,
       storage_path: storagePath,
@@ -170,4 +170,115 @@ export async function baixarArquivoBff(input: {
     tamanho_bytes: row.tamanho_bytes,
     sha256: row.sha256,
   };
+}
+
+/**
+ * PATCH de arquivo do console (C-04): só metadados da própria organização;
+ * arquivo de outra org/inexistente → null (404 uniforme). Nunca move de bucket,
+ * nunca muda visibilidade para público e nunca aceita vínculo com pedido alheio.
+ */
+export async function alterarArquivoBff(input: {
+  sessao: SessaoSsoValidada;
+  arquivoId: string;
+  nome?: string;
+  requestId: string;
+  rota: string;
+}): Promise<{ id: string; nome_sanitizado: string } | null> {
+  const { sessao, arquivoId, requestId } = input;
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_bff_arquivos")
+    .select("id, nome_sanitizado, status")
+    .eq("organization_id", sessao.organizationId)
+    .eq("id", arquivoId)
+    .maybeSingle();
+  if (error) return null;
+  const row = data as { id: string; nome_sanitizado: string; status: string } | null;
+  if (!row || row.status !== "ativo") return null;
+
+  let nome = row.nome_sanitizado;
+  if (input.nome !== undefined) {
+    const limpo = input.nome.trim().replace(/[/\\\u0000-\u001f]/g, "_").slice(0, 180);
+    if (limpo.length === 0) return null;
+    nome = limpo;
+  }
+  const { error: erroUpdate } = await admin
+    .from("expedicao_bff_arquivos")
+    .update({ nome_sanitizado: nome, updated_at: new Date().toISOString() })
+    .eq("organization_id", sessao.organizationId)
+    .eq("id", arquivoId);
+  if (erroUpdate) throw new Error("falha_update_arquivo");
+  await audit({
+    action: "expedicao.console_arquivo_alterado",
+    actorUserId: sessao.userId,
+    organizationId: sessao.organizationId,
+    resourceType: "expedicao_bff_arquivos",
+    resourceId: arquivoId,
+    requestId,
+    metadata: {
+      rota: input.rota,
+      recurso: `arquivo:${arquivoId}`,
+      company_uuid: sessao.companyUuid,
+      resultado: "ok",
+    },
+  });
+  return { id: arquivoId, nome_sanitizado: nome };
+}
+
+/** DELETE (soft delete) do console: marca `removido`; outra org/inexistente → null (404 uniforme). */
+export async function removerArquivoBff(input: {
+  sessao: SessaoSsoValidada;
+  arquivoId: string;
+  requestId: string;
+  rota: string;
+}): Promise<{ id: string; status: "removido" } | null> {
+  const { sessao, arquivoId, requestId } = input;
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_bff_arquivos")
+    .select("id, status")
+    .eq("organization_id", sessao.organizationId)
+    .eq("id", arquivoId)
+    .maybeSingle();
+  if (error) return null;
+  const row = data as { id: string; status: string } | null;
+  if (!row || row.status === "removido") return null;
+  const { error: erroUpdate } = await admin
+    .from("expedicao_bff_arquivos")
+    .update({ status: "removido", updated_at: new Date().toISOString() })
+    .eq("organization_id", sessao.organizationId)
+    .eq("id", arquivoId);
+  if (erroUpdate) throw new Error("falha_remover_arquivo");
+  await audit({
+    action: "expedicao.console_arquivo_removido",
+    actorUserId: sessao.userId,
+    organizationId: sessao.organizationId,
+    resourceType: "expedicao_bff_arquivos",
+    resourceId: arquivoId,
+    requestId,
+    metadata: {
+      rota: input.rota,
+      recurso: `arquivo:${arquivoId}`,
+      company_uuid: sessao.companyUuid,
+      resultado: "ok",
+    },
+  });
+  return { id: arquivoId, status: "removido" };
+}
+
+/** Posse do arquivo pela organização (true só para arquivo ativo da própria org). */
+export async function arquivoAtivoDaOrg(input: {
+  sessao: SessaoSsoValidada;
+  arquivoId: string;
+}): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_bff_arquivos")
+    .select("id, status")
+    .eq("organization_id", input.sessao.organizationId)
+    .eq("id", input.arquivoId)
+    .maybeSingle();
+  if (error) return false;
+  const row = data as { id: string; status: string } | null;
+  return Boolean(row && row.status === "ativo");
 }

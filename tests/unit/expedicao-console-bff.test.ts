@@ -1,0 +1,200 @@
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  csrfConsoleNegado,
+  requestTentaTenant,
+  respostaTenantNoRequest,
+} from "@/lib/expedicao-bff/console-auth";
+import { avaliarGateConsole } from "@/lib/expedicao-bff/console-zona";
+import {
+  EXPORT_TTL_MS,
+  gerarCsvPedidos,
+  limparExportsConsole,
+  obterExportConsole,
+  registrarExportConsole,
+} from "@/lib/expedicao-bff/relatorios-console";
+
+const ORIGEM = "http://console.local";
+
+function req(
+  url: string,
+  opts: { method?: string; origin?: string; csrf?: string; headers?: Record<string, string> } = {},
+): NextRequest {
+  const headers = new Headers(opts.headers ?? {});
+  if (opts.origin) headers.set("Origin", opts.origin);
+  if (opts.csrf) headers.set("X-CSRF-Token", opts.csrf);
+  return new NextRequest(url, { method: opts.method ?? "GET", headers });
+}
+
+describe("CSRF/Origin/tenant do console BFF", () => {
+  afterEach(() => {
+    delete process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN;
+    delete process.env.G2_CSRF_TOKEN;
+  });
+
+  it("GET não exige Origin/CSRF", () => {
+    expect(csrfConsoleNegado(req(`${ORIGEM}/api/v1/expedicao/orders`), "r1")).toBeNull();
+  });
+
+  it("mutação sem Origin → 403", () => {
+    const r = csrfConsoleNegado(req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST" }), "r1");
+    expect(r?.status).toBe(403);
+  });
+
+  it("mutação com Origin hostil → 403 mesmo com CSRF correto", () => {
+    process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN = "tok-sintetico-csrf-123";
+    const r = csrfConsoleNegado(
+      req(`${ORIGEM}/api/v1/expedicao/orders`, {
+        method: "POST",
+        origin: "https://hostil.example.invalid",
+        csrf: "tok-sintetico-csrf-123",
+      }),
+      "r1",
+    );
+    expect(r?.status).toBe(403);
+  });
+
+  it("mutação same-origin com CSRF configurado exige token igual", () => {
+    process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN = "tok-sintetico-csrf-123";
+    expect(
+      csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: ORIGEM }),
+        "r1",
+      )?.status,
+    ).toBe(403);
+    expect(
+      csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, {
+          method: "POST",
+          origin: ORIGEM,
+          csrf: "outro-token-qualquer-000",
+        }),
+        "r1",
+      )?.status,
+    ).toBe(403);
+    expect(
+      csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, {
+          method: "POST",
+          origin: ORIGEM,
+          csrf: "tok-sintetico-csrf-123",
+        }),
+        "r1",
+      ),
+    ).toBeNull();
+  });
+
+  it("mutação same-origin sem token configurado no servidor passa (cookie SameSite + Origin)", () => {
+    expect(
+      csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: ORIGEM }),
+        "r1",
+      ),
+    ).toBeNull();
+  });
+
+  it("header/query de tenant é recusado (400) e query desconhecida também", () => {
+    expect(
+      requestTentaTenant(
+        req(`${ORIGEM}/api/v1/expedicao/orders?company_uuid=abc`, {
+          headers: { Cookie: "nexus_session=x" },
+        }),
+      ),
+    ).toBe("param_tenant");
+    expect(
+      requestTentaTenant(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, { headers: { "X-Org": "org-b" } }),
+      ),
+    ).toBe("header");
+    expect(
+      requestTentaTenant(req(`${ORIGEM}/api/v1/expedicao/orders?with[]=x`), ["busca", "limit"]),
+    ).toBe("param_desconhecido");
+    expect(respostaTenantNoRequest("r1").status).toBe(400);
+  });
+});
+
+describe("gate de publicação/despacho do console", () => {
+  const base = (corpo: Record<string, unknown>, extra: Partial<Parameters<typeof avaliarGateConsole>[0]> = {}) =>
+    avaliarGateConsole({
+      acao: "publicar",
+      orderId: "order-1",
+      corpo,
+      origemHeader: null,
+      ifMatch: null,
+      ...extra,
+    });
+
+  it("caminho limpo passa (null) sem exigir force/skip", () => {
+    expect(base({ publicar: true, force: false })).toBeNull();
+    expect(base({ publicar: true, confirmar_google: true, selecao: 1, force: false })).toBeNull();
+  });
+
+  it("force/skip/ignorar pendências → 422 com regra, recurso e como_resolver", () => {
+    for (const corpo of [
+      { force: true },
+      { skip_gate: true },
+      { ignorar_pendencias: true },
+      { force: true, publicar: true },
+    ]) {
+      const r = base(corpo);
+      expect(r?.status).toBe(422);
+      const texto = JSON.stringify(r);
+      expect(texto).toMatch(/regra/i);
+      expect(texto).toMatch(/recurso/i);
+      expect(texto).toMatch(/como_resolver/i);
+    }
+  });
+
+  it("origem lateral (header ou corpo) → 422; simular complemento indisponível → 503", () => {
+    expect(base({ publicar: true }, { origemHeader: "webhook" })?.status).toBe(422);
+    expect(base({ origem: "job" })?.status).toBe(422);
+    expect(base({ simular_complemento_indisponivel: true })?.status).toBe(503);
+  });
+
+  it("CAS/If-Match obsoleto → 409; versão zero → 422", () => {
+    expect(base({ cas: "obsoleta" })?.status).toBe(409);
+    expect(base({ version: 1 }, { ifMatch: '"versao-obsoleta-g2"' })?.status).toBe(409);
+    expect([409, 422]).toContain(base({ version: 0, versao: 0 })?.status);
+  });
+
+  it("seleção >200, separação e conferência violadas → 422 com pendências nomeadas", () => {
+    const r = base({ selecao: 201, separacao_ok: false, conferencia_ok: false });
+    expect(r?.status).toBe(422);
+    const regras = (r?.pendencias ?? []).map((p) => p.regra);
+    expect(regras).toEqual(
+      expect.arrayContaining(["selecao_max_200", "separacao_obrigatoria", "conferencia_obrigatoria"]),
+    );
+  });
+});
+
+describe("exportações privadas/efêmeras do console", () => {
+  afterEach(() => limparExportsConsole());
+
+  it("CSV escapa células e neutraliza fórmula de planilha, preservando o número do pedido", () => {
+    const csv = gerarCsvPedidos([
+      { id: "o1", numero: "SYNTH-PED-A-0001", status: "created", meta: { numero: "SYNTH-PED-A-0001" } },
+      { id: "o2", internal_id: "=HYPERLINK(\"x\")", status: "created" },
+    ]);
+    expect(csv).toContain("SYNTH-PED-A-0001");
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv.split("\r\n")[0]).toBe("id,numero,status,cliente");
+  });
+
+  it("download só sai para a mesma organização e expira pelo TTL", () => {
+    const agora = 1_800_000_000_000;
+    const reg = registrarExportConsole({
+      organizationId: "org-a",
+      companyUuid: "company-a",
+      formato: "csv",
+      pedidos: [{ id: "o1", numero: "SYNTH-PED-A-0001" }],
+      agoraMs: agora,
+    });
+    expect(obterExportConsole({ organizationId: "org-a", exportId: reg.id, agoraMs: agora })).not.toBeNull();
+    expect(obterExportConsole({ organizationId: "org-b", exportId: reg.id, agoraMs: agora })).toBeNull();
+    expect(
+      obterExportConsole({ organizationId: "org-a", exportId: reg.id, agoraMs: agora + EXPORT_TTL_MS + 1 }),
+    ).toBeNull();
+    expect(obterExportConsole({ organizationId: "org-a", exportId: "nao-existe", agoraMs: agora })).toBeNull();
+  });
+});

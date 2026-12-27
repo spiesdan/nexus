@@ -66,14 +66,14 @@ const CHAVES_SENSIVEIS = new Set([
   "credencial_cifrada",
 ]);
 
-function sanitizar(valor: unknown): unknown {
-  if (Array.isArray(valor)) return valor.map(sanitizar);
+export function sanitizarDadosExpedicao(valor: unknown): unknown {
+  if (Array.isArray(valor)) return valor.map(sanitizarDadosExpedicao);
   if (valor && typeof valor === "object") {
     const saida: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
       if (CHAVES_SENSIVEIS.has(k.toLowerCase())) continue;
       if (/token|secret|senha|password|credencial/i.test(k)) continue;
-      saida[k] = sanitizar(v);
+      saida[k] = sanitizarDadosExpedicao(v);
     }
     return saida;
   }
@@ -129,7 +129,7 @@ export async function buscarPedidoBff(input: {
     ) {
       return null;
     }
-    return sanitizar(registro);
+    return sanitizarDadosExpedicao(registro);
   } catch (erro) {
     if (erro instanceof TokenFleetbaseNaoAutorizadoError) throw erro;
     if (erro instanceof PedidoIndisponivelError) throw erro;
@@ -231,7 +231,7 @@ export async function publicarPedidoBff(input: {
   const existente = existenteData as OutboxRow | null;
   if (existente) {
     if (existente.status === "enviado" && existente.payload?.resposta !== undefined) {
-      return { ok: true, status: 200, data: sanitizar(existente.payload.resposta) };
+      return { ok: true, status: 200, data: sanitizarDadosExpedicao(existente.payload.resposta) };
     }
     return { ok: false, status: 409, codigo: "state_conflict" };
   }
@@ -308,7 +308,7 @@ export async function publicarPedidoBff(input: {
         .eq("id", outboxId);
       return { ok: false, status: 503, codigo: "unavailable" };
     }
-    const resposta = sanitizar(resp.json ?? {});
+    const resposta = sanitizarDadosExpedicao(resp.json ?? {});
     await admin
       .from("expedicao_outbox")
       .update({ status: "enviado", payload: { order_id: orderId, versao, resposta } })
