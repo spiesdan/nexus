@@ -580,7 +580,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
       ["atribuição única no HTML sem scripts", htmlSemScripts.split(ATRIBUICAO).length - 1 === 1],
       [
         "Z8 fora da linha de atribuição",
-        !/Fleetbase|Fleet-Ops|Navigator|fleetbase\.io|@fleetbase/i.test(
+        !new RegExp("Fleetbase|Fleet-Ops|Navigator|fleetbase\\.io|@fleetbase", "i").test(
           htmlSemScripts.replace(ATRIBUICAO, ""),
         ),
       ],

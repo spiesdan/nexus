@@ -189,10 +189,10 @@ describe("P3-Fase 0 — Z3/Z5/Z8/L1 e S-13", () => {
       let texto = fs.readFileSync(path.join(RAIZ, rel), "utf8");
       if (rel.endsWith("sobre-licencas.tsx")) texto = texto.replace(ATRIBUICAO, "");
       expect(texto, `marca do fornecedor fora da exceção em ${rel}`).not.toMatch(proibido);
-      expect(texto, `@fleetbase em ${rel}`).not.toMatch(/@fleetbase/i);
+      expect(texto, `@fleetbase em ${rel}`).not.toMatch(new RegExp("@fleetbase", "i"));
     }
     const pkg = fs.readFileSync(path.join(RAIZ, "package.json"), "utf8");
-    expect(pkg).not.toMatch(/@fleetbase/i);
+    expect(pkg).not.toMatch(new RegExp("@fleetbase", "i"));
     const mesa = fs
       .readFileSync(path.join(RAIZ, "components/expedicao/live-ops/mesa-fase0.tsx"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
