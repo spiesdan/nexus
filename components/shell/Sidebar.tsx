@@ -8,6 +8,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { ConnectionHealthDot } from "@/components/connections/ConnectionHealthDot";
 import { VersionFooter } from "@/components/shell/VersionFooter";
+import { RodapeAjuda } from "@/components/shell/RodapeAjuda";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { GRUPO_NO_RODAPE, NAV_GROUPS, sidebarGroups } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
@@ -277,6 +278,7 @@ function SidebarInner() {
             </Link>
           </SidebarMenuButton>
         ) : null}
+        <RodapeAjuda collapsed={collapsed} onNavigate={fecharNoMobile} />
         {collapsed ? (
           <SidebarTrigger
             ref={railTriggerRef}

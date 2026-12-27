@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -1191,6 +1191,178 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           settings: brandingAntes === undefined ? semBranding : settingsAntes,
         } as never)
         .eq("id", orgBId);
+    }
+  });
+
+  test("rodapé do menu — Código-fonte (AGPL) e Sobre e licenças em desktop, gaveta e rail", async ({
+    page,
+  }) => {
+    test.setTimeout(420_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginComoAdmin(page, lerCreds());
+
+    const medirAlvosRodape = async (viewport: Viewport, tema: string, contexto: string) => {
+      const limite = viewport.width < 1024 ? 44 : 24;
+      const itens = await page
+        .getByTestId("rodape-ajuda")
+        .locator('a, [role="note"]')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              w: Math.round(r.width * 10) / 10,
+              h: Math.round(r.height * 10) / 10,
+              rotulo: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 60),
+            };
+          }),
+        );
+      expect(itens.length, `itens do rodapé em ${contexto}`).toBe(2);
+      for (const item of itens) {
+        expect(item.w, `${contexto}: largura de ${item.rotulo}`).toBeGreaterThanOrEqual(limite);
+        expect(item.h, `${contexto}: altura de ${item.rotulo}`).toBeGreaterThanOrEqual(limite);
+      }
+      MEDICOES.alvos.push({
+        viewport: viewport.nome,
+        tema,
+        contexto,
+        total: itens.length,
+        threshold: limite,
+        itens,
+        pequenos: itens.filter((i) => i.w < limite || i.h < limite),
+      });
+      gravarMedicoes();
+    };
+
+    const conferirRodape = async (escopo: Locator) => {
+      await expect(escopo.getByText("Código-fonte (AGPL)", { exact: false })).toBeVisible();
+      await expect(escopo.getByText("Não configurado", { exact: false })).toBeVisible();
+      const sobre = escopo.getByRole("link", { name: "Sobre e licenças" });
+      await expect(sobre).toHaveAttribute("href", "/ajuda/sobre");
+      // Sem C-06 configurado não existe link externo falso.
+      await expect(escopo.locator('a[href^="http"]')).toHaveCount(0);
+      return sobre;
+    };
+
+    // Desktop expandido — 1440×900 e 1280×800, claro e escuro.
+    for (const viewport of VIEWPORTS.slice(0, 2)) {
+      for (const tema of TEMAS) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto("/app/expedicao/fase0");
+        await esperarMesa(page);
+        await aplicarTema(page, tema);
+        const footer = page.getByTestId("rodape-ajuda");
+        await expect(footer).toBeVisible();
+        await conferirRodape(footer);
+        // A versão vem de /api/v1/system/version: espera o rodapé inferior
+        // renderizar antes de conferir a ordem Configurações < Ajuda < versão.
+        await expect(page.locator('[data-slot="sidebar-footer"] p').first()).toBeVisible({
+          timeout: 10_000,
+        });
+        const ordem = await page.evaluate(() => {
+          const config = document.querySelector<HTMLAnchorElement>(
+            '[data-slot="sidebar-footer"] a[href="/app/settings"]',
+          );
+          const ajuda = document.querySelector<HTMLElement>('[data-testid="rodape-ajuda"]');
+          const versao = document.querySelector<HTMLElement>('[data-slot="sidebar-footer"] p');
+          if (!config || !ajuda || !versao) return null;
+          return {
+            configAntes:
+              (config.compareDocumentPosition(ajuda) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+            ajudaAntes:
+              (ajuda.compareDocumentPosition(versao) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+          };
+        });
+        expect(ordem).toEqual({ configAntes: true, ajudaAntes: true });
+        await medirAlvosRodape(viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
+        await medirOverflow(page, viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
+        await medirAxe(page, viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
+        await capturar(page, viewport, tema, "shell", "desktop-expandido");
+      }
+    }
+
+    // Teclado: foco no link de Ajuda e Enter leva a /ajuda/sobre.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/app/expedicao/fase0");
+    await esperarMesa(page);
+    await aplicarTema(page, "claro");
+    const sobreTeclado = page
+      .getByTestId("rodape-ajuda")
+      .getByRole("link", { name: "Sobre e licenças" });
+    await sobreTeclado.focus();
+    await expect(sobreTeclado).toBeFocused();
+    await sobreTeclado.press("Enter");
+    await expect(page).toHaveURL(/\/ajuda\/sobre$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Sobre e licenças" })).toBeVisible();
+
+    // Rail recolhido — 1440×900 e 1280×800, claro e escuro.
+    for (const viewport of VIEWPORTS.slice(0, 2)) {
+      for (const tema of TEMAS) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto("/app/expedicao/fase0");
+        await esperarMesa(page);
+        await aplicarTema(page, tema);
+        const aside = page.locator('[data-slot="sidebar"]').first();
+        if ((await aside.getAttribute("data-state")) !== "collapsed") {
+          const recolher = page.locator(
+            '[data-slot="sidebar"] button[aria-controls="sidebar-nav-desktop"][aria-label="Recolher menu"]',
+          );
+          await expect(recolher).toBeVisible();
+          await recolher.click();
+        }
+        await expect(aside).toHaveAttribute("data-state", "collapsed");
+        const footer = page.getByTestId("rodape-ajuda");
+        const nota = footer.getByRole("note", { name: "Código-fonte (AGPL): Não configurado" });
+        await expect(nota).toBeVisible();
+        const sobreRail = footer.getByRole("link", { name: "Sobre e licenças" });
+        await expect(sobreRail).toBeVisible();
+        await expect(sobreRail).toHaveAttribute("href", "/ajuda/sobre");
+        await expect(footer.locator('a[href^="http"]')).toHaveCount(0);
+        await medirAlvosRodape(viewport, tema, `shell-${viewport.nome}-${tema}-rail-recolhido`);
+        await medirOverflow(page, viewport, tema, `shell-${viewport.nome}-${tema}-rail-recolhido`);
+        await medirAxe(page, viewport, tema, `shell-${viewport.nome}-${tema}-rail-recolhido`);
+        await capturar(page, viewport, tema, "shell", "rail-recolhido");
+        // Tooltip do rail: hover no item honesto e foco no link de Ajuda.
+        await nota.hover();
+        await expect(page.getByRole("tooltip")).toContainText(
+          "Código-fonte (AGPL): Não configurado",
+          { timeout: 4000 },
+        );
+        await sobreRail.focus();
+        await expect(page.getByRole("tooltip")).toContainText("Sobre e licenças", {
+          timeout: 4000,
+        });
+        await page.mouse.move(0, 0);
+      }
+    }
+
+    // Gaveta mobile — 390×844 e 320×700, claro e escuro.
+    for (const viewport of VIEWPORTS.slice(2)) {
+      for (const tema of TEMAS) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto("/app/expedicao/fase0");
+        await esperarMesa(page);
+        await aplicarTema(page, tema);
+        await page.getByRole("button", { name: "Abrir navegação" }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        const footer = dialog.getByTestId("rodape-ajuda");
+        await expect(footer).toBeVisible();
+        const sobre = await conferirRodape(footer);
+        await medirAlvosRodape(viewport, tema, `shell-${viewport.nome}-${tema}-gaveta`);
+        await medirOverflow(page, viewport, tema, `shell-${viewport.nome}-${tema}-gaveta`);
+        await medirAxe(page, viewport, tema, `shell-${viewport.nome}-${tema}-gaveta`);
+        await capturar(page, viewport, tema, "shell", "gaveta-rodape");
+        if (viewport.nome === "390x844" && tema === "claro") {
+          await sobre.click();
+          await expect(page).toHaveURL(/\/ajuda\/sobre$/);
+          await expect(
+            page.getByRole("heading", { level: 1, name: "Sobre e licenças" }),
+          ).toBeVisible();
+        } else {
+          await dialog.getByRole("button", { name: "Fechar menu" }).click();
+          await expect(dialog).toHaveCount(0);
+        }
+      }
     }
   });
 });
