@@ -149,12 +149,21 @@ test.describe("menu lateral shadcn na casca real", () => {
         const desktop1440Light = await medirDesktop("1440-light", "sidebar-1440-claro");
         expect(desktop1440Light.asideWidth).toBe(248);
         expect(desktop1440Light.headerHeight).toBe(56);
-        expect(desktop1440Light.footerHeight).toBeLessThanOrEqual(79);
+        // #1385: o rodapé agora leva Configurações + Código-fonte (AGPL) e
+        // Sobre e licenças (2 itens compactos) + versão (~133 px com versão).
+        expect(desktop1440Light.footerHeight).toBeLessThanOrEqual(140);
         expect(desktop1440Light.headings).toBe(8);
         expect(desktop1440Light.links).toBe(18);
         expect(desktop1440Light.headingsForaDaDobra).toBe(0);
-        expect(desktop1440Light.navScrollHeight).toBeLessThanOrEqual(desktop1440Light.navClientHeight + 1);
         expect(desktop1440Light.navOverflowX).toBe(false);
+        if (desktop1440Light.navScrollHeight > desktop1440Light.navClientHeight + 4) {
+            await expect(
+                page.getByTestId("sidebar-sinal-rolagem"),
+                "#1385: menu rolável em 900px mostra o sinal de rolagem",
+            ).toBeVisible();
+        } else {
+            await expect(page.getByTestId("sidebar-sinal-rolagem")).toHaveCount(0);
+        }
         expect(desktop1440Light.alvosAbaixoDe24.filter((x) => x.tabIndex >= 0)).toEqual([]);
         expect(desktop1440Light.bodyScrollWidth).toBeLessThanOrEqual(desktop1440Light.innerWidth + 1);
         await axe("1440-claro");
@@ -220,7 +229,14 @@ test.describe("menu lateral shadcn na casca real", () => {
         const desktop1280 = await medirDesktop("1280-light", "sidebar-1280-claro");
         expect(desktop1280.asideWidth).toBe(248);
         expect(desktop1280.headingsForaDaDobra).toBe(0);
-        expect(desktop1280.navScrollHeight).toBeLessThanOrEqual(desktop1280.navClientHeight + 1);
+        if (desktop1280.navScrollHeight > desktop1280.navClientHeight + 4) {
+            await expect(
+                page.getByTestId("sidebar-sinal-rolagem"),
+                "#1385: menu rolável em 900px mostra o sinal de rolagem",
+            ).toBeVisible();
+        } else {
+            await expect(page.getByTestId("sidebar-sinal-rolagem")).toHaveCount(0);
+        }
         expect(desktop1280.bodyScrollWidth).toBeLessThanOrEqual(desktop1280.innerWidth + 1);
         await axe("1280-claro");
 
@@ -283,7 +299,9 @@ test.describe("menu lateral shadcn na casca real", () => {
         expect(mobile390!.minInteractiveWidth).toBeGreaterThanOrEqual(44);
         expect(mobile390!.linksHeight).toBe(44);
         expect(mobile390!.navScrollHeight).toBeGreaterThan(mobile390!.navClientHeight);
-        expect(mobile390!.footerHeight).toBeLessThanOrEqual(81);
+        // #1385: Configurações (44) + Código-fonte/Ajuda (2×44) + versão (~20)
+        // + gaps/padding ≈ 172 com versão; teto 190 deixa margem sem encolher alvos.
+        expect(mobile390!.footerHeight).toBeLessThanOrEqual(190);
         expect(mobile390!.bodyScrollWidth).toBeLessThanOrEqual(mobile390!.innerWidth + 1);
         await capture("sidebar-390-gaveta-claro");
         await axe("390-gaveta-claro");
@@ -327,7 +345,7 @@ test.describe("menu lateral shadcn na casca real", () => {
         expect(mobile320!.minInteractiveHeight).toBeGreaterThanOrEqual(44);
         expect(mobile320!.minInteractiveWidth).toBeGreaterThanOrEqual(44);
         expect(mobile320!.bodyScrollWidth).toBeLessThanOrEqual(mobile320!.innerWidth + 1);
-        expect(mobile320!.footerHeight).toBeLessThanOrEqual(81);
+        expect(mobile320!.footerHeight).toBeLessThanOrEqual(190);
         await capture("sidebar-320-gaveta-claro");
         await axe("320-gaveta-claro");
         await page.keyboard.press("Escape");

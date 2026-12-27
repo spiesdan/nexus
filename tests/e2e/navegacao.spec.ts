@@ -223,9 +223,17 @@ test.describe("navegação agrupada", () => {
    * Medido por ferramenta, nunca a olho. A referência da §19: 1280×900,
    * nav=763px, e o menu antigo dava 879px — FOLGA −116px, rolava (e era por
    * isso que este teste passava vazio: a org e2e não existia e o menu vinha
-   * sem links). O menu novo fecha em 744px (18 links + 8 títulos), folga +19.
+   * sem links). O menu novo fechou em 744px (18 links + 8 títulos), folga +19.
+   *
+   * #1385 (C-06/Z3): o rodapé ganhou "Código-fonte (AGPL)" e "Sobre e
+   * licenças" abaixo de Configurações. Em 900px o menu pode rolar; o contrato
+   * aprovado (ressalva de densidade do re-gate da casca #1372) exige que a
+   * rolagem seja sinalizada (`sidebar-sinal-rolagem`) e que o fim do menu
+   * continue alcançável — nada some sem aviso.
    */
-  test("nenhum grupo fica fora da dobra, e em 900px o menu não rola", async ({ page }) => {
+  test("nenhum grupo fica fora da dobra; se o menu rolar em 900px, o sinal avisa e o fim é alcançável", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await loginAdmin(page);
 
@@ -241,7 +249,25 @@ test.describe("navegação agrupada", () => {
     });
 
     expect(m.titulosFora, "grupo inteiro invisível é o problema que viemos resolver").toBe(0);
-    expect(m.rola, "em 900px o menu inteiro tem de caber sem scroll").toBe(false);
+    if (m.rola) {
+      await expect(
+        page.getByTestId("sidebar-sinal-rolagem"),
+        "menu rolável em 900px tem de mostrar o sinal de rolagem",
+      ).toBeVisible();
+      await page.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="Navegação principal"]')!;
+        nav.scrollTop = nav.scrollHeight;
+      });
+      await expect(
+        sidebar(page).getByRole("link", { name: "Comissões", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByTestId("sidebar-sinal-rolagem")).toHaveCount(0);
+    } else {
+      await expect(
+        page.getByTestId("sidebar-sinal-rolagem"),
+        "menu que cabe inteiro não mostra sinal de rolagem",
+      ).toHaveCount(0);
+    }
   });
 
   test.describe("mobile", () => {

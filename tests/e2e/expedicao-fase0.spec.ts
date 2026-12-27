@@ -1267,26 +1267,33 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           });
           await expect(sinal).toBeVisible();
         }
-        // A versão vem de /api/v1/system/version: espera o rodapé inferior
-        // renderizar antes de conferir a ordem Configurações < Ajuda < versão.
-        await expect(page.locator('[data-slot="sidebar-footer"] p').first()).toBeVisible({
-          timeout: 10_000,
-        });
+        // Ordem no rodapé: Configurações < Ajuda < versão. O rodapé de versão só
+        // existe quando `/api/v1/system/version` traz `current_version` (o seed
+        // do CI pode não trazer); com versão presente, ela fica depois de Ajuda.
+        await expect(footer).toBeVisible();
         const ordem = await page.evaluate(() => {
           const config = document.querySelector<HTMLAnchorElement>(
             '[data-slot="sidebar-footer"] a[href="/app/settings"]',
           );
           const ajuda = document.querySelector<HTMLElement>('[data-testid="rodape-ajuda"]');
           const versao = document.querySelector<HTMLElement>('[data-slot="sidebar-footer"] p');
-          if (!config || !ajuda || !versao) return null;
+          if (!config || !ajuda) return null;
           return {
             configAntes:
               (config.compareDocumentPosition(ajuda) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-            ajudaAntes:
-              (ajuda.compareDocumentPosition(versao) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+            versaoPresente: versao !== null,
+            ajudaAntesVersao: versao
+              ? (ajuda.compareDocumentPosition(versao) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+              : null,
           };
         });
-        expect(ordem).toEqual({ configAntes: true, ajudaAntes: true });
+        expect(ordem, "ordem Configurações < Ajuda no rodapé").not.toBeNull();
+        expect(ordem!.configAntes, "Configurações vem antes de Ajuda").toBe(true);
+        if (ordem!.versaoPresente) {
+          expect(ordem!.ajudaAntesVersao, "Ajuda vem antes da versão").toBe(true);
+        }
+        // (A ordem Ajuda < versão com versão renderizada também é provada no
+        // unitário `rodape-menu-ajuda`, que monta o VersionFooter.)
         await medirAlvosRodape(viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
         await medirOverflow(page, viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
         await medirAxe(page, viewport, tema, `shell-${viewport.nome}-${tema}-desktop-expandido`);
