@@ -25,21 +25,31 @@ const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|woff2?|ttf|eot|mp4|
 // arquivo com @fleetbase/ reprova.
 const ALLOWLIST = [
   {
+    path: 'scripts/ci/gate-licenca-agpl.mjs',
+    reason: 'implementação do próprio gate contém os padrões de detecção e as fixtures do autoteste; revisada por PR',
+  },
+  {
     path: 'qa/expedicao-p1-g2/catalogo/casos-g2.json',
     reason: 'catálogo de QA cita o critério "varrer AGPL/@fleetbase" como texto de teste; não importa pacote',
   },
 ];
 
+// Monta os literais por concatenação para o próprio script não casar consigo mesmo.
+const SPDX_TAG = 'SPDX-License-' + 'Identifier:';
+const AGPL_RE = new RegExp(SPDX_TAG + '\\s*[^\\n]*\\b(AGPL-[0-9.]+(?:-only|-or-later)?|GPL-2\\.0-only|GPL-3\\.0-only|SSPL-[0-9.]+)\\b', 'i');
+const FULL_AGPL_RE = new RegExp('GNU AFFERO GENERAL PUBLIC LICENSE' + '\\s+Version\\s+3', 'i');
+const FULL_GPL2_RE = new RegExp('GNU GENERAL PUBLIC LICENSE' + '\\s+Version\\s+2', 'i');
+
 const RULES = [
   {
     id: 'agpl-spdx',
     desc: 'cabeçalho SPDX com AGPL/GPL incompatível',
-    test: (text) => /SPDX-License-Identifier:\s*[^\n]*\b(AGPL-[0-9.]+(?:-only|-or-later)?|GPL-2\.0-only|GPL-3\.0-only|SSPL-[0-9.]+)\b/i.test(text),
+    test: (text) => AGPL_RE.test(text),
   },
   {
     id: 'agpl-full-text',
     desc: 'texto integral da GNU AGPL/GPL',
-    test: (text) => /GNU AFFERO GENERAL PUBLIC LICENSE\s+Version\s+3/i.test(text) || /GNU GENERAL PUBLIC LICENSE\s+Version\s+2/i.test(text),
+    test: (text) => FULL_AGPL_RE.test(text) || FULL_GPL2_RE.test(text),
   },
   {
     id: 'fleetbase-package',
@@ -127,7 +137,7 @@ function runSelfTest() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-agpl-gate-'));
   const cases = [
     { name: 'limpo', files: { 'package.json': '{"name":"x","license":"MIT"}', 'src/a.js': '// SPDX-License-Identifier: MIT\nexport const a = 1;\n', 'README.md': 'Menciona AGPL apenas como explicação da zona separada.' }, expectFail: false },
-    { name: 'arquivo AGPL SPDX', files: { 'package.json': '{"name":"x"}', 'src/herdado.ts': '// SPDX-License-Identifier: AGPL-3.0-or-later\nexport const x = 1;\n' }, expectFail: true, rule: 'agpl-spdx' },
+    { name: 'arquivo AGPL SPDX', files: { 'package.json': '{"name":"x"}', 'src/herdado.ts': '// ' + SPDX_TAG + ' ' + 'AGPL-3.0-or-later\nexport const x = 1;\n' }, expectFail: true, rule: 'agpl-spdx' },
     { name: 'LICENSE AGPL', files: { 'LICENSE': 'GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\n' }, expectFail: true, rule: 'agpl-full-text' },
     { name: 'dependência @fleetbase em package.json', files: { 'package.json': '{"dependencies":{"@fleetbase/core-api":"1.0.0"}}' }, expectFail: true, rule: 'fleetbase-package' },
     { name: 'import @fleetbase em código', files: { 'app/x.ts': "import x from '@fleetbase/fleetops';\n" }, expectFail: true, rule: 'fleetbase-package' },
