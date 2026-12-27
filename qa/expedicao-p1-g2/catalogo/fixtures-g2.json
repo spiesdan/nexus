@@ -1,6 +1,6 @@
 {
-  "versao": "1.6",
-  "data_utc": "2026-12-27T10:45:00Z",
+  "versao": "1.7",
+  "data_utc": "2026-12-27T21:31:00Z",
   "aviso": "CONTRATO DE FIXTURES SINTÉTICAS PARA STAGING ISOLADO. Nenhum valor aqui é segredo real nem dado de pessoa real. Tokens são referências (token_ref) resolvidas no cofre/ambiente do staging; nunca colar valores neste arquivo, em prints ou em relatórios.",
   "regras": [
     "Seed idempotente: rodar 2x produz o mesmo estado e contagens (chave natural = id determinístico).",
@@ -13,7 +13,8 @@
     "Coordenadas são claramente artificiais (0/0, ±89.9/±179.9) e não representam local real.",
     "Rotação do segredo SSO (F-6): atual e previous só por refs G2_EXPEDICAO_SSO_SERVICE_SECRET e G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS no ambiente/cofre; previous é aceito só na verificação durante a janela <=24 h, nunca substitui o atual ausente; nenhum valor literal aqui.",
     "Sessões BFF exs_ (A-03a/A-03b) só por refs G2_EXPEDICAO_BFF_SESSION_* no ambiente/cofre: semente do staging grava o SHA-256 do token em expedicao_sso_sessoes (nunca o token em claro), com sessão válida de admin/manager/viewer/agent A, manager B/SUSPENSA e cenários divergente/rebaixado, removida e expirada; nenhum valor literal aqui.",
-    "Contrato de seed das sessões BFF (v1.6): A_REMOVIDA usa o usuário sintético dedicado e0000000-0000-4000-8000-0000000000a4 (company A), cuja membership em user_organizations é semeada com revoked_at preenchido — a2 (A_VIEWER) permanece com membership ativa; A_REBAIXADA e A_EXPIRADA reutilizam a1 somente por sessão com papel divergente ou expira_em no passado, sem alterar a membership ativa de a1; A_AGENT (a3) só é rebaixado pelo fluxo executado em ADV-AUTH-07 e o seed reinicia antes de cada rodada."
+    "Contrato de seed das sessões BFF (v1.6): A_REMOVIDA usa o usuário sintético dedicado e0000000-0000-4000-8000-0000000000a4 (company A), cuja membership em user_organizations é semeada com revoked_at preenchido — a2 (A_VIEWER) permanece com membership ativa; A_REBAIXADA e A_EXPIRADA reutilizam a1 somente por sessão com papel divergente ou expira_em no passado, sem alterar a membership ativa de a1; A_AGENT (a3) só é rebaixado pelo fluxo executado em ADV-AUTH-07 e o seed reinicia antes de cada rodada.",
+    "v1.7 (adendo 27/12/2026): duas refs novas propostas para os adaptadores 144/144 — G2_ADMIN_CONSOLE_SESSION (sessão admin de sistema do console interno com 2FA + IP allowlist, ADV-ADM-P01) e G2_REVOKED_TOKEN (token revogado da company A, ADV-CUS-02). Nenhum valor literal aqui; só referências G2_* a semear no ambiente/cofre do staging."
   ],
   "companies": [
     {
@@ -401,6 +402,20 @@
       "tipo": "sessao_bff",
       "token_ref": "G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER",
       "observacao": "sessão exs_ da company SUSPENSA; BFF deve recusar 401/403 sem vazar dados (ADV-AUTH-03/07/ADV-API-21)"
+    },
+    {
+      "ref": "admin_console_session",
+      "company": "ops",
+      "tipo": "admin_console_session",
+      "token_ref": "G2_ADMIN_CONSOLE_SESSION",
+      "observacao": "sessão do admin de sistema do console interno da zona (2FA + IP allowlist); usada em GET /api/v1/expedicao/admin/audit (ADV-ADM-P01). Nova ref proposta na v1.7 — sem ela o caso fica NAO_MEDIDO."
+    },
+    {
+      "ref": "revoked_token_A",
+      "company": "A",
+      "tipo": "revoked_token",
+      "token_ref": "G2_REVOKED_TOKEN",
+      "observacao": "credencial de cliente/pessoal da company A já revogada (existiu e foi revogada antes do seed); usar contra recurso de A deve responder 401/404 uniforme (ADV-CUS-02). Nova ref proposta na v1.7 — sem ela o caso fica NAO_MEDIDO."
     }
   ],
   "fixtures_dominio": {

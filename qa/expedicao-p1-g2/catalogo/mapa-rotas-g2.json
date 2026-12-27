@@ -1,6 +1,6 @@
 {
-  "versao": "1.6",
-  "nota": "Mapa planejado rota→caso (contrato CI v1.7). ALL/curinga expandidos via cobre[] explícito. Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. v1.7 acrescenta as 7 rotas reais do BFF de domínio /api/v1/expedicao-bff/** da PR #1382 (sessão/logout, members, orders, publish, files) e o caso próprio ADV-API-21 (A-03b) na rota GET /api/v1/expedicao-bff/orders/:id; mantém o exchange SSO (ADV-AUTH-04/05/06/13/15/16/17/18/19/20/P01) e o webhook real.",
+  "versao": "1.16",
+  "nota": "Mapa planejado rota→caso v1.16 (decisão do dono 144/144; base v1.10). 71 chaves (64 da v1.9 + 6 rotas de requisitoRota mapeadas para ADV-API-01, superfície api_v1_int_v1: GET /v1/manifests/:id, GET /v1/vehicles/:id, GET /v1/issues/:id, GET /v1/proofs/:id, GET /v1/positions/:id e GET /v1/documents/:id). Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. Revisão 27/12/2026 ~21:50 UTC: + POST /api/v1/auth/login → ADV-AUTH-11 (auth_iam; contrato HTTP de login do console, PR #1397).",
   "rotas": {
     "POST /api/internal/expedicao/sso/exchange": [
       "ADV-AUTH-04",
@@ -295,6 +295,27 @@
       "ADV-FILE-01",
       "ADV-FILE-07",
       "ADV-FILE-09"
+    ],
+    "GET /v1/manifests/:id": [
+      "ADV-API-01"
+    ],
+    "GET /v1/vehicles/:id": [
+      "ADV-API-01"
+    ],
+    "GET /v1/issues/:id": [
+      "ADV-API-01"
+    ],
+    "GET /v1/proofs/:id": [
+      "ADV-API-01"
+    ],
+    "GET /v1/positions/:id": [
+      "ADV-API-01"
+    ],
+    "GET /v1/documents/:id": [
+      "ADV-API-01"
+    ],
+    "POST /api/v1/auth/login": [
+      "ADV-AUTH-11"
     ]
   }
 }

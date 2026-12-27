@@ -1,21 +1,16 @@
 {
-  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2 (suíte adversarial G2, errata v1.9 publicada pelo QA em 27/12/2026; substitui a v1.8)",
-  "snapshot": "cópia fiel e imutável do catálogo v1.9 (144 registros, fixtures v1.6) para o runner e os testes de CI; atualizar só junto com o QA",
-  "mudancas_v1_8": "fixtures v1.5: usuário sintético dedicado u0000000-0000-4000-8000-0000000000a4 para sessao_bff_A_removida (membership semeada com revoked_at; a2/A_VIEWER permanece ativa) e contrato explícito de que A_REBAIXADA/A_EXPIRADA só divergem/expiram na sessão sem alterar a membership ativa de a1. Validador v1.2: reciprocidade caso→mapa (todo caso da mesma superfície que declara rota do manifesto precisa constar em mapa[chave]); --self-test com 15 mutações. Sem mudança de casos, contagem (144 = 129 negativos + 14 positivos + 1 readiness), mapa planejado (64 chaves) ou manifesto planejado (61 entradas); 0 PASS, 0 rodada real.",
+  "origem": "Shared/nexus-expedicao/qa/expedicao-p1-g2-v1.16 (catálogo G2 v1.16 reaberta 144/144; decisão do dono 27/12/2026)",
+  "snapshot": "Cópia oficial v1.16 do catálogo/mapa para qa/expedicao-p1-g2/catalogo do repo spiesdan/nexus-expedicao (substitui o snapshot v1.9).",
+  "versao": "v1.16",
+  "mudancas_v1_16": "Decisão do dono 144/144: 144 casos em escopo (0 fora de escopo; AUTH-11 não é NAO_MEDIDO admissível; gate só 144/144 PASS). Manifesto planejado v1.16: 67 entradas / 70 chaves (64/67 da v1.10 + 3 rotas requisitoRota novas: GET /v1/proofs/:id, GET /v1/positions/:id, GET /v1/documents/:id, que se somam às 3 existentes manifests/vehicles/issues — 6 chaves mapeadas para ADV-API-01.rotas[]). Fixtures v1.6 inalteradas. 144 casos (129 negativos + 14 positivos + 1 readiness); AUTH-11 precisa ser medido; 0 PASS, 0 rodada real.",
   "arquivos": {
-    "casos-g2.json": "7a50ef0ab1ab5f50cd41ebfca8c76c7fef0943afcc69cdf21f6c357ee41f888a",
-    "fixtures-g2.json": "08c929aa99485f96fbc1894edfa12f9966ed0a4a37f7b81e6104a8f7bb6f4873",
-    "mapa-rotas-g2.json": "a07c51ed481c9ceaf614e247b96e02f9dfe047683bd439a872c982721479c445",
-    "rotas-planejadas-g2.json": "d110574e8ba77a9f9fc9313c234b76d0b7218c998c10d276c5ff0b0feb45c5f5",
-    "validar_suite_g2.mjs": "041da7836cf47cdab28799ab383f29c7ca51236df6aafc0a48edd28cdd3a6208",
-    "ERRATA-v1.2.md": "c0b2a3148c22c956bb17bbbd01c17c3429a1499a3d2d2a7721521b211fdf7a81",
-    "ERRATA-v1.3.md": "a2c8045743dbdc00cea179f008507e23245fc4e9b159512b249dd2a065bfd0c2",
-    "ERRATA-v1.4.md": "46fcf302905da73f7dca1d7fa4fa74aa5eadc277172bd9e2d164c8cf91372815",
-    "ERRATA-v1.5.md": "1bbcc6122e6f85bcbb466785482bccc664390e8b41a4878ec79e5db26e314d74",
-    "ERRATA-v1.6.md": "148376592ce244fbaa9ffc9ae83939fa2f2eb7458ddc2c013a79ec16e796f18b",
-    "ERRATA-v1.7.md": "4430e576e6af63584abaf75aaf73d2de991917e18fd03d2967f942165ca269af",
-    "ERRATA-v1.8.md": "904a9a32dc5faeae438c285911fb35d1b269dbf25df92aab91fa67865833db09",
-    "ERRATA-v1.9.md": "82b74c164ab65ee1e8de0f8fc3635ebdb91ea11c4b596ae851a6a8588a3da232"
+    "casos-g2.json": "ce6690433efc0197581474477661e2a8cbcb6f45e8dc8df4868e0e5a11cc2f30",
+    "fixtures-g2.json": "dc9d168e3bd7a9fc3fb670a9b87c85c957b18bd2f23fdd777093a357ee3b24f8",
+    "rotas-planejadas-g2.json": "52cd6ec0fcbf14f7c5c2f1f88dd5da705eda6699d3de6c5e48ab0f0d4506bbcf",
+    "mapa-rotas-g2.json": "1bb7045596970fc8d786a9e1e6de2e98a79be6c5f322a5eb6aab80bd013272c7",
+    "validar_suite_g2.mjs": "81f709becc2733bbe201b304da8864cf6e115c3fc51e7c919130da6c1b8cf681",
+    "ERRATA-v1.16.md": "6ec23079b3032627d88b0ddafbebc1613982d039496d52f40a7bb1a95cfda68a"
   },
-  "mudancas_v1_9": "fixtures v1.6: usuarios_console[].id (8) e refs usuario (16) passam de u0000000-... para UUID hexadecimal e0000000-0000-4000-8000-0000000000XX (mesmo mapeamento de papéis/companies), alinhados às colunas uuid do Nexus (user_organizations.user_id, expedicao_sso_sessoes.user_id) e ao UUID_RE do PATCH members. Sem mudança de casos, contagem (144 = 129 negativos + 14 positivos + 1 readiness), mapa planejado (64 chaves), manifesto planejado (61 entradas) ou validador v1.2; 0 PASS, 0 rodada real."
+  "adendo_fixtures_v1_7": "Adendo 27/12/2026: fixtures v1.7 = v1.6 + 2 refs novas propostas (admin_console_session -> G2_ADMIN_CONSOLE_SESSION para ADV-ADM-P01; revoked_token_A -> G2_REVOKED_TOKEN para ADV-CUS-02). Adaptadores 144/144 e FIX-1 zerado (driver_customer reescrito). Sem elas/da fonte G2_DRV05_DEVICE_* os casos correspondentes ficam NAO_MEDIDO (gate veta).",
+  "adendo_auth11_login": "Revisão 27/12/2026 ~21:50 UTC: + POST /api/v1/auth/login em ADV-AUTH-11.rotas[], manifesto planejado (68 entradas/71 chaves) e mapa (71 chaves -> ADV-AUTH-11, auth_iam), a partir do contrato HTTP do PR spiesdan/nexus#1397. Fixtures v1.7 e escopo 144/144 inalterados."
 }

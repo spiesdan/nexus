@@ -50,9 +50,10 @@ Implementação: `app/api/v1/auth/login/route.ts` + `lib/auth/login-console-http
   link de fonte para um commit/tag real (`EXPEDICAO_CODIGO_FONTE_URL` com
   `/commit/<sha>` ou `/tree/`) e o link `Sobre e licenças` para `/sobre-e-licencas`
   (ou manter `/ajuda/sobre`, que é o mesmo componente).
-- **QA:** incluir `POST /api/v1/auth/login` no catálogo/mapa/manifesto real e no
-  adaptador `auth_iam.mjs` (ADV-AUTH-11) — a rota já é o primeiro candidato da
-  lista do adaptador; incluir `GET /sobre-e-licencas` no gerador de manifesto.
+- **QA:** feito no snapshot v1.16 (68 entradas/71 chaves; `ADV-AUTH-11.rotas[]`
+  inclui `POST /api/v1/auth/login`), copiado para `qa/expedicao-p1-g2/catalogo/`
+  neste PR; `scripts/ci/g2-rota-caso.mjs` passa a descobrir
+  `app/api/v1/auth/login/route.ts` e a página `/sobre-e-licencas`.
 - **DevOps/staging:** configurar `EXPEDICAO_CODIGO_FONTE_URL` (https, com
   `/commit/<sha>` ou `/tree/`), `EXPEDICAO_VERSAO`, `EXPEDICAO_COMMIT`,
   `EXPEDICAO_DATA_BUILD` para a página mostrar o link literal em vez de

@@ -1,6 +1,6 @@
 {
-  "versao": "1.6",
-  "nota": "MANIFESTO PLANEJADO v1.7 (contrato). 61 entradas; 3 com cobre[] explícito (ALL/curinga) expandem para 64 chaves de cobertura. Inclui o exchange SSO, o webhook real e as 7 rotas reais do BFF de domínio /api/v1/expedicao-bff/** da PR #1382 (head cf50641b; sessão/logout, members, orders, publish, files). O manifesto real completo do head (BFF/zona/socket/jobs) substitui este planejado antes de qualquer PASS G2; até aqui 0 PASS e 0 rodada real.",
+  "versao": "1.16",
+  "nota": "MANIFESTO PLANEJADO v1.16 (decisão do dono 144/144; base v1.10). 68 entradas (61 da v1.9 + 6 rotas de requisitoRota: GET /v1/manifests/:id, GET /v1/vehicles/:id e GET /v1/issues/:id (existentes no /v1) e GET /v1/proofs/:id, GET /v1/positions/:id e GET /v1/documents/:id (PR draft #3 da zona, api/routes/expedicao-g2.php)); 3 com cobre[] explícito expandem para 71 chaves de cobertura. As 10 rotas de zona e as 29 entradas BFF P2+ sem handler no head congelado 0b6b91d8 continuam listadas como planejadas e FORA do escopo implementado (fail-closed por ausência; nunca alias). O manifesto real do head congelado (25 entradas/25 chaves) acompanha esta errata; 0 PASS, 0 rodada real. Revisão 27/12/2026 ~21:50 UTC: + POST /api/v1/auth/login (ADV-AUTH-11; contrato HTTP de login do console, PR spiesdan/nexus#1397) — 68 entradas/71 chaves.",
   "origens": [
     "bff",
     "zona",
@@ -385,6 +385,48 @@
       "padrao": "/api/v1/expedicao-bff/files/:id",
       "origem": "bff",
       "superficie": "arquivos_provas"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/manifests/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/vehicles/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/issues/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/proofs/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/positions/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "GET",
+      "padrao": "/v1/documents/:id",
+      "origem": "zona",
+      "superficie": "api_v1_int_v1"
+    },
+    {
+      "metodo": "POST",
+      "padrao": "/api/v1/auth/login",
+      "origem": "bff",
+      "superficie": "auth_iam"
     }
   ]
 }

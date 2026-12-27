@@ -626,7 +626,7 @@ describe("P7: ADV-AUTH-P01 ponta a ponta (exchange -> BFF -> logout -> reuso 401
 });
 
 describe("P6: checklist de refs só por nome + verificador fail-closed", () => {
-  it("checklist runner: 0/48 ausentes -> rc=1; 48/48 sintéticas -> rc=0; só nomes na saída", () => {
+  it("checklist runner: 0/50 ausentes -> rc=1; 50/50 sintéticas -> rc=0; só nomes na saída", () => {
     try {
       const vazio = execFileSync(process.execPath, [CHECKLIST], {
         env: { PATH: process.env.PATH },
@@ -637,9 +637,9 @@ describe("P6: checklist de refs só por nome + verificador fail-closed", () => {
     } catch (e) {
       expect(e.status).toBe(1);
       const doc = JSON.parse(e.stdout);
-      expect(doc.total_obrigatorias).toBe(48);
+      expect(doc.total_obrigatorias).toBe(50);
       expect(doc.presentes).toBe(0);
-      expect(doc.ausentes).toHaveLength(48);
+      expect(doc.ausentes).toHaveLength(50);
       expect(doc.segredos_curtos).toEqual([]);
     }
     const nomes = JSON.parse(execFileSync(process.execPath, [CHECKLIST, "--listar"], { encoding: "utf8" }));
@@ -652,7 +652,7 @@ describe("P6: checklist de refs só por nome + verificador fail-closed", () => {
       else env[n] = `sintetico-${n}`;
     }
     const pos = JSON.parse(execFileSync(process.execPath, [CHECKLIST], { env, encoding: "utf8" }));
-    expect(pos.presentes).toBe(48);
+    expect(pos.presentes).toBe(50);
     expect(pos.ausentes).toEqual([]);
     expect(pos.segredos_curtos).toEqual([]);
     const serializado = JSON.stringify(pos);

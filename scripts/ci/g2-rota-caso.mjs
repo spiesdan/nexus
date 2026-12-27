@@ -116,10 +116,18 @@ export function descobrirRotasBff(root) {
   if (existsSync(sobre)) {
     achadas.push({ metodo: 'GET', padrao: '/sobre-e-licencas', origem: 'bff', superficie: 'licenca_marca_agpl', arquivo: 'app/sobre-e-licencas/page.tsx' });
   }
+  // Login HTTP do console (ADV-AUTH-11): rota pública fora de /expedicao*, com
+  // caso no catálogo v1.16 (ADV-AUTH-11.rotas[]); sem esta entrada o manifesto
+  // real não exporta a rota e o adaptador do QA não a encontra.
+  const loginHttp = join(root, 'app/api/v1/auth/login/route.ts');
+  if (existsSync(loginHttp)) {
+    achadas.push({ metodo: 'POST', padrao: '/api/v1/auth/login', origem: 'bff', superficie: 'auth_iam', arquivo: 'app/api/v1/auth/login/route.ts' });
+  }
   return achadas;
 }
 
 function inferirSuperficie(padrao) {
+  if (padrao === '/api/v1/auth/login') return 'auth_iam';
   if (padrao.startsWith('/api/internal/expedicao/')) return 'auth_iam';
   if (/\/webhooks\//.test(padrao)) return 'webhooks';
   if (/\/files(\/|$)/.test(padrao)) return 'arquivos_provas';
@@ -201,7 +209,7 @@ async function executar(root, exportDir) {
     writeFileSync(join(exportDir, 'rotas-real-bff.json'), JSON.stringify(manifesto, null, 2) + '\n');
     writeFileSync(join(exportDir, 'mapa-real-bff.json'), JSON.stringify(mapaReal, null, 2) + '\n');
   }
-  console.log(`G2 rota->caso (BFF): ${manifesto.rotas.length} rotas reais, ${Object.keys(mapaReal.rotas).length} chaves no mapa real, ${catalogo.casos.length} casos no catálogo v1.8.`);
+  console.log(`G2 rota->caso (BFF): ${manifesto.rotas.length} rotas reais, ${Object.keys(mapaReal.rotas).length} chaves no mapa real, ${catalogo.casos.length} casos no catálogo v1.16.`);
   if (naoPlanejadas.length) console.log(`rotas descobertas fora do contrato planejado: ${naoPlanejadas.length} (${naoPlanejadas.join(', ')})`);
   if (exportDir) console.log(`manifesto/mapa gravados em ${exportDir}`);
   if (unicos.length) {

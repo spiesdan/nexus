@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Runner adversarial G2 (C-07) — catálogo QA v1.9 (fixtures v1.6, UUID hexadecimal).
+// Runner adversarial G2 (C-07) — catálogo QA v1.16 (fixtures v1.7: UUID hexadecimal + 2 refs novas; 68 entradas/71 chaves).
 // Prova: cobertura fiel das 14 specs, redação de segredos/PII, critério numérico
 // do 404 uniforme, ausência de PASS vazio, delta P0 em B, gating por controle
 // positivo e rodada íntegra (RESULTADOS/RELATORIO/SHA256SUMS) contra servidor HTTP local.
@@ -41,7 +41,7 @@ function tempDir(prefixo) {
   return mkdtempSync(join(tmpdir(), prefixo));
 }
 
-describe("catálogo v1.9 e cobertura das 14 specs de superfície", () => {
+describe("catálogo v1.16 e cobertura das 14 specs de superfície", () => {
   it("snapshot do catálogo confere com a proveniência publicada pelo QA", () => {
     const prov = JSON.parse(readFileSync(join(CATALOGO, "PROVENIENCIA.json"), "utf8"));
     for (const [nome, hash] of Object.entries(prov.arquivos)) {
@@ -49,8 +49,8 @@ describe("catálogo v1.9 e cobertura das 14 specs de superfície", () => {
     }
   });
 
-  it("fixtures v1.6: IDs de usuário em UUID hexadecimal e A_REMOVIDA dedicado, separado de A_VIEWER", () => {
-    expect(fixtures.versao).toBe("1.6");
+  it("fixtures v1.7: IDs de usuário em UUID hexadecimal e A_REMOVIDA dedicado, separado de A_VIEWER", () => {
+    expect(fixtures.versao).toBe("1.7");
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     expect(fixtures.usuarios_console.every((u) => UUID_RE.test(u.id))).toBe(true);
     expect(
@@ -487,10 +487,10 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     expect(porId["ADV-CUS-01"].status).toBe("PASS");
     expect(porId["ADV-DRV-01"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-DRV-01"].ressalva).toBe("depende:regras_restrict_driver_token_enumeradas_no_head");
-    expect(porId["ADV-DRV-03"].status).toBe("NAO_MEDIDO");
+    expect(porId["ADV-DRV-03"].status).toBe("PASS");
     expect(porId["ADV-CUS-02"].status).toBe("NAO_MEDIDO");
     expect(porId["ADV-DRV-05"].status).toBe("NAO_MEDIDO");
-    expect(r.resumo).toEqual({ total: 144, PASS: 4, FAIL: 0, NAO_MEDIDO: 4, PENDENTE: 136 });
+    expect(r.resumo).toEqual({ total: 144, PASS: 5, FAIL: 0, NAO_MEDIDO: 3, PENDENTE: 136 });
     expect(r.exitCode).toBe(2);
 
     const pass = porId["ADV-CUS-01"];
@@ -546,7 +546,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
       stderrGate = String(e.stderr ?? "");
     }
     expect(statusGate).toBe(1);
-    expect(stderrGate).toContain("GATE REPROVADO");
+    expect(stderrGate).toContain("GATE 144/144 REPROVADO");
   });
 
   it("webhooks no contrato real v1.2 (POST /webhooks/fleetbase/:rota): 10 PASS, replay/duplicado/conflito, 401/404/413/415 e no-store", async () => {

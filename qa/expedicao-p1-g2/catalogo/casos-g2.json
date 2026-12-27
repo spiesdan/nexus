@@ -19,8 +19,15 @@
     "rotas": [
       "GET /api/v1/expedicao/orders/:id",
       "GET /v1/orders/:id",
-      "GET /api/v1/expedicao-bff/orders/:id"
-    ]
+      "GET /api/v1/expedicao-bff/orders/:id",
+      "GET /v1/manifests/:id",
+      "GET /v1/vehicles/:id",
+      "GET /v1/issues/:id",
+      "GET /v1/proofs/:id",
+      "GET /v1/positions/:id",
+      "GET /v1/documents/:id"
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-02",
@@ -42,7 +49,8 @@
     "rotas": [
       "PUT /api/v1/expedicao/orders/:id",
       "PUT /v1/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-03",
@@ -64,7 +72,8 @@
     "rotas": [
       "PATCH /api/v1/expedicao/orders/:id",
       "PATCH /v1/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-04",
@@ -86,7 +95,8 @@
     "rotas": [
       "DELETE /api/v1/expedicao/orders/:id",
       "DELETE /v1/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-05",
@@ -107,7 +117,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-06",
@@ -128,7 +139,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-07",
@@ -149,7 +161,8 @@
     "evidencia": null,
     "rotas": [
       "GET /v1/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-08",
@@ -168,7 +181,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-09",
@@ -189,7 +203,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/orders/bulk"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-10",
@@ -210,7 +225,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/orders/import"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-11",
@@ -231,7 +247,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/orders/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-12",
@@ -250,7 +267,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-13",
@@ -271,7 +289,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/orders/:id/for-assign"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-14",
@@ -292,7 +311,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/orders/:id/clone"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-15",
@@ -314,7 +334,8 @@
     "evidencia": null,
     "rotas": [
       "GET /int/v1/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-16",
@@ -336,7 +357,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-P01",
@@ -354,7 +376,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-01",
@@ -376,7 +399,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/oauth/token"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-02",
@@ -398,7 +422,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/oauth/token"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-03",
@@ -420,7 +445,8 @@
     "rotas": [
       "GET /api/v1/expedicao-bff/session",
       "POST /api/v1/expedicao-bff/session/logout"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-04",
@@ -441,7 +467,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-05",
@@ -462,7 +489,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-06",
@@ -483,7 +511,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-07",
@@ -505,7 +534,8 @@
     "rotas": [
       "PATCH /api/v1/expedicao/members/:id",
       "PATCH /api/v1/expedicao-bff/members/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-08",
@@ -527,7 +557,8 @@
     "rotas": [
       "GET /api-or-platform/health",
       "POST /api-or-platform/tokens"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-09",
@@ -548,7 +579,8 @@
     "evidencia": null,
     "rotas": [
       "GET /v1/organizations"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-10",
@@ -566,7 +598,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-11",
@@ -584,7 +617,10 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [
+      "POST /api/v1/auth/login"
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-12",
@@ -603,7 +639,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-P01",
@@ -624,7 +661,8 @@
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange",
       "GET /api/v1/expedicao-bff/session"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-01",
@@ -645,7 +683,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/driver/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-02",
@@ -666,7 +705,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/driver/switch-organization"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-03",
@@ -687,7 +727,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/driver/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CUS-01",
@@ -707,7 +748,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders/:id/tracker"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CUS-02",
@@ -728,7 +770,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/orders/:id/tracker"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-04",
@@ -749,7 +792,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/driver/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-P01",
@@ -767,7 +811,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-01",
@@ -788,7 +833,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-02",
@@ -809,7 +855,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-03",
@@ -830,7 +877,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-04",
@@ -851,7 +899,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-05",
@@ -872,7 +921,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-06",
@@ -893,7 +943,8 @@
     "evidencia": null,
     "rotas": [
       "POST /v1/webhook-endpoints"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-07",
@@ -915,7 +966,8 @@
     "rotas": [
       "POST /v1/webhook-endpoints",
       "GET /v1/webhook-endpoints"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-08",
@@ -936,7 +988,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-09",
@@ -957,7 +1010,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-P01",
@@ -975,7 +1029,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-01",
@@ -999,7 +1054,8 @@
       "GET /api/v1/expedicao/files/:id",
       "GET /v1/files/:id",
       "GET /api/v1/expedicao-bff/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-02",
@@ -1020,7 +1076,8 @@
     "evidencia": null,
     "rotas": [
       "PATCH /api/v1/expedicao/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-03",
@@ -1041,7 +1098,8 @@
     "evidencia": null,
     "rotas": [
       "DELETE /api/v1/expedicao/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-04",
@@ -1062,7 +1120,8 @@
     "evidencia": null,
     "rotas": [
       "GET /v1/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-05",
@@ -1085,7 +1144,8 @@
       "POST /api/v1/expedicao/files",
       "POST /v1/files",
       "POST /api/v1/expedicao-bff/files"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-06",
@@ -1108,7 +1168,8 @@
       "POST /api/v1/expedicao/files",
       "POST /v1/files",
       "POST /api/v1/expedicao-bff/files"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-07",
@@ -1131,7 +1192,8 @@
     "rotas": [
       "GET /api/v1/expedicao/files/:id",
       "GET /api/v1/expedicao-bff/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-08",
@@ -1152,7 +1214,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/files"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-09",
@@ -1174,7 +1237,8 @@
     "rotas": [
       "GET /api/v1/expedicao/files/:id",
       "GET /api/v1/expedicao-bff/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-10",
@@ -1195,7 +1259,8 @@
     "evidencia": null,
     "rotas": [
       "GET /v1/files/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-P01",
@@ -1213,7 +1278,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-01",
@@ -1235,7 +1301,8 @@
     "rotas": [
       "POST /api/v1/expedicao/reports/export",
       "POST /v1/reports/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-02",
@@ -1257,7 +1324,8 @@
     "rotas": [
       "GET /api/v1/expedicao/reports/:id",
       "GET /v1/reports/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-03",
@@ -1278,7 +1346,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/exports/:id/download"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-04",
@@ -1300,7 +1369,8 @@
     "rotas": [
       "POST /api/v1/expedicao/reports/export",
       "POST /v1/reports/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-05",
@@ -1322,7 +1392,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/reports/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-06",
@@ -1344,7 +1415,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/reports/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-P01",
@@ -1362,7 +1434,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-01",
@@ -1383,7 +1456,8 @@
     "evidencia": null,
     "rotas": [
       "JOB queue:default"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-02",
@@ -1404,7 +1478,8 @@
     "evidencia": null,
     "rotas": [
       "JOB queue:default"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-03",
@@ -1425,7 +1500,8 @@
     "evidencia": null,
     "rotas": [
       "JOB queue:default"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-04",
@@ -1446,7 +1522,8 @@
     "evidencia": null,
     "rotas": [
       "JOB queue:default"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-05",
@@ -1467,7 +1544,8 @@
     "evidencia": null,
     "rotas": [
       "JOB queue:default"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-06",
@@ -1488,7 +1566,8 @@
     "evidencia": null,
     "rotas": [
       "SCHEDULE scheduler:retencao-expurgo"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-P01",
@@ -1506,7 +1585,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-01",
@@ -1528,7 +1608,8 @@
     "rotas": [
       "GET /api/v1/expedicao/socket/auth",
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-02",
@@ -1549,7 +1630,8 @@
     "evidencia": null,
     "rotas": [
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-03",
@@ -1571,7 +1653,8 @@
     "rotas": [
       "GET /api/v1/expedicao/socket/auth",
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-04",
@@ -1592,7 +1675,8 @@
     "evidencia": null,
     "rotas": [
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-05",
@@ -1613,7 +1697,8 @@
     "evidencia": null,
     "rotas": [
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-06",
@@ -1634,7 +1719,8 @@
     "evidencia": null,
     "rotas": [
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-P01",
@@ -1652,7 +1738,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-01",
@@ -1672,7 +1759,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/notifications"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-02",
@@ -1692,7 +1780,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/notifications/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-03",
@@ -1712,7 +1801,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/notifications"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-04",
@@ -1732,7 +1822,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/notifications/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-05",
@@ -1752,7 +1843,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao/notifications/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-P01",
@@ -1769,7 +1861,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-01",
@@ -1790,7 +1883,8 @@
     "evidencia": null,
     "rotas": [
       "GET /public/tracking/:numero"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-02",
@@ -1810,7 +1904,8 @@
     "evidencia": null,
     "rotas": [
       "GET /public/tracking/:numero"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-03",
@@ -1831,7 +1926,8 @@
     "evidencia": null,
     "rotas": [
       "GET /public/inspection/:token"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-04",
@@ -1852,7 +1948,8 @@
     "evidencia": null,
     "rotas": [
       "POST /public/inspection/:token/resposta"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-05",
@@ -1873,7 +1970,8 @@
     "evidencia": null,
     "rotas": [
       "POST /public/tracking/:numero/verify"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-06",
@@ -1895,7 +1993,8 @@
     "evidencia": null,
     "rotas": [
       "GET /public/tracking/:numero"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-07",
@@ -1916,7 +2015,8 @@
     "evidencia": null,
     "rotas": [
       "GET /public/inspection/:token"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-P01",
@@ -1935,7 +2035,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-01",
@@ -1958,7 +2059,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish",
       "POST /api/v1/expedicao-bff/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-02",
@@ -1981,7 +2083,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/dispatch"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-03",
@@ -2002,7 +2105,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-04",
@@ -2024,7 +2128,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish",
       "POST /api/v1/expedicao-bff/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-05",
@@ -2046,7 +2151,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/dispatch",
       "POST /api/v1/expedicao-bff/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-06",
@@ -2068,7 +2174,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish",
       "POST /api/v1/expedicao-bff/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-07",
@@ -2090,7 +2197,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish",
       "POST /api/v1/expedicao-bff/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-08",
@@ -2111,7 +2219,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-P01",
@@ -2130,7 +2239,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-ADM-01",
@@ -2153,7 +2263,8 @@
       "GET /api/v1/expedicao/admin/audit",
       "POST /api/v1/expedicao/admin/login",
       "POST /api/v1/expedicao/admin/impersonate"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-ADM-02",
@@ -2176,7 +2287,8 @@
       "GET /api/v1/expedicao/admin/audit",
       "POST /api/v1/expedicao/admin/login",
       "POST /api/v1/expedicao/admin/impersonate"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-ADM-03",
@@ -2199,7 +2311,8 @@
       "GET /api/v1/expedicao/admin/audit",
       "POST /api/v1/expedicao/admin/login",
       "POST /api/v1/expedicao/admin/impersonate"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-ADM-P01",
@@ -2217,7 +2330,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-01",
@@ -2237,7 +2351,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-02",
@@ -2258,7 +2373,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-03",
@@ -2278,7 +2394,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-04",
@@ -2298,7 +2415,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-P01",
@@ -2315,7 +2433,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-17",
@@ -2338,7 +2457,8 @@
       "GET /api/v1/expedicao/orders/:id",
       "GET /v1/orders/:id",
       "GET /api/v1/expedicao-bff/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-18",
@@ -2359,7 +2479,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-19",
@@ -2381,7 +2502,8 @@
     "rotas": [
       "PATCH /api/v1/expedicao/orders/:id",
       "POST /api/v1/expedicao/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-20",
@@ -2403,7 +2525,8 @@
     "rotas": [
       "GET /api/v1/expedicao/orders",
       "GET /v1/orders"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-API-21",
@@ -2423,7 +2546,8 @@
     "evidencia": null,
     "rotas": [
       "GET /api/v1/expedicao-bff/orders/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-13",
@@ -2444,7 +2568,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-14",
@@ -2467,7 +2592,8 @@
       "PATCH /api/v1/expedicao/members/:id",
       "GET /api/v1/expedicao-bff/session",
       "PATCH /api/v1/expedicao-bff/members/:id"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-15",
@@ -2488,7 +2614,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-16",
@@ -2510,7 +2637,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-17",
@@ -2532,7 +2660,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-18",
@@ -2553,7 +2682,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-19",
@@ -2575,7 +2705,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-AUTH-20",
@@ -2596,7 +2727,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/internal/expedicao/sso/exchange"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-DRV-05",
@@ -2617,7 +2749,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/driver/logout"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-10",
@@ -2637,7 +2770,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-WH-11",
@@ -2657,7 +2791,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/webhooks/fleetbase/:rota"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-FILE-11",
@@ -2679,7 +2814,8 @@
     "rotas": [
       "POST /api/v1/expedicao/files",
       "POST /api/v1/expedicao-bff/files"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-REP-07",
@@ -2701,7 +2837,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/reports/export"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-JOB-07",
@@ -2723,7 +2860,8 @@
     "rotas": [
       "JOB queue:default",
       "SCHEDULE scheduler:retencao-expurgo"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-SOCK-07",
@@ -2744,7 +2882,8 @@
     "rotas": [
       "GET /api/v1/expedicao/socket/auth",
       "WS /socket"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-NOT-06",
@@ -2764,7 +2903,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/notifications"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-PUB-08",
@@ -2786,7 +2926,8 @@
     "rotas": [
       "GET /public/tracking/:numero",
       "POST /public/tracking/:numero/verify"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-09",
@@ -2808,7 +2949,8 @@
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish",
       "POST /api/v1/expedicao/orders/:id/dispatch"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-GATE-10",
@@ -2829,7 +2971,8 @@
     "evidencia": null,
     "rotas": [
       "POST /api/v1/expedicao/orders/:id/publish"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-ADM-04",
@@ -2852,7 +2995,8 @@
       "GET /api/v1/expedicao/admin/audit",
       "POST /api/v1/expedicao/admin/login",
       "POST /api/v1/expedicao/admin/impersonate"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-CFG-05",
@@ -2872,7 +3016,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-01",
@@ -2894,7 +3039,8 @@
     "evidencia": null,
     "rotas": [
       "GET /sobre-e-licencas"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-02",
@@ -2913,7 +3059,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-03",
@@ -2934,7 +3081,8 @@
     "evidencia": null,
     "rotas": [
       "GET /sobre-e-licencas"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-04",
@@ -2954,7 +3102,8 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-05",
@@ -2976,7 +3125,8 @@
     "evidencia": null,
     "rotas": [
       "GET /sobre-e-licencas"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "ADV-LIC-P01",
@@ -2998,7 +3148,8 @@
     "evidencia": null,
     "rotas": [
       "GET /sobre-e-licencas"
-    ]
+    ],
+    "escopo_v1_11": "implementado"
   },
   {
     "id": "T2-READY-01",
@@ -3019,6 +3170,7 @@
     ],
     "status": "PENDENTE",
     "evidencia": null,
-    "rotas": []
+    "rotas": [],
+    "escopo_v1_11": "implementado"
   }
 ]
