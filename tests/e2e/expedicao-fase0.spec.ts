@@ -1250,7 +1250,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await page.goto("/app/expedicao/fase0");
         await esperarMesa(page);
         await aplicarTema(page, tema);
-        const footer = page.getByTestId("rodape-ajuda");
+        const footer = porTestId(page, "rodape-ajuda");
         await expect(footer).toBeVisible();
         await conferirRodape(footer);
         // A versão vem de /api/v1/system/version: espera o rodapé inferior
@@ -1310,7 +1310,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           await recolher.click();
         }
         await expect(aside).toHaveAttribute("data-state", "collapsed");
-        const footer = page.getByTestId("rodape-ajuda");
+        const footer = porTestId(page, "rodape-ajuda");
         const nota = footer.getByRole("note", { name: "Código-fonte (AGPL): Não configurado" });
         await expect(nota).toBeVisible();
         const sobreRail = footer.getByRole("link", { name: "Sobre e licenças" });
