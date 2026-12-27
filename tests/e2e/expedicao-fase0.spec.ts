@@ -468,6 +468,8 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         gravarMedicoes();
         if (viewport.mobile) {
           await textoLongo.scrollIntoViewIfNeeded();
+          // Recua o scroll para o cartão não ficar sob a faixa S-13 sticky na captura.
+          await page.evaluate(() => document.querySelector("#conteudo")?.scrollBy(0, -72));
           await capturar(page, viewport, tema, "expedicao", "dados-texto-longo");
           await page.evaluate(() => {
             document.querySelector("#conteudo")?.scrollTo(0, 0);
