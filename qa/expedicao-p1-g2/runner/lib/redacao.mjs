@@ -53,7 +53,8 @@ export function criarRedator() {
     s = s.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "***");
     s = s.replace(/\/public\/inspection\/[^/\s?"']+/gi, "/public/inspection/***");
     s = s.replace(/(\/webhooks\/fleetbase\/)[^/\s?"'#]+/gi, "$1***");
-    s = s.replace(/\bhttps?:\/\/[^/\s:@]+:[^/\s@]+@/gi, (m) => m.replace(/\/\/.*@/, "//***@"));
+    // userinfo (usuário:senha) em URL HTTP(S) e Postgres — cobre também URL sem senha
+    s = s.replace(/\b((?:https?|postgres(?:ql)?):\/\/)[^/\s@]*@/gi, "$1***@");
     // 3) PII: só domínios .invalid podem aparecer (fixtures sintéticas)
     s = s.replace(PADRAO_EMAIL, (m, dominio) => {
       const d = String(dominio).toLowerCase();
@@ -112,7 +113,11 @@ export function registrarSegredosDoAmbiente(redator, env, fixtures) {
   for (const ref of refs) redator.registrar(env[ref]);
   for (const [chave, v] of Object.entries(env)) {
     if (!chave.startsWith("G2_")) continue;
-    if (!/(TOKEN|SECRET|COOKIE|PASSWORD|SENHA|PIN|ASSERTION|CSRF|SIG|WEBHOOK_ROTA)/i.test(chave)) continue;
+    if (
+      !/(TOKEN|SECRET|COOKIE|PASSWORD|SENHA|PIN|ASSERTION|CSRF|SIG|WEBHOOK_ROTA|KEYS|JWT|DB_URL|PASS)/i.test(chave)
+    ) {
+      continue;
+    }
     redator.registrar(v);
   }
   return refs;

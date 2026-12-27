@@ -7,7 +7,10 @@
 //
 // NUNCA lê nem imprime token/segredo: compara apenas SHA-256 do token das refs
 // `G2_EXPEDICAO_BFF_SESSION_*` e do hash informado em `G2_SESSAO_TOKEN_HASH`
-// (64 hex, nunca o token). Uso:
+// (64 hex, nunca o token). A URL `G2_NEXUS_DB_URL` é convertida para variáveis
+// libpq (PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE) e NUNCA vai no argv do
+// `psql` nem em mensagem de erro; erro do banco sai genérico (sem argv/stderr).
+// Uso (papel read-only de staging; nunca produção):
 //   G2_NEXUS_DB_URL=postgresql://... [G2_PSQL_BIN=psql] [G2_MAPA_USUARIOS=mapa.json] \
 //   [G2_SESSAO_TOKEN_HASH=<sha256>] node verificar-pos-condicoes-g2.mjs \
 //     [--fixtures path] [--desde ISO] [--token-hash sha256] [--mapa path]
@@ -35,9 +38,42 @@ const falha = (m) => {
   console.error(m);
   process.exit(2);
 };
+process.on("uncaughtException", () => {
+  // Nunca imprime argv/stderr cru (poderia conter a URL com senha).
+  falha("fail-closed: falha ao consultar o banco");
+});
 if (!env.G2_NEXUS_DB_URL || !/^postgres(ql)?:\/\//.test(env.G2_NEXUS_DB_URL)) {
   falha("fail-closed: G2_NEXUS_DB_URL ausente/invalida");
 }
+// Converte a URL em variáveis libpq: a senha vai só no ambiente do filho
+// (nunca no argv nem em mensagem), e G2_NEXUS_DB_URL é removida do env do psql.
+function configLibpq(dbUrl) {
+  let u;
+  try {
+    u = new URL(dbUrl);
+  } catch {
+    falha("fail-closed: G2_NEXUS_DB_URL invalida");
+  }
+  if (u.protocol !== "postgres:" && u.protocol !== "postgresql:") {
+    falha("fail-closed: G2_NEXUS_DB_URL invalida");
+  }
+  const pg = {
+    PGHOST: u.hostname.replace(/^\[|\]$/g, ""),
+    PGPORT: u.port || "5432",
+    PGUSER: decodeURIComponent(u.username || ""),
+    PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, "")),
+    PGCONNECT_TIMEOUT: "10",
+  };
+  if (u.password) pg.PGPASSWORD = decodeURIComponent(u.password);
+  for (const [k, v] of u.searchParams) {
+    if (k === "sslmode") pg.PGSSLMODE = v;
+    if (k === "service") pg.PGSERVICE = v;
+  }
+  return pg;
+}
+const pgEnv = configLibpq(env.G2_NEXUS_DB_URL);
+const childEnv = { ...env, ...pgEnv };
+delete childEnv.G2_NEXUS_DB_URL;
 if (TOKEN_HASH && !/^[0-9a-f]{64}$/.test(TOKEN_HASH)) falha("fail-closed: G2_SESSAO_TOKEN_HASH invalido");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let fx;
@@ -56,17 +92,20 @@ if (MAPA_PATH) {
   }
 }
 const literal = (v) => `'${String(v).replace(/'/g, "''")}'`;
-const psql = (sql) =>
-  execFileSync(
-    env.G2_PSQL_BIN || "psql",
-    [env.G2_NEXUS_DB_URL, "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", "-c", sql],
-    {
+const psql = (sql) => {
+  try {
+    // Sem URL/credencial no argv: conexão só por variáveis libpq no env do filho.
+    return execFileSync(env.G2_PSQL_BIN || "psql", ["-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", "-c", sql], {
       encoding: "utf8",
       timeout: 30000,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...env, PGCONNECT_TIMEOUT: "10" },
-    },
-  );
+      env: childEnv,
+    });
+  } catch {
+    // Mensagem genérica: não inclui argv, stderr nem a URL/senha.
+    throw new Error("fail-closed: falha ao consultar o banco");
+  }
+};
 
 const avisos = new Set();
 const orgIds = new Map();
@@ -213,7 +252,7 @@ if (TOKEN_HASH) {
       ref: "sessao_emitida_exchange",
       somente_hash: true,
       existe: true,
-      organization_ok: orgIds.has("A") ? s.organization_id === orgIds.get("A") : true,
+      organization_ok: orgIds.has("A") && s.organization_id === orgIds.get("A"),
       papel: s.papel,
       scope_count: s.scope_count,
       expirada: s.expirada,

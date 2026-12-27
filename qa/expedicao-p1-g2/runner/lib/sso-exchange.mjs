@@ -35,7 +35,7 @@ export function lerMapaUsuarios(env) {
   }
 }
 
-export function configExchange(env, companyRef) {
+export function configExchange(env, companyRef, usuarioFixture) {
   const faltas = [];
   const orgRef = ORG_REFS[companyRef];
   if (!orgRef) faltas.push(`company_invalida:${companyRef}`);
@@ -43,7 +43,13 @@ export function configExchange(env, companyRef) {
   if (orgRef && !env[orgRef]) faltas.push(orgRef);
   if (!env.G2_EXPEDICAO_SSO_SERVICE_SECRET) faltas.push("G2_EXPEDICAO_SSO_SERVICE_SECRET");
   if (!env.G2_URL_BFF) faltas.push("G2_URL_BFF");
-  if (!lerMapaUsuarios(env)) faltas.push("G2_MAPA_USUARIOS");
+  // Com fixtures v1.6 (UUID) o mapa é opcional (override); fixtures v1.5 `u000…`
+  // não-UUID exigem G2_MAPA_USUARIOS com o UUID semeado no Nexus.
+  const mapa = lerMapaUsuarios(env);
+  const mapaValido =
+    !!mapa && typeof mapa[usuarioFixture] === "string" && UUID_RE.test(mapa[usuarioFixture]);
+  const fixtureUuid = UUID_RE.test(String(usuarioFixture ?? ""));
+  if (!mapaValido && !fixtureUuid) faltas.push("G2_MAPA_USUARIOS");
   return faltas;
 }
 
@@ -61,11 +67,17 @@ export function gerarAssercaoSsoSintetica({
   ttlSeg = 45,
   jti = randomUUID(),
 }) {
-  const faltas = configExchange(env, companyRef);
+  const faltas = configExchange(env, companyRef, usuarioFixture);
   if (faltas.length) throw new SemAmbienteError(`depende:exchange_config_ausente:${faltas.join(",")}`);
   const mapa = lerMapaUsuarios(env);
-  const sub = mapa?.[usuarioFixture];
-  if (typeof sub !== "string" || !UUID_RE.test(sub)) {
+  const doMapa = mapa?.[usuarioFixture];
+  const sub =
+    typeof doMapa === "string" && UUID_RE.test(doMapa)
+      ? doMapa
+      : UUID_RE.test(String(usuarioFixture ?? ""))
+        ? usuarioFixture
+        : null;
+  if (!sub) {
     throw new SemAmbienteError(`depende:exchange_mapa_usuario_ausente:${usuarioFixture}`);
   }
   const company = (fx.companies ?? []).find((c) => c.ref === companyRef);

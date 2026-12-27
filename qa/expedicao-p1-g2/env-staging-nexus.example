@@ -40,15 +40,18 @@ G2_OPERADOR=backend-staging
 G2_CONTAGENS_CMD=<COMANDO_SINTETICO_CONTAGENS_G2>
 # G2_CONTAGENS_URL=http://127.0.0.1:<PORT_LOOPBACK_NEXUS>/...
 # G2_CONTAGENS_ARQUIVO=/caminho/fora/do/git/contagens.json
-# Conexao DB do Nexus usada por scripts P5/P6/P7 (nunca em log)
-G2_NEXUS_DB_URL=postgresql://<USUARIO_STAGING>:<SENHA_STAGING>@127.0.0.1:<PORT_DB>/<DB_STAGING>
+# Conexao DB do Nexus usada por scripts P5/P6/P7 (nunca em log/argv; usar papel
+# read-only de staging, nunca producao). Convertida em PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE.
+G2_NEXUS_DB_URL=postgresql://<USUARIO_STAGING_READONLY>:<SENHA_STAGING>@127.0.0.1:<PORT_DB>/<DB_STAGING>
 
 # P7 (adapter Nexus do runner): pos-condicoes de banco/auditoria e exchange SSO.
 # Escolher UMA das tres formas de G2_POS_CONDICOES (nunca token em URL/query):
 G2_POS_CONDICOES_CMD=node qa/expedicao-p1-g2/verificar-pos-condicoes-g2.mjs
 # G2_POS_CONDICOES_URL=http://127.0.0.1:<PORT_LOOPBACK_NEXUS>/interno/pos-condicoes-g2
+#   (SHA-256 da sessao dinamica vai no header X-G2-Session-Token-Hash, nunca em query)
 # G2_POS_CONDICOES_ARQUIVO=/caminho/fora/do/git/pos-condicoes.json
-# Mapa fixture-user-id -> UUID Nexus (o seed grava UUID; fixtures v1.5 usam u000... nao-UUID)
+# Mapa fixture-user-id -> UUID Nexus: obrigatorio para fixtures v1.5 (u000... nao-UUID)
+# e opcional com fixtures v1.6 (UUID, que servem de sub direto; mapa = override)
 G2_MAPA_USUARIOS=/caminho/fora/do/git/mapa-usuarios-g2.json
 # Exchange SSO (chave SINTETICA do staging; mesmo JSON de EXPEDICAO_SSO_JWT_KEYS/KID do app)
 G2_SSO_JWT_KEYS={"v1":{"alg":"EdDSA","private_key_pem":"<CHAVE_PRIVADA_SINTETICA_DO_STAGING>"}}

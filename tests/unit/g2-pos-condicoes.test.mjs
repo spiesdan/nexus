@@ -22,6 +22,7 @@ import {
   lerPosCondicoes,
 } from "../../qa/expedicao-p1-g2/runner/lib/pos-condicoes.mjs";
 import { gerarAssercaoSsoSintetica } from "../../qa/expedicao-p1-g2/runner/lib/sso-exchange.mjs";
+import { criarRedator, registrarSegredosDoAmbiente } from "../../qa/expedicao-p1-g2/runner/lib/redacao.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = resolve(AQUI, "../..");
@@ -117,7 +118,7 @@ describe("P7: leitura da fonte de pós-condições", () => {
     }
   });
 
-  it("CMD recebe G2_SESSAO_TOKEN_HASH (SHA-256, nunca o token) e URL recebe ?token_hash=", async () => {
+  it("CMD recebe G2_SESSAO_TOKEN_HASH e URL recebe header X-G2-Session-Token-Hash (nunca em query)", async () => {
     const dir = tempDir("g2-pos-cmd-");
     const hash = sha256Hex("exs_sintetico_nao_importa");
     const cmdScript = join(dir, "cmd.mjs");
@@ -126,8 +127,12 @@ describe("P7: leitura da fonte de pós-condições", () => {
       `process.stdout.write(JSON.stringify({ schema: "g2-pos-condicoes-v1", sessoes: {}, auditoria_acoes: {}, hash_recebido: process.env.G2_SESSAO_TOKEN_HASH || null }));`,
     );
     let queryVista = null;
+    let headerVisto = null;
+    let urlVista = null;
     const srv = http.createServer((req, res) => {
+      urlVista = req.url;
       queryVista = new URL(req.url, "http://127.0.0.1").searchParams.get("token_hash");
+      headerVisto = req.headers["x-g2-session-token-hash"] ?? null;
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ schema: "g2-pos-condicoes-v1", sessoes: {}, auditoria_acoes: {} }));
     });
@@ -145,7 +150,9 @@ describe("P7: leitura da fonte de pós-condições", () => {
         { sessaoTokenHash: hash },
       );
       expect(viaUrl.disponivel).toBe(true);
-      expect(queryVista).toBe(hash);
+      expect(queryVista).toBeNull();
+      expect(urlVista).toBe("/pos");
+      expect(headerVisto).toBe(hash);
     } finally {
       await new Promise((ok) => srv.close(ok));
       rmSync(dir, { recursive: true, force: true });
@@ -207,6 +214,27 @@ describe("P7: asserção SSO sintética e troca interna", () => {
     expect(claims.exp - claims.iat).toBeLessThanOrEqual(60);
     expect(cryptoVerify(null, Buffer.from(`${h}.${c}`, "utf8"), publicKey, sig)).toBe(true);
     expect(a.jti).toBe("11111111-2222-4333-8444-555555555555");
+  });
+
+  it("fixture v1.6 com UUID dispensa G2_MAPA_USUARIOS e usa o próprio id como sub", () => {
+    const usuarioUuid = "e0000000-0000-4000-8000-0000000000a1";
+    const a = gerarAssercaoSsoSintetica({
+      env: envBase({ G2_MAPA_USUARIOS: "" }),
+      fx: fixtures,
+      companyRef: "A",
+      usuarioFixture: usuarioUuid,
+      papel: "manager",
+    });
+    expect(a.claims.sub).toBe(usuarioUuid);
+    // Com mapa presente, o mapa continua sendo override.
+    const b = gerarAssercaoSsoSintetica({
+      env: envBase(),
+      fx: fixtures,
+      companyRef: "A",
+      usuarioFixture: "u0000000-0000-4000-8000-0000000000a1",
+      papel: "manager",
+    });
+    expect(b.claims.sub).toBe(sub);
   });
 
   it("falha fechado (depende:exchange_config_ausente) sem chave/org/mapa", () => {
@@ -295,7 +323,7 @@ describe("P7: exigências de pós-condição por caso", () => {
       ref: "sessao_emitida_exchange",
       somente_hash: true,
       existe: true,
-      organizacao_ok: true,
+      organization_ok: true,
       revogada: true,
       motivo_revogacao_presente: true,
       auditoria_sessao: { "expedicao.sso_token_emitido": 1, "expedicao.bff_logout": 1 },
@@ -313,6 +341,31 @@ describe("P7: exigências de pós-condição por caso", () => {
     );
     const naoRevogada = { ...depois, sessao_emitida_exchange: { ...depois.sessao_emitida_exchange, revogada: false } };
     expect(() => conferirPosCondicoesP01(naoRevogada, { posAntes: antes })).toThrow(/nao_revogada/);
+    const semOrgDinamica = {
+      ...depois,
+      sessao_emitida_exchange: { ...depois.sessao_emitida_exchange, organization_ok: undefined },
+    };
+    expect(() => conferirPosCondicoesP01(semOrgDinamica, { posAntes: antes })).toThrow(/exchange_org_nao_provada/);
+  });
+
+  it("F-2: campo ausente falha fechado (nunca PASS por omissão)", () => {
+    const semOrg = docPosBase();
+    delete semOrg.sessoes.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT.organization_ok;
+    expect(() => conferirPosCondicoesAuth03(semOrg)).toThrow(/organization_nao_provado/);
+    const semCompany = docPosBase();
+    delete semCompany.sessoes.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT.company_uuid_ok;
+    expect(() => conferirPosCondicoesAuth03(semCompany)).toThrow(/company_nao_provado/);
+    const semProvaAuditoria = docPosBase();
+    delete semProvaAuditoria.auditoria_sem_segredo;
+    expect(() => conferirPosCondicoesAuth03(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
+    expect(() => conferirPosCondicoesAuth07(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
+    expect(() => conferirPosCondicoesApi21(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
+    const semVigente = docPosBase();
+    delete semVigente.sessoes.G2_EXPEDICAO_BFF_SESSION_A_MANAGER.tokens_fleetbase.vigente;
+    expect(() => conferirPosCondicoesApi21(semVigente)).toThrow(/vigencia_nao_provada/);
+    const semKid = docPosBase();
+    delete semKid.sessoes.G2_EXPEDICAO_BFF_SESSION_A_MANAGER.tokens_fleetbase.kid_presente;
+    expect(() => conferirPosCondicoesApi21(semKid)).toThrow(/kid_nao_provado/);
   });
 });
 
@@ -576,5 +629,83 @@ describe("P6: checklist de refs só por nome + verificador fail-closed", () => {
       expect(e.status).toBe(2);
       expect(String(e.stderr)).toContain("G2_NEXUS_DB_URL");
     }
+  });
+
+  it("F-1: verificador não põe a URL/senha no argv do psql nem na saída de erro", () => {
+    const dir = tempDir("g2-psql-f1-");
+    try {
+      const fakeJs = join(dir, "fake-psql.mjs");
+      const fakeSh = join(dir, "fake-psql.sh");
+      const fakeOut = join(dir, "fake-out.json");
+      writeFileSync(
+        fakeJs,
+        `import { writeFileSync } from "node:fs";
+writeFileSync(process.env.FAKE_OUT, JSON.stringify({
+  argv: process.argv.slice(2),
+  host: process.env.PGHOST,
+  user: process.env.PGUSER,
+  database: process.env.PGDATABASE,
+  temUrlEnv: Boolean(process.env.G2_NEXUS_DB_URL),
+}));
+process.stderr.write("erro simulado com " + (process.env.PGPASSWORD || ""));
+process.exit(1);`,
+      );
+      writeFileSync(fakeSh, `#!/bin/sh\nexec "${process.execPath}" "${fakeJs}" "$@"\n`);
+      execFileSync("chmod", ["755", fakeSh]);
+      const senha = "SENHA_SINTETICA_NAO_VAZAR_9F3A";
+      const dbUrl = `postgresql://leitor:${senha}@db.staging.invalid:5432/staging`;
+      let erro = null;
+      try {
+        execFileSync(process.execPath, [VERIFICADOR], {
+          env: {
+            PATH: process.env.PATH,
+            G2_NEXUS_DB_URL: dbUrl,
+            G2_PSQL_BIN: fakeSh,
+            FAKE_OUT: fakeOut,
+          },
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      } catch (e) {
+        erro = e;
+      }
+      expect(erro).toBeTruthy();
+      expect(erro.status).toBe(2);
+      const saida = `${erro.stdout ?? ""}\n${erro.stderr ?? ""}`;
+      expect(saida).not.toContain(senha);
+      expect(saida).not.toContain("postgresql://");
+      expect(saida).not.toContain("leitor:");
+      const visto = JSON.parse(readFileSync(fakeOut, "utf8"));
+      expect(visto.argv.join(" ")).not.toContain(senha);
+      expect(visto.argv.join(" ")).not.toContain("postgresql://");
+      expect(visto.argv).not.toContain(dbUrl);
+      expect(visto.host).toBe("db.staging.invalid");
+      expect(visto.user).toBe("leitor");
+      expect(visto.database).toBe("staging");
+      expect(visto.temUrlEnv).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("F-4: redator mascara URL postgres(ql)://, G2_NEXUS_DB_URL e G2_SSO_JWT_KEYS", () => {
+    const r = criarRedator();
+    registrarSegredosDoAmbiente(
+      r,
+      {
+        G2_NEXUS_DB_URL: "postgresql://leitor:SENHA_ENV_NAO_VAZAR@db.staging.invalid/staging",
+        G2_SSO_JWT_KEYS: '{"v1":{"private_key_pem":"PEM_SINTETICO_NAO_VAZAR"}}',
+      },
+      fixtures,
+    );
+    const url = r.texto("banco postgresql://outro:senha-outra-123@db.exemplo/staging");
+    expect(url).toContain("postgresql://***@db.exemplo/staging");
+    expect(url).not.toContain("senha-outra-123");
+    expect(r.texto("valor postgresql://leitor:SENHA_ENV_NAO_VAZAR@db.staging.invalid/staging")).not.toContain(
+      "SENHA_ENV_NAO_VAZAR",
+    );
+    expect(r.texto('keys {"v1":{"private_key_pem":"PEM_SINTETICO_NAO_VAZAR"}}')).not.toContain(
+      "PEM_SINTETICO_NAO_VAZAR",
+    );
   });
 });

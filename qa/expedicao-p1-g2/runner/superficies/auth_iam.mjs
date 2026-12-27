@@ -421,12 +421,12 @@ export const spec = {
           throw new FalhaCasoError("bff_session_identidade_divergente");
         }
         const posAntes = await ctx.posCondicoes();
-        const faltas = configExchange(ctx.env, "A");
+        const managerA = ctx.fx.usuarios_console.find((u) => u.company === "A" && u.papel === "manager");
+        if (!managerA) throw new FalhaCasoError("fixture_manager_A_ausente");
+        const faltas = configExchange(ctx.env, "A", managerA.id);
         if (faltas.length) {
           throw new SemAmbienteError(`depende:exchange_config_ausente:${faltas.join(",")}`);
         }
-        const managerA = ctx.fx.usuarios_console.find((u) => u.company === "A" && u.papel === "manager");
-        if (!managerA) throw new FalhaCasoError("fixture_manager_A_ausente");
         const emitida = await emitirSessaoViaExchange(ctx, {
           companyRef: "A",
           usuarioFixture: managerA.id,
@@ -479,7 +479,11 @@ export const spec = {
           sessaoTokenHash: emitida.tokenHash,
         });
         const mapa = lerMapaUsuarios(ctx.env);
-        if (!mapa || mapa[managerA.id] !== emitida.claims.sub) {
+        const subEsperado =
+          typeof mapa?.[managerA.id] === "string" && mapa[managerA.id]
+            ? mapa[managerA.id]
+            : managerA.id;
+        if (subEsperado !== emitida.claims.sub) {
           throw new FalhaCasoError("exchange_claims_sub_divergente_do_mapa");
         }
         return {
