@@ -50,6 +50,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # LIC-02: SBOM (CycloneDX 1.5) e THIRD_PARTY_NOTICES versionados têm de bater com o
+      # pnpm-lock.yaml; `--self-test` prova determinismo e ausência de AGPL/SSPL no
+      # fechamento de produção. Roda no `verify` (check obrigatório): drift no lockfile
+      # ou SBOM/avisos ausentes reprovam o merge.
+      - name: SBOM e THIRD_PARTY_NOTICES conferem com o lockfile (LIC-02)
+        run: |
+          set -euo pipefail
+          node scripts/ci/gerar-sbom-notices.mjs --check
+          node scripts/ci/gerar-sbom-notices.mjs --self-test
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -198,3 +208,51 @@ jobs:
 
       - name: Autoteste do gate (mutações proibidas reprovam)
         run: node scripts/ci/gate-licenca-agpl.mjs --self-test
+
+  # ---------------------------------------------------------------------------
+  # LIC-04 — secret scan BLOQUEANTE (árvore + histórico completo), em PR e push.
+  #
+  # Duas camadas na mesma job:
+  #   1) `gitleaks/gitleaks-action` PINADA POR SHA (v3.0.0, commit
+  #      e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e) — action oficial, sinaliza os
+  #      commits do PR (ou do push); GITLEAKS_VERSION fixa o binário 8.30.1 e
+  #      GITLEAKS_CONFIG aponta `.gitleaks.toml` (regras padrão + allowlist estreita
+  #      revisada). Sem comentário no PR (GITLEAKS_ENABLE_COMMENTS=false) e sem
+  #      upload de artefato; o token só precisa ler o conteúdo e os commits do PR.
+  #   2) `scripts/ci/secret-scan-history.sh` — binário oficial do gitleaks 8.30.1
+  #      baixado com sha256 fixado por plataforma; varre a ÁRVORE de HEAD
+  #      (`git archive` + `gitleaks dir`) e o HISTÓRICO COMPLETO (`gitleaks git
+  #      --log-opts=--all`). `--self-test` injeta segredos sintéticos num repo
+  #      descartável (inclusive em tests/) e exige rc != 0, provando que o portão fecha.
+  #
+  # Medição local (macOS arm64, 27/12/2026): histórico `--all` (8.007 commits, ~223 MB)
+  # em ~44 s; árvore de HEAD em ~7 s. No runner ubuntu o tempo é registrado no job.
+  # O job é check obrigatório da main (branch protection, strict=true).
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks action (action pinada por SHA) — commits do PR/push
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+      - name: Árvore de HEAD + histórico completo (gitleaks 8.30.1, sha256 fixado)
+        run: |
+          set -euo pipefail
+          bash scripts/ci/secret-scan-history.sh
+          bash scripts/ci/secret-scan-history.sh --self-test

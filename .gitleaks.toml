@@ -1,0 +1,91 @@
+# Configuração do secret scan do Nexus (repo MIT) — LIC-04 / PR-N1.
+#
+# Regras padrão do gitleaks (v8.30.1) + allowlists ESTREITAS para falsos positivos
+# conferidos um a um no histórico completo (8.007 commits em 27/12/2026):
+#   - UUIDs de evidência em docs/auditoria/evidencias e evidence/canais/baseline;
+#   - tokens/nomes sintéticos de teste e de fixture G2 (G2_*, e2e-placeholder-*, senha-*-123);
+#   - constantes internas de aplicação (chaves de canal/notificação, não credenciais);
+#   - JWTs públicos `supabase-demo` (chave demo local do Supabase CLI) em teste/evidência;
+#   - hash SHA-512 de chave WAHA (não é a chave) no histórico antigo `.env.waha`;
+#   - digest sha256 em documentação e IDs hexadecimais no MANIFEST de migrations.
+#
+# NÃO afrouxe: qualquer allowlist nova tem de ser específica (regex de valor + path
+# quando fizer sentido) e justificada neste arquivo. Segredo novo em código/CI deve
+# reprovar o job `secret-scan` do ci.yml.
+
+title = "Nexus (MIT) secret scan"
+
+[extend]
+useDefault = true
+
+# --- Valores sintéticos/placeholders usados em testes, fixtures e exemplos ---------
+
+[[allowlists]]
+description = "Nomes/placeholders sintéticos de teste e fixture (G2_*, chaves de canal, senhas de exemplo, tokens de teste)"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+  '''^G2_[A-Z0-9_]+=?$''',
+  '''^followup-gatilho-(caso|etapa)\.v1$''',
+  '''^notify\.prefs\.v1$''',
+  '''^senha-(forte|certa)-123$''',
+  '''^troque-por-32-bytes-hex$''',
+  '''^segredo-de-teste-com-32-bytes-ok$''',
+  '''^test-guc-key-[0-9a-f]+$''',
+  '''^e2e-placeholder-(nao-e-segredo|codigo-vinculo)-32b$''',
+  '''^exs_sintetico_nao_pode_vazar_1234567890$''',
+  '''^wht_9f3a1c8b2e4d6a0f$''',
+]
+
+[[allowlists]]
+description = "Hash SHA-512 da chave WAHA (não é a chave) no histórico antigo .env.waha"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = [
+  '''WAHA_API_KEY_HASH=[0-9a-f]{128}''',
+]
+
+[[allowlists]]
+description = "Digest sha256 de imagem em documentação de staging (não é segredo)"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = [
+  '''sha256:[0-9a-f]{64}''',
+]
+
+# --- IDs hexadecimais em evidência/manifesto --------------------------------------
+
+[[allowlists]]
+description = "UUIDs de evidência sintética em docs/auditoria/evidencias e evidence/canais/baseline"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = [
+  '''^docs/auditoria/evidencias/''',
+  '''^evidence/canais/baseline/''',
+]
+regexes = [
+  '''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''',
+]
+
+[[allowlists]]
+description = "IDs hexadecimais de 24 caracteres (migration/id) no MANIFEST de migrations"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = [
+  '''^supabase/migrations/MANIFEST\.md$''',
+]
+regexes = [
+  '''^[0-9a-f]{24}$''',
+]
+
+# --- JWT demo do Supabase local ---------------------------------------------------
+
+[[allowlists]]
+description = "JWT público emitido pelo Supabase local demo (iss=supabase-demo; chave demo conhecida, sem dado real)"
+targetRules = ["jwt"]
+regexTarget = "secret"
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vI[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$''',
+]

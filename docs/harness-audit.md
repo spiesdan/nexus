@@ -96,7 +96,7 @@ Legenda: ✅ existente e funcional · ⚠️ existente mas incompleto · ❌ nã
 | 13 | Testes E2E | ⚠️ | 20 specs Playwright. **10 rodam no CI** (`e2e.yml`, ainda não-obrigatório), incluindo o P0 `vps-webhook-outbound-ssrf`; o P0 `vps-fresh-onboarding` continua fora (issue #63) |
 | 14 | Comando único de verificação | ⚠️ | `pnpm gov:verify` = `typecheck && lint && test:unit`. **Omite `test:db` e `test:e2e`** — verde localmente não significa verificado. O CI cobre `test:db`, mas só depois do push |
 | 15 | CI executando verificações | ✅ | `ci.yml` tem 2 jobs: `verify` (typecheck + lint + test:unit) e **`invariants` (`pnpm test:db` — isolamento RLS + invariantes de governança, em job paralelo com timeout de 20min)**. Falta E2E e `format:check`. `perf.yml` faz build + bundle size; `publish-image.yml` publica no GHCR |
-| 16 | Proteção contra secrets | ⚠️ | `.gitignore` cobre `.env*` (exceção só para os `.example`) e o Sentry tem `beforeSend` que higieniza PII. **Sem** gitleaks/trufflehog no CI, **sem** pre-commit hook |
+| 16 | Proteção contra secrets | ✅ | `.gitignore` cobre `.env*` (exceção só para os `.example`), o Sentry tem `beforeSend` que higieniza PII e o CI tem o job bloqueante `secret-scan` (gitleaks 8.30.1 na árvore de HEAD e no histórico completo, `.gitleaks.toml`, `--redact`) — ver `docs/licencas-e-sbom.md`. Continua **sem** pre-commit hook |
 | 17 | Documentação arquitetural | ✅ | `ARCHITECTURE.md` (1 página) + `docs/specs/` (16 docs com schema e payloads) + `docs/architecture/agent-turn` + `graphify-out/` |
 | 18 | Regras para agentes de IA | ✅ | `CLAUDE.md` doutrinal (convenções não-negociáveis, anti-patterns, doutrinas de migration/QA/branch), `.claude/agents/` com frota especializada, `loop/` com maker≠checker. **`AGENTS.md` criado nesta auditoria** — antes, agentes não-Claude entravam sem contexto |
 | 19 | Critérios de conclusão de tarefa | ✅ | Definition of Done de 13 itens em `CLAUDE.md`; `docs/doctrine/sistema-vivo.md` com o Living System Checklist; template de PR com o checklist |
@@ -135,10 +135,11 @@ critério de merge. **Recomendo (b)** — preserva o loop rápido e torna a dife
 As 6 vars ausentes, com comentário sobre quais são obrigatórias. Os 3 secrets são o caso
 grave: quem instala não sabe que precisa gerá-los.
 
-### 4. Adicionar scan de secret no CI 🟡 · custo: ~10 linhas
+### 4. Adicionar scan de secret no CI ✅ FEITO (27/12/2026)
 
-`gitleaks` como step. Produto self-host com screenshots de evidência sendo commitados
-tem risco real de vazamento acidental.
+`gitleaks` como job bloqueante `secret-scan` (action pinada por SHA + binário 8.30.1 com
+sha256 fixado; árvore de HEAD + histórico completo, `--redact`, autoteste). Ver
+`docs/licencas-e-sbom.md`. Resta o risco de PII em imagem, que o gitleaks não lê.
 
 ### 5. `format:check` no CI 🟡 · custo: 2 linhas
 

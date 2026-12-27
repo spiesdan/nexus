@@ -182,10 +182,19 @@ implementam guard de URL de saída, e existe E2E dedicado
 `outbound-url.test.ts` é unitário e roda, o que cobre a lógica de decisão; o que não roda é a
 prova de que o egress real está barrado ponta a ponta. Uma regressão na integração passa.
 
-### T7 — Sem varredura de secret no histórico git 🟡 CONFIRMADO
+### T7 — Sem varredura de secret no histórico git ✅ CORRIGIDO (27/12/2026)
 
-Sem gitleaks/trufflehog no CI, sem pre-commit hook (`.husky` e `.pre-commit-config.yaml`
-ausentes). `.gitignore` cobre `.env*` corretamente, e essa é a única camada.
+> **Atualização 27/12/2026 (LIC-04):** o CI passou a ter o job bloqueante `secret-scan`
+> (pull_request e push da main) com `gitleaks/gitleaks-action` pinada por SHA (v3.0.0) e
+> `scripts/ci/secret-scan-history.sh` (gitleaks 8.30.1 com sha256 fixado), que varre a árvore
+> de HEAD e o histórico completo (`--log-opts=--all`) com `.gitleaks.toml` e `--redact`.
+> O histórico de 8.007 commits foi medido com 0 achados reais (allowlist só de falsos
+> positivos conferidos); ver `docs/licencas-e-sbom.md`. O texto abaixo é o diagnóstico
+> histórico de antes da correção. Continua **sem** pre-commit hook e sem leitura de PII em
+> imagens — o scan cobre texto em git, não screenshots.
+
+O diagnóstico original registrava: sem gitleaks/trufflehog no CI, sem pre-commit hook (`.husky` e `.pre-commit-config.yaml`
+ausentes). `.gitignore` cobre `.env*` corretamente, e essa era a única camada.
 
 Agravante específico deste repo: a doutrina de QA visual **incentiva commitar evidência
 visual**, e há **116 PNGs rastreados** (85 em `evidence/` contando subpastas, 18 em

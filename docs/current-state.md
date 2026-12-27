@@ -239,10 +239,14 @@ Corrigidas nesta auditoria: dizia Next.js 15 (é 16.2), "rate limit sliding wind
 em **1** rota). Documentação que promete garantia inexistente é pior que documentação
 ausente — um agente confia e não implementa.
 
-### 4.7 Sem proteção automática contra vazamento de secret 🟡
+### 4.7 Proteção automática contra vazamento de secret ✅ (atualizado em 27/12/2026)
 
-Não há gitleaks/trufflehog no CI, nem pre-commit hook (`.husky`/`.pre-commit-config.yaml`
-ausentes). `.gitignore` cobre `.env*` corretamente — a proteção é só essa camada.
+O CI tem o job bloqueante `secret-scan` (pull_request e push da main) com
+`gitleaks/gitleaks-action` pinada por SHA e `scripts/ci/secret-scan-history.sh`: gitleaks
+8.30.1 (sha256 fixado) varre a árvore de HEAD e o histórico completo (`--log-opts=--all`)
+com `.gitleaks.toml` e `--redact`. O histórico foi medido com 0 achados reais; ver
+`docs/licencas-e-sbom.md`. Continua **sem** pre-commit hook (`.husky`/`.pre-commit-config.yaml`
+ausentes) e `.gitignore` cobre `.env*` — a defesa agora não é só essa camada.
 
 ### 4.8 ✅ Raiz do repositório — resolvido
 

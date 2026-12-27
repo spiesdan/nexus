@@ -474,6 +474,12 @@ Eles não são licenciados por este repositório e não podem ser usados para
 identificar uma distribuição derivada. A marca exibida na instalação é
 configurável (white-label) e pertence a quem a configura.
 
+SBOM (CycloneDX) e avisos de terceiros versionados: [`SBOM.cdx.json`](SBOM.cdx.json) e
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), gerados de forma reproduzível a partir do
+`pnpm-lock.yaml` (`scripts/ci/gerar-sbom-notices.mjs`). O CI ainda roda um secret scan
+bloqueante na árvore e no histórico (`scripts/ci/secret-scan-history.sh`); detalhes em
+[`docs/licencas-e-sbom.md`](docs/licencas-e-sbom.md).
+
 ---
 
 ## 🛟 Suporte & responsabilidades (self-host)
