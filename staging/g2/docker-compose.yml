@@ -1,0 +1,370 @@
+# Stack integrado de staging SINTÉTICO do G2 — nunca usar como produção.
+# Sobe Nexus app/BFF + exchange SSO + Supabase local + Redis/SRH + jobs sobre
+# a rede interna do staging da zona AGPL (`nexus-expedicao-staging`), que já
+# roda em 127.0.0.1:8088 (v0.1.3 / 2eb649d9).
+#
+# Uso (da raiz do repo Nexus):
+#   node staging/g2/prepare-env.mjs
+#   bash staging/g2/up.sh
+#
+# Garantias de isolamento:
+# - backend (app/worker/scheduler/supabase/redis/srh) só na rede `internal`
+#   externa da zona (`internal: true`, sem gateway/saída para a internet);
+# - só o ingress (127.0.0.1:8089) e o Kong do Supabase local (127.0.0.1:54421)
+#   publicam porta, ambos em loopback e na rede `edge` fechada pelo firewall
+#   DOCKER-USER da zona (`scripts/egress-lockdown.sh`, RULE_PRESENT=yes);
+# - /api/internal/** responde 404 no ingress principal; o exchange só existe
+#   no listener interno :8081 (não publicado no host).
+name: nexus-staging-g2
+
+x-g2-logging: &g2-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ─── Supabase local de staging (sem CLI/portas públicas) ────────────────
+  g2-db:
+    image: public.ecr.aws/supabase/postgres@sha256:69a97a0678545562ea64566d9d1087acc4263c531b700e173524cae3160e9754
+    restart: unless-stopped
+    entrypoint: ["sh", "/g2/db-init.sh"]
+    environment:
+      POSTGRES_USER: supabase_admin
+      POSTGRES_DB: postgres
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PASSWORD: ${G2_SUPABASE_DB_PASSWORD:?defina G2_SUPABASE_DB_PASSWORD sintético}
+      JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?defina G2_SUPABASE_JWT_SECRET sintético}
+      JWT_EXP: "3600"
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - g2_supabase_db:/var/lib/postgresql/data
+      - ./supabase/db-init.sh:/g2/db-init.sh:ro
+      - ./supabase/db-schema.sql:/g2/db-schema.sql:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supabase_admin -d postgres -h 127.0.0.1 -p 5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *g2-logging
+
+  g2-auth:
+    image: public.ecr.aws/supabase/gotrue@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b
+    restart: unless-stopped
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: http://127.0.0.1:${G2_SUPABASE_PORT:-54421}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgresql://supabase_auth_admin:${G2_SUPABASE_DB_PASSWORD:?}@g2-db:5432/postgres
+      GOTRUE_DB_MIGRATIONS_PATH: /usr/local/etc/auth/migrations
+      GOTRUE_SITE_URL: http://127.0.0.1:${G2_INGRESS_PORT:-8089}
+      GOTRUE_URI_ALLOW_LIST: http://127.0.0.1:${G2_INGRESS_PORT:-8089}/auth/callback,http://127.0.0.1:${G2_INGRESS_PORT:-8089}/auth/confirm
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?}
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_ISSUER: http://127.0.0.1:${G2_SUPABASE_PORT:-54421}/auth/v1
+      GOTRUE_JWT_VALIDMETHODS: HS256
+      GOTRUE_JWT_VALID_METHODS: HS256
+      GOTRUE_MFA_MAX_ENROLLED_FACTORS: "10"
+      GOTRUE_MFA_TOTP_ENROLL_ENABLED: "true"
+      GOTRUE_MFA_TOTP_VERIFY_ENABLED: "true"
+    depends_on:
+      g2-db:
+        condition: service_healthy
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *g2-logging
+
+  g2-rest:
+    image: public.ecr.aws/supabase/postgrest@sha256:d155c6718ed9a9f990d159a2ab7c0a3f16944dbb6d0a0344557421042acfe0df
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgresql://authenticator:${G2_SUPABASE_DB_PASSWORD:?}@g2-db:5432/postgres
+      PGRST_DB_SCHEMAS: public,storage,graphql_public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?}
+      PGRST_ADMIN_SERVER_PORT: "3001"
+    depends_on:
+      g2-db:
+        condition: service_healthy
+    networks: [internal]
+    logging: *g2-logging
+
+  g2-realtime:
+    image: public.ecr.aws/supabase/realtime@sha256:f66c721c71b576f5854c78f86df0c78a98368d900dcf62e4ddd96c6913139999
+    restart: unless-stopped
+    environment:
+      APP_NAME: realtime
+      PORT: "4000"
+      DB_HOST: g2-db
+      DB_PORT: "5432"
+      DB_NAME: postgres
+      DB_USER: supabase_admin
+      DB_PASSWORD: ${G2_SUPABASE_DB_PASSWORD:?}
+      DB_AFTER_CONNECT_QUERY: SET search_path TO _realtime
+      DB_ENC_KEY: ${G2_REALTIME_DB_ENC_KEY:?}
+      API_JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?}
+      METRICS_JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?}
+      SECRET_KEY_BASE: ${G2_REALTIME_SECRET_KEY_BASE:?}
+      ERL_AFLAGS: -proto_dist inet_tcp
+      DNS_NODES: ""
+      SEED_SELF_HOST: "true"
+      RUN_JANITOR: "true"
+      MAX_HEADER_LENGTH: "4096"
+      MIX_ENV: prod
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US:en
+      LC_ALL: en_US.UTF-8
+    depends_on:
+      g2-db:
+        condition: service_healthy
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sSfL --head -o /dev/null -H Host:realtime-dev http://127.0.0.1:4000/api/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *g2-logging
+
+  g2-storage:
+    image: public.ecr.aws/supabase/storage-api@sha256:1f6c99d3952d78d57129802aa2ae8a80d75e327492cf24742fd0aeaf90967b96
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://supabase_storage_admin:${G2_SUPABASE_DB_PASSWORD:?}@g2-db:5432/postgres
+      AUTH_JWT_SECRET: ${G2_SUPABASE_JWT_SECRET:?}
+      ANON_KEY: ${G2_SUPABASE_ANON_KEY:?}
+      SERVICE_KEY: ${G2_SUPABASE_SERVICE_ROLE_KEY:?}
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /mnt
+      FILE_SIZE_LIMIT: "52428800"
+      UPLOAD_FILE_SIZE_LIMIT: "52428800000"
+      UPLOAD_FILE_SIZE_LIMIT_STANDARD: "5242880000"
+      SIGNED_UPLOAD_URL_EXPIRATION_TIME: "7200"
+      TUS_URL_PATH: /storage/v1/upload/resumable
+      IMAGE_TRANSFORMATION_ENABLED: "false"
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+      S3_PROTOCOL_ENABLED: "false"
+      S3_PROTOCOL_ACCESS_KEY_ID: ${G2_STORAGE_S3_ACCESS_KEY_ID:?}
+      S3_PROTOCOL_ACCESS_KEY_SECRET: ${G2_STORAGE_S3_ACCESS_KEY_SECRET:?}
+      S3_PROTOCOL_PREFIX: /storage/v1
+      STORAGE_S3_REGION: local
+      GLOBAL_S3_BUCKET: stub
+      TENANT_ID: stub
+      VECTOR_ENABLED: "false"
+      VECTOR_STORE_MIGRATIONS_ENABLED: "false"
+      VECTOR_BUCKET_PROVIDER: pgvector
+      DB_MIGRATIONS_FREEZE_AT: ""
+    volumes:
+      - g2_supabase_storage:/mnt
+    depends_on:
+      g2-db:
+        condition: service_healthy
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5000/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *g2-logging
+
+  g2-kong:
+    image: public.ecr.aws/supabase/kong@sha256:1b53405d8680a09d6f44494b7990bf7da2ea43f84a258c59717d4539abf09f6d
+    restart: unless-stopped
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /home/kong/g2-kong.yml
+      KONG_PLUGINS: cors
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_DNS_VALID_TTL: "5"
+      KONG_DNS_NOT_FOUND_TTL: "1"
+      KONG_NGINX_WORKER_PROCESSES: "1"
+      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
+      KONG_NGINX_PROXY_PROXY_BUFFERS: "64 160k"
+      KONG_PORT_MAPS: ${G2_SUPABASE_PORT:-54421}:8000
+      ASSET: ce
+    ports:
+      - "127.0.0.1:${G2_SUPABASE_PORT:-54421}:8000"
+    volumes:
+      - ./supabase/kong.yml:/home/kong/g2-kong.yml:ro
+    depends_on:
+      g2-db:
+        condition: service_healthy
+      g2-auth:
+        condition: service_healthy
+      g2-rest:
+        condition: service_started
+      g2-realtime:
+        condition: service_healthy
+      g2-storage:
+        condition: service_healthy
+    networks: [internal, edge]
+    healthcheck:
+      test: ["CMD-SHELL", "kong health"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    logging: *g2-logging
+
+  # ─── Redis/Valkey + serverless-redis-http (rate limit do Nexus) ────────
+  g2-redis:
+    image: valkey/valkey:8.1-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "${G2_REDIS_PASSWORD:?}", "--appendonly", "no"]
+    environment:
+      REDISCLI_AUTH: ${G2_REDIS_PASSWORD:?}
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *g2-logging
+
+  g2-srh:
+    image: hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
+    restart: unless-stopped
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: ${G2_SRH_TOKEN:?}
+      SRH_CONNECTION_STRING: redis://:${G2_REDIS_PASSWORD:?}@g2-redis:6379
+    depends_on:
+      g2-redis:
+        condition: service_healthy
+    networks: [internal]
+    logging: *g2-logging
+
+  # ─── Proxy TLS interno zona.g2.invalid -> application:8000 (zona AGPL) ──
+  # IP sintético fora de RFC1918/loopback na rede `g2-ssrf` (internal:true, sem
+  # gateway) só para o BFF validar a origem HTTPS sem SSRF e falar com a zona.
+  g2-zona-tls:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile.zona:/etc/caddy/Caddyfile:ro
+      - g2_caddy_tls:/data
+    networks:
+      internal: {}
+      g2-ssrf:
+        ipv4_address: 198.41.0.10
+    logging: *g2-logging
+
+  # ─── Nexus app (Next standalone): app + BFF + exchange SSO ─────────────
+  app:
+    image: ${G2_NEXUS_IMAGE:?use a imagem do head congelado por digest}
+    restart: unless-stopped
+    env_file:
+      - .env.staging.app
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_SUPABASE_URL: http://g2-kong:8000
+      UPSTASH_REDIS_REST_URL: http://g2-srh:80
+      NODE_EXTRA_CA_CERTS: /caddy-data/caddy/pki/authorities/local/root.crt
+    extra_hosts:
+      - "zona.g2.invalid:198.41.0.10"
+    volumes:
+      - g2_caddy_tls:/caddy-data:ro
+    depends_on:
+      g2-kong:
+        condition: service_healthy
+      g2-srh:
+        condition: service_started
+      g2-zona-tls:
+        condition: service_started
+    networks: [internal, g2-ssrf]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *g2-logging
+
+  worker:
+    image: ${G2_NEXUS_WORKER_IMAGE:?use a imagem worker do head congelado por digest}
+    restart: unless-stopped
+    env_file:
+      - .env.staging.app
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SUPABASE_URL: http://g2-kong:8000
+      UPSTASH_REDIS_REST_URL: http://g2-srh:80
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:8787/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *g2-logging
+
+  nexus-scheduler:
+    image: ${G2_NEXUS_SCHEDULER_IMAGE:?use a imagem scheduler do head congelado por digest}
+    restart: unless-stopped
+    env_file:
+      - .env.staging.app
+    environment:
+      TZ: UTC
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [internal]
+    logging: *g2-logging
+
+  # ─── Ingress de loopback (único ponto publicado do Nexus/BFF/zona API) ──
+  g2-ingress:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${G2_INGRESS_PORT:-8089}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [internal, edge]
+    logging: *g2-logging
+
+networks:
+  # Redes do projeto de staging da zona AGPL (`nexus-expedicao-staging`).
+  # internal: true (172.31.237.0/24, sem gateway/egresso); edge (172.31.238.0/24)
+  # fechada no firewall do host por scripts/egress-lockdown.sh da zona.
+  internal:
+    external: true
+    name: nexus-expedicao-staging_internal
+  edge:
+    external: true
+    name: nexus-expedicao-staging_edge
+  # Rede interna dedicada (sem gateway) com faixa sintética pública só para o
+  # proxy TLS zona.g2.invalid; não dá rota à internet nem a outras redes.
+  g2-ssrf:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.41.0.0/24
+
+volumes:
+  g2_supabase_db:
+  g2_supabase_storage:
+  g2_caddy_tls:

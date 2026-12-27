@@ -1,0 +1,13 @@
+# Proxy TLS interno para o BFF alcançar a zona AGPL em staging.
+# O BFF valida origem HTTPS pública (sem RFC1918/loopback) e fixa o IP no
+# socket; usamos um IP público sintético (198.41.0.10) numa rede Docker
+# `internal: true` (sem gateway/egresso) e o domínio reservado zona.g2.invalid,
+# com CA local do Caddy confiada pelo app via NODE_EXTRA_CA_CERTS.
+{
+	admin off
+}
+
+https://zona.g2.invalid:443 {
+	tls internal
+	reverse_proxy application:8000
+}

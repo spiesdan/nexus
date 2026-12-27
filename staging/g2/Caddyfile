@@ -1,0 +1,45 @@
+# Ingress do staging sintético integrado G2.
+# - :8080 é publicado só em 127.0.0.1 no host: Nexus/BFF, webhooks, páginas
+#   públicas e API da zona (application:8000). /api/internal/** responde 404:
+#   o exchange SSO não tem rota no ingress externo.
+# - :8081 NÃO é publicado no host; só existe na rede interna do compose e
+#   encaminha /api/internal/expedicao/sso/exchange para o app (chamador de
+#   serviço). É a única porta que alcança o exchange.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	@interno path /api/internal /api/internal/*
+	handle @interno {
+		respond "Not Found" 404
+	}
+
+	@zona path /v1/* /int/v1/* /public/* /public
+	handle @zona {
+		reverse_proxy application:8000
+	}
+
+	handle {
+		reverse_proxy app:3000
+	}
+}
+
+:8081 {
+	@exchange path /api/internal/expedicao/sso/exchange
+	handle @exchange {
+		reverse_proxy app:3000
+	}
+	handle {
+		respond "Not Found" 404
+	}
+}
