@@ -7,10 +7,12 @@ export function FaixaAmostra() {
       role="note"
       aria-label="Aviso de dados de exemplo"
       data-testid="faixa-amostra-fase0"
-      className="sticky top-0 z-30 flex items-center gap-2 border-b border-warning/40 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-fg sm:text-sm"
+      className="sticky top-0 z-30 border-b border-warning/40 bg-surface"
     >
-      <Info size={16} aria-hidden className="shrink-0" />
-      <span>Dados de exemplo: esta tela não mostra cargas reais.</span>
+      <div className="flex items-center gap-2 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-fg sm:text-sm">
+        <Info size={16} aria-hidden className="shrink-0" />
+        <span>Dados de exemplo: esta tela não mostra cargas reais.</span>
+      </div>
     </div>
   );
 }
