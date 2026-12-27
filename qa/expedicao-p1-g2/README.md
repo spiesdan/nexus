@@ -179,9 +179,10 @@ por header/query `400`), `POST /orders/:id/publish`, `POST /files` e
 (bearer; `tipo: sessao_bff`), nunca do navegador. Os adaptadores de
 `ADV-AUTH-03`, `ADV-AUTH-07`, `ADV-AUTH-P01` e `ADV-API-21` usam a fonte de
 pós-condições (`G2_POS_CONDICOES_*`) e, no P01, o exchange SSO sintético
-(`G2_SSO_JWT_KEYS`/`G2_ORGANIZACAO_A`/`G2_MAPA_USUARIOS`); sem essa fonte/refs
-os quatro continuam `NAO_MEDIDO` com `depende:*` (nunca PASS por omissão). O
-restante segue em `depende:`.
+(`G2_SSO_JWT_KEYS`/`G2_ORGANIZACAO_A`, mais `G2_MAPA_USUARIOS` só quando as
+fixtures usam IDs `u000…` não-UUID); sem essa fonte/refs os quatro continuam
+`NAO_MEDIDO` com `depende:*` (nunca PASS por omissão). O restante segue em
+`depende:`.
 
 ### Exchange SSO no contrato real (errata v1.3/v1.5 + PR #1381)
 
@@ -212,24 +213,35 @@ A-03).
 
 Arquivos novos (não alteram catálogo/fixtures/manifesto):
 - `verificar-pos-condicoes-g2.mjs` — lê o Postgres do staging por
-  `G2_NEXUS_DB_URL` (nunca imprime token; só SHA-256/booleanos/contagens) e
+  `G2_NEXUS_DB_URL` (papel read-only de staging, nunca produção; a URL é
+  convertida em variáveis libpq `PG*` e **nunca** vai no argv do `psql` nem em
+  mensagem de erro; nunca imprime token, só SHA-256/booleanos/contagens) e
   emite o JSON `g2-pos-condicoes-v1` com `sessoes` (por `token_ref`
   `G2_EXPEDICAO_BFF_SESSION_*`), `sessao_emitida_exchange` (quando
   `G2_SESSAO_TOKEN_HASH` é informado), `auditoria_acoes` e
   `auditoria_sem_segredo`. `G2_MAPA_USUARIOS` mapeia os IDs `u000…` não-UUID
   das fixtures para os UUIDs semeados no Nexus (sem o mapa os casos ficam
-  `NAO_MEDIDO depende:mapa_usuarios_g2_ausente_para_pos_condicoes`).
+  `NAO_MEDIDO depende:mapa_usuarios_g2_ausente_para_pos_condicoes`); com
+  fixtures v1.6 (UUID) o mapa é opcional.
 - `runner/lib/pos-condicoes.mjs` — fonte `G2_POS_CONDICOES_URL` >
-  `G2_POS_CONDICOES_CMD` > `G2_POS_CONDICOES_ARQUIVO` e as exigências de
-  `ADV-AUTH-03` (logout revogado+motivo+auditoria; divergentes revogadas;
-  expirada expirada), `ADV-AUTH-07` (sessão do agent revogada + auditoria de
-  papel), `ADV-API-21`/A-03b (token Fleetbase cifrado, TTL 15–30 min, vigente,
-  kid) e `ADV-AUTH-P01` (deltas de auditoria `sso_token_emitido`/`bff_logout`
-  e sessão emitida revogada em modo hash-only).
+  `G2_POS_CONDICOES_CMD` > `G2_POS_CONDICOES_ARQUIVO`; na URL o SHA-256 da
+  sessão dinâmica vai no cabeçalho `X-G2-Session-Token-Hash` (nunca em query
+  string). Exige `=== true` explícito para `organization_ok`,
+  `company_uuid_ok`, `auditoria_sem_segredo`, `vigente`, `kid_presente` e
+  `organization_ok` da sessão dinâmica (campo ausente falha, nunca PASS por
+  omissão) e cobre `ADV-AUTH-03` (logout revogado+motivo+auditoria;
+  divergentes revogadas; expirada expirada), `ADV-AUTH-07` (sessão do agent
+  revogada + auditoria de papel), `ADV-API-21`/A-03b (token Fleetbase cifrado,
+  TTL 15–30 min, vigente, kid) e `ADV-AUTH-P01` (deltas de auditoria
+  `sso_token_emitido`/`bff_logout` e sessão emitida revogada em modo hash-only).
 - `runner/lib/sso-exchange.mjs` — gera asserção JWT sintética EdDSA/ES256
   (`G2_SSO_JWT_KEYS`/`G2_SSO_JWT_KID`, claims fechados, `exp<=60s`, `jti`
-  one-time) e chama `POST /api/internal/expedicao/sso/exchange` com
-  `x-internal-secret`; o token `exs_` fica só em memória/redator.
+  one-time; `sub` sai do `G2_MAPA_USUARIOS` quando houver, senão da fixture
+  quando já é UUID v1.6) e chama `POST /api/internal/expedicao/sso/exchange`
+  com `x-internal-secret`; o token `exs_` fica só em memória/redator. O
+  redator mascara `x-internal-secret`, JWT, URL `postgres(ql)://` com userinfo
+  e os valores de `G2_*` que casam `TOKEN|SECRET|COOKIE|PASSWORD|SENHA|PIN|
+  ASSERTION|CSRF|SIG|WEBHOOK_ROTA|KEYS|JWT|DB_URL|PASS`.
 - `checklist-refs-nexus.mjs` + `env-staging-nexus.example` — presença das refs
   por nome/booleanos (48 obrigatórias + opcionais; modos `runner`/`nexus-app`),
   nunca valores; exit 1 se faltar/inválido.

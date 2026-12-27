@@ -26,9 +26,10 @@ function validarFormato(doc) {
 /**
  * Lê o snapshot de pós-condições. `sessaoTokenHash` (opcional, 64 hex) é o
  * SHA-256 do token `exs_` emitido dinamicamente pelo exchange — nunca o token.
- * No CMD vai pelo ambiente `G2_SESSAO_TOKEN_HASH`; na URL vai na query
- * `token_hash`; no arquivo não é injetado (o verificador local não tem sessão
- * dinâmica). Nenhum valor de segredo passa por aqui.
+ * No CMD vai pelo ambiente `G2_SESSAO_TOKEN_HASH`; na URL vai pelo cabeçalho
+ * `X-G2-Session-Token-Hash` (nunca em query string/log de acesso); no arquivo
+ * não é injetado (o verificador local não tem sessão dinâmica). Nenhum valor de
+ * segredo passa por aqui.
  */
 export async function lerPosCondicoes(env, opts = {}) {
   const tokenHash =
@@ -41,8 +42,8 @@ export async function lerPosCondicoes(env, opts = {}) {
     origem = "G2_POS_CONDICOES_URL";
     try {
       const u = new URL(env.G2_POS_CONDICOES_URL);
-      if (tokenHash) u.searchParams.set("token_hash", tokenHash);
-      const resp = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(15000) });
+      const headers = tokenHash ? { "X-G2-Session-Token-Hash": tokenHash } : {};
+      const resp = await fetch(u, { headers, redirect: "manual", signal: AbortSignal.timeout(15000) });
       if (!resp.ok) return { disponivel: false, motivo: `depende:pos_condicoes_http_${resp.status}` };
       doc = await resp.json();
     } catch {
@@ -86,7 +87,9 @@ function exigirSessao(doc, ref, tokenRef, esperado = {}) {
   if (!s || s.presente === false) throw new FalhaCasoError(`pos_condicoes_sessao_ausente:${ref}`);
   if (s.existe !== true) throw new FalhaCasoError(`pos_condicoes_sessao_nao_encontrada:${ref}`);
   if (s.organization_ok === false) throw new FalhaCasoError(`pos_condicoes_organization_divergente:${ref}`);
+  if (s.organization_ok !== true) throw new FalhaCasoError(`pos_condicoes_organization_nao_provado:${ref}`);
   if (s.company_uuid_ok === false) throw new FalhaCasoError(`pos_condicoes_company_divergente:${ref}`);
+  if (s.company_uuid_ok !== true) throw new FalhaCasoError(`pos_condicoes_company_nao_provado:${ref}`);
   if (s.user_id_ok === false) throw new FalhaCasoError(`pos_condicoes_user_id_divergente:${ref}`);
   if (s.user_id_ok !== true && s.user_id_fixture_nao_uuid === true) {
     // Fixture usa id `u000…` não-UUID (achado P7): sem G2_MAPA_USUARIOS não há
@@ -138,6 +141,9 @@ function exigirAuditoriaSemSegredo(doc) {
   if (doc.auditoria_sem_segredo === false) {
     throw new FalhaCasoError("pos_condicoes_auditoria_vazou_segredo");
   }
+  if (doc.auditoria_sem_segredo !== true) {
+    throw new FalhaCasoError("pos_condicoes_auditoria_sem_prova");
+  }
 }
 
 function exigirTokenFleetbase(sessao, ref, { minimo = 1 } = {}) {
@@ -153,7 +159,9 @@ function exigirTokenFleetbase(sessao, ref, { minimo = 1 } = {}) {
   }
   if (t.ttl_ok !== true) throw new FalhaCasoError(`pos_condicoes_token_fleetbase_ttl_invalido:${ref}`);
   if (t.kid_presente === false) throw new FalhaCasoError(`pos_condicoes_token_fleetbase_sem_kid:${ref}`);
+  if (t.kid_presente !== true) throw new FalhaCasoError(`pos_condicoes_token_fleetbase_kid_nao_provado:${ref}`);
   if (t.vigente === false) throw new FalhaCasoError(`pos_condicoes_token_fleetbase_nao_vigente:${ref}`);
+  if (t.vigente !== true) throw new FalhaCasoError(`pos_condicoes_token_fleetbase_vigencia_nao_provada:${ref}`);
   return t;
 }
 
@@ -245,6 +253,9 @@ export function conferirPosCondicoesP01(doc, { posAntes = null, sessaoTokenHash 
     throw new FalhaCasoError("pos_condicoes_sessao_emitida_exchange_ausente");
   }
   if (dinamica && dinamica.existe === true) {
+    if (dinamica.organization_ok !== true) {
+      throw new FalhaCasoError("pos_condicoes_sessao_exchange_org_nao_provada");
+    }
     if (dinamica.revogada !== true) throw new FalhaCasoError("pos_condicoes_sessao_exchange_nao_revogada");
     if (dinamica.motivo_revogacao_presente !== true) {
       throw new FalhaCasoError("pos_condicoes_sessao_exchange_sem_motivo_revogacao");
