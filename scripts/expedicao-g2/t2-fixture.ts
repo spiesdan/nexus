@@ -59,6 +59,10 @@ function codigoErro(erro: unknown): string {
   return typeof code === "string" && /^[A-Za-z0-9_]+$/.test(code) ? code : "desconhecido";
 }
 
+function nomeErro(erro: unknown): string {
+  return erro instanceof Error && /^[A-Za-z0-9_]+$/.test(erro.name) ? erro.name : "desconhecido";
+}
+
 class RepositorioPg implements RepositorioT2 {
   constructor(private readonly client: pg.Client) {}
 
@@ -261,16 +265,20 @@ async function main(): Promise<void> {
 
   let companies: CompaniesT2;
   try {
-    const aqui = dirname(fileURLToPath(import.meta.url));
-    const caminho = resolve(
-      argValor(args, "--fixtures") ||
-        process.env.G2_FIXTURES ||
-        resolve(aqui, "../../qa/expedicao-p1-g2/catalogo/fixtures-g2.json"),
-    );
-    companies = lerCompaniesFixture(JSON.parse(readFileSync(caminho, "utf8")) as unknown);
+    const caminhoInformado = argValor(args, "--fixtures") || process.env.G2_FIXTURES;
+    let caminho = caminhoInformado;
+    if (!caminho) {
+      const aqui = dirname(fileURLToPath(import.meta.url));
+      caminho = resolve(aqui, "../../qa/expedicao-p1-g2/catalogo/fixtures-g2.json");
+    }
+    companies = lerCompaniesFixture(JSON.parse(readFileSync(resolve(caminho), "utf8")) as unknown);
   } catch (erro) {
     console.error(
-      `fail-closed: ${erro instanceof ErroFailClosed ? erro.message : "fixtures indisponiveis"}`,
+      `fail-closed: ${
+        erro instanceof ErroFailClosed
+          ? erro.message
+          : `fixtures indisponiveis (tipo=${nomeErro(erro)})`
+      }`,
     );
     process.exit(2);
   }
@@ -287,13 +295,17 @@ async function main(): Promise<void> {
       `fail-closed: ${
         erro instanceof ErroFailClosed
           ? erro.message
-          : "cripto/ambiente indisponivel para carregar as chaves"
+          : `cripto/ambiente indisponivel para carregar as chaves (tipo=${nomeErro(erro)})`
       }`,
     );
     process.exit(2);
   }
 
-  const client = new pg.Client({ connectionString: alvo.url });
+  const client = new pg.Client({
+    connectionString: alvo.url,
+    connectionTimeoutMillis: 15_000,
+    query_timeout: 30_000,
+  });
   try {
     await client.connect();
   } catch (erro) {
