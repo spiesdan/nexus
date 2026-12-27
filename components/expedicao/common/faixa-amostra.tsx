@@ -17,7 +17,9 @@ export function FaixaAmostra({ className }: { className?: string } = {}) {
         )}
       >
         <Info size={16} aria-hidden className="shrink-0" />
-        <span>Dados de exemplo: esta tela não mostra cargas reais.</span>
+        <span data-testid="faixa-amostra-texto" className="min-w-0 break-words">
+          Dados de exemplo: esta tela não mostra cargas reais.
+        </span>
       </div>
     </div>
   );

@@ -679,7 +679,15 @@ export function MesaFase0({
               <SheetTitle>Detalhes da carga</SheetTitle>
               <SheetDescription>Detalhe e linha do tempo da carga de exemplo.</SheetDescription>
             </SheetHeader>
-            <FaixaAmostra className="pr-12" />
+            {/* Linha própria do X absoluto do SheetContent (top-2 + h-11). A faixa S-13
+                começa abaixo dela; ao rolar, o X sai de cena antes da faixa fixar no topo.
+                Em zoom de texto 200% nenhuma palavra fica sob o botão. */}
+            <div
+              aria-hidden="true"
+              data-testid="sheet-folga-fechar"
+              className="h-14 border-b border-border bg-surface"
+            />
+            <FaixaAmostra />
             <p className="border-b border-border bg-map-attribution-bg px-4 py-1 text-[12px] leading-4 text-map-label">
               © OpenStreetMap contributors
             </p>

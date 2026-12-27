@@ -175,8 +175,10 @@ describe("P3-Fase 0 — Z3/Z5/Z8/L1 e S-13", () => {
     const faixa = fs.readFileSync(path.join(RAIZ, "components/expedicao/common/faixa-amostra.tsx"), "utf8");
     const mesa = fs.readFileSync(path.join(RAIZ, "components/expedicao/live-ops/mesa-fase0.tsx"), "utf8");
     expect(faixa).toContain("Dados de exemplo: esta tela não mostra cargas reais.");
+    expect(faixa).toContain("min-w-0 break-words");
     expect(mesa).toContain("<FaixaAmostra />");
-    expect(mesa).toContain('<FaixaAmostra className="pr-12" />');
+    expect(mesa).not.toContain("pr-12");
+    expect(mesa).toContain('data-testid="sheet-folga-fechar"');
     expect(mesa.match(/<FaixaAmostra\b/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 

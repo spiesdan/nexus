@@ -55,6 +55,7 @@ type Medicoes = {
   textoLongo: Array<Record<string, unknown>>;
   focoPino: Array<Record<string, unknown>>;
   zoomTexto: Array<Record<string, unknown>>;
+  faixaSheet: Array<Record<string, unknown>>;
 };
 
 const ARQUIVO_MEDICOES = path.join(EVIDENCIA, "medicoes", "medicoes.json");
@@ -72,10 +73,12 @@ const MEDICOES: Medicoes = fs.existsSync(ARQUIVO_MEDICOES)
       textoLongo: [],
       focoPino: [],
       zoomTexto: [],
+      faixaSheet: [],
     };
 MEDICOES.textoLongo ??= [];
 MEDICOES.focoPino ??= [];
 MEDICOES.zoomTexto ??= [];
+MEDICOES.faixaSheet ??= [];
 const gravarMedicoes = () => {
   fs.mkdirSync(path.dirname(ARQUIVO_MEDICOES), { recursive: true });
   fs.writeFileSync(ARQUIVO_MEDICOES, JSON.stringify(MEDICOES, null, 2));
@@ -174,12 +177,23 @@ async function medirAxe(
   ).toEqual([]);
 }
 
+type RegistroOverflow = {
+  viewport: string;
+  tema: string;
+  contexto: string;
+  overflow: boolean;
+  docOverflow: boolean;
+  mainOverflow: boolean;
+  dialogOverflow: boolean;
+  [chave: string]: unknown;
+};
+
 async function medirOverflow(
   page: Page,
   viewport: Viewport,
   tema: string,
   contexto: string,
-): Promise<void> {
+): Promise<RegistroOverflow> {
   const medida = await page.evaluate(() => {
     const main = document.querySelector<HTMLElement>("#conteudo");
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
@@ -223,12 +237,105 @@ async function medirOverflow(
       culpados,
     };
   });
-  const registro = { viewport: viewport.nome, tema, contexto, ...medida };
+  const registro: RegistroOverflow = { viewport: viewport.nome, tema, contexto, ...medida };
   MEDICOES.overflow.push(registro);
   gravarMedicoes();
   expect(
     registro.overflow,
     `overflow horizontal em ${contexto} (${viewport.nome}/${tema}): ${JSON.stringify(registro)}`,
+  ).toBe(false);
+  return registro;
+}
+
+type MedidaFaixaX = {
+  encontrado: boolean;
+  rotuloBotao?: string | null;
+  sobrepoe?: boolean;
+  textoVisivel?: boolean;
+  textoDentro?: boolean;
+  textoRola?: boolean;
+  texto?: Record<string, number>;
+  botao?: Record<string, number>;
+  faixa?: Record<string, number>;
+  sheet?: Record<string, number>;
+};
+
+/**
+ * S-13 / R-DS-04 / R-DS-11: no sheet mobile o literal de exemplo não pode ser
+ * coberto pelo X (inclusive com a faixa sticky fixada após rolar).
+ */
+async function medirFaixaVersusX(page: Page): Promise<MedidaFaixaX> {
+  return page.evaluate(() => {
+    const bordas = (el: Element): Record<string, number> => {
+      const b = el.getBoundingClientRect();
+      return {
+        left: b.left,
+        top: b.top,
+        right: b.right,
+        bottom: b.bottom,
+        width: b.width,
+        height: b.height,
+      };
+    };
+    const sheet = document.querySelector<HTMLElement>('[data-testid="sheet-carga"]');
+    const faixa = sheet?.querySelector<HTMLElement>('[data-testid="faixa-amostra-fase0"]');
+    const texto = sheet?.querySelector<HTMLElement>('[data-testid="faixa-amostra-texto"]');
+    const botao = sheet?.querySelector<HTMLElement>('button[aria-label="Fechar"]');
+    if (!sheet || !faixa || !texto || !botao) return { encontrado: false };
+    const rt = texto.getBoundingClientRect();
+    const rb = botao.getBoundingClientRect();
+    const rs = sheet.getBoundingClientRect();
+    const sobrepoe = !(
+      rt.right <= rb.left + 0.5 ||
+      rt.left >= rb.right - 0.5 ||
+      rt.bottom <= rb.top + 0.5 ||
+      rt.top >= rb.bottom - 0.5
+    );
+    return {
+      encontrado: true,
+      rotuloBotao: botao.getAttribute("aria-label"),
+      sobrepoe,
+      textoVisivel: texto.textContent?.trim() === "Dados de exemplo: esta tela não mostra cargas reais.",
+      textoDentro:
+        rt.width > 0 &&
+        rt.height > 0 &&
+        rt.left >= rs.left - 0.5 &&
+        rt.right <= rs.right + 0.5 &&
+        rt.top >= rs.top - 0.5 &&
+        rt.bottom <= rs.bottom + 0.5,
+      textoRola: texto.scrollWidth <= texto.clientWidth + 1,
+      texto: bordas(texto),
+      botao: bordas(botao),
+      faixa: bordas(faixa),
+      sheet: bordas(sheet),
+    };
+  });
+}
+
+function registrarFaixaSheet(
+  fase: string,
+  viewport: Viewport,
+  tema: string,
+  medida: MedidaFaixaX,
+): void {
+  MEDICOES.faixaSheet.push({ fase, viewport: viewport.nome, tema, ...medida });
+  gravarMedicoes();
+  expect(medida.encontrado, `faixa/X do sheet ausentes em ${fase} (${viewport.nome}/${tema})`).toBe(
+    true,
+  );
+  expect(medida.rotuloBotao).toBe("Fechar");
+  expect(medida.textoVisivel, `literal S-13 incompleto em ${fase} (${viewport.nome}/${tema})`).toBe(
+    true,
+  );
+  expect(medida.textoDentro, `texto S-13 fora do sheet em ${fase} (${viewport.nome}/${tema})`).toBe(
+    true,
+  );
+  expect(medida.textoRola, `texto S-13 estourando a caixa em ${fase} (${viewport.nome}/${tema})`).toBe(
+    true,
+  );
+  expect(
+    medida.sobrepoe,
+    `X cobre o literal S-13 em ${fase} (${viewport.nome}/${tema}): ${JSON.stringify(medida)}`,
   ).toBe(false);
 }
 
@@ -596,6 +703,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         if (viewport.width < 1280) {
           await expect(detalhe.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
           await expect(detalhe).toContainText("© OpenStreetMap contributors");
+          registrarFaixaSheet("base-100", viewport, tema, await medirFaixaVersusX(page));
         } else {
           await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
         }
@@ -805,7 +913,12 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await page.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
         });
-        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-dados`);
+        const overflowDados = await medirOverflow(
+          page,
+          viewport,
+          tema,
+          `zoom-texto-200-${viewport.nome}-dados`,
+        );
         await capturar(page, viewport, tema, "expedicao", "texto-zoom-200");
         await page
           .getByTestId("lista-cargas")
@@ -814,8 +927,38 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           .click();
         const detalhe = viewport.width < 1280 ? porTestId(page, "sheet-carga") : porTestId(page, "drawer-carga");
         await expect(detalhe).toBeVisible();
-        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-detalhe`);
-        await capturar(page, viewport, tema, "expedicao", "texto-zoom-200-detalhe");
+        const overflowDetalhe = await medirOverflow(
+          page,
+          viewport,
+          tema,
+          `zoom-texto-200-${viewport.nome}-detalhe`,
+        );
+        let medidaTopo: MedidaFaixaX | null = null;
+        let medidaRolada: MedidaFaixaX | null = null;
+        if (viewport.width < 1280) {
+          await expect(detalhe.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+          medidaTopo = await medirFaixaVersusX(page);
+          registrarFaixaSheet("zoom-200-topo", viewport, tema, medidaTopo);
+          await capturar(page, viewport, tema, "expedicao", "texto-zoom-200-detalhe");
+          // Com a faixa sticky fixada no topo após rolar, o X já saiu de cena.
+          await detalhe.evaluate((el) => {
+            el.scrollTop = Math.min(240, el.scrollHeight - el.clientHeight);
+          });
+          await page.waitForTimeout(80);
+          medidaRolada = await medirFaixaVersusX(page);
+          registrarFaixaSheet("zoom-200-rolado", viewport, tema, medidaRolada);
+          await detalhe.evaluate((el) => {
+            el.scrollTop = 0;
+          });
+        } else {
+          // No desktop, volta ao topo para o print mostrar cabeçalho do drawer e faixa.
+          await page.evaluate(() => {
+            window.scrollTo(0, 0);
+            document.querySelector<HTMLElement>("#conteudo")?.scrollTo(0, 0);
+          });
+          await page.waitForTimeout(80);
+          await capturar(page, viewport, tema, "expedicao", "texto-zoom-200-detalhe");
+        }
         await page.keyboard.press("Escape");
         await expect(detalhe).toHaveCount(0);
 
@@ -827,7 +970,12 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await page.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
         });
-        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-sobre`);
+        const overflowSobre = await medirOverflow(
+          page,
+          viewport,
+          tema,
+          `zoom-texto-200-${viewport.nome}-sobre`,
+        );
         await capturar(page, viewport, tema, "ajuda", "texto-zoom-200");
         MEDICOES.zoomTexto.push({
           viewport: viewport.nome,
@@ -835,7 +983,14 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           zoomTexto: "200%",
           fonteRaiz: "32px",
           contextos: ["expedicao-dados", "expedicao-detalhe", "ajuda-sobre"],
-          semOverflow: true,
+          semOverflow:
+            !overflowDados.overflow && !overflowDetalhe.overflow && !overflowSobre.overflow,
+          overflow: {
+            dados: overflowDados.overflow,
+            detalhe: overflowDetalhe.overflow,
+            sobre: overflowSobre.overflow,
+          },
+          ...(medidaTopo ? { faixaSheet: { topo: medidaTopo, rolado: medidaRolada } } : {}),
         });
         gravarMedicoes();
         await page.evaluate(() => {
