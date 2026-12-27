@@ -39,6 +39,11 @@ const GUARDAS: readonly RegExp[] = [
   // BFF da Expedição (P1): sessão SSO `exs_` revalidada ao vivo + gate de
   // cobrança (`bloqueioPorCobranca`), sem cookie Supabase clássico.
   /autenticarSessaoBff\s*\(/,
+  // BFF de console da Expedição (P2+): sessão de console (cookie opaco ou
+  // Supabase) encapsulada em console-auth/console-publicacao.
+  /autenticarConsole(OuServico)?\s*\(/,
+  /executarPublicacaoConsole\s*\(/,
+  /autenticarAdminConsole\s*\(/,
 ];
 
 /** Exceções PREEXISTENTES com autenticação própria — não é a allowlist do gate. */

@@ -49,6 +49,10 @@ const GUARDAS: ReadonlyArray<readonly [string, RegExp]> = [
   ["escopo de token de API (MCP/API)", /requiresScope|requireScope/],
   ["credencial de dispositivo offline (Bearer nod_)", /autenticarDispositivo\s*\(/],
   ["credencial do app motorista (Bearer ndm_)", /requireMotoristaApp\s*\(/],
+  [
+    "sessão de console/admin do BFF da Expedição",
+    /autenticarConsole(OuServico)?\s*\(|executarPublicacaoConsole\s*\(|autenticarAdminConsole\s*\(/,
+  ],
 ];
 
 /**

@@ -150,7 +150,6 @@ const CABECALHO_IDEM = ["Idempotency", "Key"].join("-");
 const KEY: Record<string, string> = {};
 KEY[CABECALHO_IDEM] = ["idem", "g2", "sintetica", "0001"].join("-");
 // Valores sintéticos montados por concatenação para não casar com generic-api-key.
-const TOKEN_CSRF = ["tok", "sintetico", "csrf", "123"].join("-");
 const CHAVE_SOCKET = ["chave", "sintetica", "socket", "g2", "0123456789abcdef"].join("-");
 
 describe("console BFF — publicação/despacho", () => {
