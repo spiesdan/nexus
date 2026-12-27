@@ -58,9 +58,17 @@ const composeImage = (name, fallback) => {
   return fallback;
 };
 
-const nexusImage = composeImage("G2_NEXUS_IMAGE", "ghcr.io/spiesdan/nexus@sha256:PREENCHER_DIGEST");
-const workerImage = composeImage("G2_NEXUS_WORKER_IMAGE", "ghcr.io/spiesdan/nexus-worker@sha256:PREENCHER_DIGEST");
-const schedulerImage = composeImage("G2_NEXUS_SCHEDULER_IMAGE", "ghcr.io/spiesdan/nexus-scheduler@sha256:PREENCHER_DIGEST");
+const comumPath = join(here, "..", "..", "hostgator-setup-kit", "_common.sh");
+const imgNsMatch = readFileSync(comumPath, "utf8").match(/^IMG_NS="([^"]+)"$/m);
+if (!imgNsMatch?.[1]) {
+  console.error("prepare-env: IMG_NS não encontrado em hostgator-setup-kit/_common.sh.");
+  process.exit(1);
+}
+const imgNs = imgNsMatch[1];
+
+const nexusImage = composeImage("G2_NEXUS_IMAGE", `${imgNs}/nexus@sha256:PREENCHER_DIGEST`);
+const workerImage = composeImage("G2_NEXUS_WORKER_IMAGE", `${imgNs}/nexus-worker@sha256:PREENCHER_DIGEST`);
+const schedulerImage = composeImage("G2_NEXUS_SCHEDULER_IMAGE", `${imgNs}/nexus-scheduler@sha256:PREENCHER_DIGEST`);
 
 const composeEnv = `# Gerado por staging/g2/prepare-env.mjs — SINTÉTICO, não usar em produção.
 # Este arquivo é ignorado pelo git e não contém valor real.
