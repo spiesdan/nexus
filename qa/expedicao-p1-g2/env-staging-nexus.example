@@ -29,6 +29,10 @@ EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS=${G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS
 # --- 2) Runner G2 (container do runner; somente refs G2_*) -----------------
 G2_URL_ZONA=http://127.0.0.1:<PORT_LOOPBACK_ZONA>
 G2_URL_BFF=http://127.0.0.1:<PORT_LOOPBACK_BFF>
+# Opcional (topologia b3): base do listener exchange-only em loopback dedicado.
+# Usada SOMENTE em rotas /api/internal/** (o exchange); todo o resto segue em
+# G2_URL_BFF/G2_URL_ZONA/G2_URL_PUBLICO. Sem ela, o default e G2_URL_BFF.
+# G2_URL_EXCHANGE=http://127.0.0.1:<PORT_LOOPBACK_EXCHANGE>
 G2_URL_PUBLICO=http://127.0.0.1:<PORT_LOOPBACK_BFF>
 G2_ORIGEM_BFF=http://127.0.0.1:<PORT_LOOPBACK_BFF_ORIGIN>
 G2_COOKIE_SESSAO=nexus_session

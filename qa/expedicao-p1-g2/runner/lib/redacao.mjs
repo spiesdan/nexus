@@ -49,7 +49,7 @@ export function criarRedator() {
     s = s.replace(/\b(authorization|cookie)\s*=\s*(?:bearer\s+)?["']?[^"',\s}&]+/gi, "$1=***");
     s = s.replace(/\bt=\d{6,}\s*,\s*v1=[0-9a-f]{16,}\b/gi, "t=***,v1=***");
     s = s.replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "***");
-    s = s.replace(/\b(?:flb_|ndm_|sk_live_|sk_test_|ghp_|github_pat_)[A-Za-z0-9_-]{6,}\b/gi, "***");
+    s = s.replace(/\b(?:exs_|flb_|ndm_|sk_live_|sk_test_|ghp_|github_pat_)[A-Za-z0-9_-]{6,}\b/gi, "***");
     s = s.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "***");
     s = s.replace(/\/public\/inspection\/[^/\s?"']+/gi, "/public/inspection/***");
     s = s.replace(/(\/webhooks\/fleetbase\/)[^/\s?"'#]+/gi, "$1***");

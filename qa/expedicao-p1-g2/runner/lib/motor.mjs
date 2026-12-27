@@ -73,9 +73,13 @@ export function criarMotor({ env, fx, rotasDoc, heads, operador, redator, fixtur
       return encodeURIComponent(String(params[nome]));
     });
     const baseKey = espec.base ?? (origem === "zona" ? "zona" : "bff");
+    // G2_URL_EXCHANGE (opcional) só vale para rotas internas `/api/internal/**`;
+    // todo o resto do plano BFF (`/api/v1/**`, páginas) segue em G2_URL_BFF.
+    // Sem G2_URL_EXCHANGE o default continua G2_URL_BFF (ingress principal -> 404).
+    const usaBaseExchange = baseKey === "bff" && interpolado.startsWith("/api/internal/");
     let urlBase;
     if (baseKey === "zona") urlBase = env.G2_URL_ZONA;
-    else if (baseKey === "bff") urlBase = env.G2_URL_BFF;
+    else if (baseKey === "bff") urlBase = usaBaseExchange ? env.G2_URL_EXCHANGE || env.G2_URL_BFF : env.G2_URL_BFF;
     else if (baseKey === "publico") urlBase = env.G2_URL_PUBLICO ?? env.G2_URL_BFF;
     else throw new Error(`base_desconhecida:${baseKey}`);
     if (!urlBase) throw new SemAmbienteError(`ambiente_nao_configurado:url_${baseKey}`);

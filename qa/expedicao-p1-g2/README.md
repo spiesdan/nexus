@@ -125,6 +125,7 @@ preservados.
 | `G2_URL_ZONA` | base da API da zona (`/v1/...`, `/public/...` quando pública) |
 | `G2_URL_BFF` | base do BFF (`/api/v1/expedicao/...` e `/api/v1/expedicao-bff/...`) |
 | `G2_URL_PUBLICO` | base das páginas públicas; fallback `G2_URL_BFF` |
+| `G2_URL_EXCHANGE` | opcional: base do exchange SSO (`POST /api/internal/expedicao/sso/exchange`, loopback dedicado). Usada **somente** em rotas `/api/internal/**`; todo o resto continua em `G2_URL_BFF`/`G2_URL_ZONA`/`G2_URL_PUBLICO`. Sem ela, o default é `G2_URL_BFF` (o 404 do ingress principal vira `NAO_MEDIDO`, nunca PASS) |
 | `G2_COOKIE_SESSAO` | nome do cookie de sessão do console; default `nexus_session` |
 | `G2_ORIGEM_BFF` | valor de `Origin` aceito pelo BFF (precondição de mutação) |
 | `G2_CSRF_TOKEN` | valor de `X-CSRF-Token` do BFF (precondição de mutação) |

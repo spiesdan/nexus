@@ -42,6 +42,8 @@ export function configExchange(env, companyRef, usuarioFixture) {
   if (!env.G2_SSO_JWT_KEYS) faltas.push("G2_SSO_JWT_KEYS");
   if (orgRef && !env[orgRef]) faltas.push(orgRef);
   if (!env.G2_EXPEDICAO_SSO_SERVICE_SECRET) faltas.push("G2_EXPEDICAO_SSO_SERVICE_SECRET");
+  // O exchange usa G2_URL_EXCHANGE quando definido (ver motor.mjs); a sessão BFF
+  // e o logout continuam em G2_URL_BFF.
   if (!env.G2_URL_BFF) faltas.push("G2_URL_BFF");
   // Com fixtures v1.6 (UUID) o mapa é opcional (override); fixtures v1.5 `u000…`
   // não-UUID exigem G2_MAPA_USUARIOS com o UUID semeado no Nexus.
@@ -180,8 +182,13 @@ export async function emitirSessaoViaExchange(ctx, { companyRef = "A", usuarioFi
       "Content-Type": "application/json",
     },
     corpo: { assertion },
-    status: [200],
+    // 404 (ingress principal sem /api/internal/**, ou listener exchange-only
+    // ausente/errado) é ausência de ambiente, nunca PASS: vira NAO_MEDIDO abaixo.
+    status: [200, 404],
   });
+  if (resp.status === 404) {
+    throw new SemAmbienteError("depende:exchange_nao_publicado_404");
+  }
   const cache = String(resp.headers?.["cache-control"] ?? "");
   if (!/\bno-store\b/i.test(cache)) throw new FalhaCasoError("exchange_sem_no_store");
   let json;

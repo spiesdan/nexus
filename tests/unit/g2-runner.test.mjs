@@ -4,7 +4,7 @@
 // do 404 uniforme, ausência de PASS vazio, delta P0 em B, gating por controle
 // positivo e rodada íntegra (RESULTADOS/RELATORIO/SHA256SUMS) contra servidor HTTP local.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -17,6 +17,7 @@ import { ErroUso, FalhaCasoError } from "../../qa/expedicao-p1-g2/runner/lib/err
 import { avaliarTempos, mannWhitneyCliff, mediana } from "../../qa/expedicao-p1-g2/runner/lib/estatistica.mjs";
 import { criarMotor } from "../../qa/expedicao-p1-g2/runner/lib/motor.mjs";
 import { criarRedator, registrarSegredosDoAmbiente } from "../../qa/expedicao-p1-g2/runner/lib/redacao.mjs";
+import { emitirSessaoViaExchange } from "../../qa/expedicao-p1-g2/runner/lib/sso-exchange.mjs";
 import { executarRodada, validarHeads } from "../../qa/expedicao-p1-g2/runner/lib/rodada.mjs";
 import { assinarWebhook } from "../../qa/expedicao-p1-g2/runner/lib/assinatura.mjs";
 import { SPECS } from "../../qa/expedicao-p1-g2/runner/superficies/index.mjs";
@@ -775,5 +776,253 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
     for (const segredo of Object.values(tokens).filter((v) => String(v).startsWith("exs_"))) {
       expect(JSON.stringify(casosBff)).not.toContain(segredo);
     }
+  });
+});
+
+describe("G2_URL_EXCHANGE: base opcional restrita a /api/internal/** (topologia b3)", () => {
+  let bffSrv;
+  let exSrv;
+  let bffBase;
+  let exBase;
+  let dir;
+  let snapPath;
+  const bffReq = [];
+  const exReq = [];
+  const estado = { bffExchangeStatus: 200, exStatus: 200 };
+  const segredo = "segredo-sintetico-g2-url-exchange-0001";
+  const orgA = "0e0401aa-0000-4000-8000-0000000000a1";
+  const managerA = fixtures.usuarios_console.find((u) => u.company === "A" && u.papel === "manager").id;
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const TOKEN_BFF = `exs_${"b".repeat(48)}`;
+  const TOKEN_EX = `exs_${"c".repeat(48)}`;
+
+  const contratoExchange = (token) => ({
+    data: { token, token_type: "expedicao_sessao", expires_in: 1200, expira_em: "2099-01-01T00:20:00Z" },
+  });
+  const naoEncontrado = () => ({ error: { code: "not_found", message: "Recurso nao encontrado." } });
+
+  function responder(res, status, obj, extra = {}) {
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...extra });
+    res.end(JSON.stringify(obj));
+  }
+
+  function lerCorpo(req) {
+    return new Promise((ok) => {
+      let corpo = "";
+      req.on("data", (c) => {
+        corpo += c;
+      });
+      req.on("end", () => ok(corpo));
+    });
+  }
+
+  beforeAll(async () => {
+    dir = tempDir("g2-url-exchange-");
+    snapPath = join(dir, "snapshot.json");
+    writeFileSync(snapPath, JSON.stringify({ companies: { A: { orders: 1 }, B: { orders: 1 }, SUSPENSA: { orders: 1 } } }));
+    bffSrv = http.createServer(async (req, res) => {
+      await lerCorpo(req);
+      const p = new URL(req.url, "http://127.0.0.1").pathname;
+      bffReq.push({ method: req.method, p });
+      if (p === "/api/internal/expedicao/sso/exchange" && req.method === "POST") {
+        if (estado.bffExchangeStatus === 200) return responder(res, 200, contratoExchange(TOKEN_BFF));
+        return responder(res, estado.bffExchangeStatus, naoEncontrado());
+      }
+      if (p === "/api/v1/expedicao-bff/session" && req.method === "GET") {
+        return responder(res, 200, { data: { papel: "manager" } });
+      }
+      return responder(res, 404, naoEncontrado());
+    });
+    exSrv = http.createServer(async (req, res) => {
+      await lerCorpo(req);
+      const p = new URL(req.url, "http://127.0.0.1").pathname;
+      exReq.push({ method: req.method, p });
+      if (p === "/api/internal/expedicao/sso/exchange" && req.method === "POST") {
+        if (estado.exStatus === 200) return responder(res, 200, contratoExchange(TOKEN_EX));
+        return responder(res, estado.exStatus, naoEncontrado());
+      }
+      return responder(res, 404, naoEncontrado());
+    });
+    await new Promise((ok) => bffSrv.listen(0, "127.0.0.1", ok));
+    await new Promise((ok) => exSrv.listen(0, "127.0.0.1", ok));
+    bffBase = `http://127.0.0.1:${bffSrv.address().port}`;
+    exBase = `http://127.0.0.1:${exSrv.address().port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((ok) => bffSrv.close(ok));
+    await new Promise((ok) => exSrv.close(ok));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function limparRegistros() {
+    bffReq.length = 0;
+    exReq.length = 0;
+  }
+
+  function motorCom(env) {
+    const redator = criarRedator();
+    registrarSegredosDoAmbiente(redator, env, fixtures);
+    return criarMotor({ env, fx: fixtures, rotasDoc, heads: HEADS, operador: "Testes", redator, fixtures });
+  }
+
+  function ambiente(extra = {}) {
+    return {
+      G2_CONTAGENS_ARQUIVO: snapPath,
+      G2_URL_BFF: bffBase,
+      G2_URL_EXCHANGE: exBase,
+      G2_SSO_JWT_KEYS: JSON.stringify({ v1: { alg: "EdDSA", private_key_pem: privatePem } }),
+      G2_SSO_JWT_KID: "v1",
+      G2_ORGANIZACAO_A: orgA,
+      G2_EXPEDICAO_SSO_SERVICE_SECRET: segredo,
+      ...extra,
+    };
+  }
+
+  async function executarExchange(env) {
+    const motor = motorCom(env);
+    return motor.executarCaso(
+      { id: "ADV-AUTH-P01", superficie: "auth_iam", tipo: "positivo" },
+      {
+        executar: async (ctx) => {
+          await emitirSessaoViaExchange(ctx, { companyRef: "A", usuarioFixture: managerA, papel: "manager" });
+        },
+      },
+    );
+  }
+
+  it("(i) sem G2_URL_EXCHANGE o default continua G2_URL_BFF (exchange no ingress principal)", async () => {
+    estado.bffExchangeStatus = 200;
+    estado.exStatus = 200;
+    limparRegistros();
+    const motor = motorCom({ G2_URL_BFF: bffBase });
+    const ctx = motor.criarContexto({ id: "ADV-AUTH-P01", superficie: "auth_iam", tipo: "positivo" });
+    const resp = await motor.probe(ctx, {
+      rota: "POST /api/internal/expedicao/sso/exchange",
+      metodo: "POST",
+      corpo: { assertion: "sintetica" },
+      status: [200],
+    });
+    expect(resp.status).toBe(200);
+    expect(bffReq).toEqual([{ method: "POST", p: "/api/internal/expedicao/sso/exchange" }]);
+    expect(exReq).toHaveLength(0);
+    expect(ctx.provas[0].url).toBe(`${bffBase}/api/internal/expedicao/sso/exchange`);
+  });
+
+  it("(ii) com G2_URL_EXCHANGE o exchange vai para a base dedicada e o BFF (/api/v1/**) segue em G2_URL_BFF", async () => {
+    estado.bffExchangeStatus = 200;
+    estado.exStatus = 200;
+    limparRegistros();
+    const env = ambiente({ G2_EXPEDICAO_BFF_SESSION_A_MANAGER: TOKEN_BFF });
+    const motor = motorCom(env);
+    const ctx = motor.criarContexto({ id: "ADV-AUTH-P01", superficie: "auth_iam", tipo: "positivo" });
+    const respEx = await motor.probe(ctx, {
+      rota: "POST /api/internal/expedicao/sso/exchange",
+      metodo: "POST",
+      corpo: { assertion: "sintetica" },
+      status: [200],
+    });
+    expect(respEx.status).toBe(200);
+    expect(exReq).toEqual([{ method: "POST", p: "/api/internal/expedicao/sso/exchange" }]);
+    expect(bffReq).toHaveLength(0);
+    expect(ctx.provas[0].url).toBe(`${exBase}/api/internal/expedicao/sso/exchange`);
+    const respBff = await motor.probe(ctx, {
+      rota: "GET /api/v1/expedicao-bff/session",
+      ator: "sessao_bff_A_manager",
+      status: [200],
+    });
+    expect(respBff.status).toBe(200);
+    expect(bffReq).toEqual([{ method: "GET", p: "/api/v1/expedicao-bff/session" }]);
+    expect(exReq).toHaveLength(1);
+    expect(ctx.provas[1].url).toBe(`${bffBase}/api/v1/expedicao-bff/session`);
+    // Caminho literal com origem bff fora de /api/internal/** também fica no BFF.
+    limparRegistros();
+    await motor.probe(ctx, { caminho: "/api/v1/expedicao-bff/session", origem: "bff", status: [200] });
+    expect(bffReq).toEqual([{ method: "GET", p: "/api/v1/expedicao-bff/session" }]);
+    expect(exReq).toHaveLength(0);
+  });
+
+  it("(iii) exchange 404 (default ou G2_URL_EXCHANGE), conexao recusada ou base ausente viram NAO_MEDIDO, nunca PASS", async () => {
+    // 404 no default (G2_URL_BFF = ingress principal, que responde 404 em /api/internal/**)
+    estado.bffExchangeStatus = 404;
+    estado.exStatus = 200;
+    limparRegistros();
+    const semExchange = await executarExchange(ambiente({ G2_URL_EXCHANGE: "" }));
+    expect(semExchange.record.status).toBe("NAO_MEDIDO");
+    expect(semExchange.record.ressalva).toBe("depende:exchange_nao_publicado_404");
+    expect(bffReq).toEqual([{ method: "POST", p: "/api/internal/expedicao/sso/exchange" }]);
+    expect(exReq).toHaveLength(0);
+    // 404 na base dedicada (listener exchange-only ausente/errado)
+    estado.bffExchangeStatus = 200;
+    estado.exStatus = 404;
+    limparRegistros();
+    const ex404 = await executarExchange(ambiente());
+    expect(ex404.record.status).toBe("NAO_MEDIDO");
+    expect(ex404.record.ressalva).toBe("depende:exchange_nao_publicado_404");
+    expect(exReq).toEqual([{ method: "POST", p: "/api/internal/expedicao/sso/exchange" }]);
+    expect(bffReq).toHaveLength(0);
+    // conexao recusada (porta loopback dedicada fechada)
+    estado.exStatus = 200;
+    const sonda = http.createServer();
+    await new Promise((ok) => sonda.listen(0, "127.0.0.1", ok));
+    const portaFechada = sonda.address().port;
+    await new Promise((ok) => sonda.close(ok));
+    limparRegistros();
+    const recusada = await executarExchange(ambiente({ G2_URL_EXCHANGE: `http://127.0.0.1:${portaFechada}` }));
+    expect(recusada.record.status).toBe("NAO_MEDIDO");
+    expect(recusada.record.ressalva).toMatch(/^medicao:(fetch_falhou|timeout)$/);
+    expect(recusada.record.status).not.toBe("PASS");
+    // base ausente (sem G2_URL_BFF e sem G2_URL_EXCHANGE)
+    const semBase = await executarExchange(ambiente({ G2_URL_BFF: "", G2_URL_EXCHANGE: "" }));
+    expect(semBase.record.status).toBe("NAO_MEDIDO");
+    expect(semBase.record.ressalva).toBe("depende:exchange_config_ausente:G2_URL_BFF");
+  });
+
+  it("(iv) redacao mascara x-internal-secret, assercao JWT, token exs_ e a resposta do exchange", async () => {
+    estado.bffExchangeStatus = 200;
+    estado.exStatus = 200;
+    limparRegistros();
+    const env = ambiente();
+    const b64 = (o) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
+    const jwt = `${b64({ alg: "EdDSA", kid: "v1", typ: "JWT" })}.${b64({ iss: "nexus", aud: "expedicao", sub: managerA })}.${Buffer.from("assinatura-sintetica-de-teste-1234567890", "utf8").toString("base64url")}`;
+    const redator = criarRedator();
+    registrarSegredosDoAmbiente(redator, { ...env, G2_EXPEDICAO_BFF_SESSION_A_MANAGER: TOKEN_EX }, fixtures);
+    const limpo = redator.texto(
+      [`x-internal-secret: ${segredo}`, `{"assertion":"${jwt}"}`, `sessao ${TOKEN_EX}`, `Bearer ${TOKEN_EX}`].join("\n"),
+    );
+    expect(limpo).not.toContain(segredo);
+    expect(limpo).not.toContain(jwt);
+    expect(limpo).not.toContain("eyJ");
+    expect(limpo).not.toContain(TOKEN_EX);
+    expect(limpo).toMatch(/x-internal-secret:\s*\*\*\*/);
+    expect(limpo).toContain("sessao ***");
+    expect(limpo).toContain("Bearer ***");
+    const prova = redator.valor({
+      cabecalhos: { "x-internal-secret": segredo, "Content-Type": "application/json" },
+      corpo: { assertion: jwt },
+    });
+    const provaJson = JSON.stringify(prova);
+    expect(prova.cabecalhos["x-internal-secret"]).toBe("***");
+    expect(provaJson).not.toContain(segredo);
+    expect(provaJson).not.toContain(jwt);
+    // A prova registrada pelo proprio motor (probe real no mock) nao guarda segredo, JWT nem token exs_.
+    const motor = motorCom(env);
+    const ctx = motor.criarContexto({ id: "ADV-AUTH-P01", superficie: "auth_iam", tipo: "positivo" });
+    const resp = await motor.probe(ctx, {
+      nome: "POST /api/internal/expedicao/sso/exchange com asserção sintética válida",
+      rota: "POST /api/internal/expedicao/sso/exchange",
+      metodo: "POST",
+      cabecalhos: { "x-internal-secret": segredo, "Content-Type": "application/json" },
+      corpo: { assertion: jwt },
+      status: [200],
+    });
+    expect(resp.status).toBe(200);
+    const provasMotor = JSON.stringify(ctx.provas);
+    expect(provasMotor).not.toContain(segredo);
+    expect(provasMotor).not.toContain(TOKEN_EX);
+    expect(provasMotor).not.toContain(jwt);
+    expect(provasMotor).not.toMatch(/eyJ[A-Za-z0-9_-]{6,}\./);
+    expect(JSON.parse(provasMotor)[0].cabecalhos["x-internal-secret"]).toBe("***");
   });
 });
