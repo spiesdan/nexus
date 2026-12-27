@@ -95,7 +95,8 @@ export const MAPA_REAL_SHA256_D26 = "27bceb7d3a7d797c4dab53a417ae6d986f75568bd96
 export const SELO_B3_ANTIGO_SHA256SUMS = "1654faaef8baef5f92ea2cbb9770e31b6f93120dfcd91bf5a53b3f65bbc2a854";
 export const SELO_B3_SHA256SUMS = "6066fac8e9ee256222242330d659065d0f5b38187124b358588efec2b13308fc";
 export const SELO_B3P_SHA256SUMS = "769c528fb1fa0984229d306ebf8645a863c2ad0e0a213d5f105214a0661938f5";
-export const SELOS_ACEITOS_D26 = [SELO_B3_SHA256SUMS, SELO_B3P_SHA256SUMS];
+export const SELO_B5_SHA256SUMS = "97f8f17a76708fcd00f6a0b424f1217165a1d6f12656dd25ed2a14a44861a2bf"; // selo b5 (staging limpo Nexus c16e2486 + zona v0.1.6/7fde0cbe; 19/19 OK)
+export const SELOS_ACEITOS_D26 = [SELO_B5_SHA256SUMS, SELO_B3_SHA256SUMS, SELO_B3P_SHA256SUMS];
 
 export function hashEscopo(casos) {
   const impl = (casos ?? [])
@@ -395,10 +396,10 @@ function sha256Arquivo(caminho) {
 }
 
 export function validarSeloB3(caminho, esperados = SELOS_ACEITOS_D26) {
-  if (!caminho || !existsSync(caminho) || !statSync(caminho).isFile()) return ["selo b3/b3' ausente: informe --selo-b3 <staging-g2-b3p/SHA256SUMS>"];
+  if (!caminho || !existsSync(caminho) || !statSync(caminho).isFile()) return ["selo b5/b3/b3' ausente: informe --selo-b3 <staging-g2/SHA256SUMS>"];
   const real = sha256Arquivo(caminho);
   if (!esperados.includes(real)) {
-    return [`selo b3/b3' divergente: obtido ${real} não está nos selos aceitos v1.16 (${esperados.map((x) => String(x).slice(0, 12)).join(", ")})`];
+    return [`selo b5/b3/b3' divergente: obtido ${real} não está nos selos aceitos v1.16 (${esperados.map((x) => String(x).slice(0, 12)).join(", ")})`];
   }
   return [];
 }
@@ -561,7 +562,7 @@ function rodarGate() {
   }
   const caminhoSelo = arg("--selo-b5", arg("--selo-b3", null));
   const pre = [];
-  if (!caminhoSelo) pre.push("gate: --selo-b3 <staging-g2-b3p/SHA256SUMS> é obrigatório (selos aceitos v1.16 pinados)");
+  if (!caminhoSelo) pre.push("gate: --selo-b3 <staging-g2/SHA256SUMS> é obrigatório (selos aceitos v1.16 pinados: b5, b3, b3')");
   else pre.push(...validarSeloB3(resolve(caminhoSelo)));
   for (const [nome, caminho, esperado] of [
     ["--rotas", caminhoRotas, ROTAS_REAL_SHA256_D26],
