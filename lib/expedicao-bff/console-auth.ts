@@ -1,28 +1,36 @@
 /**
  * Autenticação das rotas `/api/v1/expedicao/**` (console BFF, G2 P2+).
  *
- * A UI do console fala com o Nexus usando o cookie de sessão Supabase já
- * existente (`loadAuthUser` → `getUser()`). Aqui a sessão de console é
- * convertida numa `SessaoSsoValidada` EFÊMERA (não persiste em
- * `expedicao_sso_sessoes`) com o papel/escopo mapeados pela MESMA tabela do SSO
- * (`mapearPapelSso`) e a company vinda SÓ de `expedicao_conexoes`.
+ * Aceita DOIS formatos de sessão de console, na mesma borda:
  *
- * Regras de borda:
- *  - mutação com cookie exige `Origin` igual ao origin da própria requisição
- *    (ou de `EXPEDICAO_CONSOLE_ORIGENS`) e, quando
- *    `EXPEDICAO_CONSOLE_CSRF_TOKEN`/`G2_CSRF_TOKEN` está configurado no servidor,
- *    `X-CSRF-Token` idêntico (comparação em tempo constante). Origin ausente ou
- *    hostil → 403, sem tocar em nada;
- *  - sessão de console ausente com `Authorization` Bearer (api_key/driver/exs_
- *    apresentados por engano) → 403 (não 401): rota de console não é API de
- *    token; sem credencial nenhuma → 401;
- *  - org suspensa/cancelada, cobrança bloqueada ou conexão da Expedição inativa
- *    → 403 `tenant_suspended` (fail-closed);
- *  - organização e company NUNCA vêm de header/query/body; headers de tenant e
- *    parâmetros proibidos são recusados com 400 antes de qualquer efeito;
- *  - toda resposta autenticada sai com `Cache-Control: no-store`.
+ *  1. **Cookie opaco `nexus_session`** (o que o runner do G2 envia):
+ *     SHA-256 conferido em `expedicao_console_sessoes` (migração 0401),
+ *     revalidado ao vivo contra `user_organizations` (membership ativa) e
+ *     `organizations` (não suspensa), com o MESMO contrato de
+ *     `lib/expedicao-bff/console-sessao.ts` (Backend). Cookie de 8..512
+ *     caracteres sem espaços/`;`; sessão revogada/expirada/desconhecida → cai
+ *     no caminho Supabase (que sem usuário devolve 401).
+ *  2. **Cookie de sessão Supabase** (console Next): `loadAuthUser()` +
+ *     membership + papel efetivo (`fn_user_role_in_org`).
+ *
+ * Em ambos: a company vem SÓ de `expedicao_conexoes` ativa; org suspensa,
+ * cobrança bloqueada ou conexão inativa → 403 `tenant_suspended`; papel/escopo
+ * mapeados por `mapearPapelSso`; organização/company NUNCA vêm de header,
+ * query ou body (tenant no request → 400); resposta autenticada `no-store`.
+ * A sessão devolvida é EFÊMERA (`efemera: true`): não grava token curto nem
+ * FK em `expedicao_sso_sessoes`.
+ *
+ * Mutações (POST/PUT/PATCH/DELETE) exigem `Origin`:
+ *  - com `EXPEDICAO_BFF_ORIGEM` configurado: igualdade exata com ele;
+ *  - caso contrário: igual ao origin da própria requisição (ou
+ *    `EXPEDICAO_CONSOLE_ORIGENS`).
+ * E `X-CSRF-Token` igual a `EXPEDICAO_BFF_CSRF_TOKEN`, senão
+ * `EXPEDICAO_CONSOLE_CSRF_TOKEN`/`G2_CSRF_TOKEN` quando definidos (comparação
+ * em tempo constante); sem nenhum configurado, vale o gate same-origin +
+ * cookie SameSite=Strict. Origin ausente ou hostil → 403 antes de qualquer
+ * efeito.
  */
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -31,6 +39,8 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import type { AuthUser } from "@/lib/auth/types";
 import { bloqueioPorCobranca } from "@/lib/billing/gate-servidor";
+import { env } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { carregarConexaoOrg } from "./cliente-zona";
@@ -41,6 +51,9 @@ import { mapearPapelSso, type ScopeSso } from "./sso";
 export { NO_STORE };
 
 export const METODOS_MUTANTES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+const TOKEN_CONSOLE_MIN = 8;
+const TOKEN_CONSOLE_MAX = 512;
 
 const HEADERS_TENANT = [
   "x-org",
@@ -101,8 +114,7 @@ function origensPermitidas(req: NextRequest): Set<string> {
     const daRequisicao = normalizarOrigem(`${proto}://${host.split(",")[0]?.trim()}`);
     if (daRequisicao) out.add(daRequisicao);
   }
-  const extras = (process.env.EXPEDICAO_CONSOLE_ORIGENS ?? "").split(",");
-  for (const item of extras) {
+  for (const item of (process.env.EXPEDICAO_CONSOLE_ORIGENS ?? "").split(",")) {
     const o = normalizarOrigem(item.trim());
     if (o) out.add(o);
   }
@@ -110,22 +122,33 @@ function origensPermitidas(req: NextRequest): Set<string> {
 }
 
 function csrfConfigurado(): string {
-  const proprio = (process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN ?? "").trim();
+  const proprio = (env.EXPEDICAO_BFF_CSRF_TOKEN ?? "").trim();
   if (proprio) return proprio;
+  const alternativo = (process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN ?? "").trim();
+  if (alternativo) return alternativo;
   return (process.env.G2_CSRF_TOKEN ?? "").trim();
 }
 
 function iguaisSeguro(a: string, b: string): boolean {
-  const ba = Buffer.from(a, "utf8");
-  const bb = Buffer.from(b, "utf8");
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
+  const ha = createHash("sha256").update(a, "utf8").digest();
+  const hb = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(ha, hb);
 }
 
 export function csrfConsoleNegado(req: NextRequest, requestId: string): NextResponse | null {
   if (!METODOS_MUTANTES.has(req.method.toUpperCase())) return null;
   const origem = normalizarOrigem(req.headers.get("origin") ?? "");
-  if (!origem || !origensPermitidas(req).has(origem)) {
+  if (!origem) {
+    return fail("csrf_origin_invalido", "Origem da requisição não permitida.", 403, {
+      requestId,
+      headers: NO_STORE,
+    });
+  }
+  const origemExata = (env.EXPEDICAO_BFF_ORIGEM ?? "").trim();
+  const origemOk = origemExata
+    ? iguaisSeguro(origem, normalizarOrigem(origemExata) ?? origemExata)
+    : origensPermitidas(req).has(origem);
+  if (!origemOk) {
     return fail("csrf_origin_invalido", "Origem da requisição não permitida.", 403, {
       requestId,
       headers: NO_STORE,
@@ -185,10 +208,178 @@ export function respostaTenantNoRequest(requestId: string): NextResponse {
   });
 }
 
+function tokenConsoleFormatoValido(token: string): boolean {
+  return (
+    token.length >= TOKEN_CONSOLE_MIN &&
+    token.length <= TOKEN_CONSOLE_MAX &&
+    !/[\s;,\u0000-\u001f]/.test(token)
+  );
+}
+
+function hashTokenConsole(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+interface ConsoleSessaoRow {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  expira_em: string;
+  revogado_em: string | null;
+}
+
+interface ConsoleMembroRow {
+  role: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+interface ConsoleOrgRow {
+  status: string | null;
+}
+
 /**
- * Autentica a sessão de console (cookie Supabase) e devolve a sessão SSO
- * efêmera com o escopo da rota. Aplica Origin/CSRF, MFA, suspensão, cobrança,
- * conexão ativa e escopo.
+ * Sessão de console por cookie opaco `nexus_session` (contrato da migração
+ * 0401). Devolve `null` quando não há cookie opaco utilizável (deixa o caminho
+ * Supabase decidir); caso contrário devolve o veredito completo.
+ */
+async function autenticarCookieOpaco(
+  req: NextRequest,
+  opts: { requestId: string; escopo?: ScopeSso },
+): Promise<ResultadoAuthConsole | null> {
+  const { requestId, escopo } = opts;
+  const nomeCookie = (process.env.G2_COOKIE_SESSAO ?? "").trim() || "nexus_session";
+  const token = req.cookies.get(nomeCookie)?.value ?? "";
+  if (!token || !tokenConsoleFormatoValido(token)) return null;
+
+  const admin = createAdminClient();
+  const { data: sessaoData, error: erroSessao } = await admin
+    .from("expedicao_console_sessoes")
+    .select("id, organization_id, user_id, expira_em, revogado_em")
+    .eq("token_hash", hashTokenConsole(token))
+    .maybeSingle();
+  if (erroSessao) {
+    // Tabela ainda ausente (0401 não aplicada) → deixa o caminho Supabase.
+    if (erroSessao.code === "42P01" || erroSessao.code === "PGRST205") return null;
+    return {
+      ok: false,
+      response: fail("unavailable", "Sessão indisponível.", 503, {
+        requestId,
+        headers: NO_STORE,
+      }),
+    };
+  }
+  const row = sessaoData as ConsoleSessaoRow | null;
+  if (!row || row.revogado_em !== null || new Date(row.expira_em).getTime() <= Date.now()) {
+    return null;
+  }
+
+  const { data: membroData, error: erroMembro } = await admin
+    .from("user_organizations")
+    .select("role, accepted_at, revoked_at")
+    .eq("organization_id", row.organization_id)
+    .eq("user_id", row.user_id)
+    .maybeSingle();
+  if (erroMembro) {
+    return {
+      ok: false,
+      response: fail("unavailable", "Sessão indisponível.", 503, {
+        requestId,
+        headers: NO_STORE,
+      }),
+    };
+  }
+  const membro = membroData as ConsoleMembroRow | null;
+  if (!membro || !membro.accepted_at || membro.revoked_at !== null) {
+    return { ok: false, response: sessaoInvalidaConsole(requestId) };
+  }
+
+  const { data: orgData, error: erroOrg } = await admin
+    .from("organizations")
+    .select("status")
+    .eq("id", row.organization_id)
+    .maybeSingle();
+  if (erroOrg) {
+    return {
+      ok: false,
+      response: fail("unavailable", "Sessão indisponível.", 503, {
+        requestId,
+        headers: NO_STORE,
+      }),
+    };
+  }
+  const org = orgData as ConsoleOrgRow | null;
+  if (!org) return { ok: false, response: sessaoInvalidaConsole(requestId) };
+  if (org.status === "suspended" || org.status === "suspenso") {
+    return {
+      ok: false,
+      response: fail("tenant_suspended", "Organização suspensa.", 403, {
+        requestId,
+        headers: NO_STORE,
+      }),
+    };
+  }
+  if (await bloqueioPorCobranca(row.organization_id, req.nextUrl.pathname)) {
+    return {
+      ok: false,
+      response: fail(
+        "tenant_suspended",
+        "Assinatura vencida. Regularize o pagamento para voltar a usar o sistema.",
+        403,
+        { requestId, headers: NO_STORE },
+      ),
+    };
+  }
+
+  const mapeado = mapearPapelSso(membro.role);
+  if (!mapeado) return { ok: false, response: proibidoConsole(requestId) };
+  if (escopo && !mapeado.scope.includes(escopo)) {
+    await audit({
+      action: "expedicao.bff_acesso_negado",
+      actorUserId: row.user_id,
+      organizationId: row.organization_id,
+      requestId,
+      metadata: { motivo: "escopo_insuficiente", escopo_requerido: escopo, papel: mapeado.papel },
+    });
+    return { ok: false, response: proibidoConsole(requestId) };
+  }
+
+  let companyUuid: string;
+  try {
+    const conexao = await carregarConexaoOrg(row.organization_id);
+    companyUuid = conexao.companyUuid;
+  } catch {
+    return {
+      ok: false,
+      response: fail("tenant_suspended", "Expedição indisponível para esta organização.", 403, {
+        requestId,
+        headers: NO_STORE,
+      }),
+    };
+  }
+
+  return {
+    ok: true,
+    requestId,
+    usuario: { id: row.user_id } as unknown as AuthUser,
+    sessao: {
+      id: row.id,
+      organizationId: row.organization_id,
+      userId: row.user_id,
+      papel: mapeado.papel,
+      companyUuid,
+      scope: mapeado.scope,
+      expiraEm: row.expira_em,
+      jti: randomUUID(),
+      efemera: true,
+    },
+  };
+}
+
+/**
+ * Autentica a sessão de console e devolve a sessão SSO efêmera com o escopo
+ * da rota. Aplica Origin/CSRF, MFA (só no caminho Supabase), suspensão,
+ * cobrança, conexão ativa e escopo.
  */
 export async function autenticarConsole(
   req: NextRequest,
@@ -208,6 +399,9 @@ export async function autenticarConsole(
     });
     return { ok: false, response: respostaTenantNoRequest(requestId) };
   }
+
+  const opaco = await autenticarCookieOpaco(req, { requestId, escopo });
+  if (opaco) return opaco;
 
   const usuario = await loadAuthUser();
   if (!usuario) {
@@ -334,8 +528,9 @@ export async function autenticarConsole(
 }
 
 /**
- * Rotas de relatórios aceitam tanto a sessão de console (cookie) quanto a
- * sessão de serviço `exs_` (Bearer), revalidada por `autenticarSessaoBff`.
+ * Rotas de relatórios aceitam tanto a sessão de console (cookie opaco ou
+ * Supabase) quanto a sessão de serviço `exs_` (Bearer), revalidada por
+ * `autenticarSessaoBff`.
  */
 export async function autenticarConsoleOuServico(
   req: NextRequest,
@@ -347,8 +542,6 @@ export async function autenticarConsoleOuServico(
     if (token) {
       const bff = await autenticarSessaoBff(req, { requestId: opts.requestId, escopo: opts.escopo });
       if (!bff.ok) return { ok: false, response: bff.response };
-      // Sessão de serviço não tem cookie/usuário de console: o restante do
-      // código só precisa da sessão (org/company/papel/scope).
       return {
         ok: true,
         sessao: bff.sessao,
@@ -366,4 +559,3 @@ export async function autenticarConsoleOuServico(
 export function indisponivel(requestId: string, mensagem: string): NextResponse {
   return fail("unavailable", mensagem, 503, { requestId, headers: NO_STORE });
 }
-

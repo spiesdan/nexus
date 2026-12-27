@@ -2,8 +2,8 @@
 
 ## Autenticação
 
-- **Console:** cookie de sessão Supabase (`nexus_session`, nome configurável no runner), validado por `getUser()` + membership ativa (`user_organizations`) + papel efetivo (`fn_user_role_in_org`) mapeado como no SSO (`viewer`/`agent`/`manager`). A company vem só de `expedicao_conexoes` (ativa); org suspensa/cobrança bloqueada/conexão inativa → 403 `tenant_suspended`.
-- **Mutações (POST/PUT/PATCH/DELETE) com cookie:** exigem `Origin` igual ao origin da requisição (ou lista `EXPEDICAO_CONSOLE_ORIGENS`, separada por vírgula). Quando `EXPEDICAO_CONSOLE_CSRF_TOKEN` (ou `G2_CSRF_TOKEN`) está definido no servidor, `X-CSRF-Token` precisa ser idêntico (comparação em tempo constante); ausente/diferente → 403. Sem token configurado, a barreira é same-origin + cookie `SameSite=Strict`/HttpOnly. Origin ausente ou hostil → 403 antes de qualquer efeito.
+- **Console (dois formatos aceitos):** (a) **cookie opaco `nexus_session`** — SHA-256 em `expedicao_console_sessoes` (migração 0401), membership ativa em `user_organizations`, org não suspensa e company em `expedicao_conexoes`; mesmo contrato de `lib/expedicao-bff/console-sessao.ts` (Backend) e é o que o runner do G2 envia; (b) cookie de sessão Supabase (`loadAuthUser()`/`getUser()` + membership + `fn_user_role_in_org`). Papel/escopo mapeados por `mapearPapelSso` (`viewer`/`agent`/`manager`). A company vem só de `expedicao_conexoes` (ativa); org suspensa/cobrança bloqueada/conexão inativa → 403 `tenant_suspended`. Sessão efêmera: não grava token curto nem FK em `expedicao_sso_sessoes`.
+- **Mutações (POST/PUT/PATCH/DELETE) com cookie:** exigem `Origin` igual a `EXPEDICAO_BFF_ORIGEM` quando configurado (senão ao origin da própria requisição ou a `EXPEDICAO_CONSOLE_ORIGENS`, separada por vírgula). `X-CSRF-Token` precisa ser idêntico a `EXPEDICAO_BFF_CSRF_TOKEN`, senão a `EXPEDICAO_CONSOLE_CSRF_TOKEN`/`G2_CSRF_TOKEN`, quando definidos (comparação em tempo constante); ausente/diferente → 403. Sem token configurado, a barreira é same-origin + cookie `SameSite=Strict`/HttpOnly. Origin ausente ou hostil → 403 antes de qualquer efeito.
 - **Sem sessão de console:** Bearer (api_key, driver, exs_ apresentado por engano) → 403; anônimo → 401. Exceções: `GET /orders/:id/tracker` aceita Bearer de cliente/motorista (encaminhado à zona) e `POST /reports/export`/`GET /reports/:id`/`GET /exports/:id/download` aceitam sessão de serviço `exs_` (Bearer revalidado por `autenticarSessaoBff`).
 - **Tenant:** nunca vem de header/query/body. Headers `X-Org`/`X-Organization-Id`/`X-Company-Uuid`/`X-Tenant` e query `company_uuid`/`organization_id`/`filters`/`filter[...]`/`with`/`sort`/`search` etc. → 400; parâmetro repetido/valor inválido → 422. Campos de tenant no corpo de criação/edição são ignorados ou recusados pelo schema estrito.
 - **Respostas autenticadas:** `Cache-Control: no-store`; 404 uniforme (mesmo corpo/cabeçalhos/tempo) para recurso de outra company e inexistente.
@@ -14,7 +14,8 @@
 |---|---|
 | `G2_COOKIE_SESSAO` = `nexus_session` | nome do cookie de sessão do console (já é o default do runner) |
 | `G2_ORIGEM_BFF` | Origin do console; o servidor aceita o origin da própria requisição (e `EXPEDICAO_CONSOLE_ORIGENS` se precisar de outro) |
-| `G2_CSRF_TOKEN` / `EXPEDICAO_CONSOLE_CSRF_TOKEN` | token anti-CSRF enviado em `X-CSRF-Token`; configure o MESMO valor no app e no runner para validar além do same-origin |
+| `G2_CSRF_TOKEN` | token anti-CSRF enviado em `X-CSRF-Token`; o app aceita o MESMO valor em `EXPEDICAO_BFF_CSRF_TOKEN` (contrato do Backend/console-sessao) ou `EXPEDICAO_CONSOLE_CSRF_TOKEN` |
+| `EXPEDICAO_BFF_ORIGEM` | Origin exato do console aceito nas mutações (alternativa: same-origin da requisição / `EXPEDICAO_CONSOLE_ORIGENS`) |
 | `EXPEDICAO_SOCKET_AUTH_KEY` (ou `SOCKETCLUSTER_AUTH_KEY`) | chave HS256 (>=32) do SocketCluster para `GET /socket/auth`; sem ela → 503 |
 | `EXPEDICAO_ADMIN_CONSOLE_TOKEN` (opcional, >=32) | token opaco de admin de sistema aceito em `GET /admin/audit` (alternativa: sessão `exs_` de platform admin ativo) |
 | `EXPEDICAO_CONSOLE_ORIGENS` (opcional) | origins extras permitidos, separados por vírgula |
