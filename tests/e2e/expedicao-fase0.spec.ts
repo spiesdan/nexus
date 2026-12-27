@@ -1253,6 +1253,20 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         const footer = porTestId(page, "rodape-ajuda");
         await expect(footer).toBeVisible();
         await conferirRodape(footer);
+        // Sinal de rolagem: aparece no topo se o menu passa da dobra e some ao fim.
+        const nav = page.locator('[data-slot="sidebar-content"] nav');
+        const sinal = porTestId(page, "sidebar-sinal-rolagem");
+        if (viewport.width === 1440 || viewport.width === 1280) {
+          await expect(sinal).toBeVisible();
+          await nav.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          await expect(sinal).toHaveCount(0);
+          await nav.evaluate((el) => {
+            el.scrollTop = 0;
+          });
+          await expect(sinal).toBeVisible();
+        }
         // A versão vem de /api/v1/system/version: espera o rodapé inferior
         // renderizar antes de conferir a ordem Configurações < Ajuda < versão.
         await expect(page.locator('[data-slot="sidebar-footer"] p').first()).toBeVisible({

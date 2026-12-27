@@ -69,7 +69,7 @@ export function RodapeAjuda({
           className={cn(
             linkClass,
             !collapsed &&
-              "h-auto min-h-11 py-1.5 lg:h-auto lg:min-h-[38px] lg:items-center lg:py-1",
+              "h-auto min-h-11 py-1.5 lg:h-auto lg:min-h-8 lg:items-center lg:gap-2 lg:py-0",
           )}
         >
           <div

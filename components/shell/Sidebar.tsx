@@ -2,7 +2,7 @@
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useAuth } from "@/hooks/auth/AuthProvider";
@@ -12,7 +12,7 @@ import { RodapeAjuda } from "@/components/shell/RodapeAjuda";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { GRUPO_NO_RODAPE, NAV_GROUPS, sidebarGroups } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
-import { ArrowRight, Gear, Sparkle, X } from "@/lib/ui/icons";
+import { ArrowDown, ArrowRight, Gear, Sparkle, X } from "@/lib/ui/icons";
 import {
   Sidebar as SidebarPrimitive,
   SidebarContent,
@@ -64,6 +64,25 @@ function SidebarInner() {
   const railTriggerRef = useRef<HTMLButtonElement>(null);
   const focusNext = useRef<"header" | "rail" | null>(null);
   const prevOpen = useRef(open);
+  const navRef = useRef<HTMLElement>(null);
+  const [maisAbaixo, setMaisAbaixo] = useState(false);
+
+  // Sinal de rolagem do menu: aparece só quando ainda há itens abaixo da dobra.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const atualizar = () =>
+      setMaisAbaixo(nav.scrollHeight - nav.scrollTop - nav.clientHeight > 4);
+    atualizar();
+    nav.addEventListener("scroll", atualizar, { passive: true });
+    const observador =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(atualizar) : null;
+    observador?.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", atualizar);
+      observador?.disconnect();
+    };
+  }, [open, collapsed, isMobile, pathname]);
 
   useEffect(() => {
     if (prevOpen.current === open) return;
@@ -154,8 +173,9 @@ function SidebarInner() {
         ) : null}
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="relative">
         <nav
+          ref={navRef}
           id={navId}
           aria-label={t("Navegação principal")}
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pt-2 pb-1.5"
@@ -254,6 +274,15 @@ function SidebarInner() {
             );
           })}
         </nav>
+        {!collapsed && maisAbaixo ? (
+          <div
+            aria-hidden
+            data-testid="sidebar-sinal-rolagem"
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex h-8 items-end justify-center bg-gradient-to-t from-sidebar via-sidebar/95 to-transparent pb-1 text-sidebar-label"
+          >
+            <ArrowDown size={14} aria-hidden />
+          </div>
+        ) : null}
       </SidebarContent>
 
       <SidebarFooter className={cn(collapsed ? "gap-0 py-1 pb-1.5" : "gap-0.5")}>
