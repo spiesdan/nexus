@@ -77,6 +77,14 @@ const gravarMedicoes = () => {
 
 test.describe.configure({ timeout: 600_000 });
 
+/**
+ * Test-id sempre restrito ao que está VISÍVEL: o streaming SSR do Next pode
+ * deixar um clone oculto transitório (`<div hidden id="S:...">`) com os mesmos
+ * data-testid e disparar strict mode violation no CI.
+ */
+const porTestId = (page: Page, id: string) =>
+  page.locator(`[data-testid="${id}"]:visible`).first();
+
 async function aplicarTema(page: Page, tema: Tema): Promise<void> {
   const valor = tema === "claro" ? "light" : "dark";
   await page.evaluate((t) => {
@@ -271,7 +279,7 @@ async function esperarMesa(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: "Expedição" })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+  await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
 }
 
 test.describe("P3-Fase 0 — evidência no head", () => {
@@ -282,18 +290,18 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     await page.goto("/app/expedicao/fase0");
     await esperarMesa(page);
 
-    await expect(page.getByTestId("lista-cargas").getByRole("article")).toHaveCount(4);
-    await expect(page.getByTestId("mesa-fase0")).toContainText(
+    await expect(porTestId(page, "lista-cargas").getByRole("article")).toHaveCount(4);
+    await expect(porTestId(page, "mesa-fase0")).toContainText(
       "Sem sinal há 18 min · última posição às 08:42",
     );
-    await expect(page.getByTestId("mesa-fase0")).toContainText("Sem posição recebida");
-    await expect(page.getByTestId("mapa-modo-simplificado")).toHaveText(
+    await expect(porTestId(page, "mesa-fase0")).toContainText("Sem posição recebida");
+    await expect(porTestId(page, "mapa-modo-simplificado")).toHaveText(
       "Mapa em modo simplificado · OpenStreetMap",
     );
     await expect(page.getByText("© OpenStreetMap contributors")).toBeVisible();
     await expect(page.getByRole("list", { name: "Legenda do mapa" })).toBeVisible();
     // Texto longo da fixture (motorista de nome comprido) não é cortado nem gera overflow.
-    await expect(page.getByTestId("lista-cargas")).toContainText(
+    await expect(porTestId(page, "lista-cargas")).toContainText(
       "Motorista Exemplo B de Nome Comprido",
     );
 
@@ -301,7 +309,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     await page.getByLabel("Buscar carga").fill("nao-existe-xyz");
     await expect(page.getByText("Nenhum resultado para este filtro.")).toBeVisible();
     await page.getByRole("button", { name: "Limpar filtros" }).first().click();
-    await expect(page.getByTestId("lista-cargas").getByRole("article")).toHaveCount(4);
+    await expect(porTestId(page, "lista-cargas").getByRole("article")).toHaveCount(4);
 
     const gatilho = page
       .getByTestId("lista-cargas")
@@ -311,15 +319,15 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     await gatilho.click();
     await expect(gatilho).toHaveAttribute("aria-expanded", "true");
     await expect(gatilho).toHaveAttribute("aria-controls", "detalhe-carga");
-    const drawer = page.getByTestId("drawer-carga");
+    const drawer = porTestId(page, "drawer-carga");
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText("Detalhes da carga");
     await expect(drawer).toContainText("Carga criada");
     await expect(drawer).toContainText("Rota iniciada");
     await expect(drawer).toContainText("Evento registrado");
     await expect(drawer).not.toContainText("shipment.");
-    await expect(page.getByTestId("mesa-fase0")).not.toContainText("shipment.");
-    await expect(page.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+    await expect(porTestId(page, "mesa-fase0")).not.toContainText("shipment.");
+    await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(gatilho).toBeFocused();
@@ -333,7 +341,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
       .getByRole("button", { name: "Ver detalhes" })
       .first();
     await gatilhoMobile.click();
-    const sheet = page.getByTestId("sheet-carga");
+    const sheet = porTestId(page, "sheet-carga");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
     await expect(sheet).toContainText("© OpenStreetMap contributors");
@@ -344,7 +352,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     await expect(sheet).toHaveCount(0);
     await expect(gatilhoMobile).toBeFocused();
 
-    const mapa = page.getByTestId("mapa-fase0");
+    const mapa = porTestId(page, "mapa-fase0");
     await expect(mapa).toBeVisible();
     const corDoMapa = await mapa.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(corDoMapa).not.toBe("");
@@ -432,12 +440,12 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await page.goto("/app/expedicao/fase0");
         await esperarMesa(page);
         await aplicarTema(page, tema);
-        await expect(page.getByTestId("lista-cargas").getByRole("article")).toHaveCount(4);
-        await expect(page.getByTestId("mesa-fase0")).toContainText(
+        await expect(porTestId(page, "lista-cargas").getByRole("article")).toHaveCount(4);
+        await expect(porTestId(page, "mesa-fase0")).toContainText(
           "Sem sinal há 18 min · última posição às 08:42",
         );
-        await expect(page.getByTestId("mesa-fase0")).toContainText("Sem posição recebida");
-        await expect(page.getByTestId("mapa-modo-simplificado")).toHaveText(
+        await expect(porTestId(page, "mesa-fase0")).toContainText("Sem posição recebida");
+        await expect(porTestId(page, "mapa-modo-simplificado")).toHaveText(
           "Mapa em modo simplificado · OpenStreetMap",
         );
         await expect(page.getByRole("list", { name: "Legenda do mapa" })).toBeVisible();
@@ -484,8 +492,8 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await gatilho.click();
         const detalhe =
           viewport.width >= 1280
-            ? page.getByTestId("drawer-carga")
-            : page.getByTestId("sheet-carga");
+            ? porTestId(page, "drawer-carga")
+            : porTestId(page, "sheet-carga");
         await expect(detalhe).toBeVisible();
         await expect(detalhe).toContainText("Linha do tempo");
         await expect(detalhe).toContainText("Carga criada");
@@ -495,7 +503,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           await expect(detalhe.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
           await expect(detalhe).toContainText("© OpenStreetMap contributors");
         } else {
-          await expect(page.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+          await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
         }
         await medirContexto(page, viewport, tema, "expedicao", "detalhe", "expedicao-detalhe");
         await detalhe.getByRole("button", { name: "Fechar detalhes" }).click();
@@ -503,7 +511,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
 
         await page.getByLabel("Buscar carga").fill("nao-existe-xyz");
         await expect(page.getByText("Nenhum resultado para este filtro.")).toBeVisible();
-        await expect(page.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+        await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
         await medirContexto(
           page,
           viewport,
@@ -516,7 +524,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await page.goto("/app/expedicao/fase0?estado=carregando");
         await esperarMesa(page);
         await aplicarTema(page, tema);
-        await expect(page.getByTestId("estado-carregando").getByRole("status")).toHaveText(
+        await expect(porTestId(page, "estado-carregando").getByRole("status")).toHaveText(
           "Carregando…",
         );
         await medirContexto(
@@ -542,7 +550,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await aplicarTema(page, tema);
         await expect(page.getByText(TEXTO_ERRO_5XX)).toBeVisible();
         await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
-        await expect(page.getByTestId("mesa-fase0")).not.toContainText(
+        await expect(porTestId(page, "mesa-fase0")).not.toContainText(
           /stack|INTERNAL_ERROR|http/i,
         );
         await medirContexto(page, viewport, tema, "expedicao", "erro-5xx", "expedicao-erro-5xx");
@@ -557,7 +565,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         if (viewport.width < 1280) {
           // Com o sheet modal aberto, o restante da página sai da árvore de
           // acessibilidade; a âncora de espera é o próprio sheet + faixa.
-          const sheet404 = page.getByTestId("sheet-carga");
+          const sheet404 = porTestId(page, "sheet-carga");
           await expect(sheet404).toBeVisible({ timeout: 20_000 });
           await expect(sheet404.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
         } else {
@@ -566,8 +574,8 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await aplicarTema(page, tema);
         const alvo404 =
           viewport.width >= 1280
-            ? page.getByTestId("detalhe-404")
-            : page.getByTestId("sheet-carga");
+            ? porTestId(page, "detalhe-404")
+            : porTestId(page, "sheet-carga");
         await expect(alvo404).toContainText("Carga não encontrada");
         await expect(alvo404).toContainText(
           "Esta carga não existe ou não está disponível para esta organização.",
@@ -575,7 +583,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         if (viewport.width < 1280) {
           await expect(alvo404.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
         } else {
-          await expect(page.getByTestId("faixa-amostra-fase0")).toHaveText(AMOSTRA);
+          await expect(porTestId(page, "faixa-amostra-fase0")).toHaveText(AMOSTRA);
         }
         await medirContexto(page, viewport, tema, "expedicao", "nao-encontrada", "expedicao-404");
       }
@@ -614,7 +622,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           .getByRole("button", { name: "Ver detalhes" })
           .first()
           .click();
-        await expect(page.getByTestId("sheet-carga")).toBeVisible();
+        await expect(porTestId(page, "sheet-carga")).toBeVisible();
         await medirOverflow(page, viewport, tema, `reflow-${alvo.rotulo}-expedicao-detalhe`);
 
         await page.goto("/ajuda/sobre");
@@ -640,13 +648,13 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     await page.goto("/app/expedicao/fase0");
     await esperarMesa(page);
     await aplicarTema(page, "escuro");
-    await expect(page.getByTestId("lista-cargas").getByRole("article")).toHaveCount(4);
+    await expect(porTestId(page, "lista-cargas").getByRole("article")).toHaveCount(4);
     await page
       .getByTestId("lista-cargas")
       .getByRole("button", { name: "Ver detalhes" })
       .first()
       .click();
-    await expect(page.getByTestId("sheet-carga")).toBeVisible();
+    await expect(porTestId(page, "sheet-carga")).toBeVisible();
     await capturar(page, VIEWPORTS[2]!, "escuro", "expedicao", "reduced-motion");
     await page.keyboard.press("Escape");
     MEDICOES.preferencias.push({ preferencia: "prefers-reduced-motion: reduce", interacao: "ok" });
@@ -660,9 +668,9 @@ test.describe("P3-Fase 0 — evidência no head", () => {
       .getByRole("button", { name: "Ver detalhes" })
       .first()
       .click();
-    await expect(page.getByTestId("sheet-carga")).toBeVisible();
+    await expect(porTestId(page, "sheet-carga")).toBeVisible();
     await capturar(page, VIEWPORTS[2]!, "escuro", "expedicao", "forced-colors");
-    await expect(page.getByTestId("sheet-carga")).toContainText("Carga criada");
+    await expect(porTestId(page, "sheet-carga")).toContainText("Carga criada");
     await page.keyboard.press("Escape");
     MEDICOES.preferencias.push({ preferencia: "forced-colors: active", interacao: "ok" });
     await page.emulateMedia({ forcedColors: "none" });
