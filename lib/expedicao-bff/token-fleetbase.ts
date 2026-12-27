@@ -126,19 +126,21 @@ export async function obterTokenFleetbase(
   const admin = createAdminClient();
   const agoraMs = opts.agoraMs ?? Date.now();
 
-  const { data: existente, error: erroExistente } = await admin
-    .from("expedicao_bff_tokens_fleetbase")
-    .select("token_cifrado, token_iv, token_tag, token_kid, expira_em, revogado_em")
-    .eq("organization_id", sessao.organizationId)
-    .eq("session_id", sessao.id)
-    .maybeSingle();
-  if (erroExistente) throw new TokenFleetbaseIndisponivelError();
-  const row = existente as TokenRow | null;
-  if (row && row.revogado_em === null) {
-    const expiraMs = new Date(row.expira_em).getTime();
-    if (Number.isFinite(expiraMs) && expiraMs > agoraMs + MARGEM_RENOVACAO_SEGUNDOS * 1000) {
-      const token = await decifrarTokenRow(row, sessao);
-      if (token) return { token, expiraEm: row.expira_em };
+  if (!sessao.efemera) {
+    const { data: existente, error: erroExistente } = await admin
+      .from("expedicao_bff_tokens_fleetbase")
+      .select("token_cifrado, token_iv, token_tag, token_kid, expira_em, revogado_em")
+      .eq("organization_id", sessao.organizationId)
+      .eq("session_id", sessao.id)
+      .maybeSingle();
+    if (erroExistente) throw new TokenFleetbaseIndisponivelError();
+    const row = existente as TokenRow | null;
+    if (row && row.revogado_em === null) {
+      const expiraMs = new Date(row.expira_em).getTime();
+      if (Number.isFinite(expiraMs) && expiraMs > agoraMs + MARGEM_RENOVACAO_SEGUNDOS * 1000) {
+        const token = await decifrarTokenRow(row, sessao);
+        if (token) return { token, expiraEm: row.expira_em };
+      }
     }
   }
 
@@ -200,6 +202,9 @@ export async function obterTokenFleetbase(
   if (!parsed.success) throw new TokenFleetbaseIndisponivelError();
 
   const expiraEm = new Date(agoraMs + parsed.data.expires_in * 1000).toISOString();
+  // Sessão efêmera do console não tem linha em expedicao_sso_sessoes (FK de
+  // session_id): o token vale só para esta requisição e nunca é persistido.
+  if (sessao.efemera) return { token: parsed.data.token, expiraEm };
   let cifrado: ReturnType<typeof paraBytea>;
   try {
     cifrado = paraBytea(

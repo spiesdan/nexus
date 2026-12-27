@@ -768,6 +768,13 @@ export const AUDIT_ACTIONS = [
   "expedicao.bff_publicacao_autorizada",
   "expedicao.bff_arquivo_enviado",
   "expedicao.bff_arquivo_baixado",
+  "expedicao.console_ordem_lida",
+  "expedicao.console_ordem_criada",
+  "expedicao.console_ordem_atualizada",
+  "expedicao.console_ordem_excluida",
+  "expedicao.console_relatorio_exportado",
+  "expedicao.console_arquivo_alterado",
+  "expedicao.console_arquivo_removido",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

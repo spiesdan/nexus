@@ -33,6 +33,13 @@ export interface SessaoSsoValidada {
   scope: ScopeSso[];
   expiraEm: string;
   jti: string;
+  /**
+   * Sessão efêmera do console (cookie Supabase → `/api/v1/expedicao/**`): NÃO
+   * existe linha em `expedicao_sso_sessoes`, então nada grava FK para ela
+   * (token curto Fleetbase e `expedicao_bff_arquivos.session_id` ficam sem
+   * persistência por sessão).
+   */
+  efemera?: boolean;
 }
 
 interface SessaoRow {
