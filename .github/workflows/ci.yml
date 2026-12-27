@@ -66,6 +66,16 @@ jobs:
       - name: Unit tests
         run: pnpm test:unit
 
+      # Gate G2 / C-07: toda rota real do BFF da Expedição no head precisa de
+      # ao menos um caso adversarial NEGATIVO no catálogo+mapa do QA; rota nova
+      # sem caso = CI vermelho. Validador oficial do QA (v1.2) com autoteste.
+      - name: G2 rota→caso adversarial (C-07)
+        run: |
+          set -euo pipefail
+          node qa/expedicao-p1-g2/catalogo/validar_suite_g2.mjs --self-test
+          node scripts/ci/g2-rota-caso.mjs
+          node scripts/ci/g2-rota-caso.mjs --self-test
+
 
       # Scripts do kit self-host num repo git descartável (docker/crontab
       # dublados). É o único gate que exercita o update.sh — um erro aqui
