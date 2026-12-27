@@ -744,7 +744,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
       .eq("id", orgBId)
       .maybeSingle();
     if (erroLeitura) throw new Error(`ler settings da org B: ${erroLeitura.message}`);
-    const settingsAntes = ((orgAntes?.settings ?? {}) as Record<string, unknown>) ?? {};
+    const settingsAntes = (orgAntes?.settings ?? {}) as Record<string, unknown>;
     const brandingAntes = settingsAntes.branding;
     const marcaB = { app_name: "Transportes Aurora Exemplo", accent_hex: "#0f6b5c" };
     const settingsComMarca = {
