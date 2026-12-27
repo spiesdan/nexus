@@ -1,0 +1,105 @@
+# ============================================================================
+# P6 — env do ambiente integrado sintetico (lado Nexus/BFF/SSO/runner)
+# SOMENTE NOMES E PLACEHOLDERS. NUNCA copie segredo real nem dado de producao.
+# Copie para .env.staging (fora do git) e gere valores sinteticos no host.
+# 0 PASS / 144 PENDENTE / 0 rodada real: este arquivo nao e evidencia de PASS.
+# ============================================================================
+
+# --- 1) Runtime do Nexus app/BFF (container app) ---------------------------
+# Chaves da Expedicao/BFF (fail-closed: vazio/invalido => 503/401; sem default inseguro)
+EXPEDICAO_CRED_AES_KEYS={"v1":"<32_BYTES_BASE64_GERADOS_NO_STAGING>"}
+EXPEDICAO_CRED_AES_KID=v1
+EXPEDICAO_SSO_JWT_KEYS={"v1":{"alg":"EdDSA","private_key_pem":"<CHAVE_PRIVADA_ED25519_GERADA_NO_STAGING>"}}
+EXPEDICAO_SSO_JWT_KID=v1
+EXPEDICAO_SSO_RETENTION_DAYS=7
+EXPEDICAO_BFF_TOKENS_RETENTION_DAYS=7
+EXPEDICAO_BFF_ARQUIVOS_RETENTION_DAYS=30
+EXPEDICAO_ZONA_ORIGEM_PADRAO=https://zona.staging.invalid
+EXPEDICAO_GATE_SIGNING_SECRET=<SEGREDO_SINTETICO_32+_CHARS>
+EXPEDICAO_GATE_COMPLEMENTO_URL=https://nexus.staging.invalid/api/internal/expedicao/gate
+EXPEDICAO_GATE_COMPLEMENTO_SECRET=<SEGREDO_SINTETICO_32+_CHARS>
+# Par F-6 do exchange SSO (>=32 chars, valores distintos): mapeado das refs G2 abaixo.
+# O compose DEVE passar os dois (staging) para o app; atual ausente/<32 => 503.
+EXPEDICAO_SSO_SERVICE_SECRET=${G2_EXPEDICAO_SSO_SERVICE_SECRET:?obrigatorio no staging}
+EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS=${G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS:?obrigatorio para ADV-AUTH-20}
+# O exchange fica SO na rede interna (sem ingress publico). Base app do Nexus/staging
+# e credenciais Supabase/Postgres/Redis seguem o example do repo (NEXT_PUBLIC_SUPABASE_*,
+# SUPABASE_SERVICE_ROLE_KEY, INTERNAL_SECRET, etc.) — nunca valores reais aqui.
+
+# --- 2) Runner G2 (container do runner; somente refs G2_*) -----------------
+G2_URL_ZONA=http://127.0.0.1:<PORT_LOOPBACK_ZONA>
+G2_URL_BFF=http://127.0.0.1:<PORT_LOOPBACK_BFF>
+G2_URL_PUBLICO=http://127.0.0.1:<PORT_LOOPBACK_BFF>
+G2_ORIGEM_BFF=http://127.0.0.1:<PORT_LOOPBACK_BFF_ORIGIN>
+G2_COOKIE_SESSAO=nexus_session
+G2_CSRF_TOKEN=<TOKEN_CSRF_SINTETICO_DO_STAGING>
+G2_WEBHOOK_ROTA_A1=<ROTA_OPACA_SINTETICA_ATIVA_A>
+G2_WEBHOOK_ROTA_INATIVA_A=<ROTA_OPACA_SINTETICA_INATIVA_A>
+G2_OPERADOR=backend-staging
+# P5 (fonte viva de contagens A/B/SUSPENSA): escolher UMA das tres formas
+G2_CONTAGENS_CMD=<COMANDO_SINTETICO_CONTAGENS_G2>
+# G2_CONTAGENS_URL=http://127.0.0.1:<PORT_LOOPBACK_NEXUS>/...
+# G2_CONTAGENS_ARQUIVO=/caminho/fora/do/git/contagens.json
+# Conexao DB do Nexus usada por scripts P5/P6/P7 (nunca em log)
+G2_NEXUS_DB_URL=postgresql://<USUARIO_STAGING>:<SENHA_STAGING>@127.0.0.1:<PORT_DB>/<DB_STAGING>
+
+# P7 (adapter Nexus do runner): pos-condicoes de banco/auditoria e exchange SSO.
+# Escolher UMA das tres formas de G2_POS_CONDICOES (nunca token em URL/query):
+G2_POS_CONDICOES_CMD=node qa/expedicao-p1-g2/verificar-pos-condicoes-g2.mjs
+# G2_POS_CONDICOES_URL=http://127.0.0.1:<PORT_LOOPBACK_NEXUS>/interno/pos-condicoes-g2
+# G2_POS_CONDICOES_ARQUIVO=/caminho/fora/do/git/pos-condicoes.json
+# Mapa fixture-user-id -> UUID Nexus (o seed grava UUID; fixtures v1.5 usam u000... nao-UUID)
+G2_MAPA_USUARIOS=/caminho/fora/do/git/mapa-usuarios-g2.json
+# Exchange SSO (chave SINTETICA do staging; mesmo JSON de EXPEDICAO_SSO_JWT_KEYS/KID do app)
+G2_SSO_JWT_KEYS={"v1":{"alg":"EdDSA","private_key_pem":"<CHAVE_PRIVADA_SINTETICA_DO_STAGING>"}}
+G2_SSO_JWT_KID=v1
+# UUIDs das organizacoes sinteticas semeadas no Nexus (org-sintetica-a/b/suspensa)
+G2_ORGANIZACAO_A=<UUID_ORG_SINTETICA_A>
+G2_ORGANIZACAO_B=<UUID_ORG_SINTETICA_B>
+G2_ORGANIZACAO_SUSPENSA=<UUID_ORG_SINTETICA_SUSPENSA>
+
+# Refs sinteticas das fixtures v1.5 (mesmos nomes de qa/expedicao-p1-g2/fixtures-g2.json).
+# Preencher SOMENTE no .env.staging do host; nunca commitar valor. Segredos SSO >=32.
+G2_EXPEDICAO_SSO_SERVICE_SECRET=<SEGREDO_SINTETICO_ATUAL_32+_CHARS>
+G2_EXPEDICAO_SSO_SERVICE_SECRET_PREVIOUS=<SEGREDO_SINTETICO_ANTERIOR_32+_CHARS_DISTINTO>
+G2_API_KEY_A=<SINTETICO>
+G2_API_KEY_B=<SINTETICO>
+G2_API_KEY_SUSPENSA=<SINTETICO>
+G2_CONSOLE_SESSION_A=<SINTETICO>
+G2_CONSOLE_SESSION_B=<SINTETICO>
+G2_CONSOLE_SESSION_SUSPENSA=<SINTETICO>
+G2_DRIVER_TOKEN_A1=<SINTETICO>
+G2_DRIVER_TOKEN_A2=<SINTETICO>
+G2_DRIVER_TOKEN_B1=<SINTETICO>
+G2_DRIVER_TOKEN_SUSPENSA=<SINTETICO>
+G2_CUSTOMER_TOKEN_A1=<SINTETICO>
+G2_CUSTOMER_TOKEN_B1=<SINTETICO>
+G2_PERSONAL_TOKEN_A_MANAGER=<SINTETICO>
+G2_PERSONAL_TOKEN_B_MANAGER=<SINTETICO>
+G2_PERSONAL_TOKEN_SUSPENSA=<SINTETICO>
+G2_PLATFORM_TOKEN_OPS=<SINTETICO>
+G2_IDEMPOTENCY_KEY=<SINTETICO>
+G2_DRIVER_NDM_DEVICE=<SINTETICO>
+G2_JWT_KID_OLD=<SINTETICO>
+G2_WEBHOOK_SECRET_A1=<SINTETICO_32+_CHARS>
+G2_WEBHOOK_SECRET_B1=<SINTETICO_32+_CHARS>
+G2_WEBHOOK_SECRET_ARCHIVED=<SINTETICO_32+_CHARS>
+G2_INSPECTION_TOKEN_A1=<SINTETICO>
+G2_INSPECTION_TOKEN_B1=<SINTETICO>
+G2_TRACKING_TOKEN_A1=<SINTETICO>
+G2_TRACKING_TOKEN_B1=<SINTETICO>
+G2_TRACKING_TOKEN_S1=<SINTETICO>
+G2_EXPIRED_TOKEN=<SINTETICO>
+G2_PUBLIC_PIN_BRUTEFORCE=<SINTETICO>
+# Sessoes BFF exs_ (A-03a/A-03b): valores SO no ambiente/cofre do staging; o seed
+# grava apenas o SHA-256 em expedicao_sso_sessoes (nunca o token em claro no banco).
+G2_EXPEDICAO_BFF_SESSION_A_ADMIN=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_MANAGER=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_VIEWER=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_AGENT=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_LOGOUT=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_REBAIXADA=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_REMOVIDA=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_A_EXPIRADA=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_B_MANAGER=<EXS_SINTETICO>
+G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER=<EXS_SINTETICO>

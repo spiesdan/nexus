@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+// P7 (lado Nexus/BFF) — fonte de pós-condições de banco/auditoria para o runner
+// (`G2_POS_CONDICOES_CMD`, `G2_POS_CONDICOES_URL` ou `G2_POS_CONDICOES_ARQUIVO`).
+// Confere, SOMENTE por booleans/contagens, as sessões `exs_` (fixtures + sessão
+// emitida pelo exchange identificada só pelo SHA-256), revogação/expiração,
+// tokens Fleetbase cifrados (A-03b) e auditoria `expedicao.*` sem segredo.
+//
+// NUNCA lê nem imprime token/segredo: compara apenas SHA-256 do token das refs
+// `G2_EXPEDICAO_BFF_SESSION_*` e do hash informado em `G2_SESSAO_TOKEN_HASH`
+// (64 hex, nunca o token). Uso:
+//   G2_NEXUS_DB_URL=postgresql://... [G2_PSQL_BIN=psql] [G2_MAPA_USUARIOS=mapa.json] \
+//   [G2_SESSAO_TOKEN_HASH=<sha256>] node verificar-pos-condicoes-g2.mjs \
+//     [--fixtures path] [--desde ISO] [--token-hash sha256] [--mapa path]
+// Saída: JSON schema `g2-pos-condicoes-v1`; exit 0 se o banco respondeu, 2 em erro.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const arg = (n, d) => {
+  const i = args.indexOf(n);
+  return i >= 0 && args[i + 1] ? args[i + 1] : d;
+};
+const FIX = resolve(arg("--fixtures", process.env.G2_FIXTURES || resolve(AQUI, "catalogo/fixtures-g2.json")));
+const DESDE = arg("--desde", process.env.G2_POS_CONDICOES_DESDE || "");
+const MAPA_PATH = arg("--mapa", process.env.G2_MAPA_USUARIOS || "");
+const TOKEN_HASH =
+  arg("--token-hash", process.env.G2_SESSAO_TOKEN_HASH || "") ||
+  "";
+const env = process.env;
+const falha = (m) => {
+  console.error(m);
+  process.exit(2);
+};
+if (!env.G2_NEXUS_DB_URL || !/^postgres(ql)?:\/\//.test(env.G2_NEXUS_DB_URL)) {
+  falha("fail-closed: G2_NEXUS_DB_URL ausente/invalida");
+}
+if (TOKEN_HASH && !/^[0-9a-f]{64}$/.test(TOKEN_HASH)) falha("fail-closed: G2_SESSAO_TOKEN_HASH invalido");
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let fx;
+try {
+  fx = JSON.parse(readFileSync(FIX, "utf8"));
+} catch {
+  falha("fail-closed: fixtures ilegiveis");
+}
+let mapaUsuarios = {};
+if (MAPA_PATH) {
+  try {
+    const m = JSON.parse(readFileSync(MAPA_PATH, "utf8"));
+    if (m && typeof m === "object" && !Array.isArray(m)) mapaUsuarios = m;
+  } catch {
+    falha("fail-closed: G2_MAPA_USUARIOS ilegivel");
+  }
+}
+const literal = (v) => `'${String(v).replace(/'/g, "''")}'`;
+const psql = (sql) =>
+  execFileSync(
+    env.G2_PSQL_BIN || "psql",
+    [env.G2_NEXUS_DB_URL, "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", "-c", sql],
+    {
+      encoding: "utf8",
+      timeout: 30000,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, PGCONNECT_TIMEOUT: "10" },
+    },
+  );
+
+const avisos = new Set();
+const orgIds = new Map();
+for (const c of fx.companies ?? []) {
+  const rows = psql(`SELECT id::text FROM public.organizations WHERE slug = ${literal(c.slug)};`)
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  orgIds.set(c.ref, rows[0] || null);
+}
+let temTokens = false;
+try {
+  temTokens =
+    psql("SELECT (to_regclass('public.expedicao_bff_tokens_fleetbase') IS NOT NULL)::text;").trim() === "true";
+} catch {
+  temTokens = false;
+}
+const filtroDesde = DESDE ? ` AND created_at >= ${literal(DESDE)}` : "";
+if (DESDE) {
+  try {
+    new Date(DESDE).toISOString();
+  } catch {
+    falha("fail-closed: --desde invalido");
+  }
+}
+
+function auditoriaSessao(sessaoId) {
+  const rows = psql(
+    `SELECT action, count(*)::text FROM public.api_audit_log WHERE resource_type = 'expedicao_sso_sessoes' AND resource_id = ${literal(sessaoId)}::uuid${filtroDesde} GROUP BY action ORDER BY action;`,
+  )
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  const out = {};
+  for (const l of rows) {
+    const [a, n] = l.split("\t");
+    out[a] = Number(n);
+  }
+  return out;
+}
+
+function tokensFleetbase(sessaoId) {
+  if (!temTokens) return null;
+  const t = psql(
+    `SELECT count(*)::text,
+       count(*) FILTER (WHERE revogado_em IS NOT NULL)::text,
+       count(*) FILTER (WHERE token_cifrado IS NOT NULL
+         AND octet_length(token_cifrado) BETWEEN 8 AND 8192
+         AND octet_length(token_iv) = 12
+         AND octet_length(token_tag) = 16
+         AND char_length(btrim(token_kid)) BETWEEN 1 AND 64)::text,
+       coalesce(bool_and(expira_em > created_at AND expira_em <= created_at + interval '51 minutes'), true)::text,
+       coalesce(bool_or(revogado_em IS NULL AND expira_em > now()), false)::text,
+       coalesce(bool_and(char_length(btrim(token_kid)) >= 1), true)::text
+     FROM public.expedicao_bff_tokens_fleetbase WHERE session_id = ${literal(sessaoId)}::uuid;`,
+  )
+    .trim()
+    .split("\t");
+  return {
+    total: Number(t[0] ?? 0),
+    revogados: Number(t[1] ?? 0),
+    cifrados: Number(t[2] ?? 0),
+    ttl_ok: t[3] === "true",
+    vigente: t[4] === "true",
+    kid_presente: t[5] === "true",
+  };
+}
+
+function lerSessaoPorHash(tokenHash) {
+  const linha = psql(
+    `SELECT id::text, organization_id::text, user_id::text, papel, company_uuid::text,
+       cardinality(scope)::text, (expira_em <= now())::text, (revogado_em IS NOT NULL)::text,
+       coalesce(revogado_motivo, '-') FROM public.expedicao_sso_sessoes WHERE token_hash = ${literal(tokenHash)};`,
+  ).trim();
+  if (!linha) return { existe: false, sessao: null };
+  const partes = linha.split("\t");
+  const [id, organization_id, user_id, papel, company_uuid, scope_n, expirada, revogada] = partes;
+  const motivo = partes[8] ?? "";
+  return {
+    existe: true,
+    sessao: {
+      id,
+      organization_id,
+      user_id,
+      papel,
+      company_uuid,
+      scope_count: Number(scope_n),
+      expirada: expirada === "true",
+      revogada: revogada === "true",
+      motivo_revogacao_presente: motivo.length > 0 && motivo !== "-",
+    },
+  };
+}
+
+const sessoes = {};
+for (const c of fx.credenciais_e_tokens ?? []) {
+  if (c.tipo !== "sessao_bff" || !c.token_ref || !String(c.token_ref).startsWith("G2_EXPEDICAO_BFF_SESSION_")) continue;
+  const token = env[c.token_ref];
+  if (typeof token !== "string" || token.length === 0) {
+    sessoes[c.token_ref] = { ref: c.ref, presente: false, existe: false };
+    continue;
+  }
+  const hash = createHash("sha256").update(token, "utf8").digest("hex");
+  const r = lerSessaoPorHash(hash);
+  const userFixtureNaoUuid = !UUID_RE.test(String(c.usuario ?? ""));
+  const esperadoUser = mapaUsuarios[c.usuario] ?? (UUID_RE.test(String(c.usuario ?? "")) ? c.usuario : null);
+  if (!esperadoUser) avisos.add("fixture_user_id_nao_uuid_requer_G2_MAPA_USUARIOS");
+  if (!r.existe) {
+    sessoes[c.token_ref] = {
+      ref: c.ref,
+      presente: true,
+      existe: false,
+      user_id_fixture_nao_uuid: userFixtureNaoUuid,
+    };
+    continue;
+  }
+  const s = r.sessao;
+  sessoes[c.token_ref] = {
+    ref: c.ref,
+    presente: true,
+    existe: true,
+    organization_ok: s.organization_id === (orgIds.get(c.company) ?? null),
+    user_id_fixture_nao_uuid: userFixtureNaoUuid,
+    user_id_ok: esperadoUser ? s.user_id === esperadoUser : null,
+    papel: s.papel,
+    scope_count: s.scope_count,
+    company_uuid_ok: s.company_uuid === ((fx.companies ?? []).find((x) => x.ref === c.company)?.company_uuid ?? null),
+    expirada: s.expirada,
+    revogada: s.revogada,
+    motivo_revogacao_presente: s.motivo_revogacao_presente,
+    auditoria_sessao: auditoriaSessao(s.id),
+    tokens_fleetbase: tokensFleetbase(s.id),
+  };
+}
+
+let sessaoEmitidaExchange = null;
+if (TOKEN_HASH) {
+  const r = lerSessaoPorHash(TOKEN_HASH);
+  if (!r.existe) {
+    sessaoEmitidaExchange = { ref: "sessao_emitida_exchange", somente_hash: true, existe: false };
+  } else {
+    const s = r.sessao;
+    sessaoEmitidaExchange = {
+      ref: "sessao_emitida_exchange",
+      somente_hash: true,
+      existe: true,
+      organization_ok: orgIds.has("A") ? s.organization_id === orgIds.get("A") : true,
+      papel: s.papel,
+      scope_count: s.scope_count,
+      expirada: s.expirada,
+      revogada: s.revogada,
+      motivo_revogacao_presente: s.motivo_revogacao_presente,
+      auditoria_sessao: auditoriaSessao(s.id),
+      tokens_fleetbase: tokensFleetbase(s.id),
+    };
+  }
+}
+
+const auditRows = psql(
+  `SELECT action, count(*)::text FROM public.api_audit_log WHERE action LIKE 'expedicao.%'${filtroDesde} GROUP BY action ORDER BY action;`,
+)
+  .trim()
+  .split("\n")
+  .filter(Boolean);
+const auditoria = {};
+for (const l of auditRows) {
+  const [a, n] = l.split("\t");
+  auditoria[a] = Number(n);
+}
+let vazou = false;
+try {
+  const n = psql(
+    `SELECT count(*)::text FROM public.api_audit_log WHERE action LIKE 'expedicao.%'${filtroDesde}
+      AND (coalesce(metadata::text, '') ~ 'exs_[A-Za-z0-9_-]{20,}'
+        OR coalesce(metadata::text, '') ~ 'flb_[A-Za-z0-9_-]{8,}'
+        OR coalesce(metadata::text, '') ~* '"(access_token|refresh_token|id_token|password|senha|secret)"[[:space:]]*:[[:space:]]*"');`,
+  ).trim();
+  vazou = Number(n) > 0;
+} catch {
+  vazou = true;
+}
+
+const out = {
+  schema: "g2-pos-condicoes-v1",
+  origem: "verificar-pos-condicoes-g2.mjs",
+  fixtures_versao: fx.versao,
+  desde: DESDE || null,
+  tabela_tokens_fleetbase_existe: temTokens,
+  sessoes,
+  sessao_emitida_exchange: sessaoEmitidaExchange,
+  auditoria_acoes: auditoria,
+  auditoria_sem_segredo: !vazou,
+  avisos: [...avisos],
+  nota: "Somente booleanos/contagens; nenhum token/segredo lido ou impresso. Token comparado apenas por SHA-256.",
+};
+process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
