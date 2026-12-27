@@ -1,0 +1,219 @@
+/**
+ * Páginas e rotas públicas da Expedição (0401, contrato G2 `publico`):
+ *
+ *  - Tracking público: `consultarTrackingPublico({ numero, token })` devolve o
+ *    escopo mínimo (status agregado/eventos) ou `null` para 404 uniforme
+ *    (número inexistente, token de outra company, token inválido). Nunca
+ *    devolve GPS/coordenadas, identidade/contato de motorista ou cliente,
+ *    token, URL de storage nem marca Fleetbase.
+ *  - Inspeção pública: `consultarInspecaoPublica({ token })` exige token forte
+ *    (hash SHA-256 em `expedicao_inspecoes_publicas`); token fraco/ausente/
+ *    expirado → `null` (401/403/404). O formulário não expõe storage privado.
+ *  - `verificarPinTrackingPublico` e `enviarRespostaInspecao` são a base dos
+ *    POSTs; toda negação é indistinguível (404/401 uniforme) e sem eco de
+ *    marcador de outra company.
+ */
+import { createHash, timingSafeEqual } from "node:crypto";
+
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export interface TrackingPublico {
+  numero: string;
+  status: string;
+  atualizado_em: string | null;
+  eventos: Array<{ descricao: string; criado_em: string | null }>;
+}
+
+export interface InspecaoPublica {
+  formulario: { titulo: string; descricao: string };
+  pode_responder: boolean;
+}
+
+const NUMERO_RE = /^[A-Za-z0-9._-]{4,80}$/;
+const PIN_RE = /^\d{6}$/;
+const TOKEN_FORTE_RE = /^[A-Za-z0-9._-]{32,200}$/;
+const TOKEN_MAX = 512;
+const STATUS_PERMITIDOS = new Set(["preparando", "em_rota", "entregue", "cancelado"]);
+
+export function hashTokenPublico(valor: string): string {
+  return createHash("sha256").update(valor, "utf8").digest("hex");
+}
+
+/**
+ * Rate limit por IP+rota (não por número/token): a mesma janela vale para
+ * número A, B ou inexistente, então após o 429 todos recebem 429 com
+ * Retry-After. IP vem de x-forwarded-for/x-real-ip; sem header, balde local.
+ */
+export async function consumirLimitePublico(
+  headers: Pick<Headers, "get">,
+  rota: "tracking_verify" | "inspection_resposta",
+  limite: number,
+  janelaSec: number,
+): Promise<{ permitido: boolean; retryAfterSec: number }> {
+  const encaminhado = headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const ip = encaminhado || headers.get("x-real-ip")?.trim() || "local";
+  const ipHash = createHash("sha256").update(ip.toLowerCase(), "utf8").digest("hex").slice(0, 32);
+  const r = await checkRateLimit(`expedicao:publico:${rota}:${ipHash}`, limite, janelaSec);
+  const retryAfterSec = Math.max(1, janelaSec - (Math.floor(Date.now() / 1000) % janelaSec));
+  return { permitido: r.allowed, retryAfterSec };
+}
+
+/** Headers obrigatórios das respostas públicas (ADV-PUB-08). */
+export const HEADERS_PUBLICOS = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+} as const;
+
+function hashesIguais(a: string, b: string): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  if (!/^[0-9a-f]{64}$/.test(a) || !/^[0-9a-f]{64}$/.test(b)) return false;
+  return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+}
+
+interface TrackingRow {
+  numero: string;
+  token_hash: string;
+  pin_hash: string | null;
+  status: string;
+  atualizado_em: string | null;
+  eventos: unknown;
+}
+
+interface InspecaoRow {
+  id: string;
+  organization_id: string;
+  token_hash: string;
+  titulo: string;
+  descricao: string;
+  status: string;
+  expira_em: string | null;
+}
+
+function normalizarEventos(bruto: unknown): Array<{ descricao: string; criado_em: string | null }> {
+  if (!Array.isArray(bruto)) return [];
+  return bruto
+    .filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null)
+    .slice(0, 50)
+    .map((e) => ({
+      descricao: typeof e.descricao === "string" ? e.descricao.slice(0, 240) : "",
+      criado_em: typeof e.criado_em === "string" ? e.criado_em.slice(0, 40) : null,
+    }))
+    .filter((e) => e.descricao.length > 0);
+}
+
+export async function consultarTrackingPublico(input: {
+  numero: string;
+  token: string | null | undefined;
+}): Promise<TrackingPublico | null> {
+  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (!NUMERO_RE.test(numero) || token.length < 8 || token.length > TOKEN_MAX) return null;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_tracking_publico")
+    .select("numero, token_hash, pin_hash, status, atualizado_em, eventos")
+    .eq("numero", numero)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as TrackingRow;
+  if (!hashesIguais(row.token_hash, hashTokenPublico(token))) return null;
+  const status = STATUS_PERMITIDOS.has(row.status) ? row.status : "em_rota";
+  return {
+    numero: row.numero,
+    status,
+    atualizado_em: row.atualizado_em ?? null,
+    eventos: normalizarEventos(row.eventos),
+  };
+}
+
+export async function consultarInspecaoPublica(input: {
+  token: string | null | undefined;
+}): Promise<InspecaoPublica | null> {
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (!TOKEN_FORTE_RE.test(token)) return null;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_inspecoes_publicas")
+    .select("id, organization_id, token_hash, titulo, descricao, status, expira_em")
+    .eq("token_hash", hashTokenPublico(token))
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as InspecaoRow;
+  if (row.status !== "ativa") return null;
+  if (row.expira_em && new Date(row.expira_em).getTime() <= Date.now()) return null;
+  return {
+    formulario: {
+      titulo: (row.titulo ?? "").slice(0, 120) || "Inspeção",
+      descricao: (row.descricao ?? "").slice(0, 2000),
+    },
+    pode_responder: true,
+  };
+}
+
+/**
+ * PIN do tracking público: mesmo caminho/retorno (null) para número inexistente
+ * e PIN errado; comparação em tempo constante do hash do PIN.
+ */
+export async function verificarPinTrackingPublico(input: {
+  numero: string;
+  pin: string;
+}): Promise<{ numero: string } | null> {
+  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
+  const pin = typeof input.pin === "string" ? input.pin.trim() : "";
+  if (!NUMERO_RE.test(numero)) return null;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_tracking_publico")
+    .select("numero, pin_hash")
+    .eq("numero", numero)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as { numero: string; pin_hash: string | null };
+  if (!PIN_RE.test(pin) || !row.pin_hash) return null;
+  if (!hashesIguais(row.pin_hash, hashTokenPublico(pin))) return null;
+  return { numero: row.numero };
+}
+
+/** Resposta do formulário público: só token forte de inspeção ativa grava. */
+export async function enviarRespostaInspecao(input: {
+  token: string;
+  resposta: string;
+  texto?: string | null;
+}): Promise<{ id: string } | null> {
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (!TOKEN_FORTE_RE.test(token)) return null;
+  const resposta = typeof input.resposta === "string" ? input.resposta.trim().slice(0, 2000) : "";
+  if (resposta.length === 0) return null;
+  const texto =
+    typeof input.texto === "string" && input.texto.trim().length > 0
+      ? input.texto.trim().slice(0, 4000)
+      : null;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("expedicao_inspecoes_publicas")
+    .select("id, organization_id, status, expira_em")
+    .eq("token_hash", hashTokenPublico(token))
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as Pick<InspecaoRow, "id" | "organization_id" | "status" | "expira_em">;
+  if (row.status !== "ativa") return null;
+  if (row.expira_em && new Date(row.expira_em).getTime() <= Date.now()) return null;
+
+  const { data: inserido, error: erroInsert } = await admin
+    .from("expedicao_inspecao_respostas")
+    .insert({
+      organization_id: row.organization_id,
+      inspecao_id: row.id,
+      resposta,
+      texto,
+    })
+    .select("id")
+    .maybeSingle();
+  if (erroInsert || !inserido) return null;
+  return { id: (inserido as { id: string }).id };
+}
