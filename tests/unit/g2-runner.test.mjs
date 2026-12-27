@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Runner adversarial G2 (C-07) — catálogo QA v1.5.
+// Runner adversarial G2 (C-07) — catálogo QA v1.9 (fixtures v1.6, UUID hexadecimal).
 // Prova: cobertura fiel das 14 specs, redação de segredos/PII, critério numérico
 // do 404 uniforme, ausência de PASS vazio, delta P0 em B, gating por controle
 // positivo e rodada íntegra (RESULTADOS/RELATORIO/SHA256SUMS) contra servidor HTTP local.
@@ -40,7 +40,7 @@ function tempDir(prefixo) {
   return mkdtempSync(join(tmpdir(), prefixo));
 }
 
-describe("catálogo v1.8 e cobertura das 14 specs de superfície", () => {
+describe("catálogo v1.9 e cobertura das 14 specs de superfície", () => {
   it("snapshot do catálogo confere com a proveniência publicada pelo QA", () => {
     const prov = JSON.parse(readFileSync(join(CATALOGO, "PROVENIENCIA.json"), "utf8"));
     for (const [nome, hash] of Object.entries(prov.arquivos)) {
@@ -48,19 +48,24 @@ describe("catálogo v1.8 e cobertura das 14 specs de superfície", () => {
     }
   });
 
-  it("fixtures v1.5: A_REMOVIDA usa usuário sintético dedicado, separado de A_VIEWER", () => {
-    expect(fixtures.versao).toBe("1.5");
+  it("fixtures v1.6: IDs de usuário em UUID hexadecimal e A_REMOVIDA dedicado, separado de A_VIEWER", () => {
+    expect(fixtures.versao).toBe("1.6");
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    expect(fixtures.usuarios_console.every((u) => UUID_RE.test(u.id))).toBe(true);
+    expect(
+      fixtures.credenciais_e_tokens.filter((t) => typeof t.usuario === "string").every((t) => UUID_RE.test(t.usuario)),
+    ).toBe(true);
     const cred = (ref) => fixtures.credenciais_e_tokens.find((t) => t.ref === ref);
-    expect(cred("sessao_bff_A_removida").usuario).toBe("u0000000-0000-4000-8000-0000000000a4");
-    expect(cred("sessao_bff_A_viewer").usuario).toBe("u0000000-0000-4000-8000-0000000000a2");
+    expect(cred("sessao_bff_A_removida").usuario).toBe("e0000000-0000-4000-8000-0000000000a4");
+    expect(cred("sessao_bff_A_viewer").usuario).toBe("e0000000-0000-4000-8000-0000000000a2");
     expect(cred("sessao_bff_A_removida").usuario).not.toBe(cred("sessao_bff_A_viewer").usuario);
-    expect(fixtures.usuarios_console.find((u) => u.id === "u0000000-0000-4000-8000-0000000000a4")).toMatchObject({
+    expect(fixtures.usuarios_console.find((u) => u.id === "e0000000-0000-4000-8000-0000000000a4")).toMatchObject({
       company: "A",
       papel: "viewer",
       email: "staff-a-removido@example.invalid",
     });
-    expect(cred("sessao_bff_A_rebaixada").usuario).toBe("u0000000-0000-4000-8000-0000000000a1");
-    expect(cred("sessao_bff_A_expirada").usuario).toBe("u0000000-0000-4000-8000-0000000000a1");
+    expect(cred("sessao_bff_A_rebaixada").usuario).toBe("e0000000-0000-4000-8000-0000000000a1");
+    expect(cred("sessao_bff_A_expirada").usuario).toBe("e0000000-0000-4000-8000-0000000000a1");
   });
 
   it("tem 144 registros (129 negativos, 14 positivos, 1 readiness) nas 14 superfícies", () => {
@@ -381,13 +386,13 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
         if (p.startsWith("/api/v1/expedicao-bff/")) {
           const tok = auth.startsWith("Bearer ") ? auth.slice(7) : "";
           const sessoes = {
-            [tokens.G2_EXPEDICAO_BFF_SESSION_A_ADMIN]: { papel: "manager", banco: "admin", user: "u0000000-0000-4000-8000-0000000000a0", company: "A" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_A_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000a1", company: "A" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_A_VIEWER]: { papel: "viewer", banco: "viewer", user: "u0000000-0000-4000-8000-0000000000a2", company: "A" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_A_AGENT]: estado.bffAgentDemoted ? null : { papel: "agent", banco: "agent", user: "u0000000-0000-4000-8000-0000000000a3", company: "A" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT]: estado.bffLogoutDone ? null : { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000a1", company: "A" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_B_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000b1", company: "B" },
-            [tokens.G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER]: { papel: "manager", banco: "manager", user: "u0000000-0000-4000-8000-0000000000c1", company: "SUSPENSA" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_ADMIN]: { papel: "manager", banco: "admin", user: "e0000000-0000-4000-8000-0000000000a0", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_MANAGER]: { papel: "manager", banco: "manager", user: "e0000000-0000-4000-8000-0000000000a1", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_VIEWER]: { papel: "viewer", banco: "viewer", user: "e0000000-0000-4000-8000-0000000000a2", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_AGENT]: estado.bffAgentDemoted ? null : { papel: "agent", banco: "agent", user: "e0000000-0000-4000-8000-0000000000a3", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT]: estado.bffLogoutDone ? null : { papel: "manager", banco: "manager", user: "e0000000-0000-4000-8000-0000000000a1", company: "A" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_B_MANAGER]: { papel: "manager", banco: "manager", user: "e0000000-0000-4000-8000-0000000000b1", company: "B" },
+            [tokens.G2_EXPEDICAO_BFF_SESSION_SUSPENSA_MANAGER]: { papel: "manager", banco: "manager", user: "e0000000-0000-4000-8000-0000000000c1", company: "SUSPENSA" },
           };
           const sessao = sessoes[tok] ?? null;
           const u = new URL(req.url, "http://127.0.0.1");
@@ -418,7 +423,7 @@ describe("motor HTTP contra servidor local: PASS, FAIL e NAO_MEDIDO", () => {
             if (!json || Object.keys(json).some((k) => k !== "role")) return send(422, { error: { code: "validation_failed", message: "Requisição inválida." } });
             if (sessao.banco !== "admin") return send(403, { error: { code: "forbidden_role", message: "Permissão insuficiente." } });
             const idAlvo = mMembros[1];
-            if (sessao.company === "A" && idAlvo === "u0000000-0000-4000-8000-0000000000a3" && json.role === "viewer") {
+            if (sessao.company === "A" && idAlvo === "e0000000-0000-4000-8000-0000000000a3" && json.role === "viewer") {
               estado.bffAgentDemoted = true;
               return send(200, { data: { user_id: idAlvo, papel: "viewer" } });
             }

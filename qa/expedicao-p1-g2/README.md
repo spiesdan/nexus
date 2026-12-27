@@ -1,14 +1,19 @@
-# Runner adversarial G2 (C-07) — catálogo QA v1.8
+# Runner adversarial G2 (C-07) — catálogo QA v1.9
 
 Automação da suíte adversarial G2 da nova Expedição: **14 specs de superfície**,
-zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.8**
-de 26/12/2026 (**144 registros = 129 negativos + 14 controles positivos + 1
-readiness `T2-READY-01`**). A v1.8 ajusta o contrato de seed (`fixtures v1.5`:
-`sessao_bff_A_removida` usa o usuário sintético dedicado
-`u0000000-0000-4000-8000-0000000000a4` com membership revogada; `a2`/`A_VIEWER`
-segue ativa; `A_REBAIXADA`/`A_EXPIRADA` não alteram a membership ativa de `a1`) e
-sobe o validador para v1.2 (reciprocidade caso→mapa; `--self-test` com 15
-mutações). A v1.7 trouxe o BFF de domínio `/api/v1/expedicao-bff/**` da PR
+zero dependências (Node ESM puro), derivadas do catálogo do QA na **errata v1.9**
+de 27/12/2026 (**144 registros = 129 negativos + 14 controles positivos + 1
+readiness `T2-READY-01`**). A v1.9 sincroniza as **fixtures v1.6**: os IDs de
+usuário (`usuarios_console[].id` e refs `usuario`, 24 no total) passam a UUID
+hexadecimal `e0000000-0000-4000-8000-0000000000XX` — o `u0000000-…` anterior não
+era aceito nas colunas `uuid` do Nexus (`auth.users`, `user_organizations`,
+`expedicao_sso_sessoes`) nem no `UUID_RE` do PATCH de members. O contrato de seed
+segue: `sessao_bff_A_removida` usa o usuário dedicado `…a4` com membership
+revogada; `a2`/`A_VIEWER` segue ativa; `A_REBAIXADA`/`A_EXPIRADA` não alteram a
+membership ativa de `a1`. Sem mudança de casos, contagem, mapa, manifesto ou
+validador. A v1.8 subiu o validador para v1.2 (reciprocidade caso→mapa;
+`--self-test` com 15 mutações). A v1.7 trouxe o BFF de domínio
+`/api/v1/expedicao-bff/**` da PR
 `#1382`: 7 rotas reais em `rotas[]` dos casos existentes, caso próprio
 `ADV-API-21` (A-03b, rota real `GET /api/v1/expedicao-bff/orders/:id`), usuário
 admin A e refs `G2_EXPEDICAO_BFF_SESSION_*` (sessões `exs_` só no
@@ -28,9 +33,9 @@ exigindo `validar_suite_g2.mjs --gate` + assinatura de QA e Segurança no mesmo 
 ```
 qa/expedicao-p1-g2/
   README.md                      este handoff
-  catalogo/                      snapshot fiel do catálogo v1.8 do QA
+  catalogo/                      snapshot fiel do catálogo v1.9 do QA
     casos-g2.json                sha256 7a50ef0a…41f888a (144 registros)
-    fixtures-g2.json             sha256 95c9ce9d…3228f82 (revisão v1.5: usuário dedicado a4 para A_REMOVIDA e contrato de seed)
+    fixtures-g2.json             sha256 08c929aa…b6f4873 (revisão v1.6: IDs de usuário em UUID hexadecimal e0000000-…; usuário dedicado a4 para A_REMOVIDA)
     rotas-planejadas-g2.json     sha256 d110574e…45c5f5 (61 entradas → 64 chaves)
     mapa-rotas-g2.json           sha256 a07c51ed…79c445 (64 chaves)
     validar_suite_g2.mjs         sha256 041da783…d3a6208 (v1.2: reciprocidade caso→mapa; 15 mutações no --self-test)
@@ -40,7 +45,8 @@ qa/expedicao-p1-g2/
     ERRATA-v1.5.md               sha256 1bbcc612…6e314d74 (histórico)
     ERRATA-v1.6.md               sha256 14837659…e796f18b (histórico)
     ERRATA-v1.7.md               sha256 4430e576…a269af (histórico)
-    ERRATA-v1.8.md               sha256 904a9a32…5833db09 (ver SHA256SUMS da suíte)
+    ERRATA-v1.8.md               sha256 904a9a32…5833db09 (histórico)
+    ERRATA-v1.9.md               sha256 82b74c16…8a3da232 (fixtures v1.6: UUID hexadecimal; ver SHA256SUMS da suíte)
     PROVENIENCIA.json            hashes conferidos pelo teste unitário
   runner/
     cli.mjs                      entrada de linha de comando
