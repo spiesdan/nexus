@@ -796,7 +796,7 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 | `/auth/confirm` | GET | redirect | 154 | `app/auth/confirm/route.ts` |
 | `/icone-512` | GET | force-dynamic | 53 | `app/icone-512/route.ts` |
 
-## Delta de handlers desde o baseline de 17/11 (419 → 522)
+## Delta de handlers desde o baseline de 17/11 (419 → 523)
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
@@ -804,6 +804,7 @@ Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-
 |---|---:|---|---|
 | Observabilidade | 1 | Sonda sem cookie para o instrumento de métricas. | `/api/internal/observabilidade/sonda` |
 | Expedição — ponte MIT (P1) | 1 | Troca interna da asserção SSO curta Nexus→Expedição por sessão curta do BFF (A-03/C-01/C-03): segredo de serviço, JWT assimétrico EdDSA/ES256 com `exp` ≤60 s, anti-replay one-time do `jti` e claims conferidos contra o banco; serviço-a-serviço, sem cookie. | `/api/internal/expedicao/sso/exchange` |
+| Expedição — login HTTP do console (ADV-AUTH-11) | 1 | Login público do console (`POST /api/v1/auth/login`): corpo JSON estrito `{email,password}`, 401 uniforme `invalid_credentials` com `no-store` (sem eco de e-mail/senha/token), piso de 250 ms contra enumeração por tempo, rate limit/lockout compartilhados e MFA preservado. | `/api/v1/auth/login` |
 | Expedição — BFF de domínio (P1) | 7 | BFF `/api/v1/expedicao-bff/**` (A-03a/A-03b/C-04/C-08): sessão `exs_` revalidada e logout/revogação, PATCH de membro por manager, leitura de pedido e publicação com gate fail-closed/idempotência usando token curto Fleetbase só no servidor, upload/download de provas em bucket privado com MIME/magic/EXIF e 404 uniforme cross-org. | `/api/v1/expedicao-bff/session`<br>`/api/v1/expedicao-bff/session/logout`<br>`/api/v1/expedicao-bff/members/:id`<br>`/api/v1/expedicao-bff/orders/:id`<br>`/api/v1/expedicao-bff/orders/:id/publish`<br>`/api/v1/expedicao-bff/files`<br>`/api/v1/expedicao-bff/files/:id` |
 | Observabilidade — painel | 1 | Painel de SLOs lido por platform_admin, alimentado pela série 0330–0332. | `/api/v1/admin/observabilidade` |
 | Outros | 1 | Sem razão declarada. | `/api/v1/commercial-orders/orcamentos-parados` |

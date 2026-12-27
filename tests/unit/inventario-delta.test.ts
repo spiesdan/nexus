@@ -46,13 +46,13 @@ describe("recontagem de rotas da API", () => {
     // (resumo-historico, indicadores/perguntar e settings/ia-fase1).
 
     // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1) + 7 (BFF de domínio da ponte MIT P1).
-    expect(agora.length - baseline.length).toBe(103);
+    expect(agora.length - baseline.length).toBe(104);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
     // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 + 7 do BFF de domínio da ponte MIT P1 (57 + 8 + 3 + 1 + 2 + 4 + 3 + 3 + 2 + 1 + 1 + 7 = 108).
-    expect(novas).toHaveLength(108);
+    expect(novas).toHaveLength(109);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -73,6 +73,7 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("/api/v1/expedicao/webhooks/fleetbase/:rota");
     expect(secao).toContain("/api/internal/expedicao/sso/exchange");
     expect(secao).toContain("Expedição — BFF de domínio (P1)");
+    expect(secao).toContain("/api/v1/auth/login");
     expect(secao).toContain("/api/v1/shipments/mapa");
     expect(secao).toContain("/api/v1/shipments/:id/timeline");
     expect(secao).toContain("Expedição — checagem Google Maps");

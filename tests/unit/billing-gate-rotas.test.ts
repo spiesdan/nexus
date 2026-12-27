@@ -50,6 +50,8 @@ const AUTORIZACAO_PROPRIA: Readonly<Record<string, string>> = {
     "login público do app motorista: rate limit + lockout compartilhado e Supabase Auth sem cookie emitem ndm_ só para papel motorista + vínculo ativo",
   "/v1/motorista-app/config/route.ts":
     "config pública por allowlist fechada (maps/branding/controller/source), rate limit por IP e nenhum dado de tenant ou segredo",
+  "/v1/auth/login/route.ts":
+    "login público do console (ADV-AUTH-11): corpo JSON estrito, 401 uniforme com piso de tempo, rate limit/lockout compartilhados e cookie Supabase só no sucesso/MFA",
 };
 
 function arquivos(dir: string): string[] {
