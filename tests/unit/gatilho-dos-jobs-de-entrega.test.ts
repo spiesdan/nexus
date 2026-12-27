@@ -165,6 +165,15 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
     condicao: null,
     efeito: "Este é o check obrigatório `verify` (typecheck + lint + test:unit).",
   },
+  // Fronteira MIT × AGPL (Z5/C-12/D-08): job separado, sem if:, roda em todo
+  // push/PR e reprova arquivo AGPL ou dependência @fleetbase/* no Nexus.
+  "ci.yml::licenca-agpl": {
+    condicao: null,
+    efeito:
+      "Gate de licença do Nexus MIT: reprova arquivo/trecho AGPL ou GPL restritivo, " +
+      "dependência @fleetbase/*/fleetbase/* e license AGPL em manifesto; tem autoteste " +
+      "com 7 mutações proibidas. Desligá-lo permitiria arquivo AGPL entrar no repo MIT.",
+  },
   "ci.yml::invariants": {
     condicao: null,
     efeito:
