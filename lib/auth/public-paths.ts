@@ -46,6 +46,14 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Ancorado no namespace (`/expedicao-bff/`): `/expedicao-bff` sem barra ou
   // qualquer prefixo vizinho NÃO entra.
   /^\/api\/v1\/expedicao-bff\//,
+  // LOGIN HTTP DO CONSOLE (ADV-AUTH-11): o contrato de erros do login precisa
+  // ser medível sem sessão; a rota responde 401 uniforme (sem eco de e-mail,
+  // no-store, piso de tempo) e, no sucesso, mantém o cookie de sessão do login
+  // do console. Ancorado com `$` para nenhum sub-path nascer público.
+  /^\/api\/v1\/auth\/login$/,
+  // PÁGINA PÚBLICA "SOBRE E LICENÇAS" (LIC-01/03/05/P01): transparência de
+  // licença/versão/controlador, linkada do rodapé do /login, sem sessão.
+  /^\/sobre-e-licencas$/,
   // Relógio Hobby (GitHub Actions / cron-job.org). Auth é Bearer na própria
   // rota — sem isto o proxy devolve 401 e o follow-up waiting_reply nunca anda.
   /^\/api\/v1\/system\/relogio\/tick$/,
