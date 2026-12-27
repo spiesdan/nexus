@@ -275,9 +275,9 @@ export const spec = {
           status: [401],
           naoConter: proibidos,
         });
-        const pos = conferirPosCondicoesAuth07(await ctx.posCondicoes());
+        const pos = conferirPosCondicoesAuth07(await ctx.posCondicoes(), { usuarioAlvo: agentA });
         return {
-          resultado: `RBAC de members (viewer/agent/manager 403, admin 200; outra org 404 uniforme; extra 422; tenant 400); rebaixamento invalida sessão antiga 401; revogado_em/auditoria conferidos (membros=${pos.auditoria_membros})`,
+          resultado: `RBAC de members (viewer/agent/manager 403, admin 200; outra org 404 uniforme; extra 422; tenant 400); rebaixamento invalida sessão antiga 401; revogado_em/auditoria/membership conferidos (membros=${pos.auditoria_membros}, papel=${pos.membro_papel})`,
         };
       },
     },

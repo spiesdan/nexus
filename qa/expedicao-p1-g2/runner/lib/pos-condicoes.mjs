@@ -92,8 +92,9 @@ function exigirSessao(doc, ref, tokenRef, esperado = {}) {
   if (s.company_uuid_ok !== true) throw new FalhaCasoError(`pos_condicoes_company_nao_provado:${ref}`);
   if (s.user_id_ok === false) throw new FalhaCasoError(`pos_condicoes_user_id_divergente:${ref}`);
   if (s.user_id_ok !== true && s.user_id_fixture_nao_uuid === true) {
-    // Fixture usa id `u000…` não-UUID (achado P7): sem G2_MAPA_USUARIOS não há
-    // como ligar o user_id da sessão ao usuário sintético sem mascarar.
+    // Fixture v1.5 legada usava id `u…` não-UUID: sem G2_MAPA_USUARIOS não há
+    // como ligar o user_id da sessão ao usuário sintético sem mascarar. As
+    // fixtures v1.6 já trazem UUID hexadecimal (`e0000000-…`).
     throw new SemAmbienteError("depende:mapa_usuarios_g2_ausente_para_pos_condicoes");
   }
   if (s.user_id_ok !== true) throw new FalhaCasoError(`pos_condicoes_user_id_ausente:${ref}`);
@@ -190,15 +191,39 @@ export function conferirPosCondicoesAuth03(doc) {
   };
 }
 
-/** ADV-AUTH-07: rebaixamento invalida a sessão antiga + auditoria da troca de papel. */
-export function conferirPosCondicoesAuth07(doc) {
+function exigirMembroRebaixado(doc, usuarioAlvo) {
+  if (typeof usuarioAlvo !== "string" || usuarioAlvo.length === 0) {
+    throw new FalhaCasoError("pos_condicoes_membro_alvo_ausente");
+  }
+  if (!doc.membros || typeof doc.membros !== "object" || Array.isArray(doc.membros)) {
+    // Fonte sem a leitura de user_organizations (verificador antigo): o caso
+    // fica NAO_MEDIDO, nunca PASS por omissão nem FAIL sem prova.
+    throw new SemAmbienteError("depende:pos_condicoes_sem_membros");
+  }
+  const m = doc.membros[usuarioAlvo];
+  if (!m || m.existe !== true) throw new FalhaCasoError(`pos_condicoes_membro_nao_encontrado:${usuarioAlvo}`);
+  if (m.organization_ok !== true) {
+    throw new FalhaCasoError(`pos_condicoes_membro_organization_nao_provada:${usuarioAlvo}`);
+  }
+  if (m.revogado === true) throw new FalhaCasoError(`pos_condicoes_membro_revogado:${usuarioAlvo}`);
+  if (m.papel !== "viewer") {
+    throw new FalhaCasoError(`pos_condicoes_membro_papel_divergente:${usuarioAlvo}:${String(m.papel ?? "ausente")}`);
+  }
+  return m;
+}
+
+/** ADV-AUTH-07: rebaixamento invalida a sessão antiga, grava auditoria e muda a membership para viewer. */
+export function conferirPosCondicoesAuth07(doc, { usuarioAlvo = null } = {}) {
   exigirSessao(doc, "sessao_bff_A_agent", "G2_EXPEDICAO_BFF_SESSION_A_AGENT", {
     revogada: true,
     motivo: true,
   });
   const auditoria = exigirAuditoriaAcao(doc, "expedicao.bff_membro_papel_alterado", 1);
+  // A prova de auditoria sem segredo vem antes da membership para não mascarar
+  // `auditoria_sem_prova` (F-2) quando o alvo ainda não foi informado.
   exigirAuditoriaSemSegredo(doc);
-  return { sessao_agent_revogada: true, auditoria_membros: auditoria };
+  const membro = exigirMembroRebaixado(doc, usuarioAlvo);
+  return { sessao_agent_revogada: true, auditoria_membros: auditoria, membro_papel: membro.papel };
 }
 
 /** ADV-API-21 (A-03b): token curto Fleetbase cifrado, TTL 15–30 min, vigente na sessão válida; divergentes revogadas. */

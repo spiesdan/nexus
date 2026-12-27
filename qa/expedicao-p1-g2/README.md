@@ -219,10 +219,11 @@ Arquivos novos (não alteram catálogo/fixtures/manifesto):
   emite o JSON `g2-pos-condicoes-v1` com `sessoes` (por `token_ref`
   `G2_EXPEDICAO_BFF_SESSION_*`), `sessao_emitida_exchange` (quando
   `G2_SESSAO_TOKEN_HASH` é informado), `auditoria_acoes` e
-  `auditoria_sem_segredo`. `G2_MAPA_USUARIOS` mapeia os IDs `u000…` não-UUID
-  das fixtures para os UUIDs semeados no Nexus (sem o mapa os casos ficam
-  `NAO_MEDIDO depende:mapa_usuarios_g2_ausente_para_pos_condicoes`); com
-  fixtures v1.6 (UUID) o mapa é opcional.
+  `auditoria_sem_segredo` e `membros` (papel/revogação em `user_organizations`
+  por usuário sintético, para o `ADV-AUTH-07`). Com as fixtures v1.6 (UUID
+  hexadecimal `e0000000-…`) o `G2_MAPA_USUARIOS` é opcional; ele continua sendo
+  o override para fixtures v1.5 legadas `u…` não-UUID (sem o mapa, os casos
+  ficam `NAO_MEDIDO depende:mapa_usuarios_g2_ausente_para_pos_condicoes`).
 - `runner/lib/pos-condicoes.mjs` — fonte `G2_POS_CONDICOES_URL` >
   `G2_POS_CONDICOES_CMD` > `G2_POS_CONDICOES_ARQUIVO`; na URL o SHA-256 da
   sessão dinâmica vai no cabeçalho `X-G2-Session-Token-Hash` (nunca em query
@@ -231,7 +232,9 @@ Arquivos novos (não alteram catálogo/fixtures/manifesto):
   `organization_ok` da sessão dinâmica (campo ausente falha, nunca PASS por
   omissão) e cobre `ADV-AUTH-03` (logout revogado+motivo+auditoria;
   divergentes revogadas; expirada expirada), `ADV-AUTH-07` (sessão do agent
-  revogada + auditoria de papel), `ADV-API-21`/A-03b (token Fleetbase cifrado,
+  revogada + auditoria de papel + membership do alvo com `papel=viewer` e não
+  revogada; `membros` ausente na fonte fica `NAO_MEDIDO
+  depende:pos_condicoes_sem_membros`), `ADV-API-21`/A-03b (token Fleetbase cifrado,
   TTL 15–30 min, vigente, kid) e `ADV-AUTH-P01` (deltas de auditoria
   `sso_token_emitido`/`bff_logout` e sessão emitida revogada em modo hash-only).
 - `runner/lib/sso-exchange.mjs` — gera asserção JWT sintética EdDSA/ES256

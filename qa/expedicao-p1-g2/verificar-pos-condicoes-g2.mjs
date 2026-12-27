@@ -3,7 +3,8 @@
 // (`G2_POS_CONDICOES_CMD`, `G2_POS_CONDICOES_URL` ou `G2_POS_CONDICOES_ARQUIVO`).
 // Confere, SOMENTE por booleans/contagens, as sessões `exs_` (fixtures + sessão
 // emitida pelo exchange identificada só pelo SHA-256), revogação/expiração,
-// tokens Fleetbase cifrados (A-03b) e auditoria `expedicao.*` sem segredo.
+// papel da membership em user_organizations (ADV-AUTH-07), tokens Fleetbase
+// cifrados (A-03b) e auditoria `expedicao.*` sem segredo.
 //
 // NUNCA lê nem imprime token/segredo: compara apenas SHA-256 do token das refs
 // `G2_EXPEDICAO_BFF_SESSION_*` e do hash informado em `G2_SESSAO_TOKEN_HASH`
@@ -241,6 +242,33 @@ for (const c of fx.credenciais_e_tokens ?? []) {
   };
 }
 
+// ADV-AUTH-07: papel atual da membership de cada usuário sintético na org da
+// fixtures (user_organizations). Só papel/booleanos; nenhum dado pessoal.
+const membros = {};
+for (const u of fx.usuarios_console ?? []) {
+  const orgId = orgIds.get(u.company) ?? null;
+  const efetivo = mapaUsuarios[u.id] ?? (UUID_RE.test(String(u.id ?? "")) ? u.id : null);
+  if (!efetivo || !orgId) {
+    membros[u.id] = { existe: false, organization_ok: false, user_id_provido: Boolean(efetivo) };
+    continue;
+  }
+  const linhaM = psql(
+    `SELECT role, (revoked_at IS NOT NULL)::text, organization_id::text FROM public.user_organizations WHERE user_id = ${literal(efetivo)}::uuid AND organization_id = ${literal(orgId)}::uuid ORDER BY (revoked_at IS NULL) DESC, created_at DESC LIMIT 1;`,
+  ).trim();
+  if (!linhaM) {
+    membros[u.id] = { existe: false, organization_ok: true, user_id_provido: true };
+    continue;
+  }
+  const [papel, revogado, organization_id] = linhaM.split("\t");
+  membros[u.id] = {
+    existe: true,
+    organization_ok: organization_id === orgId,
+    papel,
+    revogado: revogado === "true",
+    user_id_provido: true,
+  };
+}
+
 let sessaoEmitidaExchange = null;
 if (TOKEN_HASH) {
   const r = lerSessaoPorHash(TOKEN_HASH);
@@ -295,6 +323,7 @@ const out = {
   desde: DESDE || null,
   tabela_tokens_fleetbase_existe: temTokens,
   sessoes,
+  membros,
   sessao_emitida_exchange: sessaoEmitidaExchange,
   auditoria_acoes: auditoria,
   auditoria_sem_segredo: !vazou,

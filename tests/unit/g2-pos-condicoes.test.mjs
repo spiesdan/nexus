@@ -31,6 +31,7 @@ const CHECKLIST = join(RAIZ, "qa/expedicao-p1-g2/checklist-refs-nexus.mjs");
 const VERIFICADOR = join(RAIZ, "qa/expedicao-p1-g2/verificar-pos-condicoes-g2.mjs");
 const fixtures = JSON.parse(readFileSync(join(CATALOGO, "fixtures-g2.json"), "utf8"));
 const HEADS = { zona: "a".repeat(40), nexus: "b".repeat(40), base: "c".repeat(40) };
+const AGENT_A = "e0000000-0000-4000-8000-0000000000a3";
 
 function tempDir(prefixo) {
   return mkdtempSync(join(tmpdir(), prefixo));
@@ -46,7 +47,7 @@ function docPosBase() {
     presente: true,
     existe: true,
     organization_ok: true,
-    user_id_fixture_nao_uuid: true,
+    user_id_fixture_nao_uuid: false,
     user_id_ok: true,
     papel: "manager",
     scope_count: 4,
@@ -88,6 +89,9 @@ function docPosBase() {
       "expedicao.bff_membro_papel_alterado": 1,
       "expedicao.bff_logout": 1,
       "expedicao.sso_token_emitido": 1,
+    },
+    membros: {
+      [AGENT_A]: { existe: true, organization_ok: true, papel: "viewer", revogado: false, user_id_provido: true },
     },
     auditoria_sem_segredo: true,
     sessao_emitida_exchange: null,
@@ -167,7 +171,8 @@ describe("P7: asserção SSO sintética e troca interna", () => {
   const sub = "e0000000-0000-4000-8000-0000000000a1";
   const orgA = "0e0401aa-0000-4000-8000-0000000000a1";
   const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-  writeFileSync(mapaPath, JSON.stringify({ "u0000000-0000-4000-8000-0000000000a1": sub }));
+  // Chave legada (fixture v1.5 não-UUID) para provar que o mapa continua sendo override.
+  writeFileSync(mapaPath, JSON.stringify({ "u-legado-0001": sub }));
 
   function envBase(extra = {}) {
     return {
@@ -188,7 +193,7 @@ describe("P7: asserção SSO sintética e troca interna", () => {
       env: envBase(),
       fx: fixtures,
       companyRef: "A",
-      usuarioFixture: "u0000000-0000-4000-8000-0000000000a1",
+      usuarioFixture: "e0000000-0000-4000-8000-0000000000a1",
       papel: "manager",
       agoraSeg: 1790000000,
       jti: "11111111-2222-4333-8444-555555555555",
@@ -231,7 +236,7 @@ describe("P7: asserção SSO sintética e troca interna", () => {
       env: envBase(),
       fx: fixtures,
       companyRef: "A",
-      usuarioFixture: "u0000000-0000-4000-8000-0000000000a1",
+      usuarioFixture: "u-legado-0001",
       papel: "manager",
     });
     expect(b.claims.sub).toBe(sub);
@@ -243,7 +248,7 @@ describe("P7: asserção SSO sintética e troca interna", () => {
         env: envBase({ G2_MAPA_USUARIOS: "" }),
         fx: fixtures,
         companyRef: "A",
-        usuarioFixture: "u0000000-0000-4000-8000-0000000000a1",
+        usuarioFixture: "u-legado-0001",
         papel: "manager",
       }),
     ).toThrow(SemAmbienteError);
@@ -252,7 +257,7 @@ describe("P7: asserção SSO sintética e troca interna", () => {
         env: envBase({ G2_ORGANIZACAO_A: "" }),
         fx: fixtures,
         companyRef: "A",
-        usuarioFixture: "u0000000-0000-4000-8000-0000000000a1",
+        usuarioFixture: "e0000000-0000-4000-8000-0000000000a1",
         papel: "manager",
       });
       throw new Error("deveria falhar");
@@ -278,21 +283,35 @@ describe("P7: exigências de pós-condição por caso", () => {
     expect(() => conferirPosCondicoesAuth03(semMotivo)).toThrow(/motivo_revogacao_ausente/);
     const semMapa = docPosBase();
     semMapa.sessoes.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT.user_id_ok = null;
+    semMapa.sessoes.G2_EXPEDICAO_BFF_SESSION_A_LOGOUT.user_id_fixture_nao_uuid = true;
     expect(() => conferirPosCondicoesAuth03(semMapa)).toThrow(SemAmbienteError);
     const vazou = docPosBase();
     vazou.auditoria_sem_segredo = false;
     expect(() => conferirPosCondicoesAuth03(vazou)).toThrow(/auditoria_vazou_segredo/);
   });
 
-  it("ADV-AUTH-07 exige sessão do agent revogada e auditoria de troca de papel", () => {
+  it("ADV-AUTH-07 exige sessão do agent revogada, auditoria e membership rebaixada para viewer", () => {
     const doc = docPosBase();
-    expect(conferirPosCondicoesAuth07(doc).auditoria_membros).toBe(1);
+    expect(conferirPosCondicoesAuth07(doc, { usuarioAlvo: AGENT_A })).toMatchObject({
+      auditoria_membros: 1,
+      membro_papel: "viewer",
+    });
     const naoRevogada = docPosBase();
     naoRevogada.sessoes.G2_EXPEDICAO_BFF_SESSION_A_AGENT.revogada = false;
-    expect(() => conferirPosCondicoesAuth07(naoRevogada)).toThrow(/sessao_nao_revogada/);
+    expect(() => conferirPosCondicoesAuth07(naoRevogada, { usuarioAlvo: AGENT_A })).toThrow(/sessao_nao_revogada/);
     const semAudit = docPosBase();
     semAudit.auditoria_acoes["expedicao.bff_membro_papel_alterado"] = 0;
-    expect(() => conferirPosCondicoesAuth07(semAudit)).toThrow(/auditoria_ausente/);
+    expect(() => conferirPosCondicoesAuth07(semAudit, { usuarioAlvo: AGENT_A })).toThrow(/auditoria_ausente/);
+    const papelVelho = docPosBase();
+    papelVelho.membros[AGENT_A].papel = "agent";
+    expect(() => conferirPosCondicoesAuth07(papelVelho, { usuarioAlvo: AGENT_A })).toThrow(/membro_papel_divergente/);
+    const revogado = docPosBase();
+    revogado.membros[AGENT_A].revogado = true;
+    expect(() => conferirPosCondicoesAuth07(revogado, { usuarioAlvo: AGENT_A })).toThrow(/membro_revogado/);
+    const semMembros = docPosBase();
+    delete semMembros.membros;
+    expect(() => conferirPosCondicoesAuth07(semMembros, { usuarioAlvo: AGENT_A })).toThrow(SemAmbienteError);
+    expect(() => conferirPosCondicoesAuth07(docPosBase())).toThrow(/membro_alvo_ausente/);
   });
 
   it("ADV-API-21 (A-03b) exige token Fleetbase cifrado/vigente/TTL e sessões divergentes revogadas", () => {
@@ -358,7 +377,7 @@ describe("P7: exigências de pós-condição por caso", () => {
     const semProvaAuditoria = docPosBase();
     delete semProvaAuditoria.auditoria_sem_segredo;
     expect(() => conferirPosCondicoesAuth03(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
-    expect(() => conferirPosCondicoesAuth07(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
+    expect(() => conferirPosCondicoesAuth07(semProvaAuditoria, { usuarioAlvo: AGENT_A })).toThrow(/auditoria_sem_prova/);
     expect(() => conferirPosCondicoesApi21(semProvaAuditoria)).toThrow(/auditoria_sem_prova/);
     const semVigente = docPosBase();
     delete semVigente.sessoes.G2_EXPEDICAO_BFF_SESSION_A_MANAGER.tokens_fleetbase.vigente;
@@ -426,7 +445,9 @@ describe("P7: ADV-AUTH-P01 ponta a ponta (exchange -> BFF -> logout -> reuso 401
       }),
     );
     const mapaPath = join(dir, "mapa.json");
-    writeFileSync(mapaPath, JSON.stringify({ "u0000000-0000-4000-8000-0000000000a1": subManager }));
+    // Chave = id do manager A na fixture vigente (u000… em v1.5, e000… em v1.6).
+    const managerAFixture = fixtures.usuarios_console.find((u) => u.company === "A" && u.papel === "manager").id;
+    writeFileSync(mapaPath, JSON.stringify({ [managerAFixture]: subManager }));
 
     srv = http.createServer((req, res) => {
       let corpo = "";
