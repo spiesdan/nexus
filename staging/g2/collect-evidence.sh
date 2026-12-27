@@ -150,6 +150,12 @@ PY
   echo "http_code=$code"
   echo "== app -> https://zona.g2.invalid/source.json (DNS fixado + CA local Caddy) =="
   "${DC[@]}" exec -T app node -e "fetch('https://zona.g2.invalid/source.json',{signal:AbortSignal.timeout(8000)}).then(async r=>console.log('http_code='+r.status+' bytes='+((await r.text()).length))).catch(e=>console.log('FALHA '+String(e.cause?.code||e.name)))" 2>&1 || true
+  echo "== Supabase Realtime via Kong (loopback :54421, chave sintetica do .env) =="
+  ANON_KEY="$(grep '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' "$ENV_APP" | cut -d= -f2-)"
+  RT_TMP="$(mktemp "${TMPDIR:-/tmp}/g2-rt.XXXXXX")"
+  rt_code=$(/usr/bin/curl -s -o "$RT_TMP" -w '%{http_code}' --max-time 10 -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "http://127.0.0.1:54421/realtime/v1/api/ping" || true)
+  echo "http_code=$rt_code body=$(head -c 120 "$RT_TMP" 2>/dev/null)"
+  rm -f "$RT_TMP"
 } > "$EVIDENCE_DIR/saude-bff-zona.txt"
 
 # 6c) banco de staging: schema aplicado e bucket privado (sem dados reais)
