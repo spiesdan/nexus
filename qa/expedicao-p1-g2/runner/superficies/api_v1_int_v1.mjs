@@ -1,4 +1,5 @@
 import { FalhaCasoError } from "../lib/erros.mjs";
+import { conferirPosCondicoesApi21 } from "../lib/pos-condicoes.mjs";
 import { ID_INEXISTENTE, doDominio, company, marcadoresDaCompany, NAO } from "./_comum.mjs";
 
 function exigirNoStore(resp, codigo) {
@@ -454,8 +455,10 @@ export const spec = {
             naoConter: proibidos,
           });
         }
-        ctx.requisito("depende:varredura_log_auditoria_sentry_e_cifra_token_fleetbase");
-        return { resultado: "A-03b: leitura própria 200 no-store sem token; outra company 404 uniforme; SUSPENSA 401/403; expirada/rebaixada/removida 401; tenant 400; token Fleetbase só no servidor" };
+        const pos = conferirPosCondicoesApi21(await ctx.posCondicoes());
+        return {
+          resultado: `A-03b: leitura própria 200 no-store sem token; outra company 404 uniforme; SUSPENSA 401/403; expirada/rebaixada/removida 401; tenant 400; token Fleetbase cifrado no servidor (${pos.token_cifrados}/${pos.token_total}, ttl_ok=${pos.token_ttl_ok})`,
+        };
       },
     },
     "ADV-API-P01": {

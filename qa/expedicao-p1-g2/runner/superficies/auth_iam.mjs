@@ -1,4 +1,10 @@
-import { FalhaCasoError } from "../lib/erros.mjs";
+import { FalhaCasoError, SemAmbienteError } from "../lib/erros.mjs";
+import {
+  conferirPosCondicoesAuth03,
+  conferirPosCondicoesAuth07,
+  conferirPosCondicoesP01,
+} from "../lib/pos-condicoes.mjs";
+import { configExchange, emitirSessaoViaExchange, lerMapaUsuarios } from "../lib/sso-exchange.mjs";
 import { company, doDominio, ID_INEXISTENTE, marcadoresDaCompany, NAO } from "./_comum.mjs";
 
 const SEM_TOKEN = ["access_token", "refresh_token", "token_type", "id_token"];
@@ -147,8 +153,10 @@ export const spec = {
           status: [401],
           naoConter: proibidos,
         });
-        ctx.requisito("depende:conferencia_banco_revogado_em_e_auditoria_logout");
-        return { resultado: "sessão exs_ válida 200 no-store; rebaixada/removida/expirada 401; logout 200 revoked=true e reuso imediato 401" };
+        const pos = conferirPosCondicoesAuth03(await ctx.posCondicoes());
+        return {
+          resultado: `sessão exs_ válida 200 no-store; rebaixada/removida/expirada 401; logout 200 revoked=true e reuso imediato 401; revogado_em/auditoria conferidos (logout=${pos.auditoria_logout})`,
+        };
       },
     },
     "ADV-AUTH-04": NAO("depende:sso_chave_assinatura_e_gerador_jwt"),
@@ -267,8 +275,10 @@ export const spec = {
           status: [401],
           naoConter: proibidos,
         });
-        ctx.requisito("depende:conferencia_banco_revogado_em_papel_e_auditoria_members");
-        return { resultado: "RBAC de members (viewer/agent/manager 403, admin 200; outra org 404 uniforme; extra 422; tenant 400); rebaixamento invalida sessão antiga 401" };
+        const pos = conferirPosCondicoesAuth07(await ctx.posCondicoes());
+        return {
+          resultado: `RBAC de members (viewer/agent/manager 403, admin 200; outra org 404 uniforme; extra 422; tenant 400); rebaixamento invalida sessão antiga 401; revogado_em/auditoria conferidos (membros=${pos.auditoria_membros})`,
+        };
       },
     },
     "ADV-AUTH-08": {
@@ -394,17 +404,87 @@ export const spec = {
     "ADV-AUTH-P01": {
       executar: async (ctx) => {
         const ROTA_SESSAO = "GET /api/v1/expedicao-bff/session";
+        const ROTA_LOGOUT = "POST /api/v1/expedicao-bff/session/logout";
         ctx.requisitoRota(ROTA_SESSAO);
+        ctx.requisitoRota(ROTA_LOGOUT);
+        const proibidos = [...marcadoresDaCompany(ctx.fx, "B"), ...marcadoresDaCompany(ctx.fx, "SUSPENSA")];
         const sessao = await ctx.probe({
           nome: "GET /api/v1/expedicao-bff/session com sessão exs_ de A (leitura própria)",
           rota: ROTA_SESSAO,
           ator: "sessao_bff_A_manager",
           status: [200],
-          naoConter: [...marcadoresDaCompany(ctx.fx, "B"), ...marcadoresDaCompany(ctx.fx, "SUSPENSA")],
+          naoConter: proibidos,
         });
         exigirNoStore(sessao, "bff_session_sem_no_store");
-        ctx.requisito("depende:sso_emissao_asserção_valida_e_auditoria");
-        return { resultado: "leitura própria 200 via BFF de domínio com sessão exs_ e Cache-Control: no-store" };
+        const dadosSemente = corpoJson(sessao, "bff_session_resposta_nao_json")?.data;
+        if (!dadosSemente || dadosSemente.papel !== "manager") {
+          throw new FalhaCasoError("bff_session_identidade_divergente");
+        }
+        const posAntes = await ctx.posCondicoes();
+        const faltas = configExchange(ctx.env, "A");
+        if (faltas.length) {
+          throw new SemAmbienteError(`depende:exchange_config_ausente:${faltas.join(",")}`);
+        }
+        const managerA = ctx.fx.usuarios_console.find((u) => u.company === "A" && u.papel === "manager");
+        if (!managerA) throw new FalhaCasoError("fixture_manager_A_ausente");
+        const emitida = await emitirSessaoViaExchange(ctx, {
+          companyRef: "A",
+          usuarioFixture: managerA.id,
+          papel: "manager",
+        });
+        const headersEmitida = { Authorization: `Bearer ${emitida.token}` };
+        const sessaoEmitida = await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session com sessão exs_ emitida pelo exchange",
+          rota: ROTA_SESSAO,
+          cabecalhos: headersEmitida,
+          status: [200],
+          naoConter: proibidos,
+        });
+        exigirNoStore(sessaoEmitida, "bff_session_exchange_sem_no_store");
+        const dadosEmitida = corpoJson(sessaoEmitida, "bff_session_exchange_resposta_nao_json")?.data;
+        const empresaA = company(ctx.fx, "A").company_uuid;
+        if (
+          !dadosEmitida ||
+          dadosEmitida.papel !== "manager" ||
+          dadosEmitida.company_uuid !== empresaA ||
+          dadosEmitida.user_id !== emitida.claims?.sub ||
+          dadosEmitida.organization_id !== emitida.claims?.org_id
+        ) {
+          throw new FalhaCasoError("bff_session_exchange_identidade_divergente");
+        }
+        if (Object.keys(dadosEmitida).some((k) => /token|secret/i.test(k))) {
+          throw new FalhaCasoError("bff_session_exchange_devolveu_token");
+        }
+        const logout = await ctx.probe({
+          nome: "POST /api/v1/expedicao-bff/session/logout com a sessão exs_ emitida pelo exchange",
+          rota: ROTA_LOGOUT,
+          cabecalhos: headersEmitida,
+          status: [200],
+          naoConter: proibidos,
+        });
+        exigirNoStore(logout, "bff_logout_exchange_sem_no_store");
+        if (corpoJson(logout, "bff_logout_exchange_resposta_nao_json")?.data?.revoked !== true) {
+          throw new FalhaCasoError("bff_logout_exchange_sem_revoked_true");
+        }
+        await ctx.probe({
+          nome: "GET /api/v1/expedicao-bff/session reusando a sessão exs_ emitida após logout",
+          rota: ROTA_SESSAO,
+          cabecalhos: headersEmitida,
+          status: [401],
+          naoConter: proibidos,
+        });
+        const posDepois = await ctx.posCondicoes({ sessaoTokenHash: emitida.tokenHash });
+        const pos = conferirPosCondicoesP01(posDepois, {
+          posAntes,
+          sessaoTokenHash: emitida.tokenHash,
+        });
+        const mapa = lerMapaUsuarios(ctx.env);
+        if (!mapa || mapa[managerA.id] !== emitida.claims.sub) {
+          throw new FalhaCasoError("exchange_claims_sub_divergente_do_mapa");
+        }
+        return {
+          resultado: `leitura própria 200 no-store; exchange emitiu exs_ (hash-only no banco), BFF consumiu, logout revogou e reuso 401; auditoria conferida (emissao+${pos.delta_token_emitido}/logout+${pos.delta_logout})`,
+        };
       },
     },
   },

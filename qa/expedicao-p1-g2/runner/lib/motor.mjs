@@ -3,6 +3,7 @@ import { compararSnapshots, lerSnapshot } from "./contagens.mjs";
 import { ErroMedicao, FalhaCasoError, SemAmbienteError } from "./erros.mjs";
 import { avaliarTempos, LIMITES_UNIFORMIDADE } from "./estatistica.mjs";
 import { montarCredenciais, requisitar, resolverAuth } from "./http.mjs";
+import { lerPosCondicoes } from "./pos-condicoes.mjs";
 
 function temCabecalho(headers, nome) {
   const alvo = nome.toLowerCase();
@@ -309,6 +310,15 @@ export function criarMotor({ env, fx, rotasDoc, heads, operador, redator, fixtur
         const s = await lerSnapshot(env);
         if (!s.disponivel) throw new SemAmbienteError(s.motivo);
         return s;
+      },
+      posCondicoes: async (opcoes = {}) => {
+        const s = await lerPosCondicoes(env, opcoes);
+        if (!s.disponivel) throw new SemAmbienteError(s.motivo);
+        return s.doc;
+      },
+      registrarSegredo: (valor) => {
+        if (typeof redator?.registrar === "function") redator.registrar(valor);
+        return valor;
       },
     };
     return ctx;

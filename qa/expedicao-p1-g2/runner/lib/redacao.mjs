@@ -30,7 +30,7 @@ export function criarRedator() {
       (m, nome, esquema) => `${nome}: ${esquema ? `${esquema.trim()} ` : ""}***`,
     );
     s = s.replace(
-      /\b(x-api-key|api-key|cookie|set-cookie|x-csrf-token|x-fleetbase-signature|signature)\s*:\s*[^\r\n]+/gi,
+      /\b(x-api-key|api-key|x-internal-secret|cookie|set-cookie|x-csrf-token|x-fleetbase-signature|signature)\s*:\s*[^\r\n]+/gi,
       "$1: ***",
     );
     s = s.replace(/\b(Bearer|Basic|ApiKey)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 ***");
