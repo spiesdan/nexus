@@ -129,6 +129,24 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "que a unique (organization_id, dia) é a idempotência do envio. Fora de TABLES " +
       "porque é service-role-only, sem policy de leitura para o usuário semeado.",
   },
+  ...(
+    [
+      "expedicao_console_sessoes",
+      "expedicao_driver_dispositivos",
+      "expedicao_notificacoes",
+      "expedicao_notificacoes_contatos",
+      "expedicao_tracking_publico",
+      "expedicao_inspecoes_publicas",
+      "expedicao_inspecao_respostas",
+    ] as const
+  ).map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/expedicao-bff-p2-rls.test.ts (0401) prova, em Postgres, " +
+      "RLS ligada sem policy, zero grants a anon/authenticated, leitura e escrita " +
+      "(update/delete) negadas aos dois papéis e leitura permitida ao service_role " +
+      "nas sete tabelas service-role-only do BFF P2+ da Expedição.",
+  })),
   {
     tabela: "fiscal_action_proposals",
     razao:

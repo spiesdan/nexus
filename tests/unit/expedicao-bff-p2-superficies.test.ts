@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fake em memória do Supabase (teste) */
 import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +34,7 @@ const TRACK_TOKEN_A = "tracking-token-a1-sintetico-1234567890";
 const TRACK_TOKEN_B = "tracking-token-b1-sintetico-1234567890";
 const PIN_OK = "123456";
 const INSPECTION_TOKEN_A = "inspection-token-a1-sintetico-forte-1234567890";
+const INSPECTION_TOKEN_B = "inspection-token-b1-sintetico-forte-1234567890";
 const INSPECTION_WEAK = "inspection-token-fraco-g2";
 const ORIGEM = "https://bff.staging.invalid";
 const CSRF = "csrf-sintetico-1234567890";
@@ -84,24 +86,16 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", () => {
 });
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => {
-    type Filtro = { tipo: "eq" | "is"; col: string; val: unknown };
-    interface QState {
-      table: string;
-      op: "select" | "insert" | "update";
-      payload: Record<string, unknown> | null;
-      filtros: Filtro[];
-      limite: number | null;
-    }
-    const linhas = (t: string) => {
+  createAdminClient: (): any => {
+    const linhas = (t: string): any[] => {
       estado.tables[t] ??= [];
       return estado.tables[t]!;
     };
-    const passa = (row: Record<string, unknown>, filtros: Filtro[]) =>
+    const passa = (row: any, filtros: any[]): boolean =>
       filtros.every((f) =>
         f.tipo === "is" && f.val === null ? row[f.col] === null : row[f.col] === f.val,
       );
-    const executar = (q: QState, single: boolean) => {
+    const executar = (q: any, single: boolean): any => {
       const rows = linhas(q.table);
       if (q.op === "select") {
         let out = rows.filter((r) => passa(r, q.filtros));
@@ -113,7 +107,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         rows.push(row);
         return { data: single ? row : [row], error: null };
       }
-      const out: Array<Record<string, unknown>> = [];
+      const out: any[] = [];
       for (const row of rows) {
         if (passa(row, q.filtros)) {
           Object.assign(row, q.payload ?? {});
@@ -122,40 +116,39 @@ vi.mock("@/lib/supabase/admin", () => ({
       }
       return { data: single ? (out[0] ?? null) : out, error: null };
     };
-    return {
-      from: (table: string) => {
-        const q: QState = { table, op: "select", payload: null, filtros: [], limite: null };
-        const builder = {
-          select: () => builder,
-          insert: (row: Record<string, unknown>) => {
-            q.op = "insert";
-            q.payload = row;
-            return builder;
-          },
-          update: (patch: Record<string, unknown>) => {
-            q.op = "update";
-            q.payload = patch;
-            return builder;
-          },
-          eq: (col: string, val: unknown) => {
-            q.filtros.push({ tipo: "eq", col, val });
-            return builder;
-          },
-          is: (col: string, val: unknown) => {
-            q.filtros.push({ tipo: "is", col, val });
-            return builder;
-          },
-          limit: (n: number) => {
-            q.limite = n;
-            return builder;
-          },
-          maybeSingle: async () => executar(q, true),
-          then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-            Promise.resolve(executar(q, false)).then(resolve, reject),
-        };
-        return builder;
-      },
+    const from = (table: string): any => {
+      const q: any = { table, op: "select", payload: null, filtros: [], limite: null };
+      const builder: any = {
+        select: (): any => builder,
+        insert: (row: any): any => {
+          q.op = "insert";
+          q.payload = row;
+          return builder;
+        },
+        update: (patch: any): any => {
+          q.op = "update";
+          q.payload = patch;
+          return builder;
+        },
+        eq: (col: string, val: any): any => {
+          q.filtros.push({ tipo: "eq", col, val });
+          return builder;
+        },
+        is: (col: string, val: any): any => {
+          q.filtros.push({ tipo: "is", col, val });
+          return builder;
+        },
+        limit: (n: number): any => {
+          q.limite = n;
+          return builder;
+        },
+        maybeSingle: async (): Promise<any> => executar(q, true),
+        then: (resolve: any, reject?: any): any =>
+          Promise.resolve(executar(q, false)).then(resolve, reject),
+      };
+      return builder;
     };
+    return { from };
   },
 }));
 
@@ -231,8 +224,8 @@ function semearConsole() {
     { organization_id: ORG_B, company_uuid: COMPANY_B, ativa: true },
   ];
   estado.tables.expedicao_notificacoes_contatos = [
-    { organization_id: ORG_A, contact_id: CONTACT_A, nome: "Cliente Sintético A1", email: EMAIL_A, opt_out: false },
-    { organization_id: ORG_B, contact_id: CONTACT_B, nome: NOME_B, email: EMAIL_B, opt_out: false },
+    { organization_id: ORG_A, contato_id: CONTACT_A, nome: "Cliente Sintético A1", email: EMAIL_A, opt_out: false },
+    { organization_id: ORG_B, contato_id: CONTACT_B, nome: NOME_B, email: EMAIL_B, opt_out: false },
   ];
   estado.tables.expedicao_notificacoes = [
     {
@@ -324,7 +317,7 @@ describe("notificações (console nexus_session + Origin/CSRF)", () => {
     const r1 = await notifPost(
       req("/api/v1/expedicao/notifications", { method: "POST", headers: consoleHeaders(), body: corpo }),
     );
-    expect(r1.status).toBe(202);
+    expect(r1.status).toBe(200);
     const d1 = (await r1.json()) as { data: { status: string; enviado: boolean } };
     expect(d1.data.status).toBe("enfileirada");
     expect(d1.data.enviado).toBe(false);
@@ -347,7 +340,7 @@ describe("notificações (console nexus_session + Origin/CSRF)", () => {
         body: { ...corpo, event_id: "evt-sintetico-g2-not06-optout", opt_out: true },
       }),
     );
-    expect(opt.status).toBe(202);
+    expect(opt.status).toBe(200);
     const dOpt = (await opt.json()) as { data: { enviado: boolean; status: string } };
     expect(dOpt.data.enviado).toBe(false);
     expect(dOpt.data.status).toBe("opt_out");
@@ -498,6 +491,10 @@ describe("driver (Bearer ndm_ hash-only e token Fleetbase via zona)", () => {
 
 describe("público (tracking verify e inspeção resposta + helpers das páginas)", () => {
   function semearPublico() {
+    estado.tables.organizations = [
+      { id: ORG_A, slug: "org-sintetica-a", status: "active" },
+      { id: ORG_B, slug: "org-sintetica-b", status: "active" },
+    ];
     estado.tables.expedicao_tracking_publico = [
       {
         numero: TRACK_A,
@@ -529,6 +526,15 @@ describe("público (tracking verify e inspeção resposta + helpers das páginas
         status: "ativa",
         expira_em: null,
       },
+      {
+        id: "insp-b",
+        organization_id: ORG_B,
+        token_hash: sha(INSPECTION_TOKEN_B),
+        titulo: "Inspeção sintética B",
+        descricao: "Formulário sintético B",
+        status: "ativa",
+        expira_em: null,
+      },
     ];
     estado.tables.expedicao_inspecao_respostas = [];
   }
@@ -556,6 +562,10 @@ describe("público (tracking verify e inspeção resposta + helpers das páginas
     const json = JSON.stringify(ok);
     expect(json).not.toContain("storage");
     expect(json).not.toContain("/storage/v1/object/public/");
+    expect(await consultarInspecaoPublica({ token: INSPECTION_TOKEN_A, org: "org-sintetica-a" })).not.toBeNull();
+    expect(await consultarInspecaoPublica({ token: INSPECTION_TOKEN_A, org: "org-sintetica-b" })).toBeNull();
+    expect(await consultarInspecaoPublica({ token: INSPECTION_TOKEN_B, org: "org-sintetica-a" })).toBeNull();
+    expect(await consultarInspecaoPublica({ token: INSPECTION_TOKEN_B })).not.toBeNull();
     expect(await consultarInspecaoPublica({ token: INSPECTION_WEAK })).toBeNull();
     expect(await consultarInspecaoPublica({ token: "1" })).toBeNull();
     expect(await consultarInspecaoPublica({ token: "inspection-inexistente-g2-".padEnd(40, "x") })).toBeNull();
@@ -659,7 +669,7 @@ describe("público (tracking verify e inspeção resposta + helpers das páginas
       }),
       { params: Promise.resolve({ token: INSPECTION_TOKEN_A }) },
     );
-    expect(bom.status).toBe(202);
+    expect(bom.status).toBe(200);
     expect(estado.tables.expedicao_inspecao_respostas).toHaveLength(1);
     expect(estado.tables.expedicao_inspecao_respostas![0]!.organization_id).toBe(ORG_A);
   });

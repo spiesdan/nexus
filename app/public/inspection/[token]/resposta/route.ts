@@ -68,5 +68,5 @@ export async function POST(
       headers: HEADERS_PUBLICOS,
     });
   }
-  return ok({ id: resultado.id }, { status: 202, requestId, headers: HEADERS_PUBLICOS });
+  return ok({ id: resultado.id }, { requestId, headers: HEADERS_PUBLICOS });
 }

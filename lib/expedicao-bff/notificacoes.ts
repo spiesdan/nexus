@@ -45,11 +45,11 @@ export interface NotificacaoResumo {
 }
 
 export type ResultadoCriarNotificacao =
-  | { ok: true; status: 200 | 202; data: NotificacaoResumo & { dedupe?: boolean } }
+  | { ok: true; status: 200; data: NotificacaoResumo & { dedupe?: boolean } }
   | { ok: false; status: 403 | 404 | 422 | 503; codigo: string; mensagem: string };
 
 interface ContatoRow {
-  contact_id: string;
+  contato_id: string;
   nome: string | null;
   email: string | null;
   opt_out: boolean;
@@ -122,9 +122,9 @@ export async function criarNotificacaoBff(input: {
   if (contactId) {
     const { data, error } = await admin
       .from("expedicao_notificacoes_contatos")
-      .select("contact_id, nome, email, opt_out")
+      .select("contato_id, nome, email, opt_out")
       .eq("organization_id", sessao.organizationId)
-      .eq("contact_id", contactId)
+      .eq("contato_id", contactId)
       .maybeSingle();
     if (error) return falha(503, "unavailable", "Notificações indisponíveis.");
     contato = (data as ContatoRow | null) ?? null;
@@ -159,7 +159,7 @@ export async function criarNotificacaoBff(input: {
     organization_id: sessao.organizationId,
     event_id: eventId,
     order_id: corpo.order_id ?? null,
-    contact_id: contactId,
+    contato_id: contactId,
     template: corpo.template ?? null,
     opt_out: optOut,
     status: optOut ? "opt_out" : "enfileirada",
@@ -188,7 +188,7 @@ export async function criarNotificacaoBff(input: {
     }
     return falha(503, "unavailable", "Notificações indisponíveis.");
   }
-  return { ok: true, status: 202, data: resumo(inserido as NotificacaoRow) };
+  return { ok: true, status: 200, data: resumo(inserido as NotificacaoRow) };
 }
 
 export type ResultadoLeituraNotificacao =
@@ -211,7 +211,7 @@ export async function lerNotificacaoBff(input: {
     const termo = termoBusca.trim().toLowerCase().slice(0, 120);
     const { data, error } = await admin
       .from("expedicao_notificacoes_contatos")
-      .select("contact_id, nome, email, opt_out")
+      .select("contato_id, nome, email, opt_out")
       .eq("organization_id", sessao.organizationId)
       .limit(200);
     if (error) return { ok: false, status: 503 };
@@ -222,7 +222,7 @@ export async function lerNotificacaoBff(input: {
         return nome.includes(termo) || email.includes(termo);
       })
       .slice(0, 20)
-      .map((c) => ({ id: c.contact_id, nome: c.nome }));
+      .map((c) => ({ id: c.contato_id, nome: c.nome }));
     return { ok: true, tipo: "busca", contatos };
   }
 

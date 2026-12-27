@@ -117,15 +117,15 @@ create trigger trg_expedicao_driver_dispositivos_updated_at
 -- ─── 3. Notificações (dedupe por evento) e contatos de referência ──────────
 create table if not exists public.expedicao_notificacoes_contatos (
   organization_id uuid not null references public.organizations (id) on delete cascade,
-  contact_id text not null,
+  contato_id text not null,
   nome text,
   email text,
   opt_out boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  primary key (organization_id, contact_id),
+  primary key (organization_id, contato_id),
   constraint expedicao_notificacoes_contatos_id_check check (
-    char_length(btrim(contact_id)) between 1 and 120
+    char_length(btrim(contato_id)) between 1 and 120
   )
 );
 
@@ -147,7 +147,7 @@ create table if not exists public.expedicao_notificacoes (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   event_id text not null,
   order_id text,
-  contact_id text,
+  contato_id text,
   template text,
   opt_out boolean not null default false,
   status text not null default 'enfileirada',

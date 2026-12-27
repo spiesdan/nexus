@@ -25,6 +25,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     caminho: req.nextUrl.pathname,
   });
   if (!auth.ok) return auth.response;
+  if (auth.tipo !== "dispositivo") {
+    return fail("unauthenticated", "Credencial inválida.", 401, {
+      requestId,
+      headers: NO_STORE_CONSOLE,
+    });
+  }
 
   const revogado = await revogarDispositivoMotorista({ dispositivo: auth.dispositivo });
   if (!revogado) {

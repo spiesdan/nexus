@@ -130,6 +130,7 @@ export async function consultarTrackingPublico(input: {
 
 export async function consultarInspecaoPublica(input: {
   token: string | null | undefined;
+  org?: string | null;
 }): Promise<InspecaoPublica | null> {
   const token = typeof input.token === "string" ? input.token.trim() : "";
   if (!TOKEN_FORTE_RE.test(token)) return null;
@@ -144,6 +145,17 @@ export async function consultarInspecaoPublica(input: {
   const row = data as InspecaoRow;
   if (row.status !== "ativa") return null;
   if (row.expira_em && new Date(row.expira_em).getTime() <= Date.now()) return null;
+
+  const org = typeof input.org === "string" ? input.org.trim() : "";
+  if (org.length > 0) {
+    const { data: orgData, error: erroOrg } = await admin
+      .from("organizations")
+      .select("slug")
+      .eq("id", row.organization_id)
+      .maybeSingle();
+    const slug = (orgData as { slug?: string } | null)?.slug ?? "";
+    if (erroOrg || slug !== org) return null;
+  }
   return {
     formulario: {
       titulo: (row.titulo ?? "").slice(0, 120) || "Inspeção",

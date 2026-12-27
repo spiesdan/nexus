@@ -12,7 +12,7 @@ precisa do seed descrito no fim (valores só no ambiente, nunca em arquivo).
 | `GET /api/v1/expedicao/driver/orders` | Bearer `ndm_` (sessão de dispositivo) ou token Fleetbase de motorista | `ndm_` válido → 200 `{ data: { pedidos: [] } }` sem token; token Fleetbase → `GET /v1/orders` na zona pela origem padrão validada, resposta sanitizada (sem chave de token/segredo, sem eco do Bearer) e 401/403/404/503 mapeados. Carga de outro motorista/company não aparece (escopo da zona). `no-store`. |
 | `POST /api/v1/expedicao/driver/switch-organization` | mesmo Bearer | Troca de organização é sempre negada (403 `forbidden_role`) depois de autenticar; corpo/company de outra org nunca é aceito nem ecoado. Token inválido → 401. |
 | `POST /api/v1/expedicao/driver/logout` | Bearer `ndm_` | Revoga a linha em `expedicao_driver_dispositivos` (`revogado_em`/`revogado_motivo`); 204 sem corpo/token; reuso/logout repetido/expirado → 401. |
-| `POST /api/v1/expedicao/notifications` | Cookie `nexus_session` + `Origin` + `X-CSRF-Token` | Corpo JSON estrito (`event_id`, `order_id`, `order_ids`, `contact_id`/`contato_id`, `destinatario`, `template`, `company_uuid`, `organization_id`, `user_id`, `push_token`, `opt_out`, `synthetic`). Org/company vêm só da sessão. Contato/usuário/company de outra org, push token ou contato inexistente → 422 sem eco. Dedupe por `(organization_id, event_id)` (replay → 200 `dedupe: true`). `opt_out` (corpo ou contato) grava `status: "opt_out"`, `enviado: false`, 202. `no-store`. |
+| `POST /api/v1/expedicao/notifications` | Cookie `nexus_session` + `Origin` + `X-CSRF-Token` | Corpo JSON estrito (`event_id`, `order_id`, `order_ids`, `contact_id`/`contato_id`, `destinatario`, `template`, `company_uuid`, `organization_id`, `user_id`, `push_token`, `opt_out`, `synthetic`). Org/company vêm só da sessão. Contato/usuário/company de outra org, push token ou contato inexistente → 422 sem eco. Dedupe por `(organization_id, event_id)` (replay → 200 `dedupe: true`). `opt_out` (corpo ou contato) grava `status: "opt_out"`, `enviado: false`, 200. `no-store`. |
 | `GET /api/v1/expedicao/notifications/:id` | Cookie `nexus_session` | Lê notificação da própria org (sem destinatário/PII); id de outra org ou inexistente → 404 uniforme. Com `?busca=`/`?q=` devolve `{ data: { contatos: [] } }` só com contatos da própria org. `no-store`. |
 | `POST /public/tracking/:numero/verify` | anônimo | Corpo estrito `{ pin }`; PIN errado e número inexistente → o MESMO 404 uniforme (status/cabeçalhos/corpo); rate limit por IP+rota (10/60 s) → 429 com `Retry-After`, a mesma janela para A/B/inexistente; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. |
 | `POST /public/inspection/:token/resposta` | anônimo (token forte) | Corpo `{ resposta, texto?, synthetic? }`; token fraco (<32 chars)/desconhecido/expirado → 404 uniforme sem escrita; token forte ativo grava em `expedicao_inspecao_respostas` e devolve 202 `{ data: { id } }`; rate limit 20/60 s; `no-store`/`Referrer-Policy`. |
@@ -20,10 +20,13 @@ precisa do seed descrito no fim (valores só no ambiente, nunca em arquivo).
 As páginas `GET /public/tracking/:numero` e `GET /public/inspection/:token` são
 do Frontend e usam `lib/expedicao-bff/publico.ts`:
 `consultarTrackingPublico({ numero, token })` e
-`consultarInspecaoPublica({ token })` devolvem `null` para 404 uniforme; o
+`consultarInspecaoPublica({ token, org })` devolvem `null` para 404 uniforme; o
 retorno de tracking é `{ numero, status, atualizado_em, eventos[] }` sem GPS
 cru, identidade/contato de motorista/cliente, token, storage ou marca; o de
-inspeção é `{ formulario: { titulo, descricao }, pode_responder }`.
+inspeção é `{ formulario: { titulo, descricao }, pode_responder }`. Em
+`consultarInspecaoPublica`, quando `org` (query `?org=`) é informado, o helper
+confere o slug da organização dona do token e devolve `null` se divergir —
+token de B em contexto A → 404 uniforme (ADV-PUB-03).
 
 ## Sessão de console e CSRF
 
@@ -46,10 +49,10 @@ public/anon/authenticated; só service role):
 - `expedicao_driver_dispositivos` — `organization_id`, `driver_id` (texto),
   `token_hash` único, `expira_em`, `revogado_em`/`revogado_motivo`.
 - `expedicao_notificacoes` — `id` texto, `event_id` único por org,
-  `order_id`, `contact_id`, `template`, `opt_out`, `status`
+  `order_id`, `contato_id`, `template`, `opt_out`, `status`
   (`enfileirada|opt_out`), `enviado` (CHECK impede opt-out com envio).
 - `expedicao_notificacoes_contatos` — contatos de referência por org
-  (`contact_id`, `nome`, `email`, `opt_out`).
+  (`contato_id`, `nome`, `email`, `opt_out`).
 - `expedicao_tracking_publico` — `numero` único, `token_hash`, `pin_hash`
   (ambos SHA-256; PIN opcional), `status` (`preparando|em_rota|entregue|cancelado`),
   `atualizado_em`, `eventos jsonb` array.
@@ -70,7 +73,7 @@ gravar APENAS hashes SHA-256 dos valores das refs do ambiente:
 - `G2_DRIVER_NDM_DEVICE` (valor no formato `ndm_…`) → `expedicao_driver_dispositivos`
   (`token_hash = sha256(valor)`, org A, driver `d0000000-…a1`, `expira_em` futuro).
 - Contatos de referência: `customers` das fixtures v1.7 em
-  `expedicao_notificacoes_contatos` (org A/B/SUSPENSA, `contact_id`, nome, email).
+  `expedicao_notificacoes_contatos` (org A/B/SUSPENSA, `contato_id`, nome, email).
 - Tracking: linhas `SYNTH-TRK-A-0001`/`B-0001`/`S-0001` com
   `token_hash = sha256(G2_TRACKING_TOKEN_A1|B1|S1)` e `status: em_rota`.
 - Inspeção: linhas com `token_hash = sha256(G2_INSPECTION_TOKEN_A1|B1)` e
