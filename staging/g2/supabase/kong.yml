@@ -58,7 +58,7 @@ services:
     plugins:
       - name: cors
   - name: realtime-v1-rest
-    url: http://g2-realtime:4000/api
+    url: http://realtime-dev:4000/api
     protocol: http
     routes:
       - name: realtime-v1-rest
@@ -68,7 +68,7 @@ services:
     plugins:
       - name: cors
   - name: realtime-v1-ws
-    url: http://g2-realtime:4000/socket
+    url: http://realtime-dev:4000/socket
     protocol: ws
     routes:
       - name: realtime-v1-ws

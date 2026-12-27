@@ -19,6 +19,7 @@ rede nexus-expedicao-staging_internal (172.31.237.0/24, internal:true, sem gatew
   g2-redis (Valkey), g2-srh (serverless-redis-http)
   app (Nexus standalone: app + BFF + exchange), worker, nexus-scheduler
   g2-zona-tls (proxy HTTPS de zona.g2.invalid -> application:8000)
+  g2-ca-export (one-shot: copia o root CA local do Caddy para volume legível)
   + application/queue/scheduler/socket/database/cache da zona AGPL v0.1.3
 rede nexus-expedicao-staging_edge (172.31.238.0/24, fechada por DOCKER-USER)
   g2-ingress, g2-kong, ingress da zona
@@ -30,8 +31,11 @@ O `g2-zona-tls` existe só porque o cliente da zona no BFF exige origem HTTPS
 pública (bloqueia RFC1918/loopback) e fixa o IP resolvido: o nome reservado
 `zona.g2.invalid` resolve para `198.41.0.10` num `/etc/hosts` do app, dentro de
 uma rede `internal: true` sem rota à internet, com certificado da CA local do
-Caddy confiado via `NODE_EXTRA_CA_CERTS` (volume `g2_caddy_tls`). Nenhuma porta
-nova é publicada e o egresso continua sem rota.
+Caddy confiado via `NODE_EXTRA_CA_CERTS` (o one-shot `g2-ca-export` copia o
+`root.crt` do volume `g2_caddy_tls`, que o Caddy grava 0600 root, para o volume
+`g2_ca` legível pelo usuário não-root do app; o app só sobe depois dele com
+`service_completed_successfully`). Nenhuma porta nova é publicada e o egresso
+continua sem rota.
 
 A base de rede/containers é o compose da zona AGPL (`spiesdan/nexus-expedicao`,
 `compose/staging/docker-compose.yml`, head `2eb649d9`/`v0.1.3`, digests

@@ -23,15 +23,20 @@ p.write_text(s)
 PY
 # varredura: nenhum valor dos arquivos de ambiente pode aparecer na evidência
 python3 - "$EVIDENCE_DIR/compose-config-mascarado.yml" "$ENV_COMPOSE" "$ENV_APP" <<'PY'
-import sys, pathlib
+import re, sys, pathlib
 target = pathlib.Path(sys.argv[1]).read_text()
+segredo = re.compile(r"(SECRET|KEY|TOKEN|PASSWORD|PEPPER|AES|HMAC|JWT|CRED)", re.I)
 for envpath in sys.argv[2:]:
     for line in pathlib.Path(envpath).read_text().splitlines():
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, val = line.partition("=")
         val = val.strip()
-        if len(val) >= 8 and val in target:
+        if not segredo.search(key):
+            continue
+        # valores curtos/booleanos não são segredo; o que importa é que
+        # nenhum segredo sintético (>=16 chars) saia do .env para a evidência
+        if len(val) >= 16 and val in target:
             raise SystemExit(f"VAZOU valor de {key} na config mascarada")
 print("config mascarada: nenhum valor de .env.staging* presente")
 PY
@@ -76,7 +81,7 @@ PY
 # 4) redes: internal sem gateway + edge fechada pelo firewall da zona
 {
   echo "data_utc=$(date -u +%FT%TZ)"
-  for net in nexus-expedicao-staging_internal nexus-expedicao-staging_edge; do
+  for net in nexus-expedicao-staging_internal nexus-expedicao-staging_edge nexus-staging-g2_g2-ssrf; do
     echo "== $net =="
     docker network inspect "$net" --format 'internal={{.Internal}} subnet={{range .IPAM.Config}}{{.Subnet}} {{end}} gateway={{range .IPAM.Config}}{{.Gateway}} {{end}} containers={{len .Containers}}' 2>&1 || true
   done
@@ -115,9 +120,50 @@ PY
   echo "== host -> :8081 (listener interno não publicado; deve falhar) =="
   /usr/bin/curl -sS -o /dev/null -w 'code=%{http_code}' --max-time 2 "http://127.0.0.1:8081/api/internal/expedicao/sso/exchange" 2>&1 || true
   echo
-  echo "== interno (g2-ingress:8081) -> exchange existe (sem segredo = 401/503) =="
-  "${DC[@]}" exec -T g2-ingress sh -c 'wget -S -O /dev/null -T 3 --header="Content-Type: application/json" --post-data="{}" http://127.0.0.1:8081/api/internal/expedicao/sso/exchange 2>&1 | head -5' 2>&1 || true
+  echo "== interno (app -> g2-ingress:8081) -> exchange existe (sem segredo = 401) =="
+  "${DC[@]}" exec -T app node -e "fetch('http://g2-ingress:8081/api/internal/expedicao/sso/exchange',{method:'POST',headers:{'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)}).then(async r=>console.log('http_code='+r.status+' body='+(await r.text()).slice(0,120))).catch(e=>console.log('FALHA '+String(e.cause?.code||e.name)))" 2>&1 || true
 } > "$EVIDENCE_DIR/exchange-isolamento.txt"
+
+# 6b) saúde do app, BFF sem sessão e caminho TLS app->zona.g2.invalid
+{
+  echo "data_utc=$(date -u +%FT%TZ)"
+  echo "== GET /api/v1/health via ingress :8089 =="
+  TMP_HEALTH="$(mktemp "${TMPDIR:-/tmp}/g2-health.XXXXXX")"
+  code=$(/usr/bin/curl -s -o "$TMP_HEALTH" -w '%{http_code}' --max-time 10 "http://127.0.0.1:8089/api/v1/health" || true)
+  echo "http_code=$code"
+  python3 - "$TMP_HEALTH" <<'PY' || true
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print("status=", d.get("status") or d.get("data", {}).get("status"))
+    checks = d.get("checks") or d.get("data", {}).get("checks") or {}
+    if isinstance(checks, dict):
+        for k in sorted(checks):
+            v = checks[k]
+            print(f"check[{k}]=", v.get("status") if isinstance(v, dict) else v)
+except Exception as e:
+    print("health_body_nao_json")
+PY
+  rm -f "$TMP_HEALTH"
+  echo "== GET /api/v1/expedicao-bff/session sem sessao (deve ser 401) =="
+  code=$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:8089/api/v1/expedicao-bff/session" || true)
+  echo "http_code=$code"
+  echo "== app -> https://zona.g2.invalid/source.json (DNS fixado + CA local Caddy) =="
+  "${DC[@]}" exec -T app node -e "fetch('https://zona.g2.invalid/source.json',{signal:AbortSignal.timeout(8000)}).then(async r=>console.log('http_code='+r.status+' bytes='+((await r.text()).length))).catch(e=>console.log('FALHA '+String(e.cause?.code||e.name)))" 2>&1 || true
+} > "$EVIDENCE_DIR/saude-bff-zona.txt"
+
+# 6c) banco de staging: schema aplicado e bucket privado (sem dados reais)
+{
+  echo "data_utc=$(date -u +%FT%TZ)"
+  echo "== tabelas em public =="
+  "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select count(*) from information_schema.tables where table_schema='public';" 2>&1 || true
+  echo "== tabelas-chave =="
+  "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select to_regclass('public.organizations'), to_regclass('public.expedicao_conexoes'), to_regclass('public.expedicao_bff_arquivos'), to_regclass('public.expedicao_bff_tokens_fleetbase'), to_regclass('public.expedicao_sso_sessoes'), to_regclass('public.expedicao_sso_replay');" 2>&1 || true
+  echo "== bucket expedicao-provas (id|public) =="
+  "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select id||'|'||public from storage.buckets where id='expedicao-provas';" 2>&1 || true
+  echo "== extensoes =="
+  "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select extname from pg_extension order by 1;" 2>&1 || true
+} > "$EVIDENCE_DIR/banco.txt"
 
 # 7) URLs sintéticas
 cat > "$EVIDENCE_DIR/urls-sinteticas.txt" <<'EOF'

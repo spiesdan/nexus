@@ -134,7 +134,9 @@ services:
     depends_on:
       g2-db:
         condition: service_healthy
-    networks: [internal]
+    networks:
+      internal:
+        aliases: [realtime-dev]
     healthcheck:
       test: ["CMD-SHELL", "curl -sSfL --head -o /dev/null -H Host:realtime-dev http://127.0.0.1:4000/api/ping"]
       interval: 10s
@@ -264,9 +266,37 @@ services:
         ipv4_address: 198.41.0.10
     logging: *g2-logging
 
+  # Exporta o root CA local do Caddy com leitura para o usuário não-root do
+  # app (o Caddy grava root.crt 0600 root:root dentro do volume dele).
+  g2-ca-export:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for i in $$(seq 1 60); do
+          if [ -s /caddy-data/caddy/pki/authorities/local/root.crt ]; then
+            cp /caddy-data/caddy/pki/authorities/local/root.crt /caddy-ca/root.crt
+            chmod 0644 /caddy-ca/root.crt
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "g2-ca-export: root.crt do Caddy nao apareceu" >&2
+        exit 1
+    volumes:
+      - g2_caddy_tls:/caddy-data:ro
+      - g2_ca:/caddy-ca
+    depends_on:
+      g2-zona-tls:
+        condition: service_started
+    logging: *g2-logging
+
   # ─── Nexus app (Next standalone): app + BFF + exchange SSO ─────────────
   app:
     image: ${G2_NEXUS_IMAGE:?use a imagem do head congelado por digest}
+    platform: linux/amd64
     restart: unless-stopped
     env_file:
       - .env.staging.app
@@ -276,18 +306,18 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_SUPABASE_URL: http://g2-kong:8000
       UPSTASH_REDIS_REST_URL: http://g2-srh:80
-      NODE_EXTRA_CA_CERTS: /caddy-data/caddy/pki/authorities/local/root.crt
+      NODE_EXTRA_CA_CERTS: /caddy-ca/root.crt
     extra_hosts:
       - "zona.g2.invalid:198.41.0.10"
     volumes:
-      - g2_caddy_tls:/caddy-data:ro
+      - g2_ca:/caddy-ca:ro
     depends_on:
       g2-kong:
         condition: service_healthy
       g2-srh:
         condition: service_started
-      g2-zona-tls:
-        condition: service_started
+      g2-ca-export:
+        condition: service_completed_successfully
     networks: [internal, g2-ssrf]
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
@@ -299,6 +329,7 @@ services:
 
   worker:
     image: ${G2_NEXUS_WORKER_IMAGE:?use a imagem worker do head congelado por digest}
+    platform: linux/amd64
     restart: unless-stopped
     env_file:
       - .env.staging.app
@@ -320,6 +351,7 @@ services:
 
   nexus-scheduler:
     image: ${G2_NEXUS_SCHEDULER_IMAGE:?use a imagem scheduler do head congelado por digest}
+    platform: linux/amd64
     restart: unless-stopped
     env_file:
       - .env.staging.app
@@ -368,3 +400,4 @@ volumes:
   g2_supabase_db:
   g2_supabase_storage:
   g2_caddy_tls:
+  g2_ca:
