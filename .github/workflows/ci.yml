@@ -163,3 +163,28 @@ jobs:
           fi
 
           echo "Fragmento presente — a release vai conseguir cortar versão."
+
+  # ---------------------------------------------------------------------------
+  # FRONTEIRA MIT × AGPL (Z5/C-12/D-08): o Nexus é MIT e não pode receber
+  # arquivo/trecho AGPL nem dependência @fleetbase/*. A zona AGPL vive em
+  # spiesdan/nexus-expedicao (outro repositório, outro CI e outro contexto Docker).
+  # Este job roda no tree atual e um autoteste com fixtures deliberadamente
+  # vermelhas (arquivo AGPL, LICENSE AGPL, dependência @fleetbase em manifesto,
+  # lockfile e código, license AGPL em package.json).
+  # ---------------------------------------------------------------------------
+  licenca-agpl:
+    name: gate de licença AGPL/@fleetbase (Nexus MIT)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Gate de licença no tree do Nexus (MIT)
+        run: node scripts/ci/gate-licenca-agpl.mjs --root .
+
+      - name: Autoteste do gate (mutações proibidas reprovam)
+        run: node scripts/ci/gate-licenca-agpl.mjs --self-test
