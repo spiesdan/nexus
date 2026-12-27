@@ -61,6 +61,11 @@ jobs:
           node scripts/ci/gerar-sbom-notices.mjs --self-test
 
       - name: Typecheck
+        # `tsc --noEmit` em todo o repo encosta no heap padrão do Node (~4 GiB)
+        # e aborta com exit 134 (OOM) em runner de 16 GiB; 6 GiB dá folga sem
+        # mudar o que é checado.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
 
       - name: Lint
