@@ -63,6 +63,8 @@ vi.mock("@/lib/supabase/admin", () => {
     no.select = () => no;
     no.eq = () => no;
     no.is = () => no;
+    no.order = () => no;
+    no.limit = () => Promise.resolve({ data: [], error: null });
     no.maybeSingle = () => Promise.resolve({ data: null, error: null });
     no.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
       Promise.resolve({ data: null, error: null }).then(res, rej);
@@ -92,6 +94,19 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", async (importOriginal) => {
       origemUrl: null,
       credencial: null,
     }),
+  };
+});
+
+vi.mock("@/lib/expedicao-bff/pedidos", async (importOriginal) => {
+  const real = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...real,
+    // Posse do pedido (SEG-1403-01): só "o-b" (outra company) e "inexistente"
+    // não pertencem à sessão; qualquer outro id resolve na company de A.
+    buscarPedidoBff: async (input: { orderId: string }) => {
+      if (input.orderId === "o-b" || input.orderId === "inexistente") return null;
+      return { id: input.orderId, company_uuid: COMPANY_A };
+    },
   };
 });
 
@@ -236,6 +251,46 @@ describe("console BFF — publicação/despacho", () => {
     expect([422, 503]).toContain(indisp.status);
   });
 
+  it("SEG-1403-01: publish/dispatch com pedido de outra company ou inexistente → 404 uniforme, sem outbox nem auditoria", async () => {
+    state.audits = [];
+    // Mesmo com força (que daria 422 no gate), a posse é checada ANTES do gate/registro.
+    const outra = await publishPost(
+      req("/api/v1/expedicao/orders/o-b/publish", {
+        method: "POST",
+        origin: ORIGEM,
+        headers: KEY,
+        body: { force: true, publicar: true },
+      }),
+      ctx("o-b"),
+    );
+    const naoExiste = await publishPost(
+      req("/api/v1/expedicao/orders/inexistente/publish", {
+        method: "POST",
+        origin: ORIGEM,
+        headers: KEY,
+        body: { publicar: true },
+      }),
+      ctx("inexistente"),
+    );
+    const despOutra = await dispatchPost(
+      req("/api/v1/expedicao/orders/o-b/dispatch", {
+        method: "POST",
+        origin: ORIGEM,
+        headers: KEY,
+        body: { publicar: true },
+      }),
+      ctx("o-b"),
+    );
+    for (const r of [outra, naoExiste, despOutra]) {
+      expect(r.status).toBe(404);
+      expect(r.headers.get("cache-control")).toContain("no-store");
+    }
+    // 404 uniforme: mesmo corpo para outra company e inexistente.
+    expect(await outra.text()).toBe(await naoExiste.text());
+    expect(state.registros).toHaveLength(0);
+    expect(state.audits).toHaveLength(0);
+  });
+
   it("publicação limpa → 200 e audita com rota/company; replay passa pelo outbox", async () => {
     const r = await publishPost(
       req("/api/v1/expedicao/orders/o1/publish", {
@@ -327,6 +382,32 @@ describe("console BFF — superfícies fechadas, admin e socket", () => {
     expect(p.status).toBe(404);
   });
 
+  it("admin/audit com token estático de ops: 200 no-store e registra a auditoria da leitura", async () => {
+    state.audits = [];
+    const TOKEN_OPS = ["ops", "sintetico", "admin", "console", "0123456789abcdef"].join("-");
+    process.env.EXPEDICAO_ADMIN_CONSOLE_TOKEN = TOKEN_OPS;
+    const r = await adminAudit(
+      req("/api/v1/expedicao/admin/audit", { headers: { Authorization: `Bearer ${TOKEN_OPS}` } }),
+    );
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    const auditLeitura = state.audits.find((a) => a.action === "expedicao.admin_auditoria_lida");
+    expect(auditLeitura).toMatchObject({
+      action: "expedicao.admin_auditoria_lida",
+      actorUserId: null,
+      actingAsPlatformAdmin: true,
+      resourceType: "api_audit_log",
+      metadata: { ator: "token_ops", resultado: "ok" },
+    });
+    // Token errado → 403 e nenhuma leitura auditada.
+    const antes = state.audits.length;
+    const neg = await adminAudit(
+      req("/api/v1/expedicao/admin/audit", { headers: { Authorization: "Bearer token-errado-000000" } }),
+    );
+    expect(neg.status).toBe(403);
+    expect(state.audits.length).toBe(antes);
+  });
+
   it("admin: audit/login/impersonate sem sessão admin → 403; login/impersonate sempre 403", async () => {
     for (const r of [
       await adminAudit(req("/api/v1/expedicao/admin/audit")),
@@ -353,5 +434,8 @@ describe("console BFF — superfícies fechadas, admin e socket", () => {
     expect(payload.cid).toBe(COMPANY_A);
     expect(payload.adm).toBe(false);
     expect(payload.scp).toContain("expedicao:read");
+    // SHAs de protocolo exigidos pelo SocketCluster da zona (socket/lib/rules.js).
+    expect((payload as Record<string, unknown>).iss).toBe("fleetbase-api");
+    expect((payload as Record<string, unknown>).aud).toBe("fleetbase-socket");
   });
 });

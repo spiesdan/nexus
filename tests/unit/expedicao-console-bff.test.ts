@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   csrfConsoleNegado,
@@ -9,6 +9,7 @@ import {
 import { avaliarGateConsole } from "@/lib/expedicao-bff/console-zona";
 import {
   EXPORT_TTL_MS,
+  MAX_EXPORTS_POR_ORG,
   gerarCsvPedidos,
   limparExportsConsole,
   obterExportConsole,
@@ -85,13 +86,49 @@ describe("CSRF/Origin/tenant do console BFF", () => {
     ).toBeNull();
   });
 
-  it("mutação same-origin sem token configurado no servidor passa (cookie SameSite + Origin)", () => {
+  it("mutação same-origin sem token configurado no servidor passa fora de produção (dev/testes)", () => {
     expect(
       csrfConsoleNegado(
         req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: ORIGEM }),
         "r1",
       ),
     ).toBeNull();
+  });
+
+  it("em produção, mutação sem token CSRF configurado → 503 fail-closed; Origin hostil continua 403", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const semEnv = csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: ORIGEM }),
+        "r1",
+      );
+      expect(semEnv?.status).toBe(503);
+      expect(semEnv?.headers.get("cache-control")).toContain("no-store");
+      const hostil = csrfConsoleNegado(
+        req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: "https://hostil.example.invalid" }),
+        "r1",
+      );
+      expect(hostil?.status).toBe(403);
+      process.env.EXPEDICAO_CONSOLE_CSRF_TOKEN = "tok-sintetico-csrf-prod-123";
+      expect(
+        csrfConsoleNegado(
+          req(`${ORIGEM}/api/v1/expedicao/orders`, { method: "POST", origin: ORIGEM }),
+          "r1",
+        )?.status,
+      ).toBe(403);
+      expect(
+        csrfConsoleNegado(
+          req(`${ORIGEM}/api/v1/expedicao/orders`, {
+            method: "POST",
+            origin: ORIGEM,
+            csrf: "tok-sintetico-csrf-prod-123",
+          }),
+          "r1",
+        ),
+      ).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("header/query de tenant é recusado (400) e query desconhecida também", () => {
@@ -196,5 +233,39 @@ describe("exportações privadas/efêmeras do console", () => {
       obterExportConsole({ organizationId: "org-a", exportId: reg.id, agoraMs: agora + EXPORT_TTL_MS + 1 }),
     ).toBeNull();
     expect(obterExportConsole({ organizationId: "org-a", exportId: "nao-existe", agoraMs: agora })).toBeNull();
+  });
+
+  it("cota é POR organização: exports válidos de outra org nunca são despejados", () => {
+    limparExportsConsole();
+    const agora = 1_800_000_000_000;
+    const deB = registrarExportConsole({
+      organizationId: "org-b",
+      companyUuid: "company-b",
+      formato: "csv",
+      pedidos: [{ id: "ob1", numero: "SYNTH-PED-B-0001" }],
+      agoraMs: agora,
+    });
+    const deA: string[] = [];
+    for (let i = 0; i < MAX_EXPORTS_POR_ORG + 1; i += 1) {
+      const reg = registrarExportConsole({
+        organizationId: "org-a",
+        companyUuid: "company-a",
+        formato: "csv",
+        pedidos: [{ id: `oa-${i}`, numero: `SYNTH-PED-A-${i}` }],
+        agoraMs: agora + i,
+      });
+      deA.push(reg.id);
+    }
+    // Org B intacta mesmo após a org A estourar a própria cota.
+    expect(obterExportConsole({ organizationId: "org-b", exportId: deB.id, agoraMs: agora + 1000 })).not.toBeNull();
+    // Eviction só da org A: o mais antigo de A saiu, o mais novo ficou.
+    expect(obterExportConsole({ organizationId: "org-a", exportId: deA[0]!, agoraMs: agora + 1000 })).toBeNull();
+    expect(
+      obterExportConsole({
+        organizationId: "org-a",
+        exportId: deA[deA.length - 1]!,
+        agoraMs: agora + 1000,
+      }),
+    ).not.toBeNull();
   });
 });

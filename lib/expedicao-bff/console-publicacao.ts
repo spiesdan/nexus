@@ -2,11 +2,14 @@
  * Handler compartilhado de publicação/despacho do console
  * (`POST /api/v1/expedicao/orders/:id/publish` e `.../dispatch`).
  *
- * Fluxo fail-closed: sessão de console com escopo → `Idempotency-Key` →
- * corpo JSON estrito (objeto) → gate C-08 em memória (origem lateral, flags de
- * burla, versão/CAS, regras de seleção/separação/conferência) → registro
- * idempotente em `expedicao_outbox` + auditoria com rota/company. Só responde
- * 200 quando não há pendência; pendência → 422/409; indisponibilidade → 503.
+ * Fluxo fail-closed: sessão de console com escopo → POSSE/ESCOPO do pedido
+ * resolvido na company da sessão (`buscarPedidoBff`; id de outra company ou
+ * inexistente → 404 uniforme, antes do gate e sem outbox/auditoria)
+ * → `Idempotency-Key` → corpo JSON estrito (objeto) → gate C-08 em memória
+ * (origem lateral, flags de burla, versão/CAS, regras de
+ * seleção/separação/conferência) → registro idempotente em `expedicao_outbox`
+ * + auditoria com rota/company. Só responde 200 quando não há pendência;
+ * pendência → 422/409; indisponibilidade → 503.
  */
 import { randomUUID } from "node:crypto";
 
@@ -21,8 +24,10 @@ import {
   registrarPublicacaoConsole,
   type AcaoGate,
 } from "@/lib/expedicao-bff/console-zona";
-import { PedidoIndisponivelError } from "@/lib/expedicao-bff/pedidos";
+import { buscarPedidoBff, PedidoIndisponivelError } from "@/lib/expedicao-bff/pedidos";
 import { lerJsonEstrito } from "@/lib/expedicao-bff/requisicao";
+import { naoEncontrado } from "@/lib/expedicao-bff/sessao-bff";
+import { TokenFleetbaseNaoAutorizadoError } from "@/lib/expedicao-bff/token-fleetbase";
 
 const IDEM_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const corpoSchema = z.object({}).passthrough();
@@ -40,6 +45,29 @@ export async function executarPublicacaoConsole(
   });
   if (!auth.ok) return auth.response;
   const { sessao } = auth;
+  const { id } = await ctx.params;
+
+  // SEG-1403-01: posse/escopo do pedido ANTES do gate/registro. O pedido tem
+  // de existir na company da sessão (buscarPedidoBff usa o token curto só no
+  // servidor e devolve null para outra company/inexistente); null → 404
+  // uniforme sem gravar `expedicao_outbox` nem auditoria.
+  let pedido: unknown;
+  try {
+    pedido = await buscarPedidoBff({ sessao, orderId: id });
+  } catch (erro) {
+    if (erro instanceof TokenFleetbaseNaoAutorizadoError) {
+      return fail("forbidden_role", "Permissão insuficiente.", 403, {
+        requestId,
+        headers: NO_STORE,
+      });
+    }
+    return fail("unavailable", "Publicação indisponível.", 503, {
+      requestId,
+      headers: NO_STORE,
+    });
+  }
+  if (pedido === null) return naoEncontrado(requestId);
+  void pedido;
 
   const idempotencyKey = req.headers.get("idempotency-key")?.trim() ?? "";
   if (!IDEM_RE.test(idempotencyKey)) {
@@ -51,7 +79,6 @@ export async function executarPublicacaoConsole(
 
   const body = await lerJsonEstrito(req, corpoSchema, requestId, 16 * 1024);
   if (!body.ok) return body.response;
-  const { id } = await ctx.params;
   const corpo = body.data as Record<string, unknown>;
 
   const negado = avaliarGateConsole({

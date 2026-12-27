@@ -8,7 +8,11 @@
  *    (`platform_admins` sem `revoked_at`); sessão `exs_` inválida/expirada →
  *    401;
  *  - token opaco de admin do console (`EXPEDICAO_ADMIN_CONSOLE_TOKEN`, >=32
- *    chars) comparado em tempo constante.
+ *    chars) comparado em tempo constante. Esse token é ESTÁTICO e sem ator
+ *    nominal/2FA/IP allowlist: destina-se só a ops/staging, nunca ao browser
+ *    nem a bundle público; em produção a credencial preferida é a sessão
+ *    `exs_` de platform admin (ator real, MFA no login do console, expiração e
+ *    revogação). A rota `admin/audit` registra a auditoria de cada leitura.
  * Sem segredo configurado e sem platform admin, a rota é sempre 403: não há
  * fallback permissivo nem eco de token/segredo.
  */
@@ -35,10 +39,14 @@ function iguaisSeguro(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb);
 }
 
+export type AtorAdminConsole =
+  | { tipo: "platform_admin"; userId: string }
+  | { tipo: "token_ops" };
+
 export async function autenticarAdminConsole(
   req: NextRequest,
   requestId: string,
-): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+): Promise<{ ok: true; ator: AtorAdminConsole } | { ok: false; response: NextResponse }> {
   const bruto = req.headers.get("authorization")?.trim() ?? "";
   const m = /^Bearer\s+(\S+)$/.exec(bruto);
   if (!m) return { ok: false, response: negadoAdmin(requestId) };
@@ -64,7 +72,7 @@ export async function autenticarAdminConsole(
         .is("revoked_at", null)
         .maybeSingle();
       if (error || !data) return { ok: false, response: negadoAdmin(requestId) };
-      return { ok: true };
+      return { ok: true, ator: { tipo: "platform_admin", userId: sessao.userId } };
     } catch {
       return { ok: false, response: negadoAdmin(requestId) };
     }
@@ -72,7 +80,7 @@ export async function autenticarAdminConsole(
 
   const esperado = (process.env.EXPEDICAO_ADMIN_CONSOLE_TOKEN ?? "").trim();
   if (esperado.length >= 32 && iguaisSeguro(token, esperado)) {
-    return { ok: true };
+    return { ok: true, ator: { tipo: "token_ops" } };
   }
   return { ok: false, response: negadoAdmin(requestId) };
 }

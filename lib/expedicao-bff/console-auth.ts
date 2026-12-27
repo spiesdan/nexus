@@ -26,7 +26,8 @@
  *    `EXPEDICAO_CONSOLE_ORIGENS`).
  * E `X-CSRF-Token` igual a `EXPEDICAO_BFF_CSRF_TOKEN`, senão
  * `EXPEDICAO_CONSOLE_CSRF_TOKEN`/`G2_CSRF_TOKEN` quando definidos (comparação
- * em tempo constante); sem nenhum configurado, vale o gate same-origin +
+ * em tempo constante); sem nenhum configurado em produção → 503 fail-closed
+ * (fora de produção, vale o gate same-origin +
  * cookie SameSite=Strict. Origin ausente ou hostil → 403 antes de qualquer
  * efeito.
  */
@@ -155,14 +156,24 @@ export function csrfConsoleNegado(req: NextRequest, requestId: string): NextResp
     });
   }
   const esperado = csrfConfigurado();
-  if (esperado) {
-    const recebido = (req.headers.get("x-csrf-token") ?? "").trim();
-    if (!recebido || !iguaisSeguro(recebido, esperado)) {
-      return fail("csrf_token_invalido", "Token anti-CSRF ausente ou inválido.", 403, {
+  if (!esperado) {
+    // Sem token anti-CSRF configurado: em PRODUÇÃO é 503 fail-closed (mesma
+    // postura do console-sessao.ts do #1400). Fora de produção (dev/testes)
+    // fica o gate same-origin da requisição + cookie SameSite=Strict.
+    if (process.env.NODE_ENV === "production") {
+      return fail("unavailable", "Proteção CSRF indisponível.", 503, {
         requestId,
         headers: NO_STORE,
       });
     }
+    return null;
+  }
+  const recebido = (req.headers.get("x-csrf-token") ?? "").trim();
+  if (!recebido || !iguaisSeguro(recebido, esperado)) {
+    return fail("csrf_token_invalido", "Token anti-CSRF ausente ou inválido.", 403, {
+      requestId,
+      headers: NO_STORE,
+    });
   }
   return null;
 }

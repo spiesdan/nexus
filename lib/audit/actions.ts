@@ -775,6 +775,7 @@ export const AUDIT_ACTIONS = [
   "expedicao.console_relatorio_exportado",
   "expedicao.console_arquivo_alterado",
   "expedicao.console_arquivo_removido",
+  "expedicao.admin_auditoria_lida",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

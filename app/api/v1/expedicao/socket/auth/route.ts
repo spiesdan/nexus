@@ -7,6 +7,13 @@
  * à company da sessão (`cid`), com `kind=api`, sem `adm` e com os escopos do
  * papel. Sem chave configurada → 503 fail-closed. Resposta `no-store`; o token
  * nunca é logado nem auditado.
+ *
+ * LIC-03/rótulo branco: `iss: "fleetbase-api"` e `aud: "fleetbase-socket"` NÃO
+ * são marca visível — são os valores fixos que o validador de claims do
+ * SocketCluster da zona exige (`socket/lib/rules.js`: TOKEN_ISSUER /
+ * TOKEN_AUDIENCE; qualquer outro valor é recusado com `bad_iss`/`bad_aud`).
+ * O token só trafega no corpo JSON autenticado da sessão de console; a
+ * resposta não exibe nome/logo de terceiro.
  */
 import { createHmac, randomUUID } from "node:crypto";
 

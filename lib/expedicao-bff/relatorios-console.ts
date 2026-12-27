@@ -12,7 +12,12 @@
 import { randomUUID } from "node:crypto";
 
 export const EXPORT_TTL_MS = 15 * 60_000;
-const MAX_EXPORTS = 200;
+/**
+ * Cota POR ORGANIZAÇÃO (não global): uma org que cria exports só despeja os
+ * exports mais antigos dela mesma; exports válidos de outras orgs nunca são
+ * removidos pela atividade de uma org (sem DoS cross-tenant).
+ */
+export const MAX_EXPORTS_POR_ORG = 200;
 
 export interface ExportRegistro {
   id: string;
@@ -36,15 +41,22 @@ function store(): Map<string, ExportRegistro> {
   return g.nexusConsoleExports;
 }
 
-function podar(agora: number): void {
+function podar(agora: number, organizationId: string): void {
   const s = store();
+  // Expirados de qualquer org saem primeiro (não são exports válidos).
   for (const [id, reg] of s) {
     if (reg.expiraEm <= agora) s.delete(id);
   }
-  while (s.size >= MAX_EXPORTS) {
-    const primeiro = s.keys().next();
-    if (primeiro.done) break;
-    s.delete(primeiro.value);
+  let daOrg = 0;
+  for (const reg of s.values()) {
+    if (reg.organizationId === organizationId) daOrg += 1;
+  }
+  // Eviction só dentro da própria organização, do mais antigo para o mais novo.
+  for (const [id, reg] of s) {
+    if (daOrg < MAX_EXPORTS_POR_ORG) break;
+    if (reg.organizationId !== organizationId) continue;
+    s.delete(id);
+    daOrg -= 1;
   }
 }
 
@@ -77,7 +89,7 @@ export function registrarExportConsole(input: {
   agoraMs?: number;
 }): ExportRegistro {
   const agora = input.agoraMs ?? Date.now();
-  podar(agora);
+  podar(agora, input.organizationId);
   const id = randomUUID();
   const conteudo =
     input.formato === "csv"
