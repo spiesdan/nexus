@@ -371,6 +371,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${G2_INGRESS_PORT:-8089}:8080"
+      # Decisão (b3): exchange SSO só em loopback dedicado (porta alta configurável);
+      # :8089 continua 404 em /api/internal/** e :8081 segue sem publicação no host.
+      - "127.0.0.1:${G2_EXCHANGE_LOOPBACK_PORT:-18081}:8081"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:

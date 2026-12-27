@@ -73,6 +73,7 @@ const schedulerImage = composeImage("G2_NEXUS_SCHEDULER_IMAGE", `${imgNs}/nexus-
 const composeEnv = `# Gerado por staging/g2/prepare-env.mjs — SINTÉTICO, não usar em produção.
 # Este arquivo é ignorado pelo git e não contém valor real.
 G2_INGRESS_PORT=${process.env.G2_INGRESS_PORT ?? "8089"}
+G2_EXCHANGE_LOOPBACK_PORT=${process.env.G2_EXCHANGE_LOOPBACK_PORT ?? "18081"}
 G2_SUPABASE_PORT=${process.env.G2_SUPABASE_PORT ?? "54421"}
 G2_NEXUS_IMAGE=${nexusImage}
 G2_NEXUS_WORKER_IMAGE=${workerImage}

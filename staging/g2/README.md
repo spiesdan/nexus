@@ -11,7 +11,9 @@ locais gerados fora do git. Não toca `docker-compose.prod.yml` (v5.6.0), nem
 host loopback (127.0.0.1)
   :8088  ingress da zona AGPL (7 contêineres de nexus-expedicao-staging)   [base existente]
   :8089  g2-ingress (Caddy) -> app:3000 (Nexus/BFF) e application:8000 (API da zona)
-         /api/internal/** -> 404 (exchange NÃO tem rota no ingress externo)
+         /api/internal/** -> 404 (exchange NÃO tem rota no ingress principal)
+  :18081 g2-ingress (Caddy, loopback dedicado -b3-, G2_EXCHANGE_LOOPBACK_PORT) -> app:3000
+         somente /api/internal/expedicao/sso/exchange; demais paths -> 404
          :8081 (só rede interna, não publicado) -> app:3000 /api/internal/expedicao/sso/exchange
   :54421 g2-kong (Supabase REST/Auth/Storage/Realtime local) -> só loopback
 rede nexus-expedicao-staging_internal (172.31.237.0/24, internal:true, sem gateway)
@@ -89,10 +91,12 @@ sintético v1.5 é responsabilidade do Backend/Backend 2 (P3/P5/P6).
 | `G2_ORIGEM_BFF` | `http://127.0.0.1:8089` |
 | Supabase local | `http://127.0.0.1:54421` (API/Auth/Storage/Realtime via Kong; interno `http://g2-kong:8000`) |
 | zona AGPL source/legal | `http://127.0.0.1:8088` |
+| exchange SSO (loopback dedicado, opção b3) | `http://127.0.0.1:18081/api/internal/expedicao/sso/exchange` (porta alta configurável via `G2_EXCHANGE_LOOPBACK_PORT`; único path atendido; demais paths 404; sem segredo = 401) |
 
-`/api/internal/**` no ingress `:8089` responde **404**; o exchange SSO só responde
-no listener interno `g2-ingress:8081` (não publicado no host) ou diretamente
-`app:3000` na rede interna.
+`/api/internal/**` no ingress principal `:8089` responde **404**; o exchange SSO só
+responde no loopback dedicado `127.0.0.1:${G2_EXCHANGE_LOOPBACK_PORT:-18081}`
+(somente `/api/internal/expedicao/sso/exchange`), no listener interno
+`g2-ingress:8081` (não publicado no host) ou diretamente `app:3000` na rede interna.
 
 ## Variáveis por componente
 

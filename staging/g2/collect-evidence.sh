@@ -120,6 +120,16 @@ PY
   echo "== host -> :8081 (listener interno não publicado; deve falhar) =="
   /usr/bin/curl -sS -o /dev/null -w 'code=%{http_code}' --max-time 2 "http://127.0.0.1:8081/api/internal/expedicao/sso/exchange" 2>&1 || true
   echo
+  EXCHANGE_PORT="${G2_EXCHANGE_LOOPBACK_PORT:-}"
+  if [ -z "$EXCHANGE_PORT" ]; then
+    EXCHANGE_PORT="$(grep '^G2_EXCHANGE_LOOPBACK_PORT=' "$ENV_COMPOSE" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+  fi
+  EXCHANGE_PORT="${EXCHANGE_PORT:-18081}"
+  echo "== host -> 127.0.0.1:$EXCHANGE_PORT (loopback dedicado b3): exchange sem segredo = 401; outro path = 404 =="
+  code=$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 6 -X POST -H 'content-type: application/json' -d '{}' "http://127.0.0.1:${EXCHANGE_PORT}/api/internal/expedicao/sso/exchange" || true)
+  echo "POST exchange -> $code"
+  code=$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 6 "http://127.0.0.1:${EXCHANGE_PORT}/api/v1/health" || true)
+  echo "GET outro path -> $code"
   echo "== interno (app -> g2-ingress:8081) -> exchange existe (sem segredo = 401) =="
   "${DC[@]}" exec -T app node -e "fetch('http://g2-ingress:8081/api/internal/expedicao/sso/exchange',{method:'POST',headers:{'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)}).then(async r=>console.log('http_code='+r.status+' body='+(await r.text()).slice(0,120))).catch(e=>console.log('FALHA '+String(e.cause?.code||e.name)))" 2>&1 || true
 } > "$EVIDENCE_DIR/exchange-isolamento.txt"
