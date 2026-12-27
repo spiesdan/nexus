@@ -23,19 +23,27 @@ rede nexus-expedicao-staging_internal (172.31.237.0/24, internal:true, sem gatew
   + application/queue/scheduler/socket/database/cache da zona AGPL v0.1.3
 rede nexus-expedicao-staging_edge (172.31.238.0/24, fechada por DOCKER-USER)
   g2-ingress, g2-kong, ingress da zona
-rede g2-ssrf (198.41.0.0/24, internal:true, sem gateway)
+rede g2-ssrf (198.41.0.0/24, internal:true, sem default route/egresso)
   app e g2-zona-tls (IP sintético 198.41.0.10, host zona.g2.invalid em /etc/hosts)
 ```
 
 O `g2-zona-tls` existe só porque o cliente da zona no BFF exige origem HTTPS
-pública (bloqueia RFC1918/loopback) e fixa o IP resolvido: o nome reservado
-`zona.g2.invalid` resolve para `198.41.0.10` num `/etc/hosts` do app, dentro de
-uma rede `internal: true` sem rota à internet, com certificado da CA local do
-Caddy confiado via `NODE_EXTRA_CA_CERTS` (o one-shot `g2-ca-export` copia o
-`root.crt` do volume `g2_caddy_tls`, que o Caddy grava 0600 root, para o volume
-`g2_ca` legível pelo usuário não-root do app; o app só sobe depois dele com
-`service_completed_successfully`). Nenhuma porta nova é publicada e o egresso
-continua sem rota.
+pública (bloqueia RFC1918/loopback) e fixa o IP resolvido — **decisão CTO, opção A**:
+sem exceção no código do BFF/Zona, o nome reservado `zona.g2.invalid` resolve
+para `198.41.0.10` (`extra_hosts` do app), num IP de uma subnet pública dedicada
+fora dos ranges bloqueados por `lib/expedicao-bff/origem.ts` (`198.41.0.0/24`,
+mesma propriedade do exemplo `1.1.1.0/24`), dentro de uma rede `internal: true`
+sem rota à internet (o `ip route` dos containers só tem as rotas link das duas
+redes, sem default route; o gateway no IPAM do Docker não é rota). O Caddy escuta
+443 com certificado da CA local (`tls internal`), confiada pelo app via
+`NODE_EXTRA_CA_CERTS=/caddy-ca/root.crt` montado read-only (o one-shot
+`g2-ca-export` copia o `root.crt` do volume `g2_caddy_tls`, que o Caddy grava 0600
+root, para o volume `g2_ca` legível pelo usuário não-root do app; o app só sobe
+depois dele com `service_completed_successfully`). A origem configurada é
+`EXPEDICAO_ZONA_ORIGEM_PADRAO=https://zona.g2.invalid` (porta 443 padrão) e o
+registro `expedicao_conexoes.origem_url` do seed P3 deve usar essa mesma origem.
+Nenhuma porta nova é publicada (zona AGPL segue só em `127.0.0.1:8088`) e o
+egresso continua sem rota; prova em `cto-origem-bff-zona.txt` na evidência.
 
 A base de rede/containers é o compose da zona AGPL (`spiesdan/nexus-expedicao`,
 `compose/staging/docker-compose.yml`, head `2eb649d9`/`v0.1.3`, digests

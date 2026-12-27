@@ -253,7 +253,9 @@ services:
 
   # ─── Proxy TLS interno zona.g2.invalid -> application:8000 (zona AGPL) ──
   # IP sintético fora de RFC1918/loopback na rede `g2-ssrf` (internal:true, sem
-  # gateway) só para o BFF validar a origem HTTPS sem SSRF e falar com a zona.
+  # default route/egresso) só para o BFF validar a origem HTTPS sem SSRF e falar
+  # com a zona (decisão CTO, opção A; o IPAM do Docker mostra gateway mas não há
+  # rota default nos containers).
   g2-zona-tls:
     image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     restart: unless-stopped

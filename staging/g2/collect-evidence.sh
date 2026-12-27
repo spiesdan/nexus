@@ -171,6 +171,40 @@ PY
   "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select extname from pg_extension order by 1;" 2>&1 || true
 } > "$EVIDENCE_DIR/banco.txt"
 
+# 6d) decisão CTO (opção A): origem BFF->zona em subnet isolada considerada pública
+{
+  echo "data_utc=$(date -u +%FT%TZ)"
+  echo "== rede g2-ssrf: internal, subnet pública e membros =="
+  docker network inspect nexus-staging-g2_g2-ssrf --format 'internal={{.Internal}} subnet={{range .IPAM.Config}}{{.Subnet}}{{end}} gateway_ipam={{range .IPAM.Config}}{{.Gateway}}{{end}} containers={{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}' 2>&1 || true
+  echo "== rotas dentro do app (sem default route) =="
+  "${DC[@]}" exec -T app sh -c 'ip route 2>/dev/null || cat /proc/net/route' 2>&1 || true
+  echo "== rotas dentro do g2-zona-tls (sem default route) =="
+  "${DC[@]}" exec -T g2-zona-tls sh -c 'ip route 2>/dev/null || cat /proc/net/route' 2>&1 || true
+  echo "== app resolve zona.g2.invalid =="
+  "${DC[@]}" exec -T app node -e "require('dns').lookup('zona.g2.invalid',(e,a)=>console.log(e?String(e):a))" 2>&1 || true
+  echo "== origem padrao configurada (EXPEDICAO_ZONA_ORIGEM_PADRAO) =="
+  grep '^EXPEDICAO_ZONA_ORIGEM_PADRAO=' "$ENV_APP" | cut -d= -f2- || true
+  echo "== expedicao_conexoes: total de linhas (seed P3; 0 = ainda sem seed) =="
+  "${DC[@]}" exec -T g2-db psql -U supabase_admin -d postgres -Atc "select count(*) from public.expedicao_conexoes;" 2>&1 || true
+  echo "== porta 443 do g2-zona-tls sem publicacao no host =="
+  docker ps --filter name=nexus-staging-g2-g2-zona-tls --format '{{.Names}} ports={{.Ports}}' 2>&1 || true
+  echo "== CA de staging confiada pelo app (NODE_EXTRA_CA_CERTS + volume read-only) =="
+  APP_ID="$("${DC[@]}" ps -q app 2>/dev/null | head -1)"
+  if [ -n "$APP_ID" ]; then
+    docker inspect "$APP_ID" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^NODE_EXTRA_CA_CERTS=' || true
+    docker inspect "$APP_ID" --format '{{range .Mounts}}{{if eq .Destination "/caddy-ca"}}mount={{.Destination}} rw={{.RW}}{{end}}{{end}}' 2>&1 || true
+    "${DC[@]}" exec -T app ls -l /caddy-ca/root.crt 2>&1 || true
+  fi
+  echo "== app -> https://zona.g2.invalid/source.json (deve ser 200) =="
+  "${DC[@]}" exec -T app node -e "fetch('https://zona.g2.invalid/source.json',{signal:AbortSignal.timeout(8000)}).then(async r=>console.log('http_code='+r.status+' bytes='+((await r.text()).length))).catch(e=>console.log('FALHA '+String(e.cause?.code||e.name)))" 2>&1 || true
+  echo "== app -> internet (deve falhar) =="
+  "${DC[@]}" exec -T app node -e "fetch('https://example.com',{signal:AbortSignal.timeout(5000)}).then(r=>console.log('INESPERADO code='+r.status)).catch(e=>console.log('EGRESS_BLOQUEADO '+String(e.cause?.code||e.name)))" 2>&1 || true
+  echo "== g2-zona-tls -> internet (deve falhar) =="
+  "${DC[@]}" exec -T g2-zona-tls sh -c 'wget -T 4 -q -O /dev/null https://example.com >/dev/null 2>&1; echo rc=$?' 2>&1 || true
+  echo "== zona AGPL: unica porta publicada (ingress loopback :8088) =="
+  docker ps --filter name=nexus-expedicao-staging --format '{{.Names}} ports={{.Ports}}' 2>&1 || true
+} > "$EVIDENCE_DIR/cto-origem-bff-zona.txt"
+
 # 7) URLs sintéticas
 cat > "$EVIDENCE_DIR/urls-sinteticas.txt" <<'EOF'
 G2_URL_BFF=http://127.0.0.1:8089
