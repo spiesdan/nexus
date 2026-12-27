@@ -176,7 +176,8 @@ describe("P3-Fase 0 — Z3/Z5/Z8/L1 e S-13", () => {
     const mesa = fs.readFileSync(path.join(RAIZ, "components/expedicao/live-ops/mesa-fase0.tsx"), "utf8");
     expect(faixa).toContain("Dados de exemplo: esta tela não mostra cargas reais.");
     expect(mesa).toContain("<FaixaAmostra />");
-    expect(mesa.match(/<FaixaAmostra \/>/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(mesa).toContain('<FaixaAmostra className="pr-12" />');
+    expect(mesa.match(/<FaixaAmostra\b/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 
   it("Z8/Z5: zero marca do fornecedor fora da linha exata e zero @fleetbase no repo", () => {

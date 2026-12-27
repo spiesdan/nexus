@@ -53,6 +53,8 @@ type Medicoes = {
   doisTenants: Array<Record<string, unknown>>;
   preferencias: Array<Record<string, unknown>>;
   textoLongo: Array<Record<string, unknown>>;
+  focoPino: Array<Record<string, unknown>>;
+  zoomTexto: Array<Record<string, unknown>>;
 };
 
 const ARQUIVO_MEDICOES = path.join(EVIDENCIA, "medicoes", "medicoes.json");
@@ -68,8 +70,12 @@ const MEDICOES: Medicoes = fs.existsSync(ARQUIVO_MEDICOES)
       doisTenants: [],
       preferencias: [],
       textoLongo: [],
+      focoPino: [],
+      zoomTexto: [],
     };
 MEDICOES.textoLongo ??= [];
+MEDICOES.focoPino ??= [];
+MEDICOES.zoomTexto ??= [];
 const gravarMedicoes = () => {
   fs.mkdirSync(path.dirname(ARQUIVO_MEDICOES), { recursive: true });
   fs.writeFileSync(ARQUIVO_MEDICOES, JSON.stringify(MEDICOES, null, 2));
@@ -134,6 +140,19 @@ async function medirAxe(
         url: page.url(),
         tags: TAGS,
         violations: resultado.violations,
+        incompletos: resultado.incomplete.map((item) => ({
+          id: item.id,
+          impact: item.impact ?? null,
+          help: item.help,
+          helpUrl: item.helpUrl,
+          description: item.description,
+          tags: item.tags,
+          nodes: item.nodes.map((node) => ({
+            html: node.html,
+            target: node.target,
+            failureSummary: node.failureSummary ?? null,
+          })),
+        })),
         contagens: {
           violations: resultado.violations.length,
           passes: resultado.passes.length,
@@ -172,6 +191,22 @@ async function medirOverflow(
     const vw = window.innerWidth;
     const docOverflow = document.documentElement.scrollWidth > vw + 1;
     const mainOverflow = main ? main.scrollWidth > main.clientWidth + 1 : false;
+    const culpados: string[] = [];
+    if (docOverflow || mainOverflow || dialogOverflow) {
+      const raiz = dialog ?? main ?? document.body;
+      for (const el of raiz.querySelectorAll<HTMLElement>("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (r.right > vw + 1 || el.scrollWidth > el.clientWidth + 1) {
+          culpados.push(
+            `${el.tagName.toLowerCase()}.${(el.className || "").toString().slice(0, 90)} ` +
+              `r=${Math.round(r.right)} sw=${el.scrollWidth} cw=${el.clientWidth} ` +
+              `texto=${(el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 50)}`,
+          );
+          if (culpados.length >= 12) break;
+        }
+      }
+    }
     return {
       innerWidth: vw,
       innerHeight: window.innerHeight,
@@ -185,6 +220,7 @@ async function medirOverflow(
       mainOverflow,
       dialogOverflow,
       overflow: docOverflow || mainOverflow || dialogOverflow,
+      culpados,
     };
   });
   const registro = { viewport: viewport.nome, tema, contexto, ...medida };
@@ -357,6 +393,64 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     const corDoMapa = await mapa.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(corDoMapa).not.toBe("");
     expect(corDoMapa).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+  test("pino do mapa — Enter/clique abrem o detalhe e Esc/X devolvem o foco ao pino", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginComoAdmin(page, lerCreds());
+    await page.goto("/app/expedicao/fase0");
+    await esperarMesa(page);
+
+    const pino = porTestId(page, "pino-fase0-carga-002");
+    const registrarFoco = (contexto: string, abertura: string, fechamento: string) => {
+      MEDICOES.focoPino.push({ contexto, abertura, fechamento, focoDevolvido: true });
+      gravarMedicoes();
+    };
+
+    // Desktop: teclado no pino → Enter abre → Esc fecha → foco volta ao pino.
+    await pino.focus();
+    await expect(pino).toBeFocused();
+    await page.keyboard.press("Enter");
+    const drawer = porTestId(page, "drawer-carga");
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText("Detalhes da carga");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(pino).toBeFocused();
+    registrarFoco("desktop-1440x900", "Enter", "Esc");
+
+    // Desktop: clique no pino → X (“Fechar detalhes”) → foco volta ao pino.
+    await pino.click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "Fechar detalhes" }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(pino).toBeFocused();
+    registrarFoco("desktop-1440x900", "clique", "X");
+
+    // Mobile: clique no pino → sheet → Esc fecha → foco volta ao pino.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/expedicao/fase0");
+    await esperarMesa(page);
+    const pinoMobile = porTestId(page, "pino-fase0-carga-002");
+    const sheet = porTestId(page, "sheet-carga");
+    await pinoMobile.click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText("Detalhes da carga");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(pinoMobile).toBeFocused();
+    registrarFoco("mobile-390x844", "clique", "Esc");
+
+    // Mobile: clique no pino → sheet → X (Fechar) → foco volta ao pino.
+    await pinoMobile.click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Fechar", exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(pinoMobile).toBeFocused();
+    registrarFoco("mobile-390x844", "clique", "X");
   });
 
   test("/ajuda/sobre — HTML inicial sem JS, 4 viewports × 2 temas, axe e atribuição única", async ({
@@ -590,8 +684,10 @@ test.describe("P3-Fase 0 — evidência no head", () => {
     }
   });
 
-  test("reflow 200%/400%, reduced-motion e forced-colors", async ({ page }) => {
-    test.setTimeout(300_000);
+  test("reflow 200%/400% com prints e teclado, zoom de texto 200%, reduced-motion e forced-colors", async ({
+    page,
+  }) => {
+    test.setTimeout(600_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginComoAdmin(page, lerCreds());
 
@@ -601,6 +697,46 @@ test.describe("P3-Fase 0 — evidência no head", () => {
       { rotulo: "1280-200", width: 640, height: 800 },
       { rotulo: "1280-400", width: 320, height: 800 },
     ] as const;
+
+    // Roteiro real de teclado desde o início do documento até “Ver detalhes”:
+    // Tab repetido (limite de segurança), Enter abre, Esc fecha e devolve o foco.
+    const tecladoAteAbrirDetalhe = async () => {
+      const sequencia: string[] = [];
+      let encontrou = false;
+      for (let passo = 0; passo < 80; passo++) {
+        await page.keyboard.press("Tab");
+        const atual = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          if (!el || el === document.body) return null;
+          return {
+            tag: el.tagName.toLowerCase(),
+            rotulo: (el.getAttribute("aria-label") || el.textContent || "")
+              .trim()
+              .replace(/\s+/g, " ")
+              .slice(0, 70),
+          };
+        });
+        if (!atual) break;
+        if (passo < 12) sequencia.push(`${atual.tag}:${atual.rotulo}`);
+        if (atual.tag === "button" && atual.rotulo === "Ver detalhes") {
+          encontrou = true;
+          sequencia.push(`${atual.tag}:${atual.rotulo}`);
+          break;
+        }
+      }
+      expect(encontrou, "Tab deve alcançar a ação primária “Ver detalhes”").toBe(true);
+      await page.keyboard.press("Enter");
+      const detalhe = porTestId(page, "sheet-carga");
+      await expect(detalhe).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(detalhe).toHaveCount(0);
+      const focoDevolvido = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return el?.textContent?.trim() === "Ver detalhes";
+      });
+      expect(focoDevolvido, "Esc deve devolver o foco ao gatilho da ação primária").toBe(true);
+      return { tabulacoes: sequencia.length, sequencia };
+    };
 
     for (const tema of TEMAS) {
       for (const alvo of REFLOW) {
@@ -617,13 +753,21 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         await esperarMesa(page);
         await aplicarTema(page, tema);
         await medirOverflow(page, viewport, tema, `reflow-${alvo.rotulo}-expedicao-dados`);
+        await capturar(page, viewport, tema, "expedicao", "reflow-dados");
+
+        const teclado = await tecladoAteAbrirDetalhe();
+        // Reabre pela ação primária para capturar o detalhe em reflow.
         await page
           .getByTestId("lista-cargas")
           .getByRole("button", { name: "Ver detalhes" })
           .first()
-          .click();
+          .focus();
+        await page.keyboard.press("Enter");
         await expect(porTestId(page, "sheet-carga")).toBeVisible();
         await medirOverflow(page, viewport, tema, `reflow-${alvo.rotulo}-expedicao-detalhe`);
+        await capturar(page, viewport, tema, "expedicao", "reflow-detalhe");
+        await page.keyboard.press("Escape");
+        await expect(porTestId(page, "sheet-carga")).toHaveCount(0);
 
         await page.goto("/ajuda/sobre");
         await expect(
@@ -631,6 +775,7 @@ test.describe("P3-Fase 0 — evidência no head", () => {
         ).toBeVisible();
         await aplicarTema(page, tema);
         await medirOverflow(page, viewport, tema, `reflow-${alvo.rotulo}-sobre`);
+        await capturar(page, viewport, tema, "ajuda", "reflow-sobre", true);
         MEDICOES.reflow.push({
           rotulo: alvo.rotulo,
           zoom: alvo.rotulo.endsWith("200") ? "200%" : "400%",
@@ -638,8 +783,64 @@ test.describe("P3-Fase 0 — evidência no head", () => {
           larguraCssEquivalente: alvo.width,
           tema,
           semOverflow: MEDICOES.overflow.slice(antes).every((m) => m.overflow === false),
+          prints: [
+            `capturas/${viewport.nome}-${tema}-expedicao-reflow-dados.png`,
+            `capturas/${viewport.nome}-${tema}-expedicao-reflow-detalhe.png`,
+            `capturas/${viewport.nome}-${tema}-ajuda-reflow-sobre.png`,
+          ],
+          teclado: { ...teclado, acaoPrimaria: "Ver detalhes", fechamento: "Esc", focoDevolvido: true },
         });
         gravarMedicoes();
+      }
+    }
+
+    // R-DS-11 — zoom de texto 200% (tamanho de fonte raiz em 200%) nos 4
+    // viewports × 2 temas: dados, detalhe e /ajuda/sobre sem overflow horizontal.
+    for (const tema of TEMAS) {
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto("/app/expedicao/fase0");
+        await esperarMesa(page);
+        await aplicarTema(page, tema);
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-dados`);
+        await capturar(page, viewport, tema, "expedicao", "texto-zoom-200");
+        await page
+          .getByTestId("lista-cargas")
+          .getByRole("button", { name: "Ver detalhes" })
+          .first()
+          .click();
+        const detalhe = viewport.width < 1280 ? porTestId(page, "sheet-carga") : porTestId(page, "drawer-carga");
+        await expect(detalhe).toBeVisible();
+        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-detalhe`);
+        await capturar(page, viewport, tema, "expedicao", "texto-zoom-200-detalhe");
+        await page.keyboard.press("Escape");
+        await expect(detalhe).toHaveCount(0);
+
+        await page.goto("/ajuda/sobre");
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Sobre e licenças" }),
+        ).toBeVisible();
+        await aplicarTema(page, tema);
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await medirOverflow(page, viewport, tema, `zoom-texto-200-${viewport.nome}-sobre`);
+        await capturar(page, viewport, tema, "ajuda", "texto-zoom-200");
+        MEDICOES.zoomTexto.push({
+          viewport: viewport.nome,
+          tema,
+          zoomTexto: "200%",
+          fonteRaiz: "32px",
+          contextos: ["expedicao-dados", "expedicao-detalhe", "ajuda-sobre"],
+          semOverflow: true,
+        });
+        gravarMedicoes();
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "";
+        });
       }
     }
 

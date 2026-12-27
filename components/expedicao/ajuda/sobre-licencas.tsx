@@ -38,7 +38,7 @@ export function SobreLicencas({
           Ajuda · {nomeDaMarca}
         </p>
         <h1 className="text-2xl font-medium tracking-tight">Sobre e licenças</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="break-words text-sm text-muted-foreground">
           Sobre o {nomeDaMarca}: informações de versão, licença e atribuição desta instalação.
         </p>
       </header>
@@ -85,19 +85,19 @@ export function SobreLicencas({
 
       <section className="space-y-2 rounded-xl border border-border bg-surface p-5" aria-labelledby="licenca-titulo">
         <h2 id="licenca-titulo" className="text-base font-medium">Licença e atribuição</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="break-words text-sm text-muted-foreground">
           O código deste repositório permanece sob a licença do projeto. A zona de
           referência é distribuída sob GNU AGPL-3.0-or-later; nenhum arquivo ou
           trecho dela é incluído neste repositório.
         </p>
-        <p className="text-sm text-muted-foreground" data-testid="atribuicao-aprovada">
+        <p className="break-words text-sm text-muted-foreground" data-testid="atribuicao-aprovada">
           {ATRIBUICAO}
         </p>
       </section>
 
       <section className="space-y-2 rounded-xl border border-border bg-surface p-5" aria-labelledby="terceiros-titulo">
         <h2 id="terceiros-titulo" className="text-base font-medium">Software de terceiros</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="break-words text-sm text-muted-foreground">
           Fontes Inter e IBM Plex Mono (SIL OFL 1.1); ícones Phosphor (MIT) e Lucide
           (ISC). As demais dependências seguem o THIRD_PARTY_NOTICES da build.
         </p>
@@ -105,16 +105,16 @@ export function SobreLicencas({
 
       <section className="space-y-2 rounded-xl border border-border bg-surface p-5" aria-labelledby="controlador-titulo">
         <h2 id="controlador-titulo" className="text-base font-medium">Controlador e privacidade</h2>
-        <p className="text-sm">
+        <p className="break-words text-sm">
           <strong>Controlador / operador:</strong> Não configurado
         </p>
-        <p className="text-sm">
+        <p className="break-words text-sm">
           <strong>CNPJ:</strong> Não configurado
         </p>
-        <p className="text-sm">
+        <p className="break-words text-sm">
           <strong>Canal de contato para privacidade:</strong> Não configurado
         </p>
-        <p className="text-sm">
+        <p className="break-words text-sm">
           <strong>Encarregado (DPO):</strong> Não configurado
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -125,7 +125,7 @@ export function SobreLicencas({
             Termos de uso
           </a>
         </p>
-        <p className="text-sm text-muted-foreground">
+        <p className="break-words text-sm text-muted-foreground">
           Exemplo sintético (P1): a prévia interna de expedição usa somente dados
           fictícios e não representa cargas reais.
         </p>

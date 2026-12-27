@@ -202,7 +202,7 @@ function MapaFase0({
 }: {
   cargas: CargaDoMapa[];
   selecionadaId: string | null;
-  aoSelecionar: (id: string) => void;
+  aoSelecionar: (id: string, gatilho?: HTMLButtonElement | null) => void;
 }) {
   return (
     <section aria-labelledby="mapa-titulo" className="flex min-w-0 flex-col gap-2">
@@ -269,7 +269,7 @@ function MapaFase0({
                 data-testid={`pino-${carga.id}`}
                 aria-label={`Abrir detalhes da carga ${carga.numero} (${info.rotulo})`}
                 aria-pressed={ativa}
-                onClick={() => aoSelecionar(carga.id)}
+                onClick={(e) => aoSelecionar(carga.id, e.currentTarget)}
                 style={{ left: pos.left, top: pos.top, borderColor: "var(--map-pin-ring)" }}
                 className={cn(
                   "absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 p-0 shadow-md transition-transform [color:var(--map-pin-text)] hover:scale-105",
@@ -395,14 +395,22 @@ export function MesaFase0({
     setErro(null);
     setTentativa((n) => n + 1);
   };
-  const abrir = (id: string) => setSelecionadaId(id);
   const fechar = () => setSelecionadaId(null);
 
-  // O botão que abriu o detalhe guarda o foco para devolvê-lo no fechamento.
-  const capturarGatilho = () => {
+  // O botão/pino que abriu o detalhe guarda o foco para devolvê-lo no fechamento.
+  // Usa o próprio gatilho do evento (currentTarget) e, sem ele, o activeElement.
+  const capturarGatilho = (gatilho?: HTMLButtonElement | null) => {
+    if (gatilho) {
+      gatilhoRef.current = gatilho;
+      return;
+    }
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLButtonElement) {
       gatilhoRef.current = document.activeElement;
     }
+  };
+  const abrir = (id: string, gatilho?: HTMLButtonElement | null) => {
+    capturarGatilho(gatilho);
+    setSelecionadaId(id);
   };
 
   return (
@@ -604,10 +612,7 @@ export function MesaFase0({
                               size="sm"
                               aria-expanded={aberta}
                               aria-controls="detalhe-carga"
-                              onClick={() => {
-                                capturarGatilho();
-                                abrir(carga.id);
-                              }}
+                              onClick={(e) => abrir(carga.id, e.currentTarget)}
                             >
                               Ver detalhes
                             </Button>
@@ -668,13 +673,13 @@ export function MesaFase0({
             id="detalhe-carga"
             side="right"
             data-testid="sheet-carga"
-            className="inset-y-auto top-14 bottom-0 h-auto w-[min(calc(100vw-2.5rem),420px)] overflow-y-auto border-border p-0"
+            className="inset-y-auto top-14 bottom-0 h-auto w-[min(calc(100vw-2.5rem),420px)] overflow-y-auto border-border p-0 [&>button]:z-40 [&>button]:bg-surface [&>button]:opacity-100"
           >
             <SheetHeader className="sr-only">
               <SheetTitle>Detalhes da carga</SheetTitle>
               <SheetDescription>Detalhe e linha do tempo da carga de exemplo.</SheetDescription>
             </SheetHeader>
-            <FaixaAmostra />
+            <FaixaAmostra className="pr-12" />
             <p className="border-b border-border bg-map-attribution-bg px-4 py-1 text-[12px] leading-4 text-map-label">
               © OpenStreetMap contributors
             </p>
