@@ -12,6 +12,9 @@ export const ultimaPosicaoSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   minutos_sem_sinal: z.number().int().nonnegative(),
+  // Idade/teto do sinal decididos no servidor (fixture/contrato): a UI não
+  // aplica limiar fixo no cliente (R-DS / F0-3).
+  sem_sinal: z.boolean(),
 });
 export type UltimaPosicao = z.infer<typeof ultimaPosicaoSchema>;
 

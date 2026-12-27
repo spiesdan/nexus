@@ -81,7 +81,10 @@ const PROIBIDOS = /(dados-de-mentira|fixtures?|mock|stub|dados-falsos|seed-de-te
  * Exceção precisa de MOTIVO ESCRITO, e o teste cobra o motivo — allowlist sem
  * razão vira depósito, e depósito não é exceção, é a regra desmontada.
  */
-const PERMITIDOS: Record<string, string> = {};
+const PERMITIDOS: Record<string, string> = {
+  "app/app/expedicao/fase0/page.tsx":
+    "Prévia interna isolada da P3-Fase 0 (rota /app/expedicao/fase0, fora do registro/menu, sem substituir /app/expedicao): usa somente fixture determinística rotulada pela faixa S-13 em toda tela e some na virada P7 — autorizada pelo Tech Lead no handoff P3-fase0 para evidência de design, sem dado real nem chamada de rede.",
+};
 
 function arquivosDeTela(dir: string): string[] {
   const achados: string[] = [];

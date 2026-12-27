@@ -13,7 +13,7 @@ import {
   listarCidadesFixture,
   VERSAO_FIXTURE_FASE0,
 } from "@/lib/expedicao-bff/fixtures-fase0";
-import { resolverFontePublica } from "@/lib/expedicao-bff/fonte-publica";
+import { lerFontePublica, resolverFontePublica } from "@/lib/expedicao-bff/fonte-publica";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { SobreLicencas } from "@/components/expedicao/ajuda/sobre-licencas";
 
@@ -42,6 +42,9 @@ describe("P3-Fase 0 — contrato/fixture determinística", () => {
     expect(VERSAO_FIXTURE_FASE0).toBe("fase0-sintetica-v1");
     const semSinal = a.cargas.find((c) => c.id === "fase0-carga-002")!;
     expect(semSinal.ultima_posicao?.minutos_sem_sinal).toBeGreaterThanOrEqual(10);
+    expect(semSinal.ultima_posicao?.sem_sinal).toBe(true);
+    const comSinal = a.cargas.find((c) => c.id === "fase0-carga-001")!;
+    expect(comSinal.ultima_posicao?.sem_sinal).toBe(false);
     const semPosicao = a.cargas.find((c) => c.id === "fase0-carga-003")!;
     expect(semPosicao.ultima_posicao).toBeNull();
     expect(cargaPorIdFixture("nao-existe")).toBeNull();
@@ -127,6 +130,25 @@ describe("P3-Fase 0 — Z3/Z5/Z8/L1 e S-13", () => {
       EXPEDICAO_DATA_BUILD: "2026-12-27T03:00:00Z",
     });
     expect(fonte).toMatchObject({ versao: "5.6.0", commit: "abc1234" });
+
+    // Leitor runtime do navegador (window.__PUBLIC_ENV__.FONTE_PUBLICA),
+    // alimentado pelo <PublicEnvScript/> com o mesmo resolvedor do servidor.
+    const win = window as unknown as { __PUBLIC_ENV__?: Record<string, unknown> };
+    const anterior = win.__PUBLIC_ENV__;
+    try {
+      win.__PUBLIC_ENV__ = { FONTE_PUBLICA: fonte };
+      expect(lerFontePublica()).toEqual(fonte);
+      win.__PUBLIC_ENV__ = { FONTE_PUBLICA: null };
+      expect(lerFontePublica()).toBeNull();
+      win.__PUBLIC_ENV__ = {
+        FONTE_PUBLICA: { ...fonte, url: "http://inseguro.invalid/repo" },
+      };
+      expect(lerFontePublica()).toBeNull();
+    } finally {
+      win.__PUBLIC_ENV__ = anterior;
+    }
+    const envScript = fs.readFileSync(path.join(RAIZ, "app/public-env-script.tsx"), "utf8");
+    expect(envScript).toContain("FONTE_PUBLICA: resolverFontePublica(process.env)");
   });
 
   it("Sobre e licenças renderiza no servidor o <a href> literal e a atribuição exata", () => {
@@ -174,6 +196,14 @@ describe("P3-Fase 0 — Z3/Z5/Z8/L1 e S-13", () => {
       .replace(/^\s*\/\/.*$/gm, "");
     expect(mesa).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(mesa).not.toMatch(/shipment\.[a-z]/);
+    // R-DS-04/F0-3: sem truncate em texto essencial e sem limiar fixo de sinal
+    // no cliente (a condição vem do contrato sem_sinal).
+    expect(mesa).not.toContain("truncate");
+    expect(mesa).not.toMatch(/min\s*>=\s*10/);
+    expect(mesa).toContain("sem_sinal");
+    // S-11 persistente como faixa, não Badge de cabeçalho.
+    expect(mesa).not.toMatch(/<Badge[^>]*data-testid="mapa-modo-simplificado"/);
+    expect(mesa).toContain('role="note"');
   });
 
   it("a rota fase0 não é linkada no menu", () => {

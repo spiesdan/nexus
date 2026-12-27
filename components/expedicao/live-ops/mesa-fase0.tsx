@@ -79,9 +79,12 @@ function formatarQuando(iso: string): string {
 
 function textoDaPosicao(carga: CargaDoMapa): string {
   if (!carga.ultima_posicao) return "Sem posição recebida";
-  const min = carga.ultima_posicao.minutos_sem_sinal;
   const hora = carga.ultima_posicao_em ? formatarQuando(carga.ultima_posicao_em).slice(6) : "—";
-  if (min >= 10) return `Sem sinal há ${min} min · última posição às ${hora}`;
+  // A condição de "sem sinal" vem decidida pelo servidor/contrato (sem_sinal);
+  // a tela só redige a idade recebida, sem limiar fixo local.
+  if (carga.ultima_posicao.sem_sinal) {
+    return `Sem sinal há ${carga.ultima_posicao.minutos_sem_sinal} min · última posição às ${hora}`;
+  }
   return `Última posição às ${hora}`;
 }
 
@@ -106,7 +109,7 @@ function DetalheDaCarga({ carga, aoFechar }: { carga: CargaDoMapa; aoFechar: () 
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Detalhe da carga
+            Detalhes da carga
           </p>
           <h2 className="text-lg font-medium tracking-tight">Carga {carga.numero}</h2>
         </div>
@@ -116,7 +119,7 @@ function DetalheDaCarga({ carga, aoFechar }: { carga: CargaDoMapa; aoFechar: () 
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <StatusPill tone={info.tone} icon={info.icone}>
+        <StatusPill tone={info.tone} icon={info.icone} className="shrink-0 whitespace-nowrap">
           {info.rotulo}
         </StatusPill>
         <Badge variant="neutral">{carga.placa}</Badge>
@@ -152,10 +155,13 @@ function DetalheDaCarga({ carga, aoFechar }: { carga: CargaDoMapa; aoFechar: () 
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-xs font-semibold tabular-nums">
                 {p.ordem}
               </span>
-              <span className="min-w-0 flex-1 truncate">
+              <span className="min-w-0 flex-1 break-words">
                 {p.cidade}/{p.uf}
               </span>
-              <Badge variant={p.situacao === "problema" ? "error" : p.situacao === "concluida" ? "success" : "neutral"}>
+              <Badge
+                className="shrink-0"
+                variant={p.situacao === "problema" ? "error" : p.situacao === "concluida" ? "success" : "neutral"}
+              >
                 {p.situacao === "atual"
                   ? "Atual"
                   : p.situacao === "concluida"
@@ -204,10 +210,16 @@ function MapaFase0({
         <h2 id="mapa-titulo" className="text-base font-medium">
           Mapa da expedição
         </h2>
-        <Badge variant="neutral" data-testid="mapa-modo-simplificado">
-          Mapa em modo simplificado · OpenStreetMap
-        </Badge>
       </div>
+      {/* S-11: faixa persistente do modo simplificado, não um selo de cabeçalho. */}
+      <p
+        role="note"
+        data-testid="mapa-modo-simplificado"
+        className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted-foreground"
+      >
+        <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
+        <span>Mapa em modo simplificado · OpenStreetMap</span>
+      </p>
       <div
         data-testid="mapa-fase0"
         className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-border bg-map-bg"
@@ -271,11 +283,11 @@ function MapaFase0({
           })}
 
         <div className="absolute right-2 bottom-2 left-2 flex flex-wrap items-end justify-between gap-1">
-          <span className="rounded bg-map-attribution-bg px-1.5 py-0.5 text-[12px] leading-4 text-map-label">
+          <span className="rounded-md bg-map-attribution-bg px-1.5 py-0.5 text-[12px] leading-4 text-map-label">
             © OpenStreetMap contributors
           </span>
           {cargas.some((c) => c.ultima_posicao === null) ? (
-            <span className="flex items-center gap-1 rounded bg-map-attribution-bg px-1.5 py-0.5 text-[12px] leading-4 text-map-label">
+            <span className="flex items-center gap-1 rounded-md bg-map-attribution-bg px-1.5 py-0.5 text-[12px] leading-4 text-map-label">
               <Info size={12} aria-hidden />
               Cargas sem posição não aparecem no mapa
             </span>
@@ -451,7 +463,7 @@ export function MesaFase0({
           <div
             className={cn(
               "grid min-w-0 gap-4",
-              selecionada && isDesktop
+              selecionadaId && isDesktop
                 ? "xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(320px,340px)]"
                 : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]",
             )}
@@ -468,7 +480,10 @@ export function MesaFase0({
 
               <div className="grid gap-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-1">
                 <div className="space-y-1 sm:col-span-2 xl:col-span-1">
-                  <label htmlFor="busca-cargas" className="text-xs font-medium text-muted-foreground">
+                  <label
+                    htmlFor="busca-cargas"
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
                     Buscar carga
                   </label>
                   <div className="relative">
@@ -481,13 +496,16 @@ export function MesaFase0({
                       id="busca-cargas"
                       value={busca}
                       onChange={(e) => setBusca(e.target.value)}
-                      placeholder="Número, placa, motorista ou cidade"
+                      placeholder="Número, placa ou cidade"
                       className="pl-9"
                     />
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="status-cargas" className="text-xs font-medium text-muted-foreground">
+                  <label
+                    htmlFor="status-cargas"
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
                     Filtrar por status
                   </label>
                   <NativeSelect
@@ -504,7 +522,10 @@ export function MesaFase0({
                   </NativeSelect>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="cidade-cargas" className="text-xs font-medium text-muted-foreground">
+                  <label
+                    htmlFor="cidade-cargas"
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
                     Cidade
                   </label>
                   <NativeSelect id="cidade-cargas" value={cidade} onChange={(e) => setCidade(e.target.value)}>
@@ -552,20 +573,24 @@ export function MesaFase0({
                                 {carga.bairro} · {carga.cidade}/{carga.uf}
                               </p>
                             </div>
-                            <StatusPill tone={info.tone} icon={info.icone}>
+                            <StatusPill
+                              tone={info.tone}
+                              icon={info.icone}
+                              className="shrink-0 whitespace-nowrap"
+                            >
                               {info.rotulo}
                             </StatusPill>
                           </div>
-                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                            <div>
+                          <dl className="mt-2 grid gap-x-3 gap-y-1 text-xs sm:grid-cols-2">
+                            <div className="min-w-0">
                               <dt className="text-muted-foreground">Veículo</dt>
-                              <dd className="truncate font-medium">
+                              <dd className="break-words font-medium">
                                 {carga.placa} · {carga.veiculo_tipo}
                               </dd>
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <dt className="text-muted-foreground">Motorista</dt>
-                              <dd className="truncate font-medium">{carga.motorista_nome}</dd>
+                              <dd className="break-words font-medium">{carga.motorista_nome}</dd>
                             </div>
                             <div className="col-span-2">
                               <dt className="text-muted-foreground">Posição</dt>
@@ -614,18 +639,45 @@ export function MesaFase0({
                 <DetalheDaCarga carga={selecionada} aoFechar={fechar} />
               </aside>
             ) : null}
+            {isDesktop && selecionadaId && !selecionada ? (
+              <aside
+                id="detalhe-carga"
+                aria-label="Carga não encontrada"
+                data-testid="detalhe-404"
+                className="hidden min-w-0 rounded-xl border border-border bg-surface p-4 xl:block"
+              >
+                <ErrorState
+                  title="Carga não encontrada"
+                  description="Esta carga não existe ou não está disponível para esta organização."
+                  icon={<Warning size={24} aria-hidden />}
+                />
+                <div className="mt-2 flex justify-end">
+                  <Button type="button" variant="secondary" size="sm" onClick={fechar}>
+                    Voltar para a lista
+                  </Button>
+                </div>
+              </aside>
+            ) : null}
           </div>
         )
       ) : null}
 
       {dados && !carregando && selecionadaId && !isDesktop ? (
         <Sheet open onOpenChange={(aberto) => (!aberto ? fechar() : undefined)}>
-          <SheetContent id="detalhe-carga" side="right" data-testid="sheet-carga" className="w-[min(100vw,420px)] overflow-y-auto p-0">
+          <SheetContent
+            id="detalhe-carga"
+            side="right"
+            data-testid="sheet-carga"
+            className="inset-y-auto top-14 bottom-0 h-auto w-[min(calc(100vw-2.5rem),420px)] overflow-y-auto border-border p-0"
+          >
             <SheetHeader className="sr-only">
               <SheetTitle>Detalhes da carga</SheetTitle>
               <SheetDescription>Detalhe e linha do tempo da carga de exemplo.</SheetDescription>
             </SheetHeader>
             <FaixaAmostra />
+            <p className="border-b border-border bg-map-attribution-bg px-4 py-1 text-[12px] leading-4 text-map-label">
+              © OpenStreetMap contributors
+            </p>
             <div className="p-4 pt-4">
               {selecionada ? (
                 <DetalheDaCarga carga={selecionada} aoFechar={fechar} />
@@ -646,21 +698,6 @@ export function MesaFase0({
             </div>
           </SheetContent>
         </Sheet>
-      ) : null}
-
-      {isDesktop && dados && !carregando && selecionadaId && !selecionada ? (
-        <div data-testid="detalhe-404" className="fixed right-6 bottom-6 z-40 w-80 rounded-xl border border-border bg-surface p-4 shadow-lg">
-          <ErrorState
-            title="Carga não encontrada"
-            description="Esta carga não existe ou não está disponível para esta organização."
-            icon={<Warning size={24} aria-hidden />}
-          />
-          <div className="mt-2 flex justify-end">
-            <Button type="button" variant="secondary" size="sm" onClick={fechar}>
-              Voltar para a lista
-            </Button>
-          </div>
-        </div>
       ) : null}
     </div>
   );

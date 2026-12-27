@@ -27,7 +27,7 @@ const CARGAS: readonly CargaDoMapa[] = [
     bairro: "Centro (exemplo)",
     latitude: -22.9056,
     longitude: -47.0608,
-    ultima_posicao: { latitude: -22.9056, longitude: -47.0608, minutos_sem_sinal: 4 },
+    ultima_posicao: { latitude: -22.9056, longitude: -47.0608, minutos_sem_sinal: 4, sem_sinal: false },
     ultima_posicao_em: "2026-12-27T08:56:00.000Z",
     paradas: [
       { id: "p1", ordem: 1, cidade: "Campinas", uf: "SP", situacao: "atual" },
@@ -45,13 +45,13 @@ const CARGAS: readonly CargaDoMapa[] = [
     status: "queued",
     placa: "SIN-2B02",
     veiculo_tipo: "Caminhão baú",
-    motorista_nome: "Motorista Exemplo B",
+    motorista_nome: "Motorista Exemplo B de Nome Comprido",
     cidade: "Sorocaba",
     uf: "SP",
     bairro: "Vila Exemplo",
     latitude: -23.5015,
     longitude: -47.4526,
-    ultima_posicao: { latitude: -23.5015, longitude: -47.4526, minutos_sem_sinal: 18 },
+    ultima_posicao: { latitude: -23.5015, longitude: -47.4526, minutos_sem_sinal: 18, sem_sinal: true },
     ultima_posicao_em: "2026-12-27T08:42:00.000Z",
     paradas: [{ id: "p3", ordem: 1, cidade: "Sorocaba", uf: "SP", situacao: "pendente" }],
     timeline: [
@@ -90,7 +90,7 @@ const CARGAS: readonly CargaDoMapa[] = [
     bairro: "Centro (exemplo)",
     latitude: -22.9068,
     longitude: -43.1729,
-    ultima_posicao: { latitude: -22.9068, longitude: -43.1729, minutos_sem_sinal: 2 },
+    ultima_posicao: { latitude: -22.9068, longitude: -43.1729, minutos_sem_sinal: 2, sem_sinal: false },
     ultima_posicao_em: "2026-12-27T08:58:00.000Z",
     paradas: [{ id: "p5", ordem: 1, cidade: "Rio de Janeiro", uf: "RJ", situacao: "problema" }],
     timeline: [
