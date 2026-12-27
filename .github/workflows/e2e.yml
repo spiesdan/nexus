@@ -384,6 +384,7 @@ jobs:
         expedicao-separar-todos.spec.ts
         expedicao-fila-205-elegiveis.spec.ts
         expedicao-rotas-390.spec.ts
+        expedicao-fase0.spec.ts
         expedicao-mapa-sem-sobreposicao.spec.ts
         expedicao-clique-para-pino.spec.ts
         expedicao-clique-para-pino-28.spec.ts

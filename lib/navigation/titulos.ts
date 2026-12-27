@@ -35,6 +35,8 @@ const TITULOS_FORA_DO_MENU: Record<string, string> = {
   "/app/pedidos/imprimir": "Imprimir pedidos",
   "/app/ai/agents/new": "Novo agente",
   "/app/expedicao/nova": "Nova carga",
+  // P3-Fase 0: rota interna de ensaio, fora do menu; não herda "Expedição".
+  "/app/expedicao/fase0": "Expedição — prévia Fase 0",
   "/app/prospeccao/nova": "Nova campanha",
   "/app/team/invite": "Convidar pessoa",
   "/app/radar/categorias": "Radar por categoria",
