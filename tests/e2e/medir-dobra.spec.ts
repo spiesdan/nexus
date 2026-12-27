@@ -254,7 +254,19 @@ test.describe("menu lateral shadcn na casca real", () => {
         expect(railLight.minLinkWidth).toBe(36);
         // #1385: o rodapé do rail ganhou 2 ícones ("Código-fonte (AGPL)" e
         // "Sobre e licenças"); em 900px o rail pode rolar, com alvos ainda
-        // ≥24 px, e o último link tem de continuar alcançável.
+        // ≥24 px. A checagem de rolagem fica DEPOIS do tooltip: rolar o nav
+        // dispara o estado assíncrono do sinal de rolagem e, se acontecer
+        // antes do focus(), o re-render atrasa/fecha o tooltip do rail.
+        expect(railLight.alvosAbaixoDe24.filter((x) => x.tabIndex >= 0)).toEqual([]);
+
+        const expedicao = sidebar(page).getByRole("link", { name: "Expedição", exact: true });
+        await expedicao.focus();
+        await expect(expedicao).toBeFocused();
+        await expect(page.getByRole("tooltip").filter({ hasText: "Expedição" })).toBeVisible();
+        await capture("sidebar-1440-rail-tooltip");
+        await page.keyboard.press("Escape");
+        await axe("rail-claro");
+        await capture("sidebar-1440-rail-foco");
         if (railLight.navScrollHeight > railLight.navClientHeight + 1) {
             await page.evaluate(() => {
                 const nav = document.querySelector('nav[aria-label="Navegação principal"]')!;
@@ -267,16 +279,8 @@ test.describe("menu lateral shadcn na casca real", () => {
                 const nav = document.querySelector('nav[aria-label="Navegação principal"]')!;
                 nav.scrollTop = 0;
             });
+            await page.waitForTimeout(100);
         }
-        expect(railLight.alvosAbaixoDe24.filter((x) => x.tabIndex >= 0)).toEqual([]);
-
-        const expedicao = sidebar(page).getByRole("link", { name: "Expedição", exact: true });
-        await expedicao.focus();
-        await expect(page.getByRole("tooltip").filter({ hasText: "Expedição" })).toBeVisible();
-        await capture("sidebar-1440-rail-tooltip");
-        await page.keyboard.press("Escape");
-        await axe("rail-claro");
-        await capture("sidebar-1440-rail-foco");
 
         await setTheme("dark");
         const railDark = await medirDesktop("1440-rail-dark", "sidebar-1440-rail-escuro");
