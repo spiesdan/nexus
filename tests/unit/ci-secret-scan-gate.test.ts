@@ -16,9 +16,14 @@ import { describe, expect, it } from "vitest";
  */
 const RAIZ = process.cwd();
 const CI = fs.readFileSync(path.join(RAIZ, ".github/workflows/ci.yml"), "utf8");
+interface JobYaml {
+  permissions?: Record<string, string>;
+  steps?: Record<string, unknown>[];
+  "timeout-minutes"?: number;
+}
 const DOC = yaml.load(CI) as {
   on: Record<string, unknown>;
-  jobs: Record<string, { permissions?: Record<string, string>; steps?: Record<string, unknown>[] }>;
+  jobs: Record<string, JobYaml | undefined>;
 };
 const CONFIG = fs.readFileSync(path.join(RAIZ, ".gitleaks.toml"), "utf8");
 const SCRIPT = fs.readFileSync(path.join(RAIZ, "scripts/ci/secret-scan-history.sh"), "utf8");
@@ -46,9 +51,10 @@ describe("LIC-04 — secret scan bloqueante no ci.yml", () => {
 
   it("o job secret-scan existe com permissões mínimas de leitura (sem write)", () => {
     expect(job, "job secret-scan sumiu de ci.yml").toBeTruthy();
+    if (!job) throw new Error("job secret-scan ausente");
     expect(job.permissions).toEqual({ contents: "read", "pull-requests": "read" });
     expect(Object.values(job.permissions || {}).some((v) => String(v).endsWith("write"))).toBe(false);
-    expect(Number((job as { "timeout-minutes"?: number })["timeout-minutes"] ?? 0)).toBeGreaterThan(0);
+    expect(Number(job["timeout-minutes"] ?? 0)).toBeGreaterThan(0);
   });
 
   it("a action do gitleaks está PINADA POR SHA (40 hex) e o checkout também", () => {
