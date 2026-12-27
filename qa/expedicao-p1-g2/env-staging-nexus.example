@@ -50,6 +50,10 @@ G2_POS_CONDICOES_CMD=node qa/expedicao-p1-g2/verificar-pos-condicoes-g2.mjs
 # G2_POS_CONDICOES_URL=http://127.0.0.1:<PORT_LOOPBACK_NEXUS>/interno/pos-condicoes-g2
 #   (SHA-256 da sessao dinamica vai no header X-G2-Session-Token-Hash, nunca em query)
 # G2_POS_CONDICOES_ARQUIVO=/caminho/fora/do/git/pos-condicoes.json
+# Varredura de log/Sentry para ADV-API-21 (export texto/JSON; so contagem de padroes
+# de token/credencial, nunca imprime conteudo). Escolher UMA das formas:
+# G2_LOG_SCAN_ARQUIVO=/caminho/fora/do/git/export-log-sentry.txt
+# G2_LOG_SCAN_CMD=<COMANDO_CONFIAVEL_QUE_EXPORTA_LOG_E_SENTRY_EM_TEXTO>
 # Mapa fixture-user-id -> UUID Nexus: obrigatorio para fixtures v1.5 (u000... nao-UUID)
 # e opcional com fixtures v1.6 (UUID, que servem de sub direto; mapa = override)
 G2_MAPA_USUARIOS=/caminho/fora/do/git/mapa-usuarios-g2.json

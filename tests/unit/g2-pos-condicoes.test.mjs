@@ -94,6 +94,7 @@ function docPosBase() {
       [AGENT_A]: { existe: true, organization_ok: true, papel: "viewer", revogado: false, user_id_provido: true },
     },
     auditoria_sem_segredo: true,
+    logs_sentry: { escaneado: true, vazamentos: 0, sem_segredo: true },
     sessao_emitida_exchange: null,
   };
 }
@@ -385,6 +386,23 @@ describe("P7: exigências de pós-condição por caso", () => {
     const semKid = docPosBase();
     delete semKid.sessoes.G2_EXPEDICAO_BFF_SESSION_A_MANAGER.tokens_fleetbase.kid_presente;
     expect(() => conferirPosCondicoesApi21(semKid)).toThrow(/kid_nao_provado/);
+  });
+
+  it("ADV-API-21: log/Sentry sem varredura fica NAO_MEDIDO; vazamento falha fechado", () => {
+    const semLog = docPosBase();
+    delete semLog.logs_sentry;
+    expect(() => conferirPosCondicoesApi21(semLog)).toThrow(SemAmbienteError);
+    expect(() => conferirPosCondicoesApi21(semLog)).toThrow(/varredura_log_sentry_ausente/);
+    const naoEscaneado = docPosBase();
+    naoEscaneado.logs_sentry = { escaneado: false, vazamentos: null, sem_segredo: null };
+    expect(() => conferirPosCondicoesApi21(naoEscaneado)).toThrow(/varredura_log_sentry_nao_escaneada/);
+    const vazou = docPosBase();
+    vazou.logs_sentry = { escaneado: true, vazamentos: 1, sem_segredo: false };
+    expect(() => conferirPosCondicoesApi21(vazou)).toThrow(FalhaCasoError);
+    expect(() => conferirPosCondicoesApi21(vazou)).toThrow(/log_sentry_vazou_segredo/);
+    const semProva = docPosBase();
+    semProva.logs_sentry = { escaneado: true, vazamentos: 0 };
+    expect(() => conferirPosCondicoesApi21(semProva)).toThrow(/log_sentry_sem_prova/);
   });
 });
 
@@ -728,5 +746,74 @@ process.exit(1);`,
     expect(r.texto('keys {"v1":{"private_key_pem":"PEM_SINTETICO_NAO_VAZAR"}}')).not.toContain(
       "PEM_SINTETICO_NAO_VAZAR",
     );
+  });
+
+  it("ADV-API-21: verificador escaneia log/Sentry só por contagem e força sessão read-only", () => {
+    const dir = tempDir("g2-logscan-");
+    try {
+      const fakeJs = join(dir, "fake-psql.mjs");
+      const fakeSh = join(dir, "fake-psql.sh");
+      const seenOut = join(dir, "psql-seen.json");
+      writeFileSync(
+        fakeJs,
+        `import { writeFileSync } from "node:fs";
+const sql = process.argv[process.argv.length - 1] || "";
+writeFileSync(process.env.SEEN_OUT, JSON.stringify({
+  argv: process.argv.slice(2),
+  pgoptions: process.env.PGOPTIONS || "",
+  pghost: process.env.PGHOST || "",
+}));
+let out = "";
+if (sql.includes("transaction_read_only")) out = "on\\n";
+else if (sql.includes("FROM public.organizations WHERE slug")) out = "a1000000-0000-4000-8000-0000000000a1\\n";
+else if (sql.includes("to_regclass")) out = "false\\n";
+else if (sql.includes("metadata::text")) out = "0\\n";
+process.stdout.write(out);`,
+      );
+      writeFileSync(fakeSh, `#!/bin/sh\nexec "${process.execPath}" "${fakeJs}" "$@"\n`);
+      execFileSync("chmod", ["755", fakeSh]);
+      const tokenSintetico = "exs_sintetico_nao_pode_vazar_1234567890";
+      const logLimpo = join(dir, "log-limpo.txt");
+      const logSujo = join(dir, "log-sujo.txt");
+      writeFileSync(logLimpo, "2026-12-27 request GET /orders 200 token=*** authorization: Bearer ***\n");
+      writeFileSync(logSujo, `evento sentry authorization: Bearer ${tokenSintetico} fim\n`);
+      const rodar = (arquivo) =>
+        JSON.parse(
+          execFileSync(process.execPath, [VERIFICADOR], {
+            env: {
+              PATH: process.env.PATH,
+              G2_NEXUS_DB_URL: "postgresql://leitor:SENHA_NAO_VAZAR@db.staging.invalid:5432/staging",
+              G2_PSQL_BIN: fakeSh,
+              SEEN_OUT: seenOut,
+              G2_LOG_SCAN_ARQUIVO: arquivo,
+            },
+            encoding: "utf8",
+          }),
+        );
+      const limpo = rodar(logLimpo);
+      expect(limpo.logs_sentry).toMatchObject({ escaneado: true, vazamentos: 0, sem_segredo: true });
+      expect(limpo.logs_sentry.por_padrao).toMatchObject({ token_exs: 0, bearer: 0, credencial_campo: 0 });
+      const visto = JSON.parse(readFileSync(seenOut, "utf8"));
+      expect(visto.pgoptions).toContain("default_transaction_read_only=on");
+      expect(visto.argv.join(" ")).not.toContain("SENHA_NAO_VAZAR");
+      expect(visto.argv.join(" ")).not.toContain("postgresql://");
+      const sujoTexto = execFileSync(process.execPath, [VERIFICADOR], {
+        env: {
+          PATH: process.env.PATH,
+          G2_NEXUS_DB_URL: "postgresql://leitor:SENHA_NAO_VAZAR@db.staging.invalid:5432/staging",
+          G2_PSQL_BIN: fakeSh,
+          SEEN_OUT: seenOut,
+          G2_LOG_SCAN_ARQUIVO: logSujo,
+        },
+        encoding: "utf8",
+      });
+      expect(sujoTexto).not.toContain(tokenSintetico);
+      const sujo = JSON.parse(sujoTexto);
+      expect(sujo.logs_sentry.escaneado).toBe(true);
+      expect(sujo.logs_sentry.vazamentos).toBeGreaterThanOrEqual(1);
+      expect(sujo.logs_sentry.sem_segredo).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

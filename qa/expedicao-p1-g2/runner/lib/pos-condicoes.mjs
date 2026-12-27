@@ -226,7 +226,21 @@ export function conferirPosCondicoesAuth07(doc, { usuarioAlvo = null } = {}) {
   return { sessao_agent_revogada: true, auditoria_membros: auditoria, membro_papel: membro.papel };
 }
 
-/** ADV-API-21 (A-03b): token curto Fleetbase cifrado, TTL 15–30 min, vigente na sessão válida; divergentes revogadas. */
+function exigirLogSentrySemSegredo(doc) {
+  const l = doc.logs_sentry;
+  if (!l || typeof l !== "object" || Array.isArray(l)) {
+    // Fonte sem a varredura de log/Sentry: NAO_MEDIDO, nunca PASS por omissão.
+    throw new SemAmbienteError("depende:varredura_log_sentry_ausente");
+  }
+  if (l.escaneado !== true) throw new SemAmbienteError("depende:varredura_log_sentry_nao_escaneada");
+  if (Number.isFinite(Number(l.vazamentos)) && Number(l.vazamentos) > 0) {
+    throw new FalhaCasoError("pos_condicoes_log_sentry_vazou_segredo", [`vazamentos=${Number(l.vazamentos)}`]);
+  }
+  if (l.sem_segredo !== true) throw new FalhaCasoError("pos_condicoes_log_sentry_sem_prova");
+  return l;
+}
+
+/** ADV-API-21 (A-03b): token curto Fleetbase cifrado, TTL 15–30 min, vigente na sessão válida; divergentes revogadas; log/Sentry sem token. */
 export function conferirPosCondicoesApi21(doc) {
   const sManager = exigirSessao(doc, "sessao_bff_A_manager", "G2_EXPEDICAO_BFF_SESSION_A_MANAGER", {
     revogada: false,
@@ -244,10 +258,12 @@ export function conferirPosCondicoesApi21(doc) {
     expirada: true,
   });
   exigirAuditoriaSemSegredo(doc);
+  const logs = exigirLogSentrySemSegredo(doc);
   return {
     token_total: Number(token.total ?? 0),
     token_cifrados: Number(token.cifrados ?? 0),
     token_ttl_ok: token.ttl_ok === true,
+    log_sentry_escaneado: logs.escaneado === true,
   };
 }
 

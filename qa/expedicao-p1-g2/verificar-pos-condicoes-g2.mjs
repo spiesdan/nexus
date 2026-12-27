@@ -4,16 +4,20 @@
 // Confere, SOMENTE por booleans/contagens, as sessões `exs_` (fixtures + sessão
 // emitida pelo exchange identificada só pelo SHA-256), revogação/expiração,
 // papel da membership em user_organizations (ADV-AUTH-07), tokens Fleetbase
-// cifrados (A-03b) e auditoria `expedicao.*` sem segredo.
+// cifrados (A-03b), auditoria `expedicao.*` sem segredo e varredura de log/Sentry
+// (ADV-API-21: só contagem de padrões de token/credencial, nunca o conteúdo).
 //
 // NUNCA lê nem imprime token/segredo: compara apenas SHA-256 do token das refs
 // `G2_EXPEDICAO_BFF_SESSION_*` e do hash informado em `G2_SESSAO_TOKEN_HASH`
 // (64 hex, nunca o token). A URL `G2_NEXUS_DB_URL` é convertida para variáveis
 // libpq (PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE) e NUNCA vai no argv do
-// `psql` nem em mensagem de erro; erro do banco sai genérico (sem argv/stderr).
+// `psql` nem em mensagem de erro; a sessão do filho recebe
+// `PGOPTIONS='-c default_transaction_read_only=on'` e é conferida; erro do
+// banco sai genérico (sem argv/stderr).
 // Uso (papel read-only de staging; nunca produção):
 //   G2_NEXUS_DB_URL=postgresql://... [G2_PSQL_BIN=psql] [G2_MAPA_USUARIOS=mapa.json] \
-//   [G2_SESSAO_TOKEN_HASH=<sha256>] node verificar-pos-condicoes-g2.mjs \
+//   [G2_SESSAO_TOKEN_HASH=<sha256>] [G2_LOG_SCAN_ARQUIVO=export.txt | G2_LOG_SCAN_CMD="..."] \
+//   node verificar-pos-condicoes-g2.mjs \
 //     [--fixtures path] [--desde ISO] [--token-hash sha256] [--mapa path]
 // Saída: JSON schema `g2-pos-condicoes-v1`; exit 0 se o banco respondeu, 2 em erro.
 import { createHash } from "node:crypto";
@@ -75,6 +79,8 @@ function configLibpq(dbUrl) {
 const pgEnv = configLibpq(env.G2_NEXUS_DB_URL);
 const childEnv = { ...env, ...pgEnv };
 delete childEnv.G2_NEXUS_DB_URL;
+// Defesa extra: a sessão do psql nasce em transação somente leitura.
+childEnv.PGOPTIONS = [env.PGOPTIONS, "-c default_transaction_read_only=on"].filter(Boolean).join(" ");
 if (TOKEN_HASH && !/^[0-9a-f]{64}$/.test(TOKEN_HASH)) falha("fail-closed: G2_SESSAO_TOKEN_HASH invalido");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let fx;
@@ -107,6 +113,10 @@ const psql = (sql) => {
     throw new Error("fail-closed: falha ao consultar o banco");
   }
 };
+// Falha fechado se a sessão não ficou somente leitura (PGOPTIONS/PG* do staging).
+if (psql("SELECT current_setting('transaction_read_only');").trim() !== "on") {
+  falha("fail-closed: sessao do banco nao esta em modo somente leitura");
+}
 
 const avisos = new Set();
 const orgIds = new Map();
@@ -316,6 +326,65 @@ try {
   vazou = true;
 }
 
+// ADV-API-21: varredura de log/Sentry (ou export equivalente) por formato de
+// token/credencial. Só conta ocorrências por padrão; nunca imprime o conteúdo.
+// Sem fonte configurada marca escaneado:false (o runner deixa NAO_MEDIDO).
+const PADROES_LOG = {
+  token_exs: /(?<![A-Za-z0-9_])exs_[A-Za-z0-9_-]{8,}/g,
+  token_flb_ndm: /\b(?:flb|ndm)_[A-Za-z0-9_-]{8,}/g,
+  token_sk: /\bsk_(?:live|test)_[A-Za-z0-9_-]{6,}/g,
+  jwt: /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g,
+  bearer: /\bBearer\s+(?!\*\*\*)[A-Za-z0-9._~+/=-]{8,}/g,
+  credencial_campo:
+    /"(?:access_token|refresh_token|id_token|password|senha|secret|api_key|platform_token)"\s*:\s*"(?!\*\*\*)[^"]{8,}"/g,
+};
+let logsSentry = {
+  escaneado: false,
+  motivo: "G2_LOG_SCAN_ARQUIVO/CMD ausente",
+  vazamentos: null,
+  sem_segredo: null,
+};
+const logArq = env.G2_LOG_SCAN_ARQUIVO || "";
+const logCmd = env.G2_LOG_SCAN_CMD || "";
+if (logArq || logCmd) {
+  let conteudo;
+  let fonte;
+  try {
+    if (logArq) {
+      conteudo = readFileSync(logArq, "utf8");
+      fonte = "G2_LOG_SCAN_ARQUIVO";
+    } else {
+      conteudo = execFileSync("/bin/sh", ["-c", logCmd], {
+        encoding: "utf8",
+        timeout: 30000,
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      fonte = "G2_LOG_SCAN_CMD";
+    }
+  } catch {
+    falha("fail-closed: varredura de log/Sentry falhou");
+  }
+  const contagem = {};
+  let total = 0;
+  for (const [nome, re] of Object.entries(PADROES_LOG)) {
+    const achados = conteudo.match(re);
+    const n = achados ? achados.length : 0;
+    contagem[nome] = n;
+    total += n;
+  }
+  logsSentry = {
+    escaneado: true,
+    fonte,
+    bytes_escaneados: Buffer.byteLength(conteudo, "utf8"),
+    vazamentos: total,
+    sem_segredo: total === 0,
+    por_padrao: contagem,
+  };
+} else {
+  avisos.add("varredura_log_sentry_nao_configurada");
+}
+
 const out = {
   schema: "g2-pos-condicoes-v1",
   origem: "verificar-pos-condicoes-g2.mjs",
@@ -327,6 +396,7 @@ const out = {
   sessao_emitida_exchange: sessaoEmitidaExchange,
   auditoria_acoes: auditoria,
   auditoria_sem_segredo: !vazou,
+  logs_sentry: logsSentry,
   avisos: [...avisos],
   nota: "Somente booleanos/contagens; nenhum token/segredo lido ou impresso. Token comparado apenas por SHA-256.",
 };

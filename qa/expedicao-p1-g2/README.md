@@ -219,8 +219,13 @@ Arquivos novos (não alteram catálogo/fixtures/manifesto):
   emite o JSON `g2-pos-condicoes-v1` com `sessoes` (por `token_ref`
   `G2_EXPEDICAO_BFF_SESSION_*`), `sessao_emitida_exchange` (quando
   `G2_SESSAO_TOKEN_HASH` é informado), `auditoria_acoes` e
-  `auditoria_sem_segredo` e `membros` (papel/revogação em `user_organizations`
-  por usuário sintético, para o `ADV-AUTH-07`). Com as fixtures v1.6 (UUID
+  `auditoria_sem_segredo`, `membros` (papel/revogação em `user_organizations`
+  por usuário sintético, para o `ADV-AUTH-07`) e `logs_sentry` (varredura de
+  log/Sentry por padrões de token/credencial via `G2_LOG_SCAN_ARQUIVO` ou
+  `G2_LOG_SCAN_CMD`: só contagem por padrão, nunca conteúdo, para o
+  `ADV-API-21`; sem fonte, `escaneado:false`). A sessão do `psql` nasce com
+  `PGOPTIONS='-c default_transaction_read_only=on'` e o verificador confere
+  `transaction_read_only=on` (fail-closed). Com as fixtures v1.6 (UUID
   hexadecimal `e0000000-…`) o `G2_MAPA_USUARIOS` é opcional; ele continua sendo
   o override para fixtures v1.5 legadas `u…` não-UUID (sem o mapa, os casos
   ficam `NAO_MEDIDO depende:mapa_usuarios_g2_ausente_para_pos_condicoes`).
@@ -235,8 +240,10 @@ Arquivos novos (não alteram catálogo/fixtures/manifesto):
   revogada + auditoria de papel + membership do alvo com `papel=viewer` e não
   revogada; `membros` ausente na fonte fica `NAO_MEDIDO
   depende:pos_condicoes_sem_membros`), `ADV-API-21`/A-03b (token Fleetbase cifrado,
-  TTL 15–30 min, vigente, kid) e `ADV-AUTH-P01` (deltas de auditoria
-  `sso_token_emitido`/`bff_logout` e sessão emitida revogada em modo hash-only).
+  TTL 15–30 min, vigente, kid + `logs_sentry` escaneado sem vazamento; ausência
+  fica `NAO_MEDIDO depende:varredura_log_sentry_ausente`, vazamento falha) e
+  `ADV-AUTH-P01` (deltas de auditoria `sso_token_emitido`/`bff_logout` e sessão
+  emitida revogada em modo hash-only).
 - `runner/lib/sso-exchange.mjs` — gera asserção JWT sintética EdDSA/ES256
   (`G2_SSO_JWT_KEYS`/`G2_SSO_JWT_KID`, claims fechados, `exp<=60s`, `jti`
   one-time; `sub` sai do `G2_MAPA_USUARIOS` quando houver, senão da fixture
