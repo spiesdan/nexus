@@ -252,7 +252,22 @@ test.describe("menu lateral shadcn na casca real", () => {
         expect(railLight.links).toBe(18);
         expect(railLight.minLinkHeight).toBe(36);
         expect(railLight.minLinkWidth).toBe(36);
-        expect(railLight.navScrollHeight).toBeLessThanOrEqual(railLight.navClientHeight + 1);
+        // #1385: o rodapé do rail ganhou 2 ícones ("Código-fonte (AGPL)" e
+        // "Sobre e licenças"); em 900px o rail pode rolar, com alvos ainda
+        // ≥24 px, e o último link tem de continuar alcançável.
+        if (railLight.navScrollHeight > railLight.navClientHeight + 1) {
+            await page.evaluate(() => {
+                const nav = document.querySelector('nav[aria-label="Navegação principal"]')!;
+                nav.scrollTop = nav.scrollHeight;
+            });
+            await expect(
+                sidebar(page).getByRole("link", { name: "Comissões", exact: true }),
+            ).toBeVisible();
+            await page.evaluate(() => {
+                const nav = document.querySelector('nav[aria-label="Navegação principal"]')!;
+                nav.scrollTop = 0;
+            });
+        }
         expect(railLight.alvosAbaixoDe24.filter((x) => x.tabIndex >= 0)).toEqual([]);
 
         const expedicao = sidebar(page).getByRole("link", { name: "Expedição", exact: true });
