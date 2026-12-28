@@ -39687,7 +39687,7 @@ escolhido as (
         limit 1),
       (select a.user_id from ativos a
         where a.organization_id = o.id
-        order by a.created_at asc, a.id asc
+        order by a.created_at asc, a.user_id asc
         limit 1)
     ) as user_id
   from public.organizations o

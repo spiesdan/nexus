@@ -164,7 +164,7 @@ describe("0402 — backfill idempotente e fail-closed", () => {
         -- created_by é platform_admin; outro admin elegível U3 → U3
         ('${U4}', '${ORG_CREATED_PLAT}', 'admin', null, '2026-01-01'),
         ('${U3}', '${ORG_CREATED_PLAT}', 'admin', null, '2026-01-02'),
-        -- empate de created_at: desempate por id (U9 < U10)
+        -- empate de created_at: desempate determinístico por user_id (U9 < U10)
         ('${U10}', '${ORG_TIE}', 'admin', null, '2026-03-01T00:00:00Z'),
         ('${U9}',  '${ORG_TIE}', 'admin', null, '2026-03-01T00:00:00Z');
     `);
@@ -350,7 +350,9 @@ describe("0402 — owner_user_id não muda direto (inclusive platform_admin/serv
 
     // FK ON DELETE RESTRICT: apagar o usuário dono em auth.users não zera o dono.
     const errDelete = tentar(`delete from auth.users where id='${U11}';`);
-    expect(errDelete).toMatch(/foreign key|violates|23503/i);
+    // A exclusão do auth user dono é barrada fail-closed (trigger da membership
+    // dono primeiro, FK ON DELETE RESTRICT como segunda barreira).
+    expect(errDelete).toMatch(/owner_membership_protected|foreign key|violates|23503/i);
     expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_TRIGGER}';`)).toBe(U11);
 
     // INSERT (SEG-1409-02 adendo): platform_admin via JWT e service_role não
