@@ -53,6 +53,7 @@ import { AdicionarComIa } from "./_ia";
 import { OrderItems, type LinhaDoPedido } from "./_itens";
 import { AfinsNoPedido } from "./_afins";
 import { FORMA_DE_PAGAMENTO_LABEL, type FormaDePagamento } from "@/lib/comercial/pedido-fiscal";
+import { normalizaCondicao } from "@/lib/comercial/condicao-de-pagamento";
 import { OrderSummary } from "./_resumo";
 import { UltimaCompraCard, type ResumoDaUltimaCompra } from "./_ultima-compra";
 import { useRecuoDaBarra } from "./_barra";
@@ -197,7 +198,10 @@ export function OrderEditor({
   // SÓ as condições cadastradas pela organização. Sem lista legada e sem
   // texto livre: o pedido nasce com uma condição que existe em Configurações,
   // para o financeiro e a nota não receberem um rótulo inventado na hora.
-  const opcoesDePrazo: { codigo: string; nome: string }[] = prazos ?? [];
+  const opcoesDePrazo = React.useMemo<{ codigo: string; nome: string }[]>(
+    () => prazos ?? [],
+    [prazos],
+  );
   const tagIdioma = useTagDeIdioma();
   const router = useRouter();
   const buscaRef = React.useRef<HTMLInputElement | null>(null);
@@ -230,6 +234,19 @@ export function OrderEditor({
   // porque respondem a perguntas diferentes — "quando vence" (que depende da
   // emissão da nota) e "precisa de nota" (que não depende de nada).
   const [formaPagamento, setFormaPagamento] = React.useState<FormaDePagamento | "">("");
+  // O valor exibido no seletor é DERIVADO das duas fontes canônicas: a
+  // condição cadastrada casa pelo nome normalizado (qualquer código ativo) e
+  // o legado só entra quando não há condição — rascunho antigo só com prazo.
+  // Com condição preenchida e sem match (renomeada/desativada), fica o
+  // placeholder: não remapear em silêncio para outro prazo.
+  const opcaoSelecionada = React.useMemo(() => {
+    const alvo = normalizaCondicao(condicao);
+    if (alvo) {
+      return opcoesDePrazo.find((p) => normalizaCondicao(p.nome) === alvo);
+    }
+    if (!formaPagamento) return undefined;
+    return opcoesDePrazo.find((p) => p.codigo === formaPagamento);
+  }, [condicao, formaPagamento, opcoesDePrazo]);
   const [exigeNf, setExigeNf] = React.useState(false);
   const [observacoes, setObservacoes] = React.useState("");
   const obsRef = React.useRef<HTMLTextAreaElement>(null);
@@ -882,7 +899,7 @@ export function OrderEditor({
         // aqui faria o schema recusar o pedido (422). O vínculo real é
         // `condicao_pagamento`, que vai pelo NOME.
         forma_pagamento:
-          formaPagamento !== "" && formaPagamento in FORMA_DE_PAGAMENTO_LABEL
+          formaPagamento !== "" && Object.hasOwn(FORMA_DE_PAGAMENTO_LABEL, formaPagamento)
             ? formaPagamento
             : null,
         ...(observacoes.trim() ? { observacoes: observacoes.trim() } : {}),
@@ -1290,18 +1307,18 @@ export function OrderEditor({
                   <select
                     id="condicao"
                     className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
-                    value={formaPagamento}
+                    value={opcaoSelecionada?.codigo ?? ""}
                     onChange={(e) => {
                       const codigo = e.target.value;
+                      const escolhida = opcoesDePrazo.find((p) => p.codigo === codigo);
+                      setCondicao(escolhida?.nome ?? "");
                       // Só o código legado alimenta o campo antigo; a condição
                       // nova vive no nome.
                       setFormaPagamento(
-                        codigo && codigo in FORMA_DE_PAGAMENTO_LABEL
+                        codigo && Object.hasOwn(FORMA_DE_PAGAMENTO_LABEL, codigo)
                           ? (codigo as FormaDePagamento)
                           : "",
                       );
-                      const escolhida = opcoesDePrazo.find((p) => p.codigo === codigo);
-                      setCondicao(escolhida?.nome ?? "");
                     }}
                   >
                     <option value="">{t("Selecione a condição")}</option>
@@ -1540,13 +1557,15 @@ export function OrderEditor({
               <dd className="font-medium">{clienteNome || "—"}</dd>
               <dt className="text-muted-foreground">{textos.condicao}</dt>
               <dd className="font-medium">{condicao.trim() || "—"}</dd>
-              <dt className="text-muted-foreground">{textos.formaPagamento}</dt>
-              <dd className="font-medium">
-                {formaPagamento
-                  ? (opcoesDePrazo.find((p) => p.codigo === formaPagamento)?.nome ??
-                    FORMA_DE_PAGAMENTO_LABEL[formaPagamento])
-                  : textos.prazoLivre}
-              </dd>
+              {formaPagamento ? (
+                <>
+                  <dt className="text-muted-foreground">{textos.formaPagamento}</dt>
+                  <dd className="font-medium">
+                    {opcoesDePrazo.find((p) => p.codigo === formaPagamento)?.nome ??
+                      FORMA_DE_PAGAMENTO_LABEL[formaPagamento]}
+                  </dd>
+                </>
+              ) : null}
               <dt className="text-muted-foreground">{textos.exigeNf}</dt>
               <dd className="font-medium">{exigeNf ? t("Sim") : t("Não")}</dd>
               {endereco.trim() ? (

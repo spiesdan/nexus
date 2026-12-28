@@ -41,6 +41,7 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   const cliente = `Cliente Jornada Venda ${carimbo}`;
   const codigo = `JV${carimbo}`;
   const condicaoE2E = "À vista (e2e)";
+  const condicaoCodigo = `e2e_avista_${carimbo}`;
 
   await page.addInitScript(() => {
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
@@ -72,7 +73,7 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   const condicao = await page.request.post("/api/v1/payment-methods", {
     data: {
       tipo: "prazo",
-      codigo: `e2e_avista_${carimbo}`,
+      codigo: condicaoCodigo,
       nome: condicaoE2E,
       dias_prazo: 0,
       ativo: true,
@@ -104,6 +105,10 @@ test("jornada 1 (venda) — do login ao pedido criado, aprovado e faturável", a
   // A condição agora é uma lista fechada: só o que está cadastrado. A própria
   // jornada cria "À vista (e2e)" pela API antes de abrir o editor.
   await page.locator("#condicao").selectOption({ label: condicaoE2E });
+  // Condição cadastrada com código próprio não pode fazer o select voltar ao
+  // placeholder: o código e o rótulo escolhidos continuam visíveis.
+  await expect(page.locator("#condicao")).toHaveValue(condicaoCodigo);
+  await expect(page.locator("#condicao option:checked")).toHaveText(condicaoE2E);
   await page.locator("#desconto-pct").fill("3");
   // A ESCOLHA DE NF MORA EM DETALHES (não na barra): o pedido criado leva
   // `exige_nf: true` e a ficha já nasce com o toggle marcado.
