@@ -65,6 +65,26 @@ export async function changeMemberRole(
     return fail("state_conflict", "Membro está revogado.", 409, { requestId });
   }
 
+  // Gerência Fase 1: o dono do CNPJ não pode ser rebaixado por admin (o
+  // trigger em user_organizations é o backstop para qualquer outro caminho).
+  if (input.role !== "admin") {
+    const { data: orgRow, error: orgErr } = await supabase
+      .from("organizations")
+      .select("owner_user_id")
+      .eq("id", activeOrg.orgId)
+      .maybeSingle();
+    if (orgErr) return fail("internal_error", orgErr.message, 500, { requestId });
+    const ownerUserId = (orgRow as { owner_user_id?: string | null } | null)?.owner_user_id ?? null;
+    if (ownerUserId && targetUserId === ownerUserId) {
+      return fail(
+        "state_conflict",
+        "O responsável da organização não pode ser rebaixado ou revogado.",
+        409,
+        { requestId },
+      );
+    }
+  }
+
   if (target.role === "admin" && input.role !== "admin") {
     const { count, error: countErr } = await supabase
       .from("user_organizations")

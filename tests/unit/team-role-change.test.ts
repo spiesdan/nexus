@@ -38,6 +38,7 @@ const ORG_ID = "22222222-2222-4222-8222-222222222222";
 interface StubState {
   target: { id: string; user_id: string; role: string; revoked_at: string | null } | null;
   adminCount: number;
+  ownerUserId?: string | null;
   updates: Array<Record<string, unknown>>;
 }
 
@@ -45,6 +46,16 @@ interface StubState {
 function makeSupabaseStub(state: StubState) {
   return {
     from: (table: string) => {
+      if (table === "organizations") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: { owner_user_id: state.ownerUserId ?? null }, error: null }),
+            }),
+          }),
+        };
+      }
       if (table !== "user_organizations") throw new Error(`unexpected table ${table}`);
       return {
         select: (_cols: string, opts?: { count?: string; head?: boolean }) => {

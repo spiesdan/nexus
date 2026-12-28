@@ -776,6 +776,8 @@ export const AUDIT_ACTIONS = [
   "expedicao.console_arquivo_alterado",
   "expedicao.console_arquivo_removido",
   "expedicao.admin_auditoria_lida",
+  /** Gerência Fase 1: acesso permitido pelo gate do dono da organização. */
+  "gerencia.acesso_permitido",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

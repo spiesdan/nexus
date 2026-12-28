@@ -1,0 +1,155 @@
+-- ============================================================================
+-- 0402 — Dono da organização (Gerência · Fase 1)
+--
+-- O dono do CNPJ é uma identidade distinta do papel `admin`: `organizations.owner_user_id`
+-- aponta para o usuário responsável (auth.users), preenchido por backfill idempotente
+-- (created_by admin ativo e não platform_admin; senão o admin ativo não-platform mais
+-- antigo; senão NULL — fail-closed, sem auto-promoção). A função `fn_is_org_owner(p_org)`
+-- compara auth.uid() com o dono; platform_admin não tem bypass. Trigger em
+-- `user_organizations` impede rebaixar, revogar ou apagar a membership do dono (backstop
+-- para qualquer handler/service role). Nenhuma policy nova de dado de negócio nesta fase.
+--
+-- Aditiva e idempotente; roda em install (baseline) e update (migration). O apêndice no
+-- baseline entra ANTES da varredura anon (cria função).
+-- ============================================================================
+
+alter table public.organizations
+  add column if not exists owner_user_id uuid null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'organizations_owner_user_id_fkey'
+      and conrelid = 'public.organizations'::regclass
+  ) then
+    alter table public.organizations
+      add constraint organizations_owner_user_id_fkey
+      foreign key (owner_user_id) references auth.users (id) on delete set null;
+  end if;
+end $$;
+
+comment on column public.organizations.owner_user_id is
+  'Dono do CNPJ (Gerência Fase 1): auth.users.id do responsável; backfill idempotente, nunca platform_admin; NULL = sem dono (fail-closed).';
+
+-- Backfill idempotente (só onde owner_user_id é NULL):
+--   1) organizations.created_by se for admin ativo da própria org e não platform_admin;
+--   2) senão o admin ativo não-platform mais antigo (created_at, desempate id);
+--   3) sem admin ativo elegível → continua NULL.
+with ativos as (
+  select uo.organization_id, uo.user_id, uo.created_at, uo.id
+  from public.user_organizations uo
+  where uo.role = 'admin'
+    and uo.revoked_at is null
+    and not exists (
+      select 1 from public.platform_admins pa
+      where pa.user_id = uo.user_id and pa.revoked_at is null
+    )
+),
+escolhido as (
+  select distinct on (o.id)
+    o.id as organization_id,
+    coalesce(
+      (select a.user_id from ativos a
+        where a.organization_id = o.id and a.user_id = o.created_by
+        limit 1),
+      (select a.user_id from ativos a
+        where a.organization_id = o.id
+        order by a.created_at asc, a.id asc
+        limit 1)
+    ) as user_id
+  from public.organizations o
+  where o.owner_user_id is null
+)
+update public.organizations o
+set owner_user_id = e.user_id
+from escolhido e
+where e.organization_id = o.id
+  and e.user_id is not null;
+
+create or replace function public.fn_is_org_owner(p_org uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1
+    from public.organizations o
+    where o.id = p_org
+      and o.owner_user_id is not null
+      and o.owner_user_id = auth.uid()
+  );
+$$;
+
+comment on function public.fn_is_org_owner(uuid) is
+  'Dono do CNPJ (Gerência Fase 1): true somente quando auth.uid() = organizations.owner_user_id da org; platform_admin/service_role (auth.uid() null) → false; fail-closed.';
+
+create or replace function public.fn_guard_org_owner_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_org uuid;
+  v_owner uuid;
+begin
+  if tg_op = 'DELETE' then
+    v_org := old.organization_id;
+  else
+    v_org := coalesce(new.organization_id, old.organization_id);
+  end if;
+
+  select o.owner_user_id into v_owner
+  from public.organizations o
+  where o.id = v_org;
+
+  if v_owner is null then
+    if tg_op = 'DELETE' then
+      return old;
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    if old.user_id = v_owner then
+      raise exception 'owner_membership_protected: o responsável da organização não pode ser removido.'
+        using errcode = '23514';
+    end if;
+    return old;
+  end if;
+
+  if old.user_id = v_owner or new.user_id = v_owner then
+    if new.organization_id <> old.organization_id or new.user_id <> old.user_id then
+      raise exception 'owner_membership_protected: o vínculo do responsável da organização não pode ser movido.'
+        using errcode = '23514';
+    end if;
+    if new.role <> 'admin' then
+      raise exception 'owner_membership_protected: o responsável da organização não pode ser rebaixado.'
+        using errcode = '23514';
+    end if;
+    if new.revoked_at is not null and new.revoked_at is distinct from old.revoked_at then
+      raise exception 'owner_membership_protected: o responsável da organização não pode ser revogado.'
+        using errcode = '23514';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_guard_org_owner_membership() is
+  'Backstop da Gerência Fase 1: bloqueia rebaixar (role<>admin), revogar (revoked_at) ou apagar a membership do dono de organizations.owner_user_id, inclusive service_role.';
+
+drop trigger if exists trg_guard_org_owner_membership on public.user_organizations;
+create trigger trg_guard_org_owner_membership
+  before update or delete on public.user_organizations
+  for each row execute function public.fn_guard_org_owner_membership();
+
+revoke all on function public.fn_is_org_owner(uuid) from public, anon;
+grant execute on function public.fn_is_org_owner(uuid) to authenticated;
+grant execute on function public.fn_is_org_owner(uuid) to service_role;
+
+revoke all on function public.fn_guard_org_owner_membership() from public, anon, authenticated;

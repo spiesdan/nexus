@@ -51,6 +51,9 @@ const GUARDAS: readonly RegExp[] = [
   // revogação + bloqueioPorCobranca no helper; token Fleetbase é escopado pela
   // zona e repassado só no header.
   /autenticarMotoristaBff\s*\(/,
+  // Gerência Fase 1 (0402): gate do dono da organização (resolveActiveOrg +
+  // RPC fn_is_org_owner no client de sessão, sem bypass de platform_admin).
+  /requireOrgOwner\s*\(/,
 ];
 
 /** Exceções PREEXISTENTES com autenticação própria — não é a allowlist do gate. */
