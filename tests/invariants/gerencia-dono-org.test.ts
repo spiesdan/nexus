@@ -83,7 +83,7 @@ beforeAll(() => {
 });
 
 describe("0402 — schema, função e privilégios (install)", () => {
-  it("organizations.owner_user_id é uuid anulável com FK para auth.users on delete set null", () => {
+  it("organizations.owner_user_id é uuid anulável com FK para auth.users on delete restrict", () => {
     const out = sql(`
       select data_type || '|' || is_nullable from information_schema.columns
        where table_schema='public' and table_name='organizations' and column_name='owner_user_id';
