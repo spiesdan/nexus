@@ -74,4 +74,26 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/legal/terms/interno")).toBe(false);
     expect(isPublicPath("/legal/qualquer-outra")).toBe(false);
   });
+
+  it("libera só as 4 rotas públicas de tracking/inspeção da Expedição (ancoradas, sem sub-path de carona)", () => {
+    for (const rota of [
+      "/public/tracking/SYNTH-TRK-A-0001",
+      "/public/tracking/SYNTH-TRK-A-0001/verify",
+      "/public/inspection/token-forte-sintetico",
+      "/public/inspection/token-forte-sintetico/resposta",
+    ]) {
+      expect(isPublicPath(rota), rota).toBe(true);
+    }
+    for (const rota of [
+      "/public",
+      "/public/tracking",
+      "/public/tracking/A/outro",
+      "/public/tracking/A/verify/extra",
+      "/public/inspection",
+      "/public/inspection/A/outro",
+      "/public/inspection/A/resposta/extra",
+    ]) {
+      expect(isPublicPath(rota), rota).toBe(false);
+    }
+  });
 });
