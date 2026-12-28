@@ -94,7 +94,10 @@ export async function alterarPapelMembroBff(input: {
     .maybeSingle();
   if (erroOrg) throw new Error("falha_lookup_org_owner");
   const ownerUserId = (orgRow as { owner_user_id?: string | null } | null)?.owner_user_id ?? null;
-  if (ownerUserId && alvoUserId === ownerUserId) return "conflito_org_owner";
+  // No-op (papel já igual ao pedido) não é rebaixamento: só conflita se mudar.
+  if (ownerUserId && alvoUserId === ownerUserId && alvo.role !== novoPapel) {
+    return "conflito_org_owner";
+  }
 
   if (alvo.role !== novoPapel && alvo.role === "admin") {
     const { count, error: erroCount } = await admin

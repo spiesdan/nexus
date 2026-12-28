@@ -93,7 +93,7 @@ describe("0402 — schema, função e privilégios (install)", () => {
     `);
     const [col, fk] = out.split("\n");
     expect(col).toBe("uuid|YES");
-    expect(fk).toMatch(/FOREIGN KEY \(owner_user_id\) REFERENCES auth\.users\(id\) ON DELETE SET NULL/i);
+    expect(fk).toMatch(/FOREIGN KEY \(owner_user_id\) REFERENCES auth\.users\(id\) ON DELETE RESTRICT/i);
   });
 
   it("fn_is_org_owner é stable, security definer, search_path fixo, e anon não executa", () => {
@@ -121,6 +121,17 @@ describe("0402 — schema, função e privilégios (install)", () => {
     `);
     expect(out).toMatch(/BEFORE (UPDATE OR DELETE|DELETE OR UPDATE)/i);
     expect(out).toMatch(/fn_guard_org_owner_membership\(\)/);
+  });
+
+  it("trigger trg_guard_org_owner_change existe em organizations (before update of owner_user_id)", () => {
+    const out = sql(`
+      select pg_get_triggerdef(t.oid)
+        from pg_trigger t
+       where t.tgname='trg_guard_org_owner_change'
+         and t.tgrelid='public.organizations'::regclass and not t.tgisinternal;
+    `);
+    expect(out).toMatch(/BEFORE UPDATE OF owner_user_id/i);
+    expect(out).toMatch(/fn_guard_org_owner_change\(\)/);
   });
 });
 
@@ -290,6 +301,60 @@ describe("0402 — fn_is_org_owner e trigger com sessões reais", () => {
   });
 });
 
+describe("0402 — owner_user_id não muda direto (inclusive platform_admin/service_role) e FK RESTRICT", () => {
+  it("platform_admin via RLS e service_role são bloqueados; postgres (caminho controlado) passa; apagar auth user dono falha", () => {
+    limpar();
+    semearUsuarios();
+    sql(`
+      insert into public.platform_admins (user_id, granted_by, reason) values ('${U4}', '${U4}', 'teste sintetico');
+      insert into public.organizations (id, slug, display_name, legal_name, owner_user_id)
+      values ('${ORG_TRIGGER}', 'inv-ger-guard', 'Guard', 'Guard LTDA', '${U11}');
+      insert into public.user_organizations (user_id, organization_id, role) values
+        ('${U11}', '${ORG_TRIGGER}', 'admin'),
+        ('${U12}', '${ORG_TRIGGER}', 'admin');
+    `);
+
+    const tentar = (script: string): string => {
+      try {
+        sql(script);
+        return "";
+      } catch (e) {
+        return motivoDoErro(e);
+      }
+    };
+
+    // platform_admin (authenticated com claim de platform admin) passa a RLS
+    // orgs_write_platform_admin, mas o trigger BEFORE UPDATE bloqueia o dono.
+    const errPlat = tentar(`
+      set role authenticated;
+      select set_config('request.jwt.claims', '${JSON.stringify({ sub: U4, role: "authenticated" })}', false);
+      update public.organizations set owner_user_id = '${U12}' where id = '${ORG_TRIGGER}';
+    `);
+    expect(errPlat).toMatch(/owner_user_change_protected/);
+
+    // service_role também é bloqueado pelo trigger.
+    const errSvc = tentar(`
+      set role service_role;
+      select set_config('request.jwt.claims', '', false);
+      update public.organizations set owner_user_id = '${U12}' where id = '${ORG_TRIGGER}';
+    `);
+    expect(errSvc).toMatch(/owner_user_change_protected/);
+
+    // dono continua o mesmo após as tentativas.
+    expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_TRIGGER}';`)).toBe(U11);
+
+    // Caminho controlado (papel postgres / futura RPC SECURITY DEFINER) passa.
+    sql(`update public.organizations set owner_user_id='${U12}' where id='${ORG_TRIGGER}';`);
+    expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_TRIGGER}';`)).toBe(U12);
+    sql(`update public.organizations set owner_user_id='${U11}' where id='${ORG_TRIGGER}';`);
+
+    // FK ON DELETE RESTRICT: apagar o usuário dono em auth.users não zera o dono.
+    const errDelete = tentar(`delete from auth.users where id='${U11}';`);
+    expect(errDelete).toMatch(/foreign key|violates|23503/i);
+    expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_TRIGGER}';`)).toBe(U11);
+  });
+});
+
 describe("0402 — caminho update (banco anterior + baseline reaplicado)", () => {
   it("aplica baseline sobre banco sem coluna/função/trigger: cria tudo, backfill e mantém privilégios", () => {
     limpar();
@@ -297,7 +362,9 @@ describe("0402 — caminho update (banco anterior + baseline reaplicado)", () =>
     // Simula banco anterior à 0402: sem trigger/funções/FK/coluna.
     sql(`
       drop trigger if exists trg_guard_org_owner_membership on public.user_organizations;
+      drop trigger if exists trg_guard_org_owner_change on public.organizations;
       drop function if exists public.fn_guard_org_owner_membership();
+      drop function if exists public.fn_guard_org_owner_change();
       drop function if exists public.fn_is_org_owner(uuid);
       alter table public.organizations drop constraint if exists organizations_owner_user_id_fkey;
       alter table public.organizations drop column if exists owner_user_id;
@@ -326,8 +393,10 @@ describe("0402 — caminho update (banco anterior + baseline reaplicado)", () =>
       select has_function_privilege('anon', 'public.fn_is_org_owner(uuid)', 'EXECUTE')::text;
       select count(*) from pg_trigger where tgname='trg_guard_org_owner_membership'
         and tgrelid='public.user_organizations'::regclass and not tgisinternal;
+      select count(*) from pg_trigger where tgname='trg_guard_org_owner_change'
+        and tgrelid='public.organizations'::regclass and not tgisinternal;
     `).split("\n");
-    expect(out).toEqual(["YES", U1, "true", "false", "1"]);
+    expect(out).toEqual(["YES", U1, "true", "false", "1", "1"]);
 
     // Backfill não sobrescreve dono já definido após reaplicação.
     sql(`update public.organizations set owner_user_id='${U12}' where id='${ORG_UPDATE}';`);

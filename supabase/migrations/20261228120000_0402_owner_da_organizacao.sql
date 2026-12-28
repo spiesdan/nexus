@@ -16,21 +16,16 @@
 alter table public.organizations
   add column if not exists owner_user_id uuid null;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'organizations_owner_user_id_fkey'
-      and conrelid = 'public.organizations'::regclass
-  ) then
-    alter table public.organizations
-      add constraint organizations_owner_user_id_fkey
-      foreign key (owner_user_id) references auth.users (id) on delete set null;
-  end if;
-end $$;
+-- FK sem SET NULL: apagar o usuário dono em auth.users NÃO pode zerar o dono
+-- em silêncio; RESTRICT obriga a transferir o dono antes (caminho controlado).
+alter table public.organizations
+  drop constraint if exists organizations_owner_user_id_fkey;
+alter table public.organizations
+  add constraint organizations_owner_user_id_fkey
+  foreign key (owner_user_id) references auth.users (id) on delete restrict;
 
 comment on column public.organizations.owner_user_id is
-  'Dono do CNPJ (Gerência Fase 1): auth.users.id do responsável; backfill idempotente, nunca platform_admin; NULL = sem dono (fail-closed).';
+  'Dono do CNPJ (Gerência Fase 1): auth.users.id do responsável; backfill idempotente, nunca platform_admin; NULL = sem dono (fail-closed); FK on delete restrict e trigger fn_guard_org_owner_change.';
 
 -- Backfill idempotente (só onde owner_user_id é NULL):
 --   1) organizations.created_by se for admin ativo da própria org e não platform_admin;
@@ -148,8 +143,36 @@ create trigger trg_guard_org_owner_membership
   before update or delete on public.user_organizations
   for each row execute function public.fn_guard_org_owner_membership();
 
+create or replace function public.fn_guard_org_owner_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.owner_user_id is distinct from old.owner_user_id then
+    -- Só o papel postgres (migration/backfill e futura RPC SECURITY DEFINER da
+    -- transferência 1b) muda o dono. platform_admin (authenticated) e
+    -- service_role são bloqueados: não existe troca direta via PostgREST/RLS.
+    if current_user <> 'postgres' then
+      raise exception 'owner_user_change_protected: organizations.owner_user_id só muda pelo caminho controlado da Gerência.'
+        using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_guard_org_owner_change() is
+  'Guarda do dono (Gerência Fase 1): bloqueia mudança direta de organizations.owner_user_id fora do papel postgres (migration/backfill ou futura RPC SECURITY DEFINER da transferência 1b), inclusive platform_admin via RLS e service_role.';
+
+drop trigger if exists trg_guard_org_owner_change on public.organizations;
+create trigger trg_guard_org_owner_change
+  before update of owner_user_id on public.organizations
+  for each row execute function public.fn_guard_org_owner_change();
+
 revoke all on function public.fn_is_org_owner(uuid) from public, anon;
 grant execute on function public.fn_is_org_owner(uuid) to authenticated;
 grant execute on function public.fn_is_org_owner(uuid) to service_role;
 
 revoke all on function public.fn_guard_org_owner_membership() from public, anon, authenticated;
+revoke all on function public.fn_guard_org_owner_change() from public, anon, authenticated;
