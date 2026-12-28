@@ -44,6 +44,23 @@ export async function POST(
     return ok({ user_id: targetUserId, already_revoked: true }, { requestId });
   }
 
+  // Gerência Fase 1: o dono do CNPJ não pode ser revogado (trigger backstop).
+  const { data: orgRow, error: orgErr } = await supabase
+    .from("organizations")
+    .select("owner_user_id")
+    .eq("id", activeOrg.orgId)
+    .maybeSingle();
+  if (orgErr) return fail("internal_error", orgErr.message, 500, { requestId });
+  const ownerUserId = (orgRow as { owner_user_id?: string | null } | null)?.owner_user_id ?? null;
+  if (ownerUserId && targetUserId === ownerUserId) {
+    return fail(
+      "state_conflict",
+      "O responsável da organização não pode ser rebaixado ou revogado.",
+      409,
+      { requestId },
+    );
+  }
+
   if (target.role === "admin") {
     const { count, error: countErr } = await supabase
       .from("user_organizations")

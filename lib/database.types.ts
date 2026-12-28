@@ -8897,6 +8897,7 @@ export type Database = {
           complemento: string | null;
           created_at: string;
           created_by: string | null;
+          owner_user_id: string | null;
           display_name: string;
           dpo_email: string | null;
           id: string;
@@ -8930,6 +8931,7 @@ export type Database = {
           complemento?: string | null;
           created_at?: string;
           created_by?: string | null;
+          owner_user_id?: string | null;
           display_name: string;
           dpo_email?: string | null;
           id?: string;
@@ -8963,6 +8965,7 @@ export type Database = {
           complemento?: string | null;
           created_at?: string;
           created_by?: string | null;
+          owner_user_id?: string | null;
           display_name?: string;
           dpo_email?: string | null;
           id?: string;
@@ -12268,6 +12271,7 @@ export type Database = {
       };
       fn_user_role_in: { Args: { p_org: string }; Returns: number };
       fn_user_role_in_org: { Args: { p_org: string }; Returns: string };
+      fn_is_org_owner: { Args: { p_org: string }; Returns: boolean };
       midpoint: { Args: { p_next: number; p_prev: number }; Returns: number };
       retrieve_top_k_chunks: {
         Args: {

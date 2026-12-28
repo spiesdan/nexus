@@ -58,6 +58,7 @@ const TITULOS_FORA_DO_MENU: Record<string, string> = {
   // `/app/prospeccao` redireciona para Campanha desde o PR #105; o título é o
   // do destino, porque é ali que a pessoa cai.
   "/app/prospeccao": "Campanha",
+  "/app/gerencia": "Gerência",
 };
 
 /**

@@ -60,6 +60,14 @@ export async function PATCH(
         headers: NO_STORE,
       });
     }
+    if (resultado === "conflito_org_owner") {
+      return fail(
+        "state_conflict",
+        "O responsável da organização não pode ser rebaixado ou revogado.",
+        409,
+        { requestId, headers: NO_STORE },
+      );
+    }
     return ok(resultado, { requestId, headers: NO_STORE });
   } catch {
     return fail("internal_error", "Não foi possível alterar o membro.", 500, {

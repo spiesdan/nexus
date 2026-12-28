@@ -37,7 +37,8 @@ export type ResultadoAlterarMembro =
   | MembroAlterado
   | null
   | "proibido_nao_admin"
-  | "conflito_ultimo_admin";
+  | "conflito_ultimo_admin"
+  | "conflito_org_owner";
 
 export async function alterarPapelMembroBff(input: {
   sessao: SessaoSsoValidada;
@@ -84,6 +85,19 @@ export async function alterarPapelMembroBff(input: {
   if (erroAlvo) throw new Error("falha_lookup_membro");
   const alvo = alvoData as MembroRow | null;
   if (!alvo || alvo.revoked_at !== null) return null;
+
+  // Gerência Fase 1: o dono do CNPJ não pode ser rebaixado (trigger é backstop).
+  const { data: orgRow, error: erroOrg } = await admin
+    .from("organizations")
+    .select("owner_user_id")
+    .eq("id", sessao.organizationId)
+    .maybeSingle();
+  if (erroOrg) throw new Error("falha_lookup_org_owner");
+  const ownerUserId = (orgRow as { owner_user_id?: string | null } | null)?.owner_user_id ?? null;
+  // No-op (papel já igual ao pedido) não é rebaixamento: só conflita se mudar.
+  if (ownerUserId && alvoUserId === ownerUserId && alvo.role !== novoPapel) {
+    return "conflito_org_owner";
+  }
 
   if (alvo.role !== novoPapel && alvo.role === "admin") {
     const { count, error: erroCount } = await admin
