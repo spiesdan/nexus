@@ -1,0 +1,257 @@
+/**
+ * ROTAS DO BFF DA EXPEDIÇÃO (P2+) ATRAVESSAM O PROXY E CHEGAM AO GUARD PRÓPRIO.
+ *
+ * O `proxy.ts` responde 401 `unauthenticated` para qualquer `/api/v1/*` fora de
+ * `isPublicPath` ANTES de a rota existir. As rotas de console (#1403) e P2+
+ * (#1400) da Expedição não usam cookie Supabase: o console manda cookie opaco
+ * `nexus_session` (com Origin/CSRF nas mutações), o motorista manda Bearer
+ * `ndm_`/token Fleetbase no header, o admin manda token de console ou sessão
+ * `exs_` de platform admin — e cada handler valida a própria credencial
+ * (fail-closed) DENTRO da rota. O b6 da rodada G2 mediu todas elas tomando 401
+ * do proxy.
+ *
+ * Este arquivo prende duas coisas:
+ * 1. `isPublicPath` libera exatamente os 21 caminhos de `app/api/v1/expedicao/**`
+ *    por namespace ancorado (`$`, sem catch-all em `/api/v1/expedicao/`), e
+ *    recusa sub-path novo, prefixo vizinho e travessia `/../`;
+ * 2. cada rota liberada tem no próprio handler uma das guardas aceitas
+ *    (catraca estática, como `handlers-service-role-tem-guard.test.ts`): rota
+ *    nova sob `expedicao/` sem linha nesta tabela/allowlist reprova.
+ *
+ * LIMITE DECLARADO: a catraca de guard é estática — o comportamento de cada
+ * guard (401/403/404 uniformes, CSRF, cross-tenant) é provado pelos testes de
+ * rota (`expedicao-console-rotas.test.ts`, `expedicao-console-bff.test.ts`,
+ * `expedicao-bff-p2-superficies.test.ts`, `expedicao-webhook-route.test.ts`).
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { isPublicPath, PUBLIC_PATHS } from "@/lib/auth/public-paths";
+
+const RAIZ = path.resolve(__dirname, "../..");
+const EXPEDICAO = path.join(RAIZ, "app/api/v1/expedicao");
+
+type Guarda = readonly [nome: string, padrao: RegExp];
+
+const GUARDA = {
+  console: ["sessão de console (autenticarConsole)", /autenticarConsole\s*\(/] as Guarda,
+  consoleOuServico: [
+    "sessão de console ou serviço (autenticarConsoleOuServico)",
+    /autenticarConsoleOuServico\s*\(/,
+  ] as Guarda,
+  publicacao: [
+    "publicação do console (executarPublicacaoConsole)",
+    /executarPublicacaoConsole\s*\(/,
+  ] as Guarda,
+  sessao0401: ["sessão de console 0401 (requireConsoleSession)", /requireConsoleSession\s*\(/] as Guarda,
+  motorista: ["Bearer do motorista (autenticarMotoristaBff)", /autenticarMotoristaBff\s*\(/] as Guarda,
+  adminConsole: ["admin de console (autenticarAdminConsole)", /autenticarAdminConsole\s*\(/] as Guarda,
+  adminFechado: ["admin fechado por padrão (negadoAdmin)", /negadoAdmin\s*\(/] as Guarda,
+  webhook: [
+    "ingress de webhook (verificarAssinaturaFleetbase)",
+    /verificarAssinaturaFleetbase\s*\(/,
+  ] as Guarda,
+};
+
+interface RotaLiberada {
+  arquivo: string;
+  url: string;
+  guarda: Guarda;
+}
+
+const ROTAS: readonly RotaLiberada[] = [
+  {
+    arquivo: "app/api/v1/expedicao/admin/audit/route.ts",
+    url: "/api/v1/expedicao/admin/audit",
+    guarda: GUARDA.adminConsole,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/admin/impersonate/route.ts",
+    url: "/api/v1/expedicao/admin/impersonate",
+    guarda: GUARDA.adminFechado,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/admin/login/route.ts",
+    url: "/api/v1/expedicao/admin/login",
+    guarda: GUARDA.adminFechado,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/driver/logout/route.ts",
+    url: "/api/v1/expedicao/driver/logout",
+    guarda: GUARDA.motorista,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/driver/orders/route.ts",
+    url: "/api/v1/expedicao/driver/orders",
+    guarda: GUARDA.motorista,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/driver/switch-organization/route.ts",
+    url: "/api/v1/expedicao/driver/switch-organization",
+    guarda: GUARDA.motorista,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/exports/[id]/download/route.ts",
+    url: "/api/v1/expedicao/exports/export-sintetico-01/download",
+    guarda: GUARDA.consoleOuServico,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/files/route.ts",
+    url: "/api/v1/expedicao/files",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/files/[id]/route.ts",
+    url: "/api/v1/expedicao/files/arquivo-sintetico-01",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/members/[id]/route.ts",
+    url: "/api/v1/expedicao/members/membro-sintetico-01",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/notifications/route.ts",
+    url: "/api/v1/expedicao/notifications",
+    guarda: GUARDA.sessao0401,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/notifications/[id]/route.ts",
+    url: "/api/v1/expedicao/notifications/notificacao-sintetica-01",
+    guarda: GUARDA.sessao0401,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/orders/route.ts",
+    url: "/api/v1/expedicao/orders",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/orders/[id]/route.ts",
+    url: "/api/v1/expedicao/orders/pedido-sintetico-01",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/orders/[id]/dispatch/route.ts",
+    url: "/api/v1/expedicao/orders/pedido-sintetico-01/dispatch",
+    guarda: GUARDA.publicacao,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/orders/[id]/publish/route.ts",
+    url: "/api/v1/expedicao/orders/pedido-sintetico-01/publish",
+    guarda: GUARDA.publicacao,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/orders/[id]/tracker/route.ts",
+    url: "/api/v1/expedicao/orders/pedido-sintetico-01/tracker",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/reports/export/route.ts",
+    url: "/api/v1/expedicao/reports/export",
+    guarda: GUARDA.consoleOuServico,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/reports/[id]/route.ts",
+    url: "/api/v1/expedicao/reports/relatorio-sintetico-01",
+    guarda: GUARDA.consoleOuServico,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/socket/auth/route.ts",
+    url: "/api/v1/expedicao/socket/auth",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/webhooks/fleetbase/[rota]/route.ts",
+    url: "/api/v1/expedicao/webhooks/fleetbase/rota-sintetica-01",
+    guarda: GUARDA.webhook,
+  },
+];
+
+function routeTs(dir: string): string[] {
+  const saida: string[] = [];
+  for (const entrada of readdirSync(dir)) {
+    const caminho = path.join(dir, entrada);
+    if (statSync(caminho).isDirectory()) saida.push(...routeTs(caminho));
+    else if (entrada === "route.ts") saida.push(caminho);
+  }
+  return saida;
+}
+
+describe("allowlist das rotas de console e P2+ da Expedição", () => {
+  it("a tabela cobre TODOS os route.ts de app/api/v1/expedicao/** (rota nova não nasce órfã)", () => {
+    const emDisco = routeTs(EXPEDICAO)
+      .map((caminho) => path.relative(RAIZ, caminho).split(path.sep).join("/"))
+      .sort();
+    expect(emDisco).toEqual(ROTAS.map((r) => r.arquivo).sort());
+  });
+
+  it.each(ROTAS)("libera $url e o handler tem guard próprio: $guarda.0", ({ arquivo, url, guarda }) => {
+    expect(isPublicPath(url), url).toBe(true);
+    const fonte = readFileSync(path.join(RAIZ, arquivo), "utf8");
+    expect(fonte, `${arquivo} sem guarda: ${guarda[0]}`).toMatch(guarda[1]);
+  });
+
+  it("não existe catch-all em /api/v1/expedicao/: rota inexistente fica de fora", () => {
+    const inexistentes = [
+      "/api/v1/expedicao",
+      "/api/v1/expedicao/",
+      "/api/v1/expedicao/qualquer",
+      "/api/v1/expedicao/qualquer/coisa",
+      "/api/v1/expedicao/admin",
+      "/api/v1/expedicao/admin/qualquer",
+      "/api/v1/expedicao/driver",
+      "/api/v1/expedicao/driver/qualquer",
+      "/api/v1/expedicao/members",
+      "/api/v1/expedicao/reports",
+      "/api/v1/expedicao/socket",
+      "/api/v1/expedicao/exports/export-sintetico-01",
+      "/api/v1/expedicao2/orders",
+      "/api/v1/expedicao/ordersx",
+      "/api/v1/expedicaobff/orders",
+    ];
+    expect(PUBLIC_PATHS.some((re) => re.test("/api/v1/expedicao/rota-nova-qualquer"))).toBe(false);
+    for (const caminho of inexistentes) expect(isPublicPath(caminho), caminho).toBe(false);
+  });
+
+  it("âncoras `$` por namespace impedem sub-path novo de pegar carona", () => {
+    const subpaths = [
+      "/api/v1/expedicao/admin/audit/extra",
+      "/api/v1/expedicao/driver/orders/extra",
+      "/api/v1/expedicao/notifications/a/b",
+      "/api/v1/expedicao/orders/a/b/c",
+      "/api/v1/expedicao/orders/a/desconhecido",
+      "/api/v1/expedicao/files/a/b",
+      "/api/v1/expedicao/members/a/b",
+      "/api/v1/expedicao/reports/a/b",
+      "/api/v1/expedicao/exports/a/download/extra",
+      "/api/v1/expedicao/socket/auth/extra",
+      "/api/v1/expedicao/webhooks/fleetbase/a/extra",
+    ];
+    for (const caminho of subpaths) expect(isPublicPath(caminho), caminho).toBe(false);
+  });
+
+  it("travessia `/../` não vira rota pública", () => {
+    const travessias = [
+      "/api/v1/expedicao/../admin",
+      "/api/v1/expedicao/../admin/audit",
+      "/api/v1/expedicao/orders/../admin/audit",
+      "/api/v1/expedicao/orders/a/../admin/audit",
+      "/api/v1/expedicao/notifications/../admin/login",
+      "/api/v1/expedicao/orders/../../login",
+      "/api/v1/expedicao/files/../members/a",
+      "/api/v1/expedicao/exports/../orders",
+    ];
+    for (const caminho of travessias) expect(isPublicPath(caminho), caminho).toBe(false);
+  });
+
+  it("preserva o webhook ancorado e o namespace expedicao-bff como estavam", () => {
+    expect(isPublicPath("/api/v1/expedicao/webhooks/fleetbase/rota-sintetica-01")).toBe(true);
+    expect(isPublicPath("/api/v1/expedicao/webhooks/fleetbase")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao/webhooks/fleetbase/")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao/webhooks/outro/rota")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao-bff/orders/o-1")).toBe(true);
+    expect(isPublicPath("/api/v1/expedicao-bff")).toBe(false);
+  });
+});
