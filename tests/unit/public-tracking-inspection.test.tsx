@@ -3,14 +3,6 @@ import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const notFound = vi.fn((): never => {
-  throw new Error("NEXT_NOT_FOUND");
-});
-
-vi.mock("next/navigation", () => ({
-  notFound: () => notFound(),
-}));
-
 vi.mock("@/lib/env", () => ({
   env: {
     NEXT_PUBLIC_SUPABASE_URL: "https://supabase.test",
@@ -49,14 +41,16 @@ vi.mock("@/lib/http/limite-publico-expedicao", () => ({
   limitarPublicoGet: (...args: unknown[]) => limitarPublicoGetMock(...args),
 }));
 
-import InspecaoPublicaPage from "@/app/public/inspection/[token]/page";
+import { GET as GET_INSPECTION } from "@/app/public/inspection/[token]/route";
 import PublicoNaoEncontrado from "@/app/public/not-found";
-import TrackingPublicoPage from "@/app/public/tracking/[numero]/page";
+import { GET as GET_TRACKING } from "@/app/public/tracking/[numero]/route";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { proxy } from "@/proxy";
 
 const FONTE_URL = "https://exemplo.invalid/nexus-expedicao/tree/abc1234";
 const TOKEN = ["tok", "sintetico", "publico", "1234567890"].join("-");
+const TOKEN_ERRADO = ["tok", "errado", "sintetico"].join("-");
+const TOKEN_ESPECIAL = ["tok", "especial", "+ /="].join("-");
 
 const TRACKING = {
   numero: "SYNTH-TRK-A-0001",
@@ -70,8 +64,49 @@ const TRACKING = {
   ],
 };
 
+function pedirTracking(numero: string, token: string | null): Request {
+  const base = `https://crm.exemplo.com/public/tracking/${encodeURIComponent(numero)}`;
+  return new Request(token === null ? base : `${base}?token=${encodeURIComponent(token)}`, {
+    headers: { accept: "text/html" },
+  });
+}
+
+function pedirInspecao(token: string, org?: string | null): Request {
+  const base = `https://crm.exemplo.com/public/inspection/${encodeURIComponent(token)}`;
+  return new Request(org ? `${base}?org=${encodeURIComponent(org)}` : base, {
+    headers: { accept: "text/html" },
+  });
+}
+
+async function chamarTracking(numero: string, token: string | null): Promise<Response> {
+  return GET_TRACKING(pedirTracking(numero, token), { params: Promise.resolve({ numero }) });
+}
+
+async function chamarInspecao(
+  token: string,
+  org?: string | null,
+  tokenDoContexto: string = token,
+): Promise<Response> {
+  return GET_INSPECTION(pedirInspecao(token, org), {
+    params: Promise.resolve({ token: tokenDoContexto }),
+  });
+}
+
+function conferirCabecalhosPublicos(res: Response): void {
+  expect(res.headers.get("content-type")).toContain("text/html");
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+}
+
+function conferirSemFlightPayload(body: string): void {
+  // Route handler estático: nada de payload RSC/flight do App Router.
+  expect(body).not.toContain("__next_f");
+  expect(body).not.toContain("self.__next");
+  expect(body).not.toMatch(/<script/i);
+}
+
 beforeEach(() => {
-  notFound.mockClear();
   consultarTrackingPublico.mockReset();
   consultarInspecaoPublica.mockReset();
   limitarPublicoGetMock.mockReset();
@@ -82,73 +117,62 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("páginas públicas de tracking e inspeção — contrato LIC/LGPD/ADV-PUB", () => {
-  it("tracking válido renderiza o escopo mínimo e o rodapé legal com C-06, sem vazar token/GPS/marca", async () => {
+describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme", () => {
+  it("200 renderiza o escopo mínimo e o rodapé legal com C-06, sem token no HTML/RSC", async () => {
     vi.stubEnv("EXPEDICAO_CODIGO_FONTE_URL", FONTE_URL);
     vi.stubEnv("EXPEDICAO_VERSAO", "5.6.0");
     vi.stubEnv("EXPEDICAO_COMMIT", "abc1234");
     vi.stubEnv("EXPEDICAO_DATA_BUILD", "2026-12-27T03:00:00Z");
     consultarTrackingPublico.mockResolvedValue(TRACKING);
 
-    const html = renderToStaticMarkup(
-      await TrackingPublicoPage({
-        params: Promise.resolve({ numero: TRACKING.numero }),
-        searchParams: Promise.resolve({ token: TOKEN }),
-      }),
-    );
+    const res = await chamarTracking(TRACKING.numero, TOKEN);
+    const body = await res.text();
 
+    expect(res.status).toBe(200);
+    conferirCabecalhosPublicos(res);
+    conferirSemFlightPayload(body);
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
       numero: TRACKING.numero,
       token: TOKEN,
     });
-    expect(html).toContain("Carga SYNTH-TRK-A-0001");
-    expect(html).toContain("em_rota");
-    expect(html).toContain("Carga saiu do centro de distribuição");
-    expect(html).toMatch(
+    expect(body).toContain("Carga SYNTH-TRK-A-0001");
+    expect(body).toContain("em_rota");
+    expect(body).toContain("Carga saiu do centro de distribuição");
+    expect(body).toMatch(
       /<a[^>]+href="https:\/\/exemplo\.invalid\/nexus-expedicao\/tree\/abc1234"[^>]*>Código-fonte \(AGPL\)<\/a>/,
     );
-    expect(html).toContain('target="_blank"');
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toMatch(/<a[^>]+href="\/ajuda\/sobre"[^>]*>Sobre e licenças<\/a>/);
-    expect(html).toMatch(/<a[^>]+href="\/legal\/privacy"[^>]*>Política de Privacidade<\/a>/);
-    expect(html).toMatch(/<a[^>]+href="\/legal\/terms"[^>]*>Termos de Uso<\/a>/);
-    expect(html).toMatch(/Controlador \/ operador:<\/strong> Não configurado/);
-    expect(html).not.toContain(TOKEN);
-    expect(html).not.toMatch(/gps_lat|gps_lng|Fleetbase|fleetbase\.io|Fleet-Ops/);
-    expect(html).not.toMatch(/<button|<input|<select|<textarea/i);
+    expect(body).toContain('target="_blank"');
+    expect(body).toContain('rel="noopener noreferrer"');
+    expect(body).toMatch(/<a[^>]+href="\/ajuda\/sobre"[^>]*>Sobre e licenças<\/a>/);
+    expect(body).toMatch(/<a[^>]+href="\/legal\/privacy"[^>]*>Política de Privacidade<\/a>/);
+    expect(body).toMatch(/<a[^>]+href="\/legal\/terms"[^>]*>Termos de Uso<\/a>/);
+    expect(body).toMatch(/Controlador \/ operador:<\/strong> Não configurado/);
+    expect(body).not.toContain(TOKEN);
+    expect(body).not.toContain(encodeURIComponent(TOKEN));
+    expect(body).not.toContain("token=");
+    expect(body).not.toMatch(/gps_lat|gps_lng|Fleetbase|fleetbase\.io|Fleet-Ops/);
+    expect(body).not.toMatch(/<button|<input|<select|<textarea/i);
   });
 
-  it("tracking sem C-06 mostra o estado honesto, sem URL inventada", async () => {
+  it("token com caracteres especiais não aparece cru nem codificado no corpo", async () => {
     vi.stubEnv("EXPEDICAO_CODIGO_FONTE_URL", "");
     vi.stubEnv("EXPEDICAO_VERSAO", "");
     consultarTrackingPublico.mockResolvedValue(TRACKING);
 
-    const html = renderToStaticMarkup(
-      await TrackingPublicoPage({
-        params: Promise.resolve({ numero: TRACKING.numero }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
+    const res = await chamarTracking(TRACKING.numero, TOKEN_ESPECIAL);
+    const body = await res.text();
 
-    expect(html).toContain("Código-fonte (AGPL): Não configurado");
-    expect(html).not.toMatch(/<a[^>]+href="https?:/);
-    expect(html).toContain("Sobre e licenças");
-  });
-
-  it("tracking com token/numero inválido chama notFound (404 uniforme)", async () => {
-    consultarTrackingPublico.mockResolvedValue(null);
-
-    await expect(
-      TrackingPublicoPage({
-        params: Promise.resolve({ numero: "SYNTH-TRK-B-0001" }),
-        searchParams: Promise.resolve({ token: "errado" }),
-      }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(notFound).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(200);
+    conferirSemFlightPayload(body);
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
-      numero: "SYNTH-TRK-B-0001",
-      token: "errado",
+      numero: TRACKING.numero,
+      token: TOKEN_ESPECIAL,
     });
+    expect(body).not.toContain(TOKEN_ESPECIAL);
+    expect(body).not.toContain(encodeURIComponent(TOKEN_ESPECIAL));
+    expect(body).toContain("Código-fonte (AGPL): Não configurado");
+    expect(body).not.toMatch(/<a[^>]+href="https?:/);
+    expect(body).toContain("Sobre e licenças");
   });
 
   it("tracking sem eventos mostra o vazio honesto", async () => {
@@ -158,71 +182,163 @@ describe("páginas públicas de tracking e inspeção — contrato LIC/LGPD/ADV-
       eventos: [],
     });
 
-    const html = renderToStaticMarkup(
-      await TrackingPublicoPage({
-        params: Promise.resolve({ numero: TRACKING.numero }),
-        searchParams: Promise.resolve({ token: TOKEN }),
-      }),
-    );
+    const res = await chamarTracking(TRACKING.numero, TOKEN);
+    const body = await res.text();
 
-    expect(html).toContain("Nenhum evento registrado ainda.");
-    expect(html).toContain("Não informado");
+    expect(res.status).toBe(200);
+    expect(body).toContain("Nenhum evento registrado ainda.");
+    expect(body).toContain("Não informado");
+    expect(body).not.toContain(TOKEN);
   });
 
-  it("inspeção válida renderiza o formulário sem URL de storage privado e sem vazar token", async () => {
+  it("token errado, número inexistente e token ausente dão o MESMO 404 sem token/número no corpo", async () => {
+    consultarTrackingPublico.mockResolvedValue(null);
+
+    const errado = await chamarTracking(TRACKING.numero, TOKEN_ERRADO);
+    const inexistente = await chamarTracking("SYNTH-TRK-Z-9999", TOKEN_ERRADO);
+    const ausente = await chamarTracking(TRACKING.numero, null);
+
+    const corpoErrado = await errado.text();
+    const corpoInexistente = await inexistente.text();
+    const corpoAusente = await ausente.text();
+
+    for (const res of [errado, inexistente, ausente]) {
+      expect(res.status).toBe(404);
+      conferirCabecalhosPublicos(res);
+    }
+    expect(corpoErrado).toBe(corpoInexistente);
+    expect(corpoErrado).toBe(corpoAusente);
+    conferirSemFlightPayload(corpoErrado);
+    expect(corpoErrado).toContain("Não encontrado");
+    expect(corpoErrado).not.toContain(TOKEN_ERRADO);
+    expect(corpoErrado).not.toContain(encodeURIComponent(TOKEN_ERRADO));
+    expect(corpoErrado).not.toContain("SYNTH-TRK");
+    expect(corpoErrado).not.toContain("token=");
+    expect(consultarTrackingPublico).toHaveBeenLastCalledWith({
+      numero: TRACKING.numero,
+      token: null,
+    });
+  });
+
+  it("falha do helper cai no mesmo 404 uniforme, sem vazar token", async () => {
+    consultarTrackingPublico.mockResolvedValue(null);
+    const uniforme = await (await chamarTracking(TRACKING.numero, TOKEN_ERRADO)).text();
+
+    consultarTrackingPublico.mockRejectedValue(new Error("banco indisponível"));
+    const res = await chamarTracking(TRACKING.numero, TOKEN);
+    const body = await res.text();
+
+    expect(res.status).toBe(404);
+    expect(body).toBe(uniforme);
+    expect(body).not.toContain(TOKEN);
+    expect(body).not.toContain(TOKEN_ERRADO);
+    conferirSemFlightPayload(body);
+  });
+});
+
+describe("GET /public/inspection/:token — corpo HTML sem token e 404 uniforme", () => {
+  it("200 renderiza o formulário sem URL de storage privado e sem token no HTML/RSC", async () => {
+    vi.stubEnv("EXPEDICAO_CODIGO_FONTE_URL", FONTE_URL);
+    vi.stubEnv("EXPEDICAO_VERSAO", "5.6.0");
+    vi.stubEnv("EXPEDICAO_COMMIT", "abc1234");
+    vi.stubEnv("EXPEDICAO_DATA_BUILD", "2026-12-27T03:00:00Z");
     consultarInspecaoPublica.mockResolvedValue({
       formulario: { titulo: "Checklist de entrega", descricao: "Confira os itens recebidos." },
       pode_responder: false,
     });
 
-    const html = renderToStaticMarkup(
-      await InspecaoPublicaPage({
-        params: Promise.resolve({ token: TOKEN }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
+    const res = await chamarInspecao(TOKEN);
+    const body = await res.text();
 
+    expect(res.status).toBe(200);
+    conferirCabecalhosPublicos(res);
+    conferirSemFlightPayload(body);
     expect(consultarInspecaoPublica).toHaveBeenCalledWith({ token: TOKEN, org: null });
-    expect(html).toContain("Checklist de entrega");
-    expect(html).toContain("Confira os itens recebidos.");
-    expect(html).toContain("não está mais aceitando respostas");
-    expect(html).toContain("Sobre e licenças");
-    expect(html).toMatch(/Política de Privacidade/);
-    expect(html).toMatch(/Termos de Uso/);
-    expect(html).not.toContain(TOKEN);
-    expect(html).not.toMatch(
+    expect(body).toContain("Checklist de entrega");
+    expect(body).toContain("Confira os itens recebidos.");
+    expect(body).toContain("não está mais aceitando respostas");
+    expect(body).toContain("Sobre e licenças");
+    expect(body).toMatch(/Política de Privacidade/);
+    expect(body).toMatch(/Termos de Uso/);
+    expect(body).not.toContain(TOKEN);
+    expect(body).not.toContain(encodeURIComponent(TOKEN));
+    expect(body).not.toContain("inspection/");
+    expect(body).not.toMatch(
       /\/storage\/v1\/object\/public\/|expedicao-provas\/|signedUrl|Fleetbase|fleetbase\.io|Fleet-Ops/,
     );
-    expect(html).not.toMatch(/<button|<input|<select|<textarea/i);
+    expect(body).not.toMatch(/<button|<input|<select|<textarea/i);
   });
 
-  it("inspeção com token fraco/desconhecido chama notFound (401/403/404 uniforme)", async () => {
-    consultarInspecaoPublica.mockResolvedValue(null);
-
-    await expect(
-      InspecaoPublicaPage({
-        params: Promise.resolve({ token: "1" }),
-        searchParams: Promise.resolve({}),
-      }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(notFound).toHaveBeenCalledTimes(1);
-    expect(consultarInspecaoPublica).toHaveBeenCalledWith({ token: "1", org: null });
-  });
-
-  it("inspeção repassa ?org= ao helper (token de B em contexto A → 404 uniforme)", async () => {
-    consultarInspecaoPublica.mockResolvedValue(null);
-
-    await expect(
-      InspecaoPublicaPage({
-        params: Promise.resolve({ token: TOKEN }),
-        searchParams: Promise.resolve({ org: "org-sintetica-a" }),
-      }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(consultarInspecaoPublica).toHaveBeenCalledWith({
-      token: TOKEN,
-      org: "org-sintetica-a",
+  it("token com caracteres especiais não aparece cru nem codificado no corpo da inspeção", async () => {
+    vi.stubEnv("EXPEDICAO_CODIGO_FONTE_URL", "");
+    vi.stubEnv("EXPEDICAO_VERSAO", "");
+    consultarInspecaoPublica.mockResolvedValue({
+      formulario: { titulo: "Checklist", descricao: "Descrição" },
+      pode_responder: true,
     });
-    expect(notFound).toHaveBeenCalledTimes(1);
+
+    const res = await chamarInspecao(TOKEN_ESPECIAL);
+    const body = await res.text();
+
+    expect(res.status).toBe(200);
+    conferirSemFlightPayload(body);
+    expect(consultarInspecaoPublica).toHaveBeenCalledWith({
+      token: TOKEN_ESPECIAL,
+      org: null,
+    });
+    expect(body).not.toContain(TOKEN_ESPECIAL);
+    expect(body).not.toContain(encodeURIComponent(TOKEN_ESPECIAL));
+    expect(body).toContain("aberto para resposta");
+    expect(body).toContain("Código-fonte (AGPL): Não configurado");
+  });
+
+  it("repassa ?org= ao helper e devolve 404 uniforme sem token/org no corpo", async () => {
+    consultarInspecaoPublica.mockResolvedValue(null);
+
+    const orgA = "org-sintetica-a";
+    const tokenB = ["tok", "inspection", "b", "9876543210"].join("-");
+    const outroToken = ["tok", "inspection", "inexistente"].join("-");
+    const fraco = "1";
+
+    const contextoErrado = await chamarInspecao(TOKEN, orgA, TOKEN);
+    const inexistente = await chamarInspecao(outroToken, orgA);
+    const fracoRes = await chamarInspecao(fraco);
+
+    const corpoContexto = await contextoErrado.text();
+    const corpoInexistente = await inexistente.text();
+    const corpoFraco = await fracoRes.text();
+
+    for (const res of [contextoErrado, inexistente, fracoRes]) {
+      expect(res.status).toBe(404);
+      conferirCabecalhosPublicos(res);
+    }
+    expect(corpoContexto).toBe(corpoInexistente);
+    expect(corpoContexto).toBe(corpoFraco);
+    conferirSemFlightPayload(corpoContexto);
+    expect(corpoContexto).toContain("Não encontrado");
+    expect(corpoContexto).not.toContain(TOKEN);
+    expect(corpoContexto).not.toContain(encodeURIComponent(TOKEN));
+    expect(corpoContexto).not.toContain(outroToken);
+    expect(corpoContexto).not.toContain(tokenB);
+    expect(corpoContexto).not.toContain("inspection/");
+    expect(corpoContexto).not.toContain("org-sintetica-a");
+    expect(corpoContexto).not.toContain("org=");
+    expect(consultarInspecaoPublica).toHaveBeenCalledWith({ token: TOKEN, org: orgA });
+  });
+
+  it("falha do helper cai no mesmo 404 uniforme, sem vazar token", async () => {
+    consultarInspecaoPublica.mockResolvedValue(null);
+    const uniforme = await (await chamarInspecao(TOKEN_ERRADO)).text();
+
+    consultarInspecaoPublica.mockRejectedValue(new Error("banco indisponível"));
+    const res = await chamarInspecao(TOKEN);
+    const body = await res.text();
+
+    expect(res.status).toBe(404);
+    expect(body).toBe(uniforme);
+    expect(body).not.toContain(TOKEN);
+    expect(body).not.toContain(TOKEN_ERRADO);
+    conferirSemFlightPayload(body);
   });
 
   it("404 público é neutro e idêntico entre credenciais", () => {
