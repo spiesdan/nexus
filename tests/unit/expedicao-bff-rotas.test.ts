@@ -651,6 +651,8 @@ describe("arquivos privados (C-04)", () => {
     expect(down.headers.get("content-disposition")).toBe('attachment; filename="prova.png"');
     expect(down.headers.get("x-content-type-options")).toBe("nosniff");
     expect(down.headers.get("cache-control")).toBe("private, no-store");
+    // G2 ADV-FILE-*: resposta não ecoa o caminho/ID no header.
+    expect(down.headers.get("x-pathname")).toBeNull();
     expect(Buffer.from(await down.arrayBuffer()).equals(bytes)).toBe(true);
 
     // Outra org não enxerga o arquivo (404 uniforme, zero download).
@@ -668,6 +670,7 @@ describe("arquivos privados (C-04)", () => {
       params: Promise.resolve({ id: ARQUIVO_ID }),
     });
     expect(alheio.status).toBe(404);
+    expect(alheio.headers.get("x-pathname")).toBeNull();
 
     // SVG/polyglot recusado sem upload.
     state.sessao = { ...state.sessao, organizationId: ORG_A, companyUuid: COMPANY_A, scope: ["expedicao:read", "expedicao:write"] };

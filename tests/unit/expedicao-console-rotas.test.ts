@@ -422,6 +422,7 @@ describe("console BFF — tracker com token Bearer (customer/driver/admin)", () 
     const r = await pedirTracker("o-a", BEARER_CLIENTE);
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toContain("no-store");
+    expect(r.headers.get("x-pathname")).toBeNull();
     const doc = (await r.json()) as { data: { pedido: Record<string, unknown> } };
     expect(doc.data.pedido.numero).toBe("SYNTH-PED-A-0001");
     expect(state.chamadasZona.map((c) => c.caminho)).toEqual([
@@ -516,11 +517,13 @@ describe("console BFF — superfícies fechadas, admin e socket", () => {
     const r1 = await reportGet(req("/api/v1/expedicao/reports/r0000000-0000-4000-8000-0000000000b1"));
     expect(r1.status).toBe(404);
     expect(r1.headers.get("cache-control")).toContain("no-store");
+    expect(r1.headers.get("x-pathname")).toBeNull();
     const r2 = await exportDownload(
       req("/api/v1/expedicao/exports/00000000-0000-4000-8000-0000000000ff/download"),
       ctx("00000000-0000-4000-8000-0000000000ff"),
     );
     expect(r2.status).toBe(404);
+    expect(r2.headers.get("x-pathname")).toBeNull();
     expect(await r1.text()).toBe(await r2.text());
   });
 
@@ -530,6 +533,7 @@ describe("console BFF — superfícies fechadas, admin e socket", () => {
       ctx("00000000-0000-4000-8000-0000000000ff"),
     );
     expect(r.status).toBe(404);
+    expect(r.headers.get("x-pathname")).toBeNull();
     const p = await memberPatch(
       req("/api/v1/expedicao/members/nao-e-uuid", {
         method: "PATCH",

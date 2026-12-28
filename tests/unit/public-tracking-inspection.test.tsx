@@ -97,6 +97,8 @@ function conferirCabecalhosPublicos(res: Response): void {
   expect(res.headers.get("cache-control")).toContain("no-store");
   expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  // G2 ADV-PUB-01/02/03/05/07: nunca ecoar o caminho (número/token) no header.
+  expect(res.headers.get("x-pathname")).toBeNull();
 }
 
 function conferirSemFlightPayload(body: string): void {

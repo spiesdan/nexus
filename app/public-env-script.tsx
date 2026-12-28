@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { env } from "@/lib/env";
+import { deveInjetarEnvPublico } from "@/lib/branding/env-publico-rotas";
 import { resolverFontePublica } from "@/lib/expedicao-bff/fonte-publica";
 
 /**
@@ -55,7 +56,11 @@ export async function PublicEnvScript({
    */
   readonly marca: { readonly name: string; readonly logoUrl: string | null };
 }) {
-  await headers();
+  const cabecalhos = await headers();
+  // Telas públicas de conteúdo (ex.: /sobre-e-licencas) não usam o cliente
+  // Supabase no browser; não inlinar a anon key pública no HTML delas
+  // (ADV-LIC-01/03/05/P01, higiene B6). Demais rotas seguem iguais.
+  if (!deveInjetarEnvPublico(cabecalhos.get("x-pathname"))) return null;
 
   const payload = JSON.stringify({
     NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,

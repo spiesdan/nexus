@@ -362,6 +362,8 @@ describe("notificações (console nexus_session + Origin/CSRF)", () => {
       { params: Promise.resolve({ id: NOTIF_B }) },
     );
     expect(deB.status).toBe(404);
+    // G2 ADV-NOT-02/04/05: 404 não ecoa o id no header.
+    expect(deB.headers.get("x-pathname")).toBeNull();
     const textoB = await deB.text();
     expect(textoB).not.toContain(EMAIL_B);
     expect(textoB).not.toContain(NOME_B);

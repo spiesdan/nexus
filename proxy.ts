@@ -41,16 +41,17 @@ function credencialDaRotaPublica(pathname: string): string {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  // G2 (uniformidade/marcadores): `x-pathname` é só de REQUISIÇÃO, para os
+  // Server Components (onboarding, `/app`, `/admin`, gate de cobrança). Não vai
+  // para a resposta: ecoaria número/token/id em 200/403/404 e quebraria a
+  // uniformidade entre recurso existente e inexistente de outra company.
+  request.headers.set("x-pathname", pathname);
   const response = NextResponse.next({ request: { headers: request.headers } });
 
   // Inject X-Request-Id for downstream correlation (audit log, error wrappers).
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   response.headers.set("x-request-id", requestId);
-
-  const { pathname, search } = request.nextUrl;
-  // Expose pathname to Server Components via header (used by onboarding layout).
-  response.headers.set("x-pathname", pathname);
-  request.headers.set("x-pathname", pathname);
 
   // EPIC-11: in dev we route by path (`/admin/*`); in prod the
   // `admin.nexus.com` sub-domain is mapped via Vercel rewrites to the same
