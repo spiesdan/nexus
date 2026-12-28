@@ -149,6 +149,16 @@ language plpgsql
 set search_path = public, pg_temp
 as $$
 begin
+  -- INSERT: não nasce org já com dono fora do papel postgres (platform_admin
+  -- via PostgREST/authenticated e service_role não podem criar org como dona).
+  if tg_op = 'INSERT' then
+    if new.owner_user_id is not null and current_user <> 'postgres' then
+      raise exception 'owner_user_change_protected: organizations.owner_user_id só é gravado pelo caminho controlado da Gerência.'
+        using errcode = '23514';
+    end if;
+    return new;
+  end if;
+
   if new.owner_user_id is distinct from old.owner_user_id then
     -- Só o papel postgres (migration/backfill e futura RPC SECURITY DEFINER da
     -- transferência 1b) muda o dono. platform_admin (authenticated) e
@@ -163,11 +173,11 @@ end;
 $$;
 
 comment on function public.fn_guard_org_owner_change() is
-  'Guarda do dono (Gerência Fase 1): bloqueia mudança direta de organizations.owner_user_id fora do papel postgres (migration/backfill ou futura RPC SECURITY DEFINER da transferência 1b), inclusive platform_admin via RLS e service_role.';
+  'Guarda do dono (Gerência Fase 1): bloqueia INSERT com owner_user_id não nulo e UPDATE de organizations.owner_user_id fora do papel postgres (migration/backfill ou futura RPC SECURITY DEFINER da transferência 1b), inclusive platform_admin via RLS e service_role.';
 
 drop trigger if exists trg_guard_org_owner_change on public.organizations;
 create trigger trg_guard_org_owner_change
-  before update of owner_user_id on public.organizations
+  before insert or update on public.organizations
   for each row execute function public.fn_guard_org_owner_change();
 
 revoke all on function public.fn_is_org_owner(uuid) from public, anon;

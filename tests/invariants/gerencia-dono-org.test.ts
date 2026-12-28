@@ -123,14 +123,14 @@ describe("0402 — schema, função e privilégios (install)", () => {
     expect(out).toMatch(/fn_guard_org_owner_membership\(\)/);
   });
 
-  it("trigger trg_guard_org_owner_change existe em organizations (before update of owner_user_id)", () => {
+  it("trigger trg_guard_org_owner_change existe em organizations (before insert or update)", () => {
     const out = sql(`
       select pg_get_triggerdef(t.oid)
         from pg_trigger t
        where t.tgname='trg_guard_org_owner_change'
          and t.tgrelid='public.organizations'::regclass and not t.tgisinternal;
     `);
-    expect(out).toMatch(/BEFORE UPDATE OF owner_user_id/i);
+    expect(out).toMatch(/BEFORE (INSERT OR UPDATE|UPDATE OR INSERT)/i);
     expect(out).toMatch(/fn_guard_org_owner_change\(\)/);
   });
 });
@@ -352,6 +352,32 @@ describe("0402 — owner_user_id não muda direto (inclusive platform_admin/serv
     const errDelete = tentar(`delete from auth.users where id='${U11}';`);
     expect(errDelete).toMatch(/foreign key|violates|23503/i);
     expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_TRIGGER}';`)).toBe(U11);
+
+    // INSERT (SEG-1409-02 adendo): platform_admin via JWT e service_role não
+    // criam organização já com owner_user_id; postgres (migração) cria.
+    const errInsertPlat = tentar(`
+      set role authenticated;
+      select set_config('request.jwt.claims', '${JSON.stringify({ sub: U4, role: "authenticated" })}', false);
+      insert into public.organizations (id, slug, display_name, legal_name, owner_user_id)
+      values ('${ORG_CREATED}', 'inv-ger-plat-insert', 'Plat Insert', 'Plat Insert LTDA', '${U4}');
+    `);
+    expect(errInsertPlat).toMatch(/owner_user_change_protected/);
+
+    const errInsertSvc = tentar(`
+      set role service_role;
+      select set_config('request.jwt.claims', '', false);
+      insert into public.organizations (id, slug, display_name, legal_name, owner_user_id)
+      values ('${ORG_CREATED}', 'inv-ger-svc-insert', 'Svc Insert', 'Svc Insert LTDA', '${U12}');
+    `);
+    expect(errInsertSvc).toMatch(/owner_user_change_protected/);
+
+    // Controle positivo: papel postgres (migração/seed controlado) cria com dono.
+    sql(`
+      insert into public.organizations (id, slug, display_name, legal_name, owner_user_id)
+      values ('${ORG_CREATED}', 'inv-ger-pg-insert', 'Pg Insert', 'Pg Insert LTDA', '${U11}');
+    `);
+    expect(sql(`select owner_user_id::text from public.organizations where id='${ORG_CREATED}';`)).toBe(U11);
+    limpar();
   });
 });
 
