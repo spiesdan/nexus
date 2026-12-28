@@ -1,10 +1,14 @@
 /**
- * /app/gerencia — Gerência Fase 1: não-dono é redirecionado para /app sem
- * carregar dado; dono vê apenas o placeholder mínimo.
+ * /app/gerencia — Gerência Fase 1: usa o gate requireOrgOwner (mesma decisão,
+ * MFA como política de sessão e audit). Prova: não-dono/platform_admin → /app
+ * com authz.denied not_org_owner; MFA em dívida → /app com mfa_required; dono
+ * renderiza placeholder e audita gerencia.acesso_permitido; 401 sem sessão →
+ * /login; erro da RPC → /app fail-closed.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
+import { audit } from "@/lib/audit";
 import { createClient } from "@/lib/supabase/server";
 import type { AuthUser } from "@/lib/auth/types";
 
@@ -14,30 +18,45 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/auth/server", () => ({
-  requireAuth: vi.fn(),
+  loadAuthUser: vi.fn(),
   resolveActiveOrg: vi.fn(),
+  mfaEmDivida: vi.fn(async () => false),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 
-function sessao(opts: { owner?: boolean; org?: boolean; error?: boolean } = {}) {
-  const user: AuthUser = {
-    id: "11111111-1111-4111-8111-111111111111",
-    email: "u@example.com",
-    full_name: null,
-    avatar_url: null,
-    is_platform_admin: false,
-    idioma: "pt-BR",
-    organizations: [{ organization_id: ORG_ID, organization_name: "Org", role: "admin" }],
-  };
-  vi.mocked(requireAuth).mockResolvedValue(user);
+function sessao(opts: {
+  user?: boolean;
+  org?: boolean;
+  platformAdmin?: boolean;
+  owner?: boolean;
+  mfaDivida?: boolean;
+  rpcError?: boolean;
+} = {}) {
+  const user: AuthUser | null =
+    opts.user === false
+      ? null
+      : {
+          id: "11111111-1111-4111-8111-111111111111",
+          email: "u@example.com",
+          full_name: null,
+          avatar_url: null,
+          is_platform_admin: opts.platformAdmin ?? false,
+          idioma: "pt-BR",
+          organizations: [{ organization_id: ORG_ID, organization_name: "Org", role: "admin" }],
+        };
+  vi.mocked(loadAuthUser).mockResolvedValue(user);
   vi.mocked(resolveActiveOrg).mockResolvedValue(
     opts.org === false ? null : { orgId: ORG_ID, name: "Org", role: "admin" },
   );
+  vi.mocked(mfaEmDivida).mockResolvedValue(opts.mfaDivida ?? false);
   vi.mocked(createClient).mockResolvedValue({
     rpc: vi.fn(async () =>
-      opts.error ? { data: null, error: { message: "boom" } } : { data: opts.owner ?? false, error: null },
+      opts.rpcError
+        ? { data: null, error: { message: "boom" } }
+        : { data: opts.owner ?? false, error: null },
     ),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
@@ -45,27 +64,47 @@ function sessao(opts: { owner?: boolean; org?: boolean; error?: boolean } = {}) 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(mfaEmDivida).mockResolvedValue(false);
 });
 
-describe("/app/gerencia", () => {
-  it("não-dono (RPC false) é redirecionado para /app", async () => {
-    sessao({ owner: false });
-    const { default: Pagina } = await import("@/app/app/gerencia/page");
-    await expect(Pagina()).rejects.toThrow("REDIRECT:/app");
-  });
-
-  it("dono vê apenas o placeholder mínimo", async () => {
+describe("/app/gerencia — gate requireOrgOwner (MFA + audit)", () => {
+  it("dono com MFA ok renderiza placeholder e audita gerencia.acesso_permitido", async () => {
     sessao({ owner: true });
     const { default: Pagina } = await import("@/app/app/gerencia/page");
     const el = await Pagina();
-    const texto = JSON.stringify(el);
-    expect(texto).toContain("Gerência");
-    expect(texto).not.toContain("owner_user_id");
+    expect(JSON.stringify(el)).toContain("Gerência");
+    expect(
+      vi.mocked(audit).mock.calls.some(([e]) => e.action === "gerencia.acesso_permitido"),
+    ).toBe(true);
   });
 
-  it("erro na RPC falha fechado (redirect /app)", async () => {
-    sessao({ error: true });
+  it("dono com MFA em dívida → /app e audit authz.denied mfa_required (não renderiza)", async () => {
+    sessao({ owner: true, mfaDivida: true });
     const { default: Pagina } = await import("@/app/app/gerencia/page");
+    await expect(Pagina()).rejects.toThrow("REDIRECT:/app");
+    const denied = vi.mocked(audit).mock.calls.find(([e]) => e.action === "authz.denied")?.[0];
+    expect(denied?.metadata).toEqual({ reason: "mfa_required" });
+    expect(vi.mocked(audit).mock.calls.some(([e]) => e.action === "gerencia.acesso_permitido")).toBe(false);
+  });
+
+  it("não-dono e platform_admin sem posse → /app com audit not_org_owner", async () => {
+    for (const opts of [{ owner: false }, { owner: false, platformAdmin: true }]) {
+      vi.clearAllMocks();
+      vi.mocked(mfaEmDivida).mockResolvedValue(false);
+      sessao(opts);
+      const { default: Pagina } = await import("@/app/app/gerencia/page");
+      await expect(Pagina()).rejects.toThrow("REDIRECT:/app");
+      const denied = vi.mocked(audit).mock.calls.find(([e]) => e.action === "authz.denied")?.[0];
+      expect(denied?.metadata).toEqual({ reason: "not_org_owner" });
+    }
+  });
+
+  it("sem sessão → /login; erro na RPC → /app fail-closed", async () => {
+    sessao({ user: false });
+    const { default: Pagina } = await import("@/app/app/gerencia/page");
+    await expect(Pagina()).rejects.toThrow("REDIRECT:/login");
+
+    sessao({ owner: true, rpcError: true });
     await expect(Pagina()).rejects.toThrow("REDIRECT:/app");
   });
 });

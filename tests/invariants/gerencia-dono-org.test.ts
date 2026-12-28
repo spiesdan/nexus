@@ -355,6 +355,74 @@ describe("0402 — owner_user_id não muda direto (inclusive platform_admin/serv
   });
 });
 
+describe("0402 — trigger não deixa mover a membership do dono para outra org (SEG-1409-01)", () => {
+  it("mover membership do dono por admin multi-org ou service_role falha; mover não-dono passa", () => {
+    limpar();
+    semearUsuarios();
+    sql(`
+      insert into public.organizations (id, slug, display_name, legal_name, owner_user_id) values
+        ('${ORG_TRIGGER}',  'inv-ger-move-x', 'Move X', 'Move X LTDA', '${U11}'),
+        ('${ORG_FALLBACK}', 'inv-ger-move-y', 'Move Y', 'Move Y LTDA', null),
+        ('${ORG_TIE}',      'inv-ger-move-z', 'Move Z', 'Move Z LTDA', null);
+      insert into public.user_organizations (user_id, organization_id, role) values
+        ('${U11}', '${ORG_TRIGGER}',  'admin'),
+        ('${U12}', '${ORG_TRIGGER}',  'admin'),
+        ('${U12}', '${ORG_FALLBACK}', 'admin');
+    `);
+
+    const tentar = (script: string): string => {
+      try {
+        sql(script);
+        return "";
+      } catch (e) {
+        return motivoDoErro(e);
+      }
+    };
+
+    // Admin de X e Y move a membership do dono de X para Y (owner de Y nulo):
+    // trigger consulta OLD (X) e bloqueia antes de qualquer troca.
+    const errAdmin = tentar(`
+      set role authenticated;
+      select set_config('request.jwt.claims', '${JSON.stringify({ sub: U12, role: "authenticated" })}', false);
+      update public.user_organizations set organization_id = '${ORG_FALLBACK}'
+       where user_id = '${U11}' and organization_id = '${ORG_TRIGGER}';
+    `);
+    expect(errAdmin).toMatch(/owner_membership_protected:.*movido/);
+
+    // service_role também não move o dono para org sem dono (destino nulo).
+    const errSvc = tentar(`
+      set role service_role;
+      select set_config('request.jwt.claims', '', false);
+      update public.user_organizations set organization_id = '${ORG_TIE}'
+       where user_id = '${U11}' and organization_id = '${ORG_TRIGGER}';
+    `);
+    expect(errSvc).toMatch(/owner_membership_protected:.*movido/);
+
+    // Trocar o user_id da membership do dono também é "mover".
+    const errTrocaUser = tentar(`
+      update public.user_organizations set user_id = '${U12}'
+       where user_id = '${U11}' and organization_id = '${ORG_TRIGGER}';
+    `);
+    expect(errTrocaUser).toMatch(/owner_membership_protected:.*movido/);
+
+    // Dono continua vinculado a X como admin.
+    expect(
+      sql(`select organization_id::text || '|' || role from public.user_organizations where user_id='${U11}' and organization_id='${ORG_TRIGGER}';`),
+    ).toBe(ORG_TRIGGER + "|admin");
+
+    // Controle positivo: mover membership de não-dono (U12 de Y para Z) passa.
+    sql(`
+      set role service_role;
+      select set_config('request.jwt.claims', '', false);
+      update public.user_organizations set organization_id = '${ORG_TIE}'
+       where user_id = '${U12}' and organization_id = '${ORG_FALLBACK}';
+    `);
+    expect(
+      sql(`select organization_id::text from public.user_organizations where user_id='${U12}' and organization_id='${ORG_TIE}';`),
+    ).toBe(ORG_TIE);
+  });
+});
+
 describe("0402 — caminho update (banco anterior + baseline reaplicado)", () => {
   it("aplica baseline sobre banco sem coluna/função/trigger: cria tudo, backfill e mantém privilégios", () => {
     limpar();

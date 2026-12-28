@@ -88,35 +88,35 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_org uuid;
-  v_owner uuid;
+  v_old_owner uuid;
+  v_new_owner uuid;
 begin
   if tg_op = 'DELETE' then
-    v_org := old.organization_id;
-  else
-    v_org := coalesce(new.organization_id, old.organization_id);
-  end if;
+    select o.owner_user_id into v_old_owner
+    from public.organizations o
+    where o.id = old.organization_id;
 
-  select o.owner_user_id into v_owner
-  from public.organizations o
-  where o.id = v_org;
-
-  if v_owner is null then
-    if tg_op = 'DELETE' then
-      return old;
-    end if;
-    return new;
-  end if;
-
-  if tg_op = 'DELETE' then
-    if old.user_id = v_owner then
+    if v_old_owner is not null and old.user_id = v_old_owner then
       raise exception 'owner_membership_protected: o responsável da organização não pode ser removido.'
         using errcode = '23514';
     end if;
     return old;
   end if;
 
-  if old.user_id = v_owner or new.user_id = v_owner then
+  -- SEG-1409-01: olha o dono da organização de ORIGEM e da de DESTINO. Mover
+  -- a membership do dono para outra org (mesmo sendo admin de ambas, ou via
+  -- service_role) fica bloqueado; o dono da origem continua protegido contra
+  -- rebaixamento/revogação mesmo que o UPDATE troque organization_id/user_id.
+  select o.owner_user_id into v_old_owner
+  from public.organizations o
+  where o.id = old.organization_id;
+
+  select o.owner_user_id into v_new_owner
+  from public.organizations o
+  where o.id = new.organization_id;
+
+  if (v_old_owner is not null and (old.user_id = v_old_owner or new.user_id = v_old_owner))
+     or (v_new_owner is not null and (old.user_id = v_new_owner or new.user_id = v_new_owner)) then
     if new.organization_id <> old.organization_id or new.user_id <> old.user_id then
       raise exception 'owner_membership_protected: o vínculo do responsável da organização não pode ser movido.'
         using errcode = '23514';

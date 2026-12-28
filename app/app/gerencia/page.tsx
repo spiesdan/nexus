@@ -1,26 +1,26 @@
 /**
  * /app/gerencia — Gerência · Fase 1 (placeholder mínimo do dono do CNPJ).
  *
- * Server component: requireAuth → resolveActiveOrg → RPC fn_is_org_owner no
- * client de sessão. Não-dono (inclusive platform_admin sem posse) recebe
- * redirect para /app SEM carregar dado; dono vê só o placeholder (dados são
- * Fase 2). Nenhum dado de negócio é lido aqui.
+ * Server component que usa o MESMO gate da rota (`requireOrgOwner`):
+ *  - 401 sem sessão → /login;
+ *  - não-dono, platform_admin sem posse, sem org, erro da RPC ou MFA em dívida
+ *    → redirect /app (fail-closed) SEM carregar dado; o gate audita
+ *    `authz.denied` (not_org_owner/mfa_required/owner_check_error);
+ *  - dono com MFA ok vê só o placeholder (dados são Fase 2) e o acesso é
+ *    auditado como `gerencia.acesso_permitido`.
  */
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgOwner } from "@/lib/auth/require-org-owner";
 
 export const dynamic = "force-dynamic";
 
 export default async function GerenciaPage() {
-  const user = await requireAuth();
-  const activeOrg = await resolveActiveOrg(user);
-  if (!activeOrg) redirect("/app");
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("fn_is_org_owner", { p_org: activeOrg.orgId });
-  if (error || data !== true) redirect("/app");
+  const authz = await requireOrgOwner({ resource: "gerencia" });
+  if (!authz.ok) {
+    if (authz.response.status === 401) redirect("/login");
+    redirect("/app");
+  }
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
