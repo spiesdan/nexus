@@ -46,6 +46,27 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Ancorado no namespace (`/expedicao-bff/`): `/expedicao-bff` sem barra ou
   // qualquer prefixo vizinho NÃO entra.
   /^\/api\/v1\/expedicao-bff\//,
+  // BFF DE CONSOLE E P2+ DA EXPEDIÇÃO (#1403 e #1400). Estas rotas não usam
+  // cookie Supabase: o console manda o cookie opaco `nexus_session` (com
+  // Origin/CSRF nas mutações), o motorista manda Bearer `ndm_` ou token
+  // Fleetbase no header, o admin manda token de console ou sessão `exs_` de
+  // platform admin — e cada handler valida a própria credencial (fail-closed)
+  // DENTRO da rota. Sem estas linhas o `proxy` responde 401 antes de a rota
+  // existir, mesmo com o guard correto no handler (b6 da rodada G2).
+  //
+  // Ancoradas por namespace com `$` e no conjunto EXATO de segmentos de cada
+  // rota — NADA de catch-all em `/api/v1/expedicao/`: sub-path novo, prefixo
+  // vizinho ou `/../` não nascem públicos de carona. Webhooks (acima) e
+  // `/api/v1/expedicao-bff/` seguem com as entradas próprias.
+  /^\/api\/v1\/expedicao\/admin\/(audit|impersonate|login)$/,
+  /^\/api\/v1\/expedicao\/driver\/(logout|orders|switch-organization)$/,
+  /^\/api\/v1\/expedicao\/notifications(\/[^/]+)?$/,
+  /^\/api\/v1\/expedicao\/orders(\/[^/]+(\/(dispatch|publish|tracker))?)?$/,
+  /^\/api\/v1\/expedicao\/files(\/[^/]+)?$/,
+  /^\/api\/v1\/expedicao\/members\/[^/]+$/,
+  /^\/api\/v1\/expedicao\/reports\/[^/]+$/,
+  /^\/api\/v1\/expedicao\/exports\/[^/]+\/download$/,
+  /^\/api\/v1\/expedicao\/socket\/auth$/,
   // LOGIN HTTP DO CONSOLE (ADV-AUTH-11): o contrato de erros do login precisa
   // ser medível sem sessão; a rota responde 401 uniforme (sem eco de e-mail,
   // no-store, piso de tempo) e, no sucesso, mantém o cookie de sessão do login
