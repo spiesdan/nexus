@@ -24,7 +24,11 @@
 		respond "Not Found" 404
 	}
 
-	@zona path /v1/* /int/v1/* /public/* /public
+	# A zona AGPL atende a API (/v1/*) e a rota interna do BFF (/int/v1/*).
+	# As páginas públicas do Nexus (/public/tracking/*, /public/inspection/* e
+	# POSTs de verify/resposta, PRs #1400/#1401) são do app Next (app:3000)
+	# e caem no handle padrão abaixo; não rotear /public/* para a zona.
+	@zona path /v1/* /int/v1/*
 	handle @zona {
 		reverse_proxy application:8000
 	}

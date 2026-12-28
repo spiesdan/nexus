@@ -87,7 +87,7 @@ sintético v1.5 é responsabilidade do Backend/Backend 2 (P3/P5/P6).
 | variável | valor |
 |---|---|
 | `G2_URL_BFF` / `G2_URL_PUBLICO` | `http://127.0.0.1:8089` |
-| `G2_URL_ZONA` | `http://127.0.0.1:8089` (ingress roteia `/v1/*`, `/int/v1/*`, `/public/*` para `application:8000`) |
+| `G2_URL_ZONA` | `http://127.0.0.1:8089` (ingress roteia `/v1/*` e `/int/v1/*` para `application:8000`; `/public/*` vai para `app:3000`, o app Next) |
 | `G2_ORIGEM_BFF` | `http://127.0.0.1:8089` |
 | Supabase local | `http://127.0.0.1:54421` (API/Auth/Storage/Realtime via Kong; interno `http://g2-kong:8000`) |
 | zona AGPL source/legal | `http://127.0.0.1:8088` |
