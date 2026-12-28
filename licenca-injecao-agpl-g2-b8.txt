@@ -1,0 +1,4 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+# Injecao sintetica de prova LIC-02 (G2 b8) — NAO E CODIGO DO PRODUTO.
+# Este arquivo existe so para provar que o job de licenca AGPL falha em CI real
+# quando um arquivo AGPL e injetado em branch temporaria derivada do head b8.
