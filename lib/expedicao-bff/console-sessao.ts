@@ -1,8 +1,10 @@
 /**
  * Sessão de console do BFF P2+ da Expedição (0401) — cookie opaco
  * `nexus_session` conferido por SHA-256 em `expedicao_console_sessoes` e
- * revalidado AO VIVO contra `user_organizations` (membership ativa) e
- * `organizations` (org não suspensa). Papel/company nunca vêm do request.
+ * revalidado AO VIVO contra `user_organizations` (membership ativa),
+ * `organizations` (org não suspensa) e `expedicao_conexoes` ATIVA (erro de
+ * leitura → 503; ausente/inativa → 403 `tenant_suspended`, fail-closed).
+ * Papel/company nunca vêm do request.
  *
  * Mutações (POST/PUT/PATCH/DELETE) exigem ainda `Origin` exato de
  * `EXPEDICAO_BFF_ORIGEM` e `X-CSRF-Token` igual a `EXPEDICAO_BFF_CSRF_TOKEN`
@@ -60,6 +62,7 @@ interface OrgRow {
 
 interface ConexaoRow {
   company_uuid: string;
+  ativa: boolean;
 }
 
 export function hashTokenConsole(token: string): string {
@@ -256,12 +259,33 @@ export async function requireConsoleSession(
     if (!csrf.ok) return { ok: false, response: csrf.response };
   }
 
-  const { data: conexaoData } = await admin
+  // Fail-closed como o #1403 (`carregarConexaoOrg`): a company vem SÓ de
+  // `expedicao_conexoes` ATIVA; erro de leitura → 503, ausente/inativa →
+  // 403 `tenant_suspended`. Nada de company nula seguida de rota aberta.
+  const { data: conexaoData, error: erroConexao } = await admin
     .from("expedicao_conexoes")
-    .select("company_uuid")
+    .select("company_uuid, ativa")
     .eq("organization_id", row.organization_id)
     .maybeSingle();
+  if (erroConexao) {
+    return {
+      ok: false,
+      response: fail("unavailable", "Sessão indisponível.", 503, {
+        requestId,
+        headers: NO_STORE_CONSOLE,
+      }),
+    };
+  }
   const conexao = conexaoData as ConexaoRow | null;
+  if (!conexao || conexao.ativa !== true) {
+    return {
+      ok: false,
+      response: fail("tenant_suspended", "Expedição indisponível para esta organização.", 403, {
+        requestId,
+        headers: NO_STORE_CONSOLE,
+      }),
+    };
+  }
 
   return {
     ok: true,
@@ -271,7 +295,7 @@ export async function requireConsoleSession(
       organizationId: row.organization_id,
       userId: row.user_id,
       papel: membro.role,
-      companyUuid: conexao?.company_uuid ?? null,
+      companyUuid: conexao.company_uuid,
       expiraEm: row.expira_em,
     },
   };

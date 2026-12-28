@@ -1,8 +1,9 @@
 /**
  * POST /public/inspection/:token/resposta — resposta do formulário de inspeção
  * pública (0401, ADV-PUB-04). Token fraco/ausente/desconhecido/expirado →
- * 404 uniforme sem escrita e sem marcador de company; rate limit por IP+rota
- * (429 + Retry-After); headers no-store e Referrer-Policy no-referrer.
+ * 404 uniforme sem escrita e sem marcador de company; rate limit em três
+ * camadas (global 5000/min + por token em hash + por IP via ipDoCliente;
+ * 429 + Retry-After); headers no-store e Referrer-Policy no-referrer.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -35,11 +36,13 @@ export async function POST(
   ctx: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+  const { token } = await ctx.params;
   const limite = await consumirLimitePublico(
     req.headers,
     "inspection_resposta",
     LIMITE_POR_JANELA,
     JANELA_SEC,
+    token,
   );
   if (!limite.permitido) {
     return fail("rate_limited", "Muitas tentativas. Tente novamente em instantes.", 429, {
@@ -50,8 +53,6 @@ export async function POST(
 
   const body = await lerJsonEstrito(req, bodySchema, requestId, 8192);
   if (!body.ok) return body.response;
-
-  const { token } = await ctx.params;
   let resultado: { id: string } | null = null;
   try {
     resultado = await enviarRespostaInspecao({

@@ -45,6 +45,7 @@ function sha(v: string): string {
 
 const estado = vi.hoisted(() => ({
   tables: {} as Record<string, Array<Record<string, unknown>>>,
+  erros: {} as Record<string, { message: string } | undefined>,
   zona: {
     resposta: { status: 200, json: { data: [] } } as { status: number; json: unknown },
     erro: null as Error | null,
@@ -96,6 +97,8 @@ vi.mock("@/lib/supabase/admin", () => ({
         f.tipo === "is" && f.val === null ? row[f.col] === null : row[f.col] === f.val,
       );
     const executar = (q: any, single: boolean): any => {
+      const erroInjetado = estado.erros[q.table];
+      if (erroInjetado) return { data: null, error: erroInjetado };
       const rows = linhas(q.table);
       if (q.op === "select") {
         let out = rows.filter((r) => passa(r, q.filtros));
@@ -192,6 +195,7 @@ function consoleHeaders(extra: Record<string, string> = {}): Record<string, stri
 
 function limpar() {
   estado.tables = {};
+  estado.erros = {};
   estado.zona.resposta = { status: 200, json: { data: [] } };
   estado.zona.erro = null;
   estado.zona.ultima = null;
@@ -672,5 +676,136 @@ describe("público (tracking verify e inspeção resposta + helpers das páginas
     expect(bom.status).toBe(200);
     expect(estado.tables.expedicao_inspecao_respostas).toHaveLength(1);
     expect(estado.tables.expedicao_inspecao_respostas![0]!.organization_id).toBe(ORG_A);
+  });
+});
+
+describe("SEG-1400-01 — rate limit público com IP confiável e baldes global/credencial", () => {
+  it("rotacionar X-Forwarded-For não zera o limite por número (verify): 15 tentativas, 16ª em IP novo → 429", async () => {
+    const numero = "SYNTH-TRK-ROT-0001";
+    for (let i = 0; i < 15; i += 1) {
+      const r = await publicVerify(
+        req(`/public/tracking/${numero}/verify`, {
+          method: "POST",
+          headers: { "x-forwarded-for": `198.51.100.${i + 1}` },
+          body: { pin: String(200000 + i) },
+        }),
+        { params: Promise.resolve({ numero }) },
+      );
+      expect(r.status).toBe(404);
+      expect(r.headers.get("cache-control")).toContain("no-store");
+    }
+    const bloqueada = await publicVerify(
+      req(`/public/tracking/${numero}/verify`, {
+        method: "POST",
+        headers: { "x-forwarded-for": "203.0.113.250" },
+        body: { pin: "999999" },
+      }),
+      { params: Promise.resolve({ numero }) },
+    );
+    expect(bloqueada.status).toBe(429);
+    expect(Number(bloqueada.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(bloqueada.headers.get("cache-control")).toContain("no-store");
+    expect(bloqueada.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(await bloqueada.text()).not.toContain(numero);
+  });
+
+  it("rotacionar X-Forwarded-For não zera o limite por token (resposta de inspeção): 30 tentativas, 31ª em IP novo → 429", async () => {
+    const token = "inspection-token-rot-sintetico-forte-1234567890";
+    for (let i = 0; i < 30; i += 1) {
+      const r = await publicResposta(
+        req(`/public/inspection/${token}/resposta`, {
+          method: "POST",
+          headers: { "x-forwarded-for": `198.51.100.${i + 1}` },
+          body: { resposta: "sintetica" },
+        }),
+        { params: Promise.resolve({ token }) },
+      );
+      expect(r.status).toBe(404);
+    }
+    const bloqueada = await publicResposta(
+      req(`/public/inspection/${token}/resposta`, {
+        method: "POST",
+        headers: { "x-forwarded-for": "203.0.113.251" },
+        body: { resposta: "sintetica" },
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(bloqueada.status).toBe(429);
+    expect(Number(bloqueada.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(bloqueada.headers.get("cache-control")).toContain("no-store");
+    expect(bloqueada.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(await bloqueada.text()).not.toContain(token);
+  });
+
+  it("x-real-ip sem X-Forwarded-For conta no balde por IP (ipDoCliente): 11º número distinto do mesmo IP → 429", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const numero = `SYNTH-TRK-IP-${i}`;
+      const r = await publicVerify(
+        req(`/public/tracking/${numero}/verify`, {
+          method: "POST",
+          headers: { "x-real-ip": "203.0.113.55" },
+          body: { pin: "000000" },
+        }),
+        { params: Promise.resolve({ numero }) },
+      );
+      expect(r.status).toBe(404);
+    }
+    const bloqueada = await publicVerify(
+      req("/public/tracking/SYNTH-TRK-IP-FINAL/verify", {
+        method: "POST",
+        headers: { "x-real-ip": "203.0.113.55" },
+        body: { pin: "000000" },
+      }),
+      { params: Promise.resolve({ numero: "SYNTH-TRK-IP-FINAL" }) },
+    );
+    expect(bloqueada.status).toBe(429);
+    expect(Number(bloqueada.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+});
+
+describe("SEG-1400-01 (obs) — console-sessao fail-closed em expedicao_conexoes", () => {
+  it("conexão inativa → 403 tenant_suspended no-store, sem criar notificação", async () => {
+    semearConsole();
+    estado.tables.expedicao_conexoes = [
+      { organization_id: ORG_A, company_uuid: COMPANY_A, ativa: false },
+    ];
+    const antes = estado.tables.expedicao_notificacoes!.length;
+    const r = await notifPost(
+      req("/api/v1/expedicao/notifications", {
+        method: "POST",
+        headers: consoleHeaders(),
+        body: { synthetic: true },
+      }),
+    );
+    expect(r.status).toBe(403);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    expect(await r.text()).toMatch(/tenant_suspended/);
+    expect(estado.tables.expedicao_notificacoes).toHaveLength(antes);
+  });
+
+  it("conexão ausente → 403 tenant_suspended; erro ao ler expedicao_conexoes → 503 unavailable no-store", async () => {
+    semearConsole();
+    estado.tables.expedicao_conexoes = [];
+    const ausente = await notifPost(
+      req("/api/v1/expedicao/notifications", {
+        method: "POST",
+        headers: consoleHeaders(),
+        body: { synthetic: true },
+      }),
+    );
+    expect(ausente.status).toBe(403);
+    expect(await ausente.text()).toMatch(/tenant_suspended/);
+
+    semearConsole();
+    estado.erros.expedicao_conexoes = { message: "db_fora" };
+    const erro = await notifPost(
+      req("/api/v1/expedicao/notifications", {
+        method: "POST",
+        headers: consoleHeaders(),
+        body: { synthetic: true },
+      }),
+    );
+    expect(erro.status).toBe(503);
+    expect(erro.headers.get("cache-control")).toContain("no-store");
   });
 });

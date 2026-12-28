@@ -118,6 +118,15 @@ export const PUBLIC_PATHS: RegExp[] = [
   // dois nomes de propósito: `/^\/legal/` deixaria qualquer sub-path futuro
   // nascer público de carona.
   /^\/legal\/(terms|privacy)$/,
+  // TRACKING E INSPEÇÃO PÚBLICOS DA EXPEDIÇÃO (ADV-PUB-01..08, ADV-PUB-P01).
+  // O token/PIN é a credencial e vai na URL (destinatário sem sessão). Cada
+  // rota é ancorada com UM segmento (`[^/]+`) e com `$`: sub-path novo ou
+  // prefixo vizinho não nasce público de carona. A validação do token e o 404
+  // uniforme acontecem DENTRO da página/rota; nada aqui libera dado por si.
+  /^\/public\/tracking\/[^/]+$/,
+  /^\/public\/tracking\/[^/]+\/verify$/,
+  /^\/public\/inspection\/[^/]+$/,
+  /^\/public\/inspection\/[^/]+\/resposta$/,
 ];
 
 export function isPublicPath(pathname: string): boolean {

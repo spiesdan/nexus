@@ -16,6 +16,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface TrackingPublico {
@@ -40,23 +41,88 @@ export function hashTokenPublico(valor: string): string {
   return createHash("sha256").update(valor, "utf8").digest("hex");
 }
 
+export type RotaPublicaPost = "tracking_verify" | "inspection_resposta";
+
+/** Balde global dos POSTs públicos (tracking/verify + inspection/resposta). */
+export const GLOBAL_PUBLICO_POST_POR_MINUTO = 5_000;
+const JANELA_GLOBAL_POST_SEG = 60;
+
 /**
- * Rate limit por IP+rota (não por número/token): a mesma janela vale para
- * número A, B ou inexistente, então após o 429 todos recebem 429 com
- * Retry-After. IP vem de x-forwarded-for/x-real-ip; sem header, balde local.
+ * Teto por credencial (número/token em hash) por minuto, somado ao limite por
+ * IP da rota: um NAT compartilhado não estoura o balde da credencial no
+ * primeiro erro, mas quem rotaciona `X-Forwarded-For` a cada tentativa não
+ * passa do teto da credencial.
+ */
+export const LIMITE_CREDENCIAL_POR_ROTA: Record<RotaPublicaPost, number> = {
+  tracking_verify: 15,
+  inspection_resposta: 30,
+};
+
+function hashCurtoPublico(valor: string): string {
+  return createHash("sha256").update(valor, "utf8").digest("hex").slice(0, 24);
+}
+
+function segundosAteVirarJanela(janelaSec: number): number {
+  return Math.max(1, janelaSec - (Math.floor(Date.now() / 1000) % janelaSec));
+}
+
+/**
+ * Rate limit dos POSTs públicos (SEG-1400-01) em três camadas, na ordem:
+ *
+ *  1. global (`exp:publico:post:global`, 5000/min) — não depende de header
+ *     nenhum e muda a ordem de grandeza contra botnet;
+ *  2. por IP + rota via `ipDoCliente` (primeiro salto do XFF ou `x-real-ip`).
+ *     Sem IP não há balde por IP — nada de balde compartilhado "local": o
+ *     global e o por credencial continuam valendo. A mesma janela por IP vale
+ *     para número A, B ou inexistente;
+ *  3. por credencial (`numero` no verify, 15/min; `token` na resposta,
+ *     30/min) em SHA-256 truncado — trocar `X-Forwarded-For` a cada tentativa
+ *     NÃO zera o contador; o valor cru nunca entra na chave nem em log.
+ *
+ * Qualquer camada estourada devolve `permitido: false` e o chamador responde
+ * 429 com `Retry-After` (segundos até virar a janela) e headers públicos.
  */
 export async function consumirLimitePublico(
-  headers: Pick<Headers, "get">,
-  rota: "tracking_verify" | "inspection_resposta",
+  headers: Headers,
+  rota: RotaPublicaPost,
   limite: number,
   janelaSec: number,
+  credencial?: string | null,
 ): Promise<{ permitido: boolean; retryAfterSec: number }> {
-  const encaminhado = headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-  const ip = encaminhado || headers.get("x-real-ip")?.trim() || "local";
-  const ipHash = createHash("sha256").update(ip.toLowerCase(), "utf8").digest("hex").slice(0, 32);
-  const r = await checkRateLimit(`expedicao:publico:${rota}:${ipHash}`, limite, janelaSec);
-  const retryAfterSec = Math.max(1, janelaSec - (Math.floor(Date.now() / 1000) % janelaSec));
-  return { permitido: r.allowed, retryAfterSec };
+  const global = await checkRateLimit(
+    "exp:publico:post:global",
+    GLOBAL_PUBLICO_POST_POR_MINUTO,
+    JANELA_GLOBAL_POST_SEG,
+  );
+  if (!global.allowed) {
+    return { permitido: false, retryAfterSec: segundosAteVirarJanela(JANELA_GLOBAL_POST_SEG) };
+  }
+
+  const ip = ipDoCliente(headers);
+  if (ip) {
+    const porIp = await checkRateLimit(
+      `exp:publico:post:${rota}:ip:${hashCurtoPublico(ip)}`,
+      limite,
+      janelaSec,
+    );
+    if (!porIp.allowed) {
+      return { permitido: false, retryAfterSec: segundosAteVirarJanela(janelaSec) };
+    }
+  }
+
+  const cred = typeof credencial === "string" ? credencial.trim() : "";
+  if (cred.length > 0) {
+    const porCredencial = await checkRateLimit(
+      `exp:publico:post:${rota}:cred:${hashCurtoPublico(cred)}`,
+      LIMITE_CREDENCIAL_POR_ROTA[rota],
+      janelaSec,
+    );
+    if (!porCredencial.allowed) {
+      return { permitido: false, retryAfterSec: segundosAteVirarJanela(janelaSec) };
+    }
+  }
+
+  return { permitido: true, retryAfterSec: 0 };
 }
 
 /** Headers obrigatórios das respostas públicas (ADV-PUB-08). */

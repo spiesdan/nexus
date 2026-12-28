@@ -2,8 +2,9 @@
  * POST /public/tracking/:numero/verify — confere PIN do tracking público
  * (0401, ADV-PUB-05/08). PIN errado e número inexistente respondem o MESMO
  * 404 uniforme (status/cabeçalhos/corpo), sem marcador de company; rate limit
- * por IP+rota devolve 429 com Retry-After para A/B/inexistente na mesma janela.
- * Headers: Cache-Control no-store, Referrer-Policy no-referrer.
+ * em três camadas (global 5000/min + por número em hash + por IP via
+ * ipDoCliente) devolve 429 com Retry-After; a mesma janela por IP vale para
+ * A/B/inexistente. Headers: Cache-Control no-store, Referrer-Policy no-referrer.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -30,11 +31,13 @@ export async function POST(
   ctx: { params: Promise<{ numero: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
+  const { numero } = await ctx.params;
   const limite = await consumirLimitePublico(
     req.headers,
     "tracking_verify",
     LIMITE_POR_JANELA,
     JANELA_SEC,
+    numero,
   );
   if (!limite.permitido) {
     return fail("rate_limited", "Muitas tentativas. Tente novamente em instantes.", 429, {
@@ -45,8 +48,6 @@ export async function POST(
 
   const body = await lerJsonEstrito(req, bodySchema, requestId, 2048);
   if (!body.ok) return body.response;
-
-  const { numero } = await ctx.params;
   let resultado: { numero: string } | null = null;
   try {
     resultado = await verificarPinTrackingPublico({ numero, pin: body.data.pin });

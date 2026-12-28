@@ -14,8 +14,8 @@ precisa do seed descrito no fim (valores só no ambiente, nunca em arquivo).
 | `POST /api/v1/expedicao/driver/logout` | Bearer `ndm_` | Revoga a linha em `expedicao_driver_dispositivos` (`revogado_em`/`revogado_motivo`); 204 sem corpo/token; reuso/logout repetido/expirado → 401. |
 | `POST /api/v1/expedicao/notifications` | Cookie `nexus_session` + `Origin` + `X-CSRF-Token` | Corpo JSON estrito (`event_id`, `order_id`, `order_ids`, `contact_id`/`contato_id`, `destinatario`, `template`, `company_uuid`, `organization_id`, `user_id`, `push_token`, `opt_out`, `synthetic`). Org/company vêm só da sessão. Contato/usuário/company de outra org, push token ou contato inexistente → 422 sem eco. Dedupe por `(organization_id, event_id)` (replay → 200 `dedupe: true`). `opt_out` (corpo ou contato) grava `status: "opt_out"`, `enviado: false`, 200. `no-store`. |
 | `GET /api/v1/expedicao/notifications/:id` | Cookie `nexus_session` | Lê notificação da própria org (sem destinatário/PII); id de outra org ou inexistente → 404 uniforme. Com `?busca=`/`?q=` devolve `{ data: { contatos: [] } }` só com contatos da própria org. `no-store`. |
-| `POST /public/tracking/:numero/verify` | anônimo | Corpo estrito `{ pin }`; PIN errado e número inexistente → o MESMO 404 uniforme (status/cabeçalhos/corpo); rate limit por IP+rota (10/60 s) → 429 com `Retry-After`, a mesma janela para A/B/inexistente; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. |
-| `POST /public/inspection/:token/resposta` | anônimo (token forte) | Corpo `{ resposta, texto?, synthetic? }`; token fraco (<32 chars)/desconhecido/expirado → 404 uniforme sem escrita; token forte ativo grava em `expedicao_inspecao_respostas` e devolve 202 `{ data: { id } }`; rate limit 20/60 s; `no-store`/`Referrer-Policy`. |
+| `POST /public/tracking/:numero/verify` | anônimo | Corpo estrito `{ pin }`; PIN errado e número inexistente → o MESMO 404 uniforme (status/cabeçalhos/corpo); rate limit em três camadas (SEG-1400-01): global 5000/min + por IP via `ipDoCliente` (10/60 s) + por número em hash SHA-256 (15/60 s) → 429 com `Retry-After`, a mesma janela por IP para A/B/inexistente; trocar `X-Forwarded-For` não zera o balde do número; sem IP não há balde "local" compartilhado; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. |
+| `POST /public/inspection/:token/resposta` | anônimo (token forte) | Corpo `{ resposta, texto?, synthetic? }`; token fraco (<32 chars)/desconhecido/expirado → 404 uniforme sem escrita; token forte ativo grava em `expedicao_inspecao_respostas` e devolve 202 `{ data: { id } }`; rate limit em três camadas (SEG-1400-01): global 5000/min + por IP via `ipDoCliente` (20/60 s) + por token em hash SHA-256 (30/60 s) → 429 + `Retry-After`; `no-store`/`Referrer-Policy`. |
 
 As páginas `GET /public/tracking/:numero` e `GET /public/inspection/:token` são
 do Frontend e usam `lib/expedicao-bff/publico.ts`:
@@ -28,11 +28,24 @@ inspeção é `{ formulario: { titulo, descricao }, pode_responder }`. Em
 confere o slug da organização dona do token e devolve `null` se divergir —
 token de B em contexto A → 404 uniforme (ADV-PUB-03).
 
+Os GETs públicos dessas páginas passam pelo rate limit do `proxy.ts`
+(`lib/http/limite-publico-expedicao.ts`, SEG-1401-01) antes de renderizar:
+global 5000/min + por credencial (número/token em hash, 60/min) + por IP via
+`ipDoCliente` (120/min); 429 com `Retry-After` e headers
+`Cache-Control: private, no-store` + `Referrer-Policy: no-referrer`. As 4 rotas
+(`/public/tracking/:numero`, `/public/tracking/:numero/verify`,
+`/public/inspection/:token`, `/public/inspection/:token/resposta`) são as
+únicas entradas `/public/*` do allowlist de
+`lib/auth/public-paths.ts` (ancoradas em um segmento e `$`).
+
 ## Sessão de console e CSRF
 
 - Cookie opaco `nexus_session` conferido por SHA-256 em
   `expedicao_console_sessoes` (expiração/revogação), com membership ativa
   relida em `user_organizations` e org não suspensa em `organizations`.
+- A company vem SÓ de `expedicao_conexoes` ATIVA; erro de leitura → 503
+  `unavailable`, ausente/inativa → 403 `tenant_suspended` (fail-closed, como
+  `carregarConexaoOrg` do #1403).
 - Mutações de console exigem `Origin` exato de `EXPEDICAO_BFF_ORIGEM` e
   `X-CSRF-Token` igual a `EXPEDICAO_BFF_CSRF_TOKEN` (comparação em tempo
   constante). Env vazia/curta (CSRF < 16 chars) → 503 fail-closed.
