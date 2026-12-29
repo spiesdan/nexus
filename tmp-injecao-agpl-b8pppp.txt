@@ -1,0 +1,4 @@
+# Arquivo sintetico da prova LIC-02 (injeção AGPL em CI real). NAO MERGEAR.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Prova tecnica autorizada TL/CTO para o selo v1.21/b8pppp; nenhum codigo de produto.
+prova_lic_02_injecao_agpl_v121_b8pppp = true
