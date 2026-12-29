@@ -1,0 +1,3 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+Arquivo sintetico temporario apenas para provar o gate de licenca em CI (b8pp3). NAO MERGEAR.
