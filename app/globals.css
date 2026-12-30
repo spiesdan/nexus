@@ -1482,3 +1482,17 @@ body {
 [data-theme="dark"] .maplibregl-canvas {
   filter: invert(0.92) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.55);
 }
+
+/* Prévia F1 Live Ops: ocupa a área útil abaixo da TopBar e respeita o dock
+   mobile (57 px) sem usar valores arbitrários de espaçamento em className. */
+.f1-preview-shell {
+  margin: -1.5rem -1.5rem -39px;
+  height: calc(100% + 63px);
+  width: calc(100% + 3rem);
+}
+@media (min-width: 1024px) {
+  .f1-preview-shell {
+    margin-bottom: -1.5rem;
+    height: calc(100% + 3rem);
+  }
+}

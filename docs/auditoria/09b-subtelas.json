@@ -1394,6 +1394,33 @@
       "semTitulo": 0
     },
     {
+      "rota": "/app/expedicao/preview",
+      "abas": [
+        {
+          "tipo": "aba-caseira",
+          "rotulo": "Carga · / entregues ·",
+          "arquivo": "app/app/expedicao/preview/_cliente.tsx",
+          "linha": 1002
+        },
+        {
+          "tipo": "aba-caseira",
+          "rotulo": "Carga · ·",
+          "arquivo": "app/app/expedicao/preview/_cliente.tsx",
+          "linha": 1094
+        },
+        {
+          "tipo": "aba-caseira",
+          "rotulo": "(rótulo dinâmico)",
+          "arquivo": "components/expedicao/live-ops/DetalheCarga.tsx",
+          "linha": 281
+        }
+      ],
+      "modais": [],
+      "gavetas": [],
+      "rotasIrmaes": [],
+      "semTitulo": 0
+    },
+    {
       "rota": "/app/faturamento",
       "abas": [],
       "modais": [],

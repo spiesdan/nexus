@@ -4,8 +4,8 @@
 > Fonte: segmento de rota (`page.tsx` + arquivos locais + imports relativos),
 > com comentários removidos. Não editar à mão.
 
-**170 telas** medidas; **59** têm ao menos uma subtela.
-Total: **90 abas**, **85 modais**, **15 gavetas**.
+**171 telas** medidas; **60** têm ao menos uma subtela.
+Total: **93 abas**, **85 modais**, **15 gavetas**.
 
 > **O que este número é.** Inventário **estático** com nome e arquivo — o que abrir.
 > **O que não é.** Prova de que a subtela abre, renderiza ou está correta: isso exige
@@ -50,6 +50,7 @@ Total: **90 abas**, **85 modais**, **15 gavetas**.
 | `/app/expedicao/[id]/rota` | Sem coordenada / Pino aproximado `app/app/expedicao/[id]/_bancada-rota.tsx:412` | Veículo e motorista `app/app/expedicao/[id]/_client.tsx:1563` | — |
 | `/app/expedicao/fase0` | — | — | Detalhes da carga `components/expedicao/live-ops/mesa-fase0.tsx:670` |
 | `/app/expedicao/nova` | (rótulo dinâmico) `app/app/expedicao/nova/_client.tsx:295` | (rótulo dinâmico) `components/nexus-ui/forms/NexusFormDialog.tsx:41` | — |
+| `/app/expedicao/preview` | Carga · / entregues · `app/app/expedicao/preview/_cliente.tsx:1002`<br>Carga · · `app/app/expedicao/preview/_cliente.tsx:1094`<br>(rótulo dinâmico) `components/expedicao/live-ops/DetalheCarga.tsx:281` | — | — |
 | `/app/financeiro` | Contas a receber `app/app/financeiro/_client.tsx:284`<br>Contas a pagar `app/app/financeiro/_client.tsx:285`<br>Cobranças `app/app/financeiro/_client.tsx:286`<br>Conciliação `app/app/financeiro/_client.tsx:287`<br>Fluxo de caixa `app/app/financeiro/_client.tsx:288`<br>Títulos `app/app/financeiro/_client.tsx:289`<br>Configurações `app/app/financeiro/_client.tsx:290` | Dar baixa / Estornar baixa `app/app/financeiro/_titulos.tsx:468` | — |
 | `/app/fiscal` | — | Associar item ao catálogo `app/app/fiscal/_components/AssociarProduto.tsx:145` | — |
 | `/app/fiscal/notas/[id]` | — | Associar item ao catálogo `app/app/fiscal/_components/AssociarProduto.tsx:145` | — |

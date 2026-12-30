@@ -15,6 +15,7 @@ expedicao-adicionar-por-item.spec.ts
 expedicao-editar-carga.spec.ts
 expedicao-fase0.spec.ts
 expedicao-lacunas-qa.spec.ts
+expedicao-live-ops-preview.spec.ts
 expedicao-mapa-sem-sobreposicao.spec.ts
 expedicao-nova-barra-mobile.spec.ts
 expedicao-painel-busca-servidor.spec.ts

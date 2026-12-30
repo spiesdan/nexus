@@ -84,6 +84,10 @@ const PROIBIDOS = /(dados-de-mentira|fixtures?|mock|stub|dados-falsos|seed-de-te
 const PERMITIDOS: Record<string, string> = {
   "app/app/expedicao/fase0/page.tsx":
     "Prévia interna isolada da P3-Fase 0 (rota /app/expedicao/fase0, fora do registro/menu, sem substituir /app/expedicao): usa somente fixture determinística rotulada pela faixa S-13 em toda tela e some na virada P7 — autorizada pelo Tech Lead no handoff P3-fase0 para evidência de design, sem dado real nem chamada de rede.",
+  "app/app/expedicao/preview/page.tsx":
+    "Prévia F1 atrás de EXPEDICAO_F1_PREVIEW (ausente/0 = 404, fora do menu e da UI de produção); a fonte padrão é a API real do #1371 e as fixtures 100% sintéticas só são alcançáveis pelo gancho ?fonte=fixtures para medição visual/estados, nunca com dado real de cliente.",
+  "app/app/expedicao/preview/_cliente.tsx":
+    "Cliente da prévia F1 atrás de flag: importa a fonte de fixtures apenas para o gancho de avaliação ?fonte=fixtures (E2E de layout/estados); no uso normal a tela lê /api/v1/shipments/mapa e /api/v1/shipments/[id]/timeline com RLS/sessão e sem escrita.",
 };
 
 function arquivosDeTela(dir: string): string[] {

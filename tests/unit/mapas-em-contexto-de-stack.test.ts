@@ -86,6 +86,12 @@ function arquivosComMapa(dir: string, achados: string[] = []): string[] {
 }
 
 const COM_MAPA = DIRETORIOS.flatMap((d) => arquivosComMapa(join(RAIZ, d)));
+/**
+ * Renderizador isolado da prévia F1: ele recebe o contêiner por `opcoes.container`
+ * (o `<div ref={containerRef}>` mora em `components/expedicao/live-ops/MapaLiveOps.tsx`,
+ * com `isolate z-0`); o teste específico abaixo cobra essa classe do contêiner.
+ */
+const RENDERIZADOR_PREVIA = "lib/mapas/renderizador-maplibre.ts";
 
 /**
  * O `className` do div que recebe `refCaixa` — o contêiner que vira o mapa.
@@ -144,7 +150,7 @@ describe("todo mapa cria o próprio stacking context", () => {
     }
   });
 
-  it.each(COM_MAPA.map((c) => [relative(RAIZ, c), c] as const))(
+  it.each(COM_MAPA.map((c) => [relative(RAIZ, c), c] as const).filter(([rel]) => rel !== RENDERIZADOR_PREVIA))(
     "%s — tem `isolate` ou `z-0`",
     (nome, caminho) => {
       const classe = classDoContêiner(readFileSync(caminho, "utf8"));
@@ -162,6 +168,14 @@ describe("todo mapa cria o próprio stacking context", () => {
       ).toBe(true);
     },
   );
+
+  it("a prévia F1 passa o contêiner do mapa com isolate z-0", () => {
+    const texto = readFileSync(join(RAIZ, "components/expedicao/live-ops/MapaLiveOps.tsx"), "utf8");
+    const i = texto.indexOf("ref={containerRef}");
+    expect(i).toBeGreaterThan(-1);
+    const classe = texto.slice(i, i + 260).match(/className="([^"]*)"/)?.[1] ?? "";
+    expect(temClasse(classe, "isolate") || temClasse(classe, "z-0")).toBe(true);
+  });
 
   it("o leitor pega o className e ignora o comentário", () => {
     // O teste que impede o teste de passar errado. A primeira versão lia a
