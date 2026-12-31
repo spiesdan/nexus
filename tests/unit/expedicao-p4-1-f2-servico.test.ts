@@ -359,6 +359,110 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("P4.1 F2 serviço — id da carga da zona (manifest_...) via expedicao_correspondencia", () => {
+  it("resolve manifest_... para o UUID Nexus em leitura, endereços e publicação; outra org → 404", async () => {
+    const db = bancoFake(base());
+    db.tabelas.expedicao_correspondencia.push(
+      {
+        id: "corr-carga-1",
+        organization_id: ORG,
+        entidade: "carga",
+        nexus_id: CARGA,
+        fleetbase_id: "manifest_zona_sint_1",
+      },
+      {
+        id: "corr-carga-2",
+        organization_id: OUTRA_ORG,
+        entidade: "carga",
+        nexus_id: CARGA_OUTRA,
+        fleetbase_id: "manifest_zona_outra",
+      },
+    );
+    const pub = await carregarPublicacaoCargaP4({
+      organizationId: ORG,
+      cargaId: "manifest_zona_sint_1",
+      admin: db.admin,
+    });
+    expect(pub.carga.id).toBe(CARGA);
+    expect(pub.publicacao.status).toBe("montando");
+
+    const end = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: "manifest_zona_sint_1",
+      admin: db.admin,
+      chaveGoogle: null,
+      resolverNomes: async () => new Map(),
+    });
+    expect(end.carga.id).toBe(CARGA);
+    expect(end.enderecos.total).toBe(1);
+    expect(end.enderecos.itens[0]?.endereco.mapa.mapa_url).toBe(
+      `/api/v1/expedicao-bff/cargas/${CARGA}/mapa`,
+    );
+
+    todosSeparados(db);
+    const res = await publicarCargaP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: "manifest_zona_sint_1",
+      versao: 1,
+      requestId: "req-zona",
+      rota: "/rota",
+      admin: db.admin,
+      avisar: async () => ({ avisados: 0 }),
+    });
+    expect(res.carga.id).toBe(CARGA);
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "shipment.rota.iniciada", resourceId: CARGA }),
+    );
+
+    await expect(
+      carregarPublicacaoCargaP4({
+        organizationId: ORG,
+        cargaId: "manifest_zona_outra",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarPublicacaoCargaP4({
+        organizationId: ORG,
+        cargaId: "manifest_inexistente",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+  });
+
+  it("F1 seleção/separacao também aceita manifest_... da zona", async () => {
+    const db = bancoFake(base());
+    db.tabelas.expedicao_correspondencia.push({
+      id: "corr-carga-1",
+      organization_id: ORG,
+      entidade: "carga",
+      nexus_id: CARGA,
+      fleetbase_id: "manifest_zona_sint_1",
+    });
+    const { carregarPainelSeparacao, executarAcaoSeparacao } = await import(
+      "@/lib/expedicao-bff/p4-1-cargas"
+    );
+    const painel = await carregarPainelSeparacao({
+      organizationId: ORG,
+      cargaId: "manifest_zona_sint_1",
+      admin: db.admin,
+    });
+    expect(painel.carga.id).toBe(CARGA);
+    expect(painel.painel.total).toBe(2);
+    const acao = await executarAcaoSeparacao({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: "manifest_zona_sint_1",
+      acao: "separar_todos",
+      requestId: "req-zona-sep",
+      rota: "/separacao",
+      admin: db.admin,
+    });
+    expect(acao.painel.a_separar).toBe(0);
+  });
+});
+
 describe("P4.1 F2 serviço — isolamento por organização (RLS/tenant)", () => {
   it("carga de outra organização e inexistente → CargaNaoEncontrada (404 uniforme no handler)", async () => {
     const db = bancoFake(base());

@@ -88,15 +88,45 @@ function numeroFormatado(valor: unknown): string {
   throw new CargaIndisponivelP4Error();
 }
 
+/**
+ * Resolve o id da carga recebido da zona (`manifest_...`) para o UUID Nexus
+ * via `expedicao_correspondencia` (`entidade='carga'`), escopado à org.
+ * UUID Nexus segue direto; id de outra org/inexistente → 404 uniforme.
+ */
+export async function resolverCargaNexusId(
+  admin: ClienteBanco,
+  organizationId: string,
+  cargaId: string,
+): Promise<string> {
+  if (UUID_RE.test(cargaId)) return cargaId;
+  const id = cargaId.trim();
+  if (id.length === 0 || id.length > 200) throw new CargaNaoEncontradaP4Error();
+  const { data, error } = await admin
+    .from("expedicao_correspondencia")
+    .select("nexus_id")
+    .eq("organization_id", organizationId)
+    .eq("entidade", "carga")
+    .eq("fleetbase_id", id)
+    .maybeSingle();
+  if (error) throw new CargaIndisponivelP4Error();
+  const nexusId =
+    data && typeof (data as Record<string, unknown>).nexus_id === "string"
+      ? ((data as Record<string, unknown>).nexus_id as string)
+      : null;
+  if (!nexusId || !UUID_RE.test(nexusId)) throw new CargaNaoEncontradaP4Error();
+  return nexusId;
+}
+
 async function lerCarga(
   admin: ClienteBanco,
   organizationId: string,
   cargaId: string,
 ): Promise<CargaResumoP4> {
+  const nexusId = await resolverCargaNexusId(admin, organizationId, cargaId);
   const { data, error } = await admin
     .from("shipments")
     .select("id, numero, status")
-    .eq("id", cargaId)
+    .eq("id", nexusId)
     .eq("organization_id", organizationId)
     .maybeSingle();
   if (error) throw new CargaIndisponivelP4Error();
@@ -175,10 +205,9 @@ export async function carregarPainelSeparacao(input: {
   cargaId: string;
   admin?: ClienteBanco;
 }): Promise<{ carga: CargaResumoP4; painel: PainelSeparacao }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCarga(admin, input.organizationId, input.cargaId);
-  const itens = await lerItens(admin, input.organizationId, input.cargaId);
+  const itens = await lerItens(admin, input.organizationId, carga.id);
   return { carga, painel: painelDe(itens) };
 }
 
@@ -204,10 +233,10 @@ export async function executarAcaoSeparacao(input: {
   admin?: ClienteBanco;
 }): Promise<{ carga: CargaResumoP4; painel: PainelSeparacao; afetados: number }> {
   const { organizationId, usuarioId, cargaId, acao, requestId, rota } = input;
-  if (!UUID_RE.test(cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCarga(admin, organizationId, cargaId);
-  const itens = await lerItens(admin, organizationId, cargaId);
+  const cargaNexusId = carga.id;
+  const itens = await lerItens(admin, organizationId, cargaNexusId);
   let afetados = 0;
 
   if (acao === "separar" || acao === "reconferir") {
@@ -223,7 +252,7 @@ export async function executarAcaoSeparacao(input: {
           .from("shipment_orders")
           .update({ separado_em: new Date().toISOString(), separado_por: usuarioId })
           .eq("id", item.id)
-          .eq("shipment_id", cargaId)
+          .eq("shipment_id", cargaNexusId)
           .eq("organization_id", organizationId)
           .is("separado_em", null)
           .select("id");
@@ -246,7 +275,7 @@ export async function executarAcaoSeparacao(input: {
         .from("shipment_orders")
         .update({ reconferir_em: null, reconferir_motivo: null })
         .eq("id", item.id)
-        .eq("shipment_id", cargaId)
+        .eq("shipment_id", cargaNexusId)
         .eq("organization_id", organizationId)
         .select("id");
       if (error) throw new CargaIndisponivelP4Error();
@@ -270,7 +299,7 @@ export async function executarAcaoSeparacao(input: {
       const { data: marcados, error } = await admin
         .from("shipment_orders")
         .update({ separado_em: new Date().toISOString(), separado_por: usuarioId })
-        .eq("shipment_id", cargaId)
+        .eq("shipment_id", cargaNexusId)
         .eq("organization_id", organizationId)
         .is("separado_em", null)
         .select("id");
@@ -282,7 +311,7 @@ export async function executarAcaoSeparacao(input: {
       actorUserId: usuarioId,
       organizationId,
       resourceType: "shipments",
-      resourceId: cargaId,
+      resourceId: cargaNexusId,
       requestId,
       metadata: {
         rota,
@@ -293,6 +322,6 @@ export async function executarAcaoSeparacao(input: {
     });
   }
 
-  const itensFrescos = await lerItens(admin, organizationId, cargaId);
+  const itensFrescos = await lerItens(admin, organizationId, cargaNexusId);
   return { carga, painel: painelDe(itensFrescos), afetados };
 }

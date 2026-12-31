@@ -33,17 +33,23 @@ const OA = "22222222-2222-4222-8222-222222222222";
 const OB = "33333333-3333-4333-8333-333333333333";
 const OC = "44444444-4444-4444-8444-444444444444";
 
-type Tabela = "shipments" | "shipment_orders" | "commercial_orders";
+type Tabela =
+  | "shipments"
+  | "shipment_orders"
+  | "commercial_orders"
+  | "expedicao_correspondencia";
 
 function bancoFake(inicial: {
   shipments?: Array<Record<string, any>>;
   shipment_orders?: Array<Record<string, any>>;
   commercial_orders?: Array<Record<string, any>>;
+  expedicao_correspondencia?: Array<Record<string, any>>;
 }) {
   const tabelas: Record<Tabela, Array<Record<string, any>>> = {
     shipments: inicial.shipments ?? [],
     shipment_orders: inicial.shipment_orders ?? [],
     commercial_orders: inicial.commercial_orders ?? [],
+    expedicao_correspondencia: inicial.expedicao_correspondencia ?? [],
   };
 
   const admin = {

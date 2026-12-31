@@ -76,7 +76,7 @@ import {
   CargaEstadoConflitoP4Error,
   CargaIndisponivelP4Error,
   CargaNaoEncontradaP4Error,
-  UUID_RE,
+  resolverCargaNexusId,
   carregarPainelSeparacao,
 } from "./p4-1-cargas";
 import {
@@ -133,11 +133,11 @@ async function lerCargaF2(
   organizationId: string,
   cargaId: string,
 ): Promise<CargaF2Row> {
-  if (!UUID_RE.test(cargaId)) throw new CargaNaoEncontradaP4Error();
+  const nexusId = await resolverCargaNexusId(admin, organizationId, cargaId);
   const { data, error } = await admin
     .from("shipments")
     .select("id, numero, status, motorista_nome, rota_versao, started_at")
-    .eq("id", cargaId)
+    .eq("id", nexusId)
     .eq("organization_id", organizationId)
     .maybeSingle();
   if (error) throw new CargaIndisponivelP4Error();
@@ -181,7 +181,7 @@ export async function carregarAvisoWhatsappP4(input: {
 }): Promise<{ carga: CargaF2Row; aviso: AvisoWhatsapp | null }> {
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
-  const avisos = await lerAvisosDaCarga(admin, input.organizationId, input.cargaId);
+  const avisos = await lerAvisosDaCarga(admin, input.organizationId, carga.id);
   const primeira = carga.started_at == null && carga.status === "montando";
   const aviso = montarAvisoWhatsappP4_1({
     primeiraPublicacao: primeira,
@@ -197,12 +197,13 @@ export async function carregarPublicacaoCargaP4(input: {
 }): Promise<{ carga: CargaF2Row; publicacao: PublicacaoCargaP4_1 }> {
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
+  const cargaNexusId = carga.id;
   const { painel } = await carregarPainelSeparacao({
     organizationId: input.organizationId,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     admin,
   });
-  const avisos = await lerAvisosDaCarga(admin, input.organizationId, input.cargaId);
+  const avisos = await lerAvisosDaCarga(admin, input.organizationId, cargaNexusId);
   const primeira = carga.started_at == null && carga.status === "montando";
   const gate = montarGatePublicacaoCargaP4_1({
     carga: {
@@ -246,12 +247,13 @@ export async function publicarCargaP4(input: {
 }): Promise<{ carga: CargaF2Row; publicacao: PublicacaoCargaP4_1; avisados: number }> {
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
+  const cargaNexusId = carga.id;
   if (carga.status !== "montando") {
     throw new CargaEstadoConflitoP4Error(carga.status);
   }
   const { painel } = await carregarPainelSeparacao({
     organizationId: input.organizationId,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     admin,
   });
   const gate = montarGatePublicacaoCargaP4_1({
@@ -281,7 +283,7 @@ export async function publicarCargaP4(input: {
   const { data: atualizadas, error: erroUpdate } = await admin
     .from("shipments")
     .update({ status: "em_rota", started_at: agora, started_by: input.usuarioId })
-    .eq("id", input.cargaId)
+    .eq("id", cargaNexusId)
     .eq("organization_id", input.organizationId)
     .eq("status", "montando")
     .eq("rota_versao", input.versao)
@@ -293,7 +295,7 @@ export async function publicarCargaP4(input: {
   const { error: erroItens } = await admin
     .from("shipment_orders")
     .update({ status: "em_rota" })
-    .eq("shipment_id", input.cargaId)
+    .eq("shipment_id", cargaNexusId)
     .eq("organization_id", input.organizationId)
     .eq("status", "na_carga");
   if (erroItens) {
@@ -303,7 +305,7 @@ export async function publicarCargaP4(input: {
       await admin
         .from("shipments")
         .update({ status: "montando", started_at: null, started_by: null })
-        .eq("id", input.cargaId)
+        .eq("id", cargaNexusId)
         .eq("organization_id", input.organizationId)
         .eq("status", "em_rota")
         .eq("started_by", input.usuarioId);
@@ -318,7 +320,7 @@ export async function publicarCargaP4(input: {
     organizationId: input.organizationId,
     actorUserId: input.usuarioId,
     resourceType: "shipments",
-    resourceId: input.cargaId,
+    resourceId: cargaNexusId,
     requestId: input.requestId,
     metadata: {
       rota: input.rota,
@@ -334,7 +336,7 @@ export async function publicarCargaP4(input: {
   try {
     const res = await avisar(admin as unknown as SupabaseClient, {
       organizationId: input.organizationId,
-      shipmentId: input.cargaId,
+      shipmentId: cargaNexusId,
       orderIds,
     });
     avisados = typeof res?.avisados === "number" ? res.avisados : 0;
@@ -345,7 +347,7 @@ export async function publicarCargaP4(input: {
 
   const depois = await carregarPublicacaoCargaP4({
     organizationId: input.organizationId,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     admin,
   });
   return { ...depois, avisados };
@@ -556,10 +558,11 @@ export async function carregarEnderecosCargaP4(input: {
 }): Promise<{ carga: CargaF2Row; enderecos: EnderecosCargaP4_1 }> {
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
+  const cargaNexusId = carga.id;
   const paradas = await carregarParadasComDestinoP4(
     admin,
     input.organizationId,
-    input.cargaId,
+    cargaNexusId,
   );
   const chave = input.chaveGoogle === undefined ? chaveGoogleServidor() : input.chaveGoogle;
   const geocodificados = await geocodificarParadasFaltantesP4(paradas, chave);
@@ -584,10 +587,10 @@ export async function carregarEnderecosCargaP4(input: {
   const mapaServido = await gerarMapaDaCargaP4({
     pontos: pontosRotulados,
     chave,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
   });
   const mapa: MapaP4_1 = montarMapaP4_1({
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     provedor: mapaServido.provedor,
     degradado: mapaServido.degradado,
     motivoDegradacao: mapaServido.motivoDegradacao,
@@ -622,10 +625,11 @@ export async function servirMapaCargaP4(input: {
 }): Promise<{ carga: CargaF2Row; mapa: MapaServidoP4 }> {
   const admin = input.admin ?? createAdminClient();
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
+  const cargaNexusId = carga.id;
   const paradas = await carregarParadasComDestinoP4(
     admin,
     input.organizationId,
-    input.cargaId,
+    cargaNexusId,
   );
   const chave = input.chaveGoogle === undefined ? chaveGoogleServidor() : input.chaveGoogle;
   const geocodificados = await geocodificarParadasFaltantesP4(paradas, chave);
@@ -640,7 +644,7 @@ export async function servirMapaCargaP4(input: {
   const mapa = await gerarMapaDaCargaP4({
     pontos,
     chave,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
   });
   return { carga, mapa };
 }
@@ -655,12 +659,12 @@ export async function carregarFechamentoCargaP4(input: {
   admin?: ClienteBanco;
   resolverNomes?: ResolvedorNomesP4;
 }): Promise<{ carga: CargaF2Row; fechamento: FechamentoP4_1 }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  const cargaNexusId = await resolverCargaNexusId(admin, input.organizationId, input.cargaId);
   const cargaLegado = await lerCarga(
     admin as unknown as SupabaseClient,
     input.organizationId,
-    input.cargaId,
+    cargaNexusId,
   );
   if (!cargaLegado) throw new CargaNaoEncontradaP4Error();
 
@@ -679,7 +683,7 @@ export async function carregarFechamentoCargaP4(input: {
     .from("shipment_closings")
     .select("conferente_user_id")
     .eq("organization_id", input.organizationId)
-    .eq("shipment_id", input.cargaId)
+    .eq("shipment_id", cargaNexusId)
     .maybeSingle();
   if (erroFecho) throw new CargaIndisponivelP4Error();
   const conferenteUserId =
@@ -692,7 +696,7 @@ export async function carregarFechamentoCargaP4(input: {
     .select("created_at, actor_user_id")
     .eq("organization_id", input.organizationId)
     .eq("resource_type", "shipments")
-    .eq("resource_id", input.cargaId)
+    .eq("resource_id", cargaNexusId)
     .eq("action", "shipment.conciliado")
     .order("created_at", { ascending: false })
     .limit(1)
@@ -712,7 +716,7 @@ export async function carregarFechamentoCargaP4(input: {
     input.resolverNomes,
   );
   const fechamento = montarFechamentoP4_1({
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     paradas: montado.paradas.map((p) => ({
       order_id: p.order_id,
       numero: p.numero,
@@ -759,12 +763,12 @@ export async function gravarFechamentoCargaP4(input: {
   admin?: ClienteBanco;
   resolverNomes?: ResolvedorNomesP4;
 }): Promise<{ carga: CargaF2Row; fechamento: FechamentoP4_1 }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  const cargaNexusId = await resolverCargaNexusId(admin, input.organizationId, input.cargaId);
   const cargaLegado = await lerCarga(
     admin as unknown as SupabaseClient,
     input.organizationId,
-    input.cargaId,
+    cargaNexusId,
   );
   if (!cargaLegado) throw new CargaNaoEncontradaP4Error();
 
@@ -772,7 +776,7 @@ export async function gravarFechamentoCargaP4(input: {
     .from("shipment_orders")
     .select("id, order_id")
     .eq("organization_id", input.organizationId)
-    .eq("shipment_id", input.cargaId);
+    .eq("shipment_id", cargaNexusId);
   if (erroItens) throw new CargaIndisponivelP4Error();
   const mapaOrderParaItem = new Map<string, string>();
   for (const raw of (itens ?? []) as unknown as Array<Record<string, unknown>>) {
@@ -819,7 +823,7 @@ export async function gravarFechamentoCargaP4(input: {
   const { error: erroUpsert } = await admin.from("shipment_closings").upsert(
     {
       organization_id: input.organizationId,
-      shipment_id: input.cargaId,
+      shipment_id: cargaNexusId,
       linhas: linhasCompletas(legado),
       entradas_cents: conta.entradas_cents,
       saidas_cents: conta.saidas_cents,
@@ -840,7 +844,7 @@ export async function gravarFechamentoCargaP4(input: {
     .from("shipment_orders")
     .update({ conferido: false })
     .eq("organization_id", input.organizationId)
-    .eq("shipment_id", input.cargaId);
+    .eq("shipment_id", cargaNexusId);
   if (erroDesmarca) throw new CargaIndisponivelP4Error();
   const idsMarcados = conferidosUnicos
     .map((orderId) => mapaOrderParaItem.get(orderId))
@@ -850,7 +854,7 @@ export async function gravarFechamentoCargaP4(input: {
       .from("shipment_orders")
       .update({ conferido: true })
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId)
+      .eq("shipment_id", cargaNexusId)
       .in("id", idsMarcados);
     if (erroMarca) throw new CargaIndisponivelP4Error();
   }
@@ -860,7 +864,7 @@ export async function gravarFechamentoCargaP4(input: {
     organizationId: input.organizationId,
     actorUserId: input.usuarioId,
     resourceType: "shipments",
-    resourceId: input.cargaId,
+    resourceId: cargaNexusId,
     requestId: input.requestId,
     metadata: {
       rota: input.rota,
@@ -878,7 +882,7 @@ export async function gravarFechamentoCargaP4(input: {
 
   return carregarFechamentoCargaP4({
     organizationId: input.organizationId,
-    cargaId: input.cargaId,
+    cargaId: cargaNexusId,
     admin,
     resolverNomes: input.resolverNomes,
   });
@@ -903,7 +907,6 @@ export async function conciliarCargaP4(input: {
   admin?: ClienteBanco;
   registrarPagamentoFn?: typeof registrarPagamento;
 }): Promise<{ carga: CargaF2Row; conciliacao: ConciliacaoP4_1 }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
   if (input.confirmacoes.length === 0) {
     throw new ValidacaoP4Error("Informe ao menos uma confirmação para conciliar.", {
@@ -911,6 +914,7 @@ export async function conciliarCargaP4(input: {
     });
   }
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
+  const cargaNexusId = carga.id;
   if (carga.status !== "concluida") {
     throw new CargaEstadoConflitoP4Error(carga.status);
   }
@@ -920,7 +924,7 @@ export async function conciliarCargaP4(input: {
     .select("id")
     .eq("organization_id", input.organizationId)
     .eq("resource_type", "shipments")
-    .eq("resource_id", input.cargaId)
+    .eq("resource_id", cargaNexusId)
     .eq("action", "shipment.conciliado")
     .limit(1)
     .maybeSingle();
@@ -930,7 +934,7 @@ export async function conciliarCargaP4(input: {
     .from("shipment_orders")
     .select("order_id")
     .eq("organization_id", input.organizationId)
-    .eq("shipment_id", input.cargaId);
+    .eq("shipment_id", cargaNexusId);
   if (erroItens) throw new CargaIndisponivelP4Error();
   const ids = [
     ...new Set(
@@ -1092,7 +1096,7 @@ export async function conciliarCargaP4(input: {
       organizationId: input.organizationId,
       actorUserId: input.usuarioId,
       resourceType: "shipments",
-      resourceId: input.cargaId,
+      resourceId: cargaNexusId,
       requestId: input.requestId,
       metadata: {
         rota: input.rota,
@@ -1124,12 +1128,12 @@ export async function gerarRomaneioPdfP4(input: {
   rota: string;
   admin?: ClienteBanco;
 }): Promise<{ nome: string; buffer: Buffer }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  const cargaNexusId = await resolverCargaNexusId(admin, input.organizationId, input.cargaId);
   const { data: cargaData, error: erroCarga } = await admin
     .from("shipments")
     .select("numero, placa, veiculo_tipo, motorista_nome")
-    .eq("id", input.cargaId)
+    .eq("id", cargaNexusId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
   if (erroCarga) throw new CargaIndisponivelP4Error();
@@ -1151,7 +1155,7 @@ export async function gerarRomaneioPdfP4(input: {
       .from("shipment_orders")
       .select("sequencia, status, order_id")
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId)
+      .eq("shipment_id", cargaNexusId)
       .order("sequencia"),
   ]);
   if (erroItens) throw new CargaIndisponivelP4Error();
@@ -1265,7 +1269,7 @@ export async function gerarRomaneioPdfP4(input: {
     organizationId: input.organizationId,
     actorUserId: input.usuarioId,
     resourceType: "shipments",
-    resourceId: input.cargaId,
+    resourceId: cargaNexusId,
     requestId: input.requestId,
     metadata: { rota: input.rota, carga: carga.numero },
   });
@@ -1281,12 +1285,12 @@ export async function gerarFechamentoPdfP4(input: {
   rota: string;
   admin?: ClienteBanco;
 }): Promise<{ nome: string; buffer: Buffer }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  const cargaNexusId = await resolverCargaNexusId(admin, input.organizationId, input.cargaId);
   const carga = await lerCarga(
     admin as unknown as SupabaseClient,
     input.organizationId,
-    input.cargaId,
+    cargaNexusId,
   );
   if (!carga) throw new CargaNaoEncontradaP4Error();
   let payload: Awaited<ReturnType<typeof montarFechamento>>;
@@ -1314,7 +1318,7 @@ export async function gerarFechamentoPdfP4(input: {
     organizationId: input.organizationId,
     actorUserId: input.usuarioId,
     resourceType: "shipments",
-    resourceId: input.cargaId,
+    resourceId: cargaNexusId,
     requestId: input.requestId,
     metadata: { rota: input.rota, carga: carga.numero },
   });
@@ -1338,8 +1342,8 @@ export async function carregarTimelineCargaP4(input: {
   admin?: ClienteBanco;
   resolverNomes?: ResolvedorNomesP4;
 }): Promise<{ eventos: EventoP4_1[]; cargaId: string }> {
-  if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  const cargaNexusId = await resolverCargaNexusId(admin, input.organizationId, input.cargaId);
 
   const { data: cargaData, error: erroCarga } = await admin
     .from("shipments")
@@ -1347,7 +1351,7 @@ export async function carregarTimelineCargaP4(input: {
       "id, numero, status, created_at, created_by, started_at, started_by, finished_at, " +
         "rota_versao, rota_versao_confirmada, rota_confirmada_em",
     )
-    .eq("id", input.cargaId)
+    .eq("id", cargaNexusId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
   if (erroCarga) throw new CargaIndisponivelP4Error();
@@ -1372,24 +1376,24 @@ export async function carregarTimelineCargaP4(input: {
       .from("shipment_orders")
       .select("id, order_id, status, separado_em, separado_por, entregue_em, entregue_lat, entregue_lng, motivo, destination_id")
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId)
+      .eq("shipment_id", cargaNexusId)
       .order("sequencia"),
     admin
       .from("shipment_proofs")
       .select("id, order_id, created_at, created_by")
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId)
+      .eq("shipment_id", cargaNexusId)
       .order("created_at"),
     admin
       .from("shipment_closings")
       .select("id, conferido_em, updated_at, conferente_user_id")
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId),
+      .eq("shipment_id", cargaNexusId),
     admin
       .from("shipment_notices")
       .select("id, order_id, status, sent_at, created_at, updated_at, last_error")
       .eq("organization_id", input.organizationId)
-      .eq("shipment_id", input.cargaId),
+      .eq("shipment_id", cargaNexusId),
   ]);
   if (itensRes.error || provasRes.error || fechamentosRes.error || avisosRes.error) {
     throw new CargaIndisponivelP4Error();
@@ -1486,7 +1490,7 @@ export async function carregarTimelineCargaP4(input: {
         .select("id, created_at, action, resource_type, resource_id, actor_user_id, metadata")
         .eq("organization_id", input.organizationId)
         .eq("resource_type", "shipments")
-        .eq("resource_id", input.cargaId)
+        .eq("resource_id", cargaNexusId)
         .order("created_at", { ascending: true })
         .limit(500),
     ];
@@ -1660,5 +1664,5 @@ export async function carregarTimelineCargaP4(input: {
     .slice(0, 200)
     .map((e) => montarEventoP4_1(e, { nomesPorUserId: nomes }))
     .filter((e): e is NonNullable<typeof e> => e !== null);
-  return { cargaId: input.cargaId, eventos };
+  return { cargaId: cargaNexusId, eventos };
 }
