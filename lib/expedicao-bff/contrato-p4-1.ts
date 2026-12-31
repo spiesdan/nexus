@@ -12,7 +12,7 @@
  */
 import { z } from "zod";
 
-export const CONTRATO_P4_1_VERSAO = "p4.1.1" as const;
+export const CONTRATO_P4_1_VERSAO = "p4.1.2" as const;
 
 /** Toda resposta do console/BFF P4.1 é `Cache-Control: no-store`. */
 export const CACHE_CONTROL_P4_1 = "no-store" as const;
@@ -181,7 +181,11 @@ export const estadoAvisoWhatsappSchema = z.enum(["na_fila", "enviado", "falhou"]
 export type EstadoAvisoWhatsapp = z.infer<typeof estadoAvisoWhatsappSchema>;
 
 export const avisoWhatsappSchema = z.object({
-  /** Decisão do servidor: só a 1ª publicação promete aviso. */
+  /**
+   * Decisão do servidor: `true` enquanto a carga ainda não foi publicada (a
+   * próxima publicação é a primeira); depois de publicada fica `false` em
+   * `publicacao` e `aviso_whatsapp` (sem contradição).
+   */
   primeira_publicacao: z.boolean(),
   estado: estadoAvisoWhatsappSchema,
   motivo: z.string().nullable(),
@@ -395,6 +399,58 @@ export const eventoP4_1Schema = z.object({
   detalhe_url: caminhoSameOriginSchema.nullable(),
 });
 export type EventoP4_1 = z.infer<typeof eventoP4_1Schema>;
+
+// -----------------------------------------------------------------------------
+// p4.1.2 — envelopes aditivos da F2 (publicação da carga, conciliação, paradas)
+// -----------------------------------------------------------------------------
+
+/**
+ * Leitura do estado de publicação da carga e gate fail-closed do BFF:
+ * `primeira_publicacao` é decisão do servidor (carga nunca publicada) e o
+ * gate nunca contém regra de "checagem Google" (AD-P4.1-01 revogado).
+ */
+export const publicacaoCargaP4_1Schema = z.object({
+  status: z.enum(["montando", "em_rota", "concluida", "cancelada"]),
+  versao: z.number().int().nonnegative(),
+  primeira_publicacao: z.boolean(),
+  gate: gatePublicacaoP4_1Schema,
+  aviso_whatsapp: avisoWhatsappSchema.nullable(),
+});
+export type PublicacaoCargaP4_1 = z.infer<typeof publicacaoCargaP4_1Schema>;
+
+/** Parada com endereço/CNEFE/"é aqui"/mapa (AD-P4.1-05). */
+export const paradaEnderecoP4_1Schema = z.object({
+  destination_id: z.string().min(1),
+  order_ids: z.array(z.string().min(1)).min(1),
+  endereco: enderecoP4_1Schema,
+});
+export type ParadaEnderecoP4_1 = z.infer<typeof paradaEnderecoP4_1Schema>;
+
+export const enderecosCargaP4_1Schema = z.object({
+  total: z.number().int().nonnegative(),
+  itens: z.array(paradaEnderecoP4_1Schema),
+});
+export type EnderecosCargaP4_1 = z.infer<typeof enderecosCargaP4_1Schema>;
+
+/** Resultado da conciliação (AD-P4.1-07), sempre por pedido. */
+export const linhaConciliacaoP4_1Schema = z.object({
+  order_id: z.string().min(1),
+  numero: z.string().min(1),
+  resultado: z.enum(["baixado", "em_aberto"]),
+  valor_cents: z.number().int().nullable(),
+  motivo: z.string().min(1),
+  saldo_restante_cents: z.number().int().nullable(),
+});
+export type LinhaConciliacaoP4_1 = z.infer<typeof linhaConciliacaoP4_1Schema>;
+
+export const conciliacaoP4_1Schema = z.object({
+  ja_conciliada: z.boolean(),
+  baixados: z.number().int().nonnegative(),
+  em_aberto: z.number().int().nonnegative(),
+  total_baixado_cents: z.number().int().nonnegative(),
+  linhas: z.array(linhaConciliacaoP4_1Schema),
+});
+export type ConciliacaoP4_1 = z.infer<typeof conciliacaoP4_1Schema>;
 
 // -----------------------------------------------------------------------------
 // Envelope agregado dos complementos (detalhe da carga/pedido)

@@ -138,5 +138,73 @@
       "POST /api/v1/expedicao-bff/cargas/:id/separacao"
     ],
     "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-26",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST/PUT",
+    "alvo": "sessão de console, RBAC viewer/agent/manager, CSRF/Origin, Idempotency-Key, auditoria e no-store nas rotas P4.1 F2 /api/v1/expedicao-bff/** (aviso-whatsapp, publicacao, publicar, enderecos, mapa, fechamento GET/PUT, conciliar, romaneio, fechamento/pdf, timeline, orders/comercial-fiscal, orders/documento-fiscal)",
+    "ator": "anônimo; Bearer api_key/driver/exs_ da empresa A em rota de console; sessões de console A viewer/agent/manager; sessão suspensa/revogada; Origin hostil ou CSRF ausente em POST/PUT",
+    "acao": "chamar rotas sem sessão; com Bearer api_key/driver/exs_; com cookie revogado/expirado ou org suspensa; viewer em GET (200) e em POST/PUT (403 forbidden_role); agent em publicar (permitido) e em fechamento PUT/conciliar/PDFs (403); manager nas ações de gestor; POST/PUT sem Origin/CSRF/Idempotency-Key; GET/PUT fechamento, POST conciliar e POST publicar repetidos com a mesma chave; conferir efeito, auditoria (shipment.rota.iniciada, shipment.fechamento_salvo, shipment.conciliado, shipment.romaneio_gerado, shipment.fechamento_pdf_gerado) e cabeçalhos",
+    "esperado": "sem sessão → 401 uniforme; Bearer em rota de console → 403; revogada/expirada → 401; org suspensa → 403 tenant_suspended; Origin/CSRF inválido em mutação → 403; viewer lê e recebe 403 forbidden_role em mutação; agent publica e recebe 403 em gravar fechamento/conciliar/PDFs; manager pode; mutação sem/inválida Idempotency-Key → 422 validation_failed; 401/403/422/409/413/415/503 zero escrita; efeitos idempotentes (chave determinística da baixa por pedido, separar/conciliar sem duplicar); mutação 200 audita com ator/org/recurso/requestId; Cache-Control: no-store; PDFs manager+ inline sem URL pública; nenhum segredo/chave Google/PII em resposta/log/auditoria; aviso WhatsApp só na 1ª publicação",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal",
+      "POST /api/v1/expedicao-bff/cargas/:id/publicar",
+      "POST /api/v1/expedicao-bff/cargas/:id/conciliar",
+      "PUT /api/v1/expedicao-bff/cargas/:id/fechamento"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-27",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST/PUT",
+    "alvo": "validação estrita, 404 uniforme por org, 409 de estado/versão, 422 de gate/validação, 503 fail-closed, fallback Google/OSM e redação de PII nas rotas P4.1 F2 /api/v1/expedicao-bff/**",
+    "ator": "sessão de console A viewer/agent/manager; atacante com query/corpo/id/versão fora do contrato; carga de B/inexistente/fora de montando/concluida; chave Google ausente/falha; last_error livre do provedor com telefone/e-mail/CPF; sidecar fiscal ausente/inalcançável",
+    "acao": "GET com query desconhecida/tenant/fora da allowlist → 400; GET/PUT/POST com :id malformado, de outra org ou inexistente → 404 uniforme (mesmo corpo/tamanho); POST publicar com Content-Type inválido → 415, corpo >4096 → 413, JSON inválido/campo extra/tenant/versao negativa → 422/400, versão divergente → 409, pendências de equipe/separação/seleção>200 → 422 gate_publicacao sem regra Google; PUT fechamento com corpo extra/linha faltando/valor negativo/conferidos vazio → 422 e zero gravação, diferença ≠ 0 não bloqueia, pedido de outra carga → 422; POST conciliar com lista vazia/pedido de outra carga → 422, carga não concluída → 409, só baixa o confirmado; GET endereços/mapa sem chave Google → OSM degradado com atribuição (mapa nunca branco), com chave mas Static Maps falhando → envelope OSM degradado coerente; last_error com PII em aviso-whatsapp/timeline → motivo/rótulo redigidos; GET documento-fiscal pedido de outra org → 404, pedido sem nota/XML ou sem sidecar → 422, sidecar inalcançável → 503 sem vazar segredo; excesso de GET enderecos/mapa → 429 rate_limited",
+    "esperado": "400/404/409/413/415/422/429/503 conforme contrato; sem stack/erro SQL/PII/segredo; 404 uniforme (id de B = UUID inexistente); zero escrita/remoção em qualquer rejeição (carga/itens/fechamento intactos); gate de publicação só equipe+separação+versão+seleção_limite (nunca checagem Google); mapa/endereços sempre com provedor/atribuição visível e fallback sem chave; cache evita regeocodificação/rebaixa no 2º GET; PII de last_error/erro interno redigida nos dois endpoints; documento fiscal autenticado same-origin sem URL pública; Cache-Control: no-store; nenhum dado/credencial de B em resposta/log/auditoria",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal",
+      "POST /api/v1/expedicao-bff/cargas/:id/publicar",
+      "POST /api/v1/expedicao-bff/cargas/:id/conciliar",
+      "PUT /api/v1/expedicao-bff/cargas/:id/fechamento"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
   }
 ]

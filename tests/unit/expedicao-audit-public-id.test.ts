@@ -328,13 +328,19 @@ describe("varredura de resourceId nos audit() da Expedição", () => {
     "(gravado as { id: string }).id", // webhook: id uuid do insert no inbox
     "item.id", // P4.1 F1: PK uuid de shipment_orders (separação/reconferência)
     "cargaId", // P4.1 F1: shipments.id uuid validado por UUID_RE no serviço
+    "input.cargaId", // P4.1 F2: shipments.id uuid validado por UUID_RE no serviço
+    "cargaNexusId", // P4.1 F2: UUID Nexus resolvido por resolverCargaNexusId (UUID_RE)
   ]);
 
   it("todos os audit() têm resourceId null ou fonte uuid comprovada (nunca order_…)", () => {
     const permitidosNoArquivo: Record<string, Set<string>> = {
       "lib/expedicao-bff/arquivos.ts": new Set(["id", "row.id", "arquivoId"]),
       "lib/expedicao-bff/membros.ts": new Set(["alvo.id"]),
-      "lib/expedicao-bff/p4-1-cargas.ts": new Set(["item.id", "cargaId"]),
+      "lib/expedicao-bff/p4-1-cargas.ts": new Set(["item.id", "cargaId", "cargaNexusId"]),
+      // P4.1 F2: `input.cargaId` validado por UUID_RE antes de qualquer query
+      // (shipments.id uuid) nos auditos de publicação/fechamento/PDF; e
+      // `cargaNexusId` = UUID Nexus resolvido por resolverCargaNexusId.
+      "lib/expedicao-bff/p4-1-f2-carga.ts": new Set(["input.cargaId", "cargaNexusId"]),
       // P4.2-01: `row` é a linha de expedicao_cadastros (PK id uuid, default
       // gen_random_uuid()) lida/gravada pelo BFF de frota — nunca um id da zona.
       "lib/expedicao-bff/frota-cadastros.ts": new Set(["row.id"]),

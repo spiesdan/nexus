@@ -42,6 +42,9 @@ const GUARDAS: readonly RegExp[] = [
   // BFF de console da Expedição (P2+): sessão de console (cookie opaco ou
   // Supabase) encapsulada em console-auth/console-publicacao.
   /autenticarConsole(OuServico)?\s*\(/,
+  // BFF P4.1 F2: wrapper de `autenticarConsole` + papel mínimo por ação
+  // (`PAPEL_MINIMO_POR_ACAO`, fail-closed) em p4-1-http.ts.
+  /autenticarConsoleComPapel\s*\(/,
   /executarPublicacaoConsole\s*\(/,
   /autenticarAdminConsole\s*\(/,
   // BFF P2+ da Expedição (0401): sessão de console `nexus_session` + Origin/
