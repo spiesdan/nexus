@@ -12,7 +12,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { servirMapaCargaP4 } from "@/lib/expedicao-bff/p4-1-f2-carga";
 import { responderErroP4_1 } from "@/lib/expedicao-bff/p4-1-erros";
-import { autenticarConsoleComPapel } from "@/lib/expedicao-bff/p4-1-http";
+import {
+  autenticarConsoleComPapel,
+  limitarUsoCaroP4,
+} from "@/lib/expedicao-bff/p4-1-http";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,6 +31,13 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     mensagemNegado: "Leitura do mapa exige perfil de leitura.",
   });
   if (!auth.ok) return auth.response;
+  const limite = await limitarUsoCaroP4({
+    organizationId: auth.sessao.organizationId,
+    usuarioId: auth.sessao.userId,
+    acao: "mapa",
+    requestId,
+  });
+  if (limite) return limite;
   const { id } = await params;
   try {
     const { mapa } = await servirMapaCargaP4({
@@ -40,6 +50,7 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
         "Content-Type": mapa.contentType,
         "Cache-Control": "no-store",
         "X-Request-Id": requestId,
+        "X-Content-Type-Options": "nosniff",
         "X-Mapa-Provedor": mapa.provedor,
         "X-Mapa-Degradado": mapa.degradado ? "1" : "0",
       },

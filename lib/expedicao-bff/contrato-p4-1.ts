@@ -181,7 +181,11 @@ export const estadoAvisoWhatsappSchema = z.enum(["na_fila", "enviado", "falhou"]
 export type EstadoAvisoWhatsapp = z.infer<typeof estadoAvisoWhatsappSchema>;
 
 export const avisoWhatsappSchema = z.object({
-  /** Decisão do servidor: só a 1ª publicação promete aviso. */
+  /**
+   * Decisão do servidor: `true` enquanto a carga ainda não foi publicada (a
+   * próxima publicação é a primeira); depois de publicada fica `false` em
+   * `publicacao` e `aviso_whatsapp` (sem contradição).
+   */
   primeira_publicacao: z.boolean(),
   estado: estadoAvisoWhatsappSchema,
   motivo: z.string().nullable(),

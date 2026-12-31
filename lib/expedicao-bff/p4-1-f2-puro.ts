@@ -36,13 +36,7 @@ import {
 import { numeroDoPedido } from "@/lib/format/moeda";
 import { camposDeEquipeFaltando, mensagemEquipeFaltando } from "@/lib/expedicao/equipe";
 import type { EventoTimeline } from "@/lib/expedicao/timeline";
-import {
-  FONTE_CNEFE,
-  FONTE_ENTRADA,
-  FONTE_MANUAL,
-  FONTE_NUMERO,
-  FONTE_POI_GOOGLE,
-} from "@/lib/rotas/entradas";
+import { fonteEhPontoConfirmado } from "@/lib/rotas/entradas";
 
 export const VERSAO_CONTRATO_P4_1_F2 = CONTRATO_P4_1_VERSAO;
 
@@ -147,6 +141,51 @@ export interface AvisoDaCargaP4 {
   last_error: string | null;
 }
 
+/** Códigos conhecidos de `shipment_notices.last_error` → texto humano seguro. */
+const MOTIVOS_AVISO_CONHECIDOS: Readonly<Record<string, string>> = {
+  pedido_sem_contato: "Pedido sem contato",
+  channel_session_not_working: "Canal de expedição indisponível",
+  claim_expirado: "Tentativa anterior expirada",
+  send_failed: "Falha no envio da mensagem",
+  numero_invalido: "Número inválido",
+};
+
+/**
+ * `last_error` é texto livre (pode vir de `err.message`/provedor). Antes de
+ * qualquer exibição, redige e-mail, telefone, CPF/CNPJ, URLs e tokens longos:
+ * o motivo do aviso e a timeline nunca podem carregar PII (AD-P4.1-04/08).
+ */
+export function redigirPiiP4(texto: string): string {
+  return texto
+    .replace(/https?:\/\/\S+/gi, "[link]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[dado pessoal]")
+    .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, "[dado pessoal]")
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[dado pessoal]")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, (trecho) =>
+      trecho.replace(/\D/g, "").length >= 8 ? "[dado pessoal]" : trecho,
+    )
+    .replace(/\b\d{8,}\b/g, "[dado pessoal]")
+    .replace(/\b[A-Fa-f0-9]{24,}\b/g, "[token]")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Motivo exibido no bloco Aviso WhatsApp e na timeline — nunca `last_error` cru. */
+export function sanitizarMotivoAvisoP4(
+  bruto: string | null | undefined,
+  max = 160,
+): string | null {
+  const texto = (bruto ?? "").trim();
+  if (!texto) return null;
+  const conhecido = MOTIVOS_AVISO_CONHECIDOS[texto];
+  if (conhecido) return conhecido;
+  if (/^[a-z0-9_]{3,80}$/.test(texto)) {
+    return `Falha no envio (${texto})`;
+  }
+  const redigido = redigirPiiP4(texto).slice(0, max).trim();
+  return redigido.length > 0 ? redigido : "Falha no envio do aviso.";
+}
+
 /**
  * Agregação dos avisos por pedido (`shipment_notices`) num único estado
  * visível no bloco "Aviso WhatsApp" (sem telefone, sem PII).
@@ -159,11 +198,11 @@ export function montarAvisoWhatsappP4_1(input: {
   if (input.avisos.length === 0) return null;
   const falhou = input.avisos.find((a) => a.status === "falhou");
   if (falhou) {
-    const motivo = (falhou.last_error ?? "").trim();
+    const motivo = sanitizarMotivoAvisoP4(falhou.last_error, 200);
     return avisoWhatsappSchema.parse({
       primeira_publicacao: input.primeiraPublicacao,
       estado: "falhou",
-      motivo: motivo.length > 0 ? motivo.slice(0, 200) : "Falha no envio do aviso.",
+      motivo: motivo ?? "Falha no envio do aviso.",
     });
   }
   const pendente = input.avisos.some((a) => a.status === "pendente" || a.status === "enviando");
@@ -224,20 +263,17 @@ export function precisaoEnderecoDeGeo(input: {
   if (input.entradaConfirmadaEm != null) return "pino_confirmado";
   const fonte = (input.geoFonte ?? "").trim().toLowerCase();
   const status = (input.geoStatus ?? "").trim().toLowerCase();
-  if (status === "ok") return "porta";
-  if (
-    fonte === FONTE_ENTRADA ||
-    fonte === FONTE_MANUAL ||
-    fonte === FONTE_CNEFE ||
-    fonte === FONTE_NUMERO ||
-    fonte === FONTE_POI_GOOGLE
-  ) {
-    return "porta";
+  // Porta = `geo_status='ok'` E fonte de ponto confirmado (mesma régua de
+  // `pinoEhDaPorta` em lib/rotas/entradas.ts). `ok` sozinho não basta:
+  // nominatim:rua/bairro/cidade e `aproximado:*` continuam aproximados.
+  if (status === "ok" && fonteEhPontoConfirmado(fonte)) return "porta";
+  if (fonte === "aproximado:ibge-municipio" || fonte.endsWith(":cidade") || fonte.endsWith(":municipio")) {
+    return "pino_cidade";
   }
-  if (fonte.endsWith(":numero") || fonte.endsWith(":porta")) return "porta";
-  if (fonte.endsWith(":rua") || fonte.endsWith(":logradouro")) return "pino_rua";
   if (fonte.endsWith(":bairro")) return "pino_bairro";
-  if (fonte.endsWith(":cidade") || fonte.endsWith(":municipio")) return "pino_cidade";
+  if (fonte.endsWith(":rua") || fonte === "nominatim" || fonte.endsWith(":logradouro")) {
+    return "pino_rua";
+  }
   return "pino_aproximado";
 }
 
@@ -479,8 +515,9 @@ function textoDe(detalhes: Record<string, unknown>, chave: string): string | nul
 export function rotuloEventoP4_1(tipo: string, detalhes: Record<string, unknown> = {}): string {
   const base = ROTULOS_EVENTO_P4_1[tipo] ?? ROTULO_EVENTO_DESCONHECIDO;
   if (base === "Falha no aviso WhatsApp") {
-    const motivo = textoDe(detalhes, "motivo") ?? textoDe(detalhes, "last_error");
-    if (motivo) return `${base}: ${motivo.slice(0, 160)}`;
+    const bruto = textoDe(detalhes, "motivo") ?? textoDe(detalhes, "last_error");
+    const motivo = sanitizarMotivoAvisoP4(bruto, 160);
+    if (motivo) return `${base}: ${motivo}`;
   }
   return base;
 }
@@ -575,6 +612,7 @@ export function montarEventoP4_1(
       }
     : null;
   const { antes, depois, motivo } = resumosDoEvento(evento.tipo, detalhes);
+  const motivoSeguro = motivo ? redigirPiiP4(motivo).slice(0, 200) : null;
   return eventoP4_1Schema.parse({
     id: evento.id,
     tipo: evento.tipo,
@@ -583,7 +621,7 @@ export function montarEventoP4_1(
     ator,
     resumo_antes: antes,
     resumo_depois: depois,
-    motivo,
+    motivo: motivoSeguro && motivoSeguro.length > 0 ? motivoSeguro : null,
     detalhe_url: null,
   });
 }

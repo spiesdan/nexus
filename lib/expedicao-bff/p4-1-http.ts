@@ -2,8 +2,10 @@
  * Cola HTTP do BFF P4.1 F2: sessão de console + papel mínimo por ação
  * (`PAPEL_MINIMO_POR_ACAO`, decisão do servidor) e `Idempotency-Key` estável.
  */
+import { createHash } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail } from "@/lib/api/wrappers";
 
 import { autenticarConsole, NO_STORE } from "./console-auth";
@@ -58,4 +60,31 @@ export function validarIdempotencyKeyP4(
     });
   }
   return null;
+}
+
+/** Teto por sessão/org para leituras que podem chamar a API Google paga (SEG-02). */
+export const LIMITE_USO_CARO_POR_MINUTO = 30;
+
+export async function limitarUsoCaroP4(input: {
+  organizationId: string;
+  usuarioId: string;
+  acao: "enderecos" | "mapa";
+  requestId: string;
+}): Promise<NextResponse | null> {
+  const ident = createHash("sha256")
+    .update(`${input.organizationId}:${input.usuarioId}`, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+  const r = await checkRateLimit(
+    `expedicao:p4:${input.acao}:${ident}`,
+    LIMITE_USO_CARO_POR_MINUTO,
+    60,
+  );
+  if (r.allowed) return null;
+  return fail(
+    "rate_limited",
+    "Muitas requisições de mapa/endereço. Tente novamente em instantes.",
+    429,
+    { requestId: input.requestId, headers: { ...NO_STORE, "Retry-After": "60" } },
+  );
 }

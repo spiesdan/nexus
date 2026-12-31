@@ -1,6 +1,6 @@
 {
   "versao": "1.16",
-  "nota": "Mapa planejado rota→caso v1.16 (decisão do dono 144/144; base v1.10). 71 chaves (64 da v1.9 + 6 rotas de requisitoRota mapeadas para ADV-API-01, superfície api_v1_int_v1: GET /v1/manifests/:id, GET /v1/vehicles/:id, GET /v1/issues/:id, GET /v1/proofs/:id, GET /v1/positions/:id e GET /v1/documents/:id). Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. Revisão 27/12/2026 ~21:50 UTC: + POST /api/v1/auth/login → ADV-AUTH-11 (auth_iam; contrato HTTP de login do console, PR #1397). Adendo 29/12/2026: + POST /api/internal/expedicao/gate/publicacao → ADV-GATE-04 (422 estruturado via complemento) e ADV-GATE-06 (503 fail-closed) — gate_publicacao; 72 chaves. Adendo P4.2-01 (31/12/2026): +25 rotas BFF de cadastros /api/v1/expedicao/{contacts,drivers,fleets,places,vehicles} (GET lista, POST, GET :id, PATCH :id, DELETE :id) mapeadas em ADV-API-01, ADV-API-03, ADV-API-04, ADV-API-05, ADV-API-06, ADV-API-15, ADV-API-16, ADV-API-17, ADV-API-19, ADV-API-20, ADV-API-21 e nos casos suplementares ADV-API-22 e ADV-API-23 (adendo suplementar casos-adendo-p4-2-01.json, fora do selo 144/144). Adendo P4.1 F1 (31/12/2026): +3 rotas BFF de cargas /api/v1/expedicao-bff/cargas/:id/selecao (GET) e /api/v1/expedicao-bff/cargas/:id/separacao (GET, POST) mapeadas em ADV-API-01, ADV-API-15, ADV-API-16, ADV-API-17, ADV-API-19, ADV-API-20 e nos casos suplementares ADV-API-24 e ADV-API-25 (adendo suplementar casos-adendo-p4-2-01.json, fora do selo 144/144); 103 chaves; 144 casos e escopo 144/144 preservados.",
+  "nota": "Mapa planejado rota→caso v1.16 (decisão do dono 144/144; base v1.10). 71 chaves (64 da v1.9 + 6 rotas de requisitoRota mapeadas para ADV-API-01, superfície api_v1_int_v1: GET /v1/manifests/:id, GET /v1/vehicles/:id, GET /v1/issues/:id, GET /v1/proofs/:id, GET /v1/positions/:id e GET /v1/documents/:id). Cada caso declara rotas[] e método/superfície são conferidos pelo validador. Rota nova sem caso = CI vermelho. Revisão 27/12/2026 ~21:50 UTC: + POST /api/v1/auth/login → ADV-AUTH-11 (auth_iam; contrato HTTP de login do console, PR #1397). Adendo 29/12/2026: + POST /api/internal/expedicao/gate/publicacao → ADV-GATE-04 (422 estruturado via complemento) e ADV-GATE-06 (503 fail-closed) — gate_publicacao; 72 chaves. Adendo P4.2-01 (31/12/2026): +25 rotas BFF de cadastros /api/v1/expedicao/{contacts,drivers,fleets,places,vehicles} (GET lista, POST, GET :id, PATCH :id, DELETE :id) mapeadas em ADV-API-01, ADV-API-03, ADV-API-04, ADV-API-05, ADV-API-06, ADV-API-15, ADV-API-16, ADV-API-17, ADV-API-19, ADV-API-20, ADV-API-21 e nos casos suplementares ADV-API-22 e ADV-API-23 (adendo suplementar casos-adendo-p4-2-01.json, fora do selo 144/144). Adendo P4.1 F1 (31/12/2026): +3 rotas BFF de cargas /api/v1/expedicao-bff/cargas/:id/selecao (GET) e /api/v1/expedicao-bff/cargas/:id/separacao (GET, POST) mapeadas em ADV-API-01, ADV-API-15, ADV-API-16, ADV-API-17, ADV-API-19, ADV-API-20 e nos casos suplementares ADV-API-24 e ADV-API-25 (adendo suplementar casos-adendo-p4-2-01.json, fora do selo 144/144); 103 chaves; 144 casos e escopo 144/144 preservados. Adendo P4.1 F2 (31/12/2026): +13 chaves BFF de cargas/pedidos (aviso-whatsapp, publicacao, publicar, enderecos, mapa, fechamento GET/PUT, conciliar, romaneio, fechamento/pdf, timeline, orders/comercial-fiscal e orders/documento-fiscal) mapeadas em ADV-API-01, ADV-API-15, ADV-API-16, ADV-API-17, ADV-API-19, ADV-API-20, ADV-API-26 e ADV-API-27 (adendo suplementar casos-adendo-p4-2-01.json, fora do selo 144/144); 116 chaves; 144 casos e escopo 144/144 preservados.",
   "rotas": {
     "POST /api/internal/expedicao/sso/exchange": [
       "ADV-AUTH-04",
@@ -553,6 +553,116 @@
       "ADV-API-20",
       "ADV-API-24",
       "ADV-API-25"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/publicacao": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/enderecos": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/mapa": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/fechamento": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/romaneio": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/cargas/:id/timeline": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal": [
+      "ADV-API-01",
+      "ADV-API-15",
+      "ADV-API-16",
+      "ADV-API-17",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "POST /api/v1/expedicao-bff/cargas/:id/publicar": [
+      "ADV-API-17",
+      "ADV-API-19",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "POST /api/v1/expedicao-bff/cargas/:id/conciliar": [
+      "ADV-API-17",
+      "ADV-API-19",
+      "ADV-API-20",
+      "ADV-API-26",
+      "ADV-API-27"
+    ],
+    "PUT /api/v1/expedicao-bff/cargas/:id/fechamento": [
+      "ADV-API-17",
+      "ADV-API-19",
+      "ADV-API-26",
+      "ADV-API-27"
     ]
   }
 }

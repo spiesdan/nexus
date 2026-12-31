@@ -32,7 +32,17 @@
       "GET /api/v1/expedicao/places/:id",
       "GET /api/v1/expedicao/vehicles/:id",
       "GET /api/v1/expedicao-bff/cargas/:id/selecao",
-      "GET /api/v1/expedicao-bff/cargas/:id/separacao"
+      "GET /api/v1/expedicao-bff/cargas/:id/separacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal"
     ],
     "escopo_v1_11": "implementado"
   },
@@ -372,7 +382,17 @@
       "GET /api/v1/expedicao/vehicles/:id",
       "PATCH /api/v1/expedicao/vehicles/:id",
       "GET /api/v1/expedicao-bff/cargas/:id/selecao",
-      "GET /api/v1/expedicao-bff/cargas/:id/separacao"
+      "GET /api/v1/expedicao-bff/cargas/:id/separacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal"
     ],
     "escopo_v1_11": "implementado"
   },
@@ -407,7 +427,17 @@
       "GET /api/v1/expedicao/vehicles/:id",
       "DELETE /api/v1/expedicao/vehicles/:id",
       "GET /api/v1/expedicao-bff/cargas/:id/selecao",
-      "GET /api/v1/expedicao-bff/cargas/:id/separacao"
+      "GET /api/v1/expedicao-bff/cargas/:id/separacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal"
     ],
     "escopo_v1_11": "implementado"
   },
@@ -2530,7 +2560,20 @@
       "GET /api/v1/expedicao/vehicles/:id",
       "GET /api/v1/expedicao-bff/cargas/:id/selecao",
       "GET /api/v1/expedicao-bff/cargas/:id/separacao",
-      "POST /api/v1/expedicao-bff/cargas/:id/separacao"
+      "POST /api/v1/expedicao-bff/cargas/:id/separacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal",
+      "POST /api/v1/expedicao-bff/cargas/:id/publicar",
+      "POST /api/v1/expedicao-bff/cargas/:id/conciliar",
+      "PUT /api/v1/expedicao-bff/cargas/:id/fechamento"
     ],
     "escopo_v1_11": "implementado"
   },
@@ -2587,7 +2630,10 @@
       "PATCH /api/v1/expedicao/places/:id",
       "POST /api/v1/expedicao/vehicles",
       "PATCH /api/v1/expedicao/vehicles/:id",
-      "POST /api/v1/expedicao-bff/cargas/:id/separacao"
+      "POST /api/v1/expedicao-bff/cargas/:id/separacao",
+      "POST /api/v1/expedicao-bff/cargas/:id/publicar",
+      "POST /api/v1/expedicao-bff/cargas/:id/conciliar",
+      "PUT /api/v1/expedicao-bff/cargas/:id/fechamento"
     ],
     "escopo_v1_11": "implementado"
   },
@@ -2623,7 +2669,19 @@
       "POST /api/v1/expedicao/vehicles",
       "GET /api/v1/expedicao-bff/cargas/:id/selecao",
       "GET /api/v1/expedicao-bff/cargas/:id/separacao",
-      "POST /api/v1/expedicao-bff/cargas/:id/separacao"
+      "POST /api/v1/expedicao-bff/cargas/:id/separacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/aviso-whatsapp",
+      "GET /api/v1/expedicao-bff/cargas/:id/publicacao",
+      "GET /api/v1/expedicao-bff/cargas/:id/enderecos",
+      "GET /api/v1/expedicao-bff/cargas/:id/mapa",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento",
+      "GET /api/v1/expedicao-bff/cargas/:id/romaneio",
+      "GET /api/v1/expedicao-bff/cargas/:id/fechamento/pdf",
+      "GET /api/v1/expedicao-bff/cargas/:id/timeline",
+      "GET /api/v1/expedicao-bff/orders/:id/comercial-fiscal",
+      "GET /api/v1/expedicao-bff/orders/:id/documento-fiscal",
+      "POST /api/v1/expedicao-bff/cargas/:id/publicar",
+      "POST /api/v1/expedicao-bff/cargas/:id/conciliar"
     ],
     "escopo_v1_11": "implementado"
   },

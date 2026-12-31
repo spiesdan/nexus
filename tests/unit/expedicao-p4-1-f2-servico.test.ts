@@ -1,21 +1,35 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- banco fake em memória (teste) */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async (_entry: any) => undefined) }));
+const { auditMock, renderRomaneioMock, renderFechamentoMock } = vi.hoisted(() => ({
+  auditMock: vi.fn(async (_entry: any) => undefined),
+  renderRomaneioMock: vi.fn(async (..._args: any[]) => Buffer.from("%PDF-1.4 romaneio")),
+  renderFechamentoMock: vi.fn(async (..._args: any[]) => Buffer.from("%PDF-1.4 fechamento")),
+}));
 vi.mock("@/lib/audit", () => ({ audit: auditMock }));
+vi.mock("@/lib/comercial/romaneio-pdf", () => ({ renderRomaneioPdf: renderRomaneioMock }));
+vi.mock("@/lib/comercial/fechamento-pdf", () => ({ renderFechamentoPdf: renderFechamentoMock }));
 
-import { carregarPedidoComercialFiscalP4 } from "@/lib/expedicao-bff/p4-1-f2-pedido";
+import { limparCachesP4 } from "@/lib/expedicao-bff/p4-1-google";
+import {
+  buscarNotaParaDocumentoFiscalP4,
+  carregarPedidoComercialFiscalP4,
+} from "@/lib/expedicao-bff/p4-1-f2-pedido";
 import {
   carregarAvisoWhatsappP4,
   carregarEnderecosCargaP4,
   carregarPublicacaoCargaP4,
   carregarTimelineCargaP4,
   conciliarCargaP4,
+  gerarFechamentoPdfP4,
+  gerarRomaneioPdfP4,
   gravarFechamentoCargaP4,
   publicarCargaP4,
+  servirMapaCargaP4,
 } from "@/lib/expedicao-bff/p4-1-f2-carga";
 import {
   CargaEstadoConflitoP4Error,
+  CargaIndisponivelP4Error,
   CargaNaoEncontradaP4Error,
 } from "@/lib/expedicao-bff/p4-1-cargas";
 import {
@@ -46,8 +60,30 @@ const LINHAS_ZERO = {
   outras_despesas_autorizadas_viagem_cents: 0,
 };
 
-function bancoFake(inicial: Record<string, Array<Record<string, any>>>) {
-  const tabelas: Record<string, Array<Record<string, any>>> = {};
+interface TabelasFake {
+  shipments: Array<Record<string, any>>;
+  shipment_orders: Array<Record<string, any>>;
+  commercial_orders: Array<Record<string, any>>;
+  shipment_notices: Array<Record<string, any>>;
+  shipment_destinations: Array<Record<string, any>>;
+  shipment_proofs: Array<Record<string, any>>;
+  shipment_closings: Array<Record<string, any>>;
+  api_audit_log: Array<Record<string, any>>;
+  event_log: Array<Record<string, any>>;
+  commercial_order_items: Array<Record<string, any>>;
+  invoices: Array<Record<string, any>>;
+  invoice_orders: Array<Record<string, any>>;
+  financial_receivables: Array<Record<string, any>>;
+  financial_payments: Array<Record<string, any>>;
+  organizations: Array<Record<string, any>>;
+  contacts: Array<Record<string, any>>;
+  catalog_products: Array<Record<string, any>>;
+  [tabela: string]: Array<Record<string, any>>;
+}
+
+function bancoFake(inicial: TabelasFake) {
+  const tabelas = {} as TabelasFake;
+  const erros: Record<string, string> = {};
   for (const [k, v] of Object.entries(inicial)) tabelas[k] = v.map((r) => ({ ...r }));
   let seq = 0;
 
@@ -66,8 +102,11 @@ function bancoFake(inicial: Record<string, Array<Record<string, any>>>) {
         return Array.isArray(f.val) && f.val.includes(valor);
       });
 
-    const executar = (): { data: any; error: null } => {
+    const executar = (): { data: any; error: { message: string } | null } => {
       const rows = tabelas[tabela] ?? (tabelas[tabela] = []);
+      if (op === "update" && erros[tabela]) {
+        return { data: null, error: { message: erros[tabela] } };
+      }
       if (op === "update") {
         const alteradas: Array<Record<string, any>> = [];
         for (const row of rows) {
@@ -146,10 +185,10 @@ function bancoFake(inicial: Record<string, Array<Record<string, any>>>) {
     return builder;
   }
 
-  return { admin: { from } as any, tabelas };
+  return { admin: { from } as any, tabelas, erros };
 }
 
-function base() {
+function base(): TabelasFake {
   return {
     shipments: [
       {
@@ -286,6 +325,15 @@ function base() {
     invoice_orders: [] as Array<Record<string, any>>,
     financial_receivables: [] as Array<Record<string, any>>,
     financial_payments: [] as Array<Record<string, any>>,
+    organizations: [
+      {
+        id: ORG,
+        display_name: "Empresa Sintética",
+        legal_name: "Empresa Sintética LTDA",
+      },
+    ],
+    contacts: [] as Array<Record<string, any>>,
+    catalog_products: [] as Array<Record<string, any>>,
   };
 }
 
@@ -297,6 +345,12 @@ function todosSeparados(db: ReturnType<typeof bancoFake>) {
 
 beforeEach(() => {
   auditMock.mockClear();
+  renderRomaneioMock.mockClear();
+  renderFechamentoMock.mockClear();
+  limparCachesP4();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("P4.1 F2 serviço — isolamento por organização (RLS/tenant)", () => {
@@ -377,8 +431,34 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
     expect(comFalha.aviso).toEqual({
       primeira_publicacao: true,
       estado: "falhou",
-      motivo: "pedido_sem_contato",
+      motivo: "Pedido sem contato",
     });
+  });
+
+  it("aviso com last_error contendo PII fica redigido (nunca expõe telefone/e-mail/CPF)", async () => {
+    const db = bancoFake(base());
+    db.tabelas.shipment_notices.push({
+      id: "n-pii",
+      organization_id: ORG,
+      shipment_id: CARGA,
+      order_id: OA,
+      status: "falhou",
+      last_error:
+        "timeout ao enviar para (11) 99999-8888 / cliente@example.com CPF 123.456.789-01",
+      sent_at: null,
+      created_at: "2026-12-31T11:59:00.000Z",
+      updated_at: "2026-12-31T12:01:00.000Z",
+    });
+    const { aviso } = await carregarAvisoWhatsappP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    const texto = JSON.stringify(aviso);
+    for (const proibido of ["99999-8888", "cliente@example.com", "123.456.789-01"]) {
+      expect(texto).not.toContain(proibido);
+    }
+    expect(aviso?.estado).toBe("falhou");
   });
 
   it("gate lê separação/equipe/versão e nunca checagem Google", async () => {
@@ -396,7 +476,7 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
     ]);
     expect(publicacao.gate.pendencias.some((p) => p.regra === "equipe")).toBe(false);
 
-    db.tabelas.shipments[0].motorista_nome = "";
+    db.tabelas.shipments[0]!.motorista_nome = "";
     const semMotorista = await carregarPublicacaoCargaP4({
       organizationId: ORG,
       cargaId: CARGA,
@@ -423,7 +503,7 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
         avisar,
       }),
     ).rejects.toBeInstanceOf(GatePublicacaoP4Error);
-    expect(db.tabelas.shipments[0].status).toBe("montando");
+    expect(db.tabelas.shipments[0]!.status).toBe("montando");
     expect(avisar).not.toHaveBeenCalled();
 
     todosSeparados(db);
@@ -474,7 +554,7 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
       name: "CargaEstadoConflitoP4Error",
       pendencias: [expect.objectContaining({ regra: "versao" })],
     });
-    db.tabelas.shipments[0].status = "em_rota";
+    db.tabelas.shipments[0]!.status = "em_rota";
     await expect(
       publicarCargaP4({
         organizationId: ORG,
@@ -487,6 +567,62 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
         avisar: async () => ({ avisados: 0 }),
       }),
     ).rejects.toBeInstanceOf(CargaEstadoConflitoP4Error);
+  });
+
+  it("B-08: falha ao virar itens compensa a carga (não fica em_rota com itens na_carga)", async () => {
+    const db = bancoFake(base());
+    todosSeparados(db);
+    db.erros.shipment_orders = "boom";
+    await expect(
+      publicarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        versao: 1,
+        requestId: "req-5",
+        rota: "/rota",
+        admin: db.admin,
+        avisar: async () => ({ avisados: 0 }),
+      }),
+    ).rejects.toBeInstanceOf(CargaIndisponivelP4Error);
+    expect(db.tabelas.shipments[0]).toMatchObject({
+      status: "montando",
+      started_at: null,
+      started_by: null,
+    });
+    expect(db.tabelas.shipment_orders.every((i: any) => i.status === "na_carga")).toBe(true);
+    expect(auditMock).not.toHaveBeenCalled();
+  });
+
+  it("B-07: após publicada, aviso e publicacao concordam em primeira_publicacao=false", async () => {
+    const db = bancoFake(base());
+    db.tabelas.shipments[0]!.status = "em_rota";
+    db.tabelas.shipments[0]!.started_at = "2026-12-31T12:00:00.000Z";
+    db.tabelas.shipment_notices.push({
+      id: "n1",
+      organization_id: ORG,
+      shipment_id: CARGA,
+      order_id: OA,
+      status: "pendente",
+      last_error: null,
+      sent_at: null,
+      created_at: "2026-12-31T12:00:01.000Z",
+      updated_at: "2026-12-31T12:00:01.000Z",
+    });
+    todosSeparados(db);
+    const pub = await carregarPublicacaoCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(pub.publicacao.primeira_publicacao).toBe(false);
+    expect(pub.publicacao.aviso_whatsapp?.primeira_publicacao).toBe(false);
+    const aviso = await carregarAvisoWhatsappP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(aviso.aviso?.primeira_publicacao).toBe(false);
   });
 });
 
@@ -519,6 +655,13 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     );
     expect(parada.endereco.mapa.atribuicao).toContain("OpenStreetMap");
 
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      })),
+    );
     const comChave = await carregarEnderecosCargaP4({
       organizationId: ORG,
       cargaId: CARGA,
@@ -529,6 +672,98 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     expect(comChave.enderecos.itens[0]?.endereco.mapa.provedor).toBe("google");
     expect(comChave.enderecos.itens[0]?.endereco.mapa.degradado).toBe(false);
     expect(JSON.stringify(comChave)).not.toContain("chave-fake");
+  });
+
+  it("SEG-02: 2º GET usa cache (não regeocodifica nem rebaixa Static Maps) e /enderecos bate com /mapa", async () => {
+    const db = bancoFake(base());
+    const destino = db.tabelas.shipment_destinations[0]!;
+    destino.latitude = null;
+    destino.longitude = null;
+    destino.geo_status = "pendente";
+    destino.entrada_confirmada_em = null;
+    destino.entrada_confirmada_por = null;
+    let geocodeCalls = 0;
+    let staticCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown) => {
+        const u = String(url);
+        if (u.includes("/geocode/json")) {
+          geocodeCalls += 1;
+          return new Response(
+            JSON.stringify({
+              status: "OK",
+              results: [
+                {
+                  geometry: { location: { lat: -26.2, lng: -49.9 }, location_type: "ROOFTOP" },
+                  types: ["street_address"],
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (u.includes("/staticmap")) {
+          staticCalls += 1;
+          return new Response(new Uint8Array([9, 9]), {
+            status: 200,
+            headers: { "content-type": "image/png" },
+          });
+        }
+        return new Response("", { status: 404 });
+      }),
+    );
+    const input = {
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+      resolverNomes: async () => new Map(),
+    };
+    const um = await carregarEnderecosCargaP4(input);
+    const dois = await carregarEnderecosCargaP4(input);
+    expect(geocodeCalls).toBe(1);
+    expect(staticCalls).toBe(1);
+    expect(um.enderecos.itens[0]?.endereco.latitude).toBe(-26.2);
+    expect(um.enderecos.itens[0]?.endereco.fonte).toBe("google_maps");
+    expect(dois.enderecos).toEqual(um.enderecos);
+    expect(um.enderecos.itens[0]?.endereco.mapa.provedor).toBe("google");
+
+    const mapa = await servirMapaCargaP4(input);
+    expect(mapa.mapa.provedor).toBe("google");
+    expect(mapa.mapa.degradado).toBe(false);
+    expect(staticCalls).toBe(1);
+  });
+
+  it("B-06: chave presente mas Static Maps falhando → /enderecos e /mapa dizem OSM degradado", async () => {
+    const db = bancoFake(base());
+    const fetchMock = vi.fn(async (url: unknown) => {
+      const u = String(url);
+      if (u.includes("/staticmap")) return new Response("erro", { status: 500 });
+      return new Response("", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const end = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+      resolverNomes: async () => new Map(),
+    });
+    const mapa = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+    });
+    expect(end.enderecos.itens[0]?.endereco.mapa).toMatchObject({
+      provedor: "osm",
+      degradado: true,
+      motivo_degradacao: "Falha na API Google; usando mapa alternativo",
+    });
+    expect(mapa.mapa.provedor).toBe("osm");
+    expect(mapa.mapa.degradado).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("timeline: eventos dos complementos com rótulo humano, ator resolvido e aviso falhou", async () => {
@@ -586,20 +821,48 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     expect(rotulos).toContain("Pedido separado");
     expect(rotulos).toContain("Fechamento gravado");
     expect(rotulos).toContain("Aviso WhatsApp enfileirado");
-    expect(rotulos).toContain("Falha no aviso WhatsApp: pedido_sem_contato");
+    expect(rotulos).toContain("Falha no aviso WhatsApp: Pedido sem contato");
     expect(eventos.some((e) => e.rotulo === "Carga criada" && /Outra/.test(e.rotulo))).toBe(false);
     const separado = eventos.find((e) => e.rotulo === "Pedido separado");
     expect(separado?.ator).toEqual({ nome: "Operador Sintético", papel: "Expedição" });
     expect(separado?.resumo_depois).toBe("Separado");
     expect(JSON.stringify(eventos)).not.toContain("telefone");
   });
+
+  it("timeline também redige PII vinda de last_error livre do aviso", async () => {
+    const db = bancoFake(base());
+    db.tabelas.shipment_notices.push({
+      id: "n-pii",
+      organization_id: ORG,
+      shipment_id: CARGA,
+      order_id: OA,
+      status: "falhou",
+      last_error:
+        "falhou para (11) 99999-8888 / cliente@example.com CPF 123.456.789-01",
+      sent_at: null,
+      created_at: "2026-12-31T11:59:00.000Z",
+      updated_at: "2026-12-31T12:01:00.000Z",
+    });
+    const { eventos } = await carregarTimelineCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      resolverNomes: async () => new Map(),
+    });
+    const falha = eventos.find((e) => e.tipo === "aviso_whatsapp_falhou");
+    expect(falha?.rotulo).toContain("Falha no aviso WhatsApp");
+    const texto = JSON.stringify(eventos);
+    for (const proibido of ["99999-8888", "cliente@example.com", "123.456.789-01"]) {
+      expect(texto).not.toContain(proibido);
+    }
+  });
 });
 
 describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliação", () => {
   it("pedido comercial/fiscal: itens/valor/fiscal/reconferir e documento only when XML", async () => {
     const db = bancoFake(base());
-    db.tabelas.shipment_orders[0].reconferir_em = "2026-12-31T11:00:00.000Z";
-    db.tabelas.shipment_orders[0].reconferir_motivo = "Pedido alterado no Mercos";
+    db.tabelas.shipment_orders[0]!.reconferir_em = "2026-12-31T11:00:00.000Z";
+    db.tabelas.shipment_orders[0]!.reconferir_motivo = "Pedido alterado no Mercos";
     const semNota = await carregarPedidoComercialFiscalP4({
       organizationId: ORG,
       orderId: OA,
@@ -647,6 +910,99 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
     expect(vazio.itens).toEqual([]);
   });
 
+  it("documento fiscal: pedido existente sem nota/XML → 422; pedido de outra org → 404; XML → devolve nota", async () => {
+    const db = bancoFake(base());
+    await expect(
+      buscarNotaParaDocumentoFiscalP4({ organizationId: ORG, orderId: OA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+
+    db.tabelas.invoices.push({
+      id: "inv-sem-xml",
+      organization_id: ORG,
+      order_id: OA,
+      serie: "1",
+      numero: null,
+      xml: null,
+      status: "pendente",
+      created_at: "2026-12-31T11:30:00.000Z",
+    });
+    await expect(
+      buscarNotaParaDocumentoFiscalP4({ organizationId: ORG, orderId: OA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+
+    db.tabelas.invoices[0]!.xml = "   ";
+    await expect(
+      buscarNotaParaDocumentoFiscalP4({ organizationId: ORG, orderId: OA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+
+    db.tabelas.invoices[0]!.xml = "<NFe/>";
+    db.tabelas.invoices[0]!.numero = 10;
+    const nota = await buscarNotaParaDocumentoFiscalP4({
+      organizationId: ORG,
+      orderId: OA,
+      admin: db.admin,
+    });
+    expect(nota).toEqual({ serie: "1", numero: 10, xml: "<NFe/>" });
+
+    await expect(
+      buscarNotaParaDocumentoFiscalP4({
+        organizationId: OUTRA_ORG,
+        orderId: OA,
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(PedidoNaoEncontradoP4Error);
+    await expect(
+      buscarNotaParaDocumentoFiscalP4({
+        organizationId: ORG,
+        orderId: "44444444-4444-4444-8444-444444444444",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(PedidoNaoEncontradoP4Error);
+  });
+
+  it("documento fiscal: acha nota vinculada por invoice_orders quando invoices.order_id é nulo", async () => {
+    const db = bancoFake(base());
+    db.tabelas.invoices.push({
+      id: "inv-vinculada",
+      organization_id: ORG,
+      order_id: null,
+      serie: "2",
+      numero: 55,
+      xml: "<NFe-vinculada/>",
+      status: "autorizada",
+      created_at: "2026-12-31T11:30:00.000Z",
+    });
+    db.tabelas.invoice_orders.push({
+      invoice_id: "inv-vinculada",
+      order_id: OA,
+      organization_id: ORG,
+    });
+    const nota = await buscarNotaParaDocumentoFiscalP4({
+      organizationId: ORG,
+      orderId: OA,
+      admin: db.admin,
+    });
+    expect(nota).toEqual({ serie: "2", numero: 55, xml: "<NFe-vinculada/>" });
+  });
+
+  it("B-09: fechamento sem nenhum conferido é 422 mesmo em carga sem paradas e não grava", async () => {
+    const db = bancoFake(base());
+    await expect(
+      gravarFechamentoCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        linhas: LINHAS_ZERO,
+        conferidos: [],
+        requestId: "req-f0",
+        rota: "/fechamento",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+    expect(db.tabelas.shipment_closings).toHaveLength(0);
+    expect(auditMock).not.toHaveBeenCalled();
+  });
+
   it("gravar fechamento recusa pedido de fora da carga antes de montar/gravar", async () => {
     const db = bancoFake(base());
     await expect(
@@ -684,7 +1040,7 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
         organizationId: ORG,
         usuarioId: USER,
         cargaId: CARGA,
-        confirmacoes: [],
+        confirmacoes: [{ order_id: OA, pago: true, valor_recebido_cents: 1000 }],
         requestId: "req-c",
         rota: "/conciliar",
         admin: db.admin,
@@ -692,7 +1048,33 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
       }),
     ).rejects.toBeInstanceOf(CargaEstadoConflitoP4Error);
 
-    db.tabelas.shipments[0].status = "concluida";
+    db.tabelas.shipments[0]!.status = "concluida";
+    auditMock.mockClear();
+    await expect(
+      conciliarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        confirmacoes: [],
+        requestId: "req-c0",
+        rota: "/conciliar",
+        admin: db.admin,
+        registrarPagamentoFn,
+      }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+    expect(auditMock).not.toHaveBeenCalled();
+    const semBaixa = await conciliarCargaP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: CARGA,
+      confirmacoes: [{ order_id: OA, pago: false }],
+      requestId: "req-c1",
+      rota: "/conciliar",
+      admin: db.admin,
+      registrarPagamentoFn,
+    });
+    expect(semBaixa.conciliacao.baixados).toBe(0);
+    expect(auditMock).not.toHaveBeenCalled();
     db.tabelas.financial_receivables.push({
       id: "r1",
       organization_id: ORG,
@@ -745,5 +1127,79 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
         registrarPagamentoFn,
       }),
     ).rejects.toBeInstanceOf(ValidacaoP4Error);
+  });
+
+  it("B-11: romaneio e fechamento PDF são gerados pelo serviço com marca do tenant e auditoria", async () => {
+    const db = bancoFake(base());
+    const romaneio = await gerarRomaneioPdfP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: CARGA,
+      requestId: "req-pdf-1",
+      rota: "/romaneio",
+      admin: db.admin,
+    });
+    expect(romaneio.buffer.toString("utf8")).toContain("%PDF-1.4 romaneio");
+    expect(romaneio.nome).toMatch(/^romaneio-.*\.pdf$/);
+    expect(renderRomaneioMock).toHaveBeenCalledTimes(1);
+    const argsRom = renderRomaneioMock.mock.calls[0] as unknown[];
+    expect(argsRom[0]).toEqual({ nome: "Empresa Sintética LTDA" });
+    expect((argsRom[1] as any).paradas).toHaveLength(2);
+    expect((argsRom[1] as any).paradas[0]).toMatchObject({
+      numero: 1,
+      status: "na_carga",
+      endereco_entrega: "Rua Sintética, 100",
+    });
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "shipment.romaneio_gerado",
+        organizationId: ORG,
+        resourceId: CARGA,
+      }),
+    );
+
+    auditMock.mockClear();
+    const fech = await gerarFechamentoPdfP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: CARGA,
+      requestId: "req-pdf-2",
+      rota: "/fechamento/pdf",
+      admin: db.admin,
+    });
+    expect(fech.buffer.toString("utf8")).toContain("%PDF-1.4 fechamento");
+    expect(fech.nome).toMatch(/^fechamento-.*\.pdf$/);
+    expect(renderFechamentoMock).toHaveBeenCalledTimes(1);
+    expect((renderFechamentoMock.mock.calls[0] as unknown[])[0]).toEqual({
+      nome: "Empresa Sintética LTDA",
+    });
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "shipment.fechamento_pdf_gerado",
+        organizationId: ORG,
+        resourceId: CARGA,
+      }),
+    );
+
+    await expect(
+      gerarRomaneioPdfP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA_OUTRA,
+        requestId: "req-pdf-3",
+        rota: "/romaneio",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      gerarFechamentoPdfP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA_OUTRA,
+        requestId: "req-pdf-4",
+        rota: "/fechamento/pdf",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
   });
 });

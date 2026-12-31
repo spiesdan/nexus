@@ -64,7 +64,6 @@ import {
   type PublicacaoCargaP4_1,
 } from "./contrato-p4-1";
 import {
-  MOTIVO_SEM_CHAVE,
   chaveGoogleServidor,
   geocodificarEnderecoGoogleP4,
   gerarMapaDaCargaP4,
@@ -92,6 +91,7 @@ import {
   montarEventoP4_1,
   montarFechamentoP4_1,
   montarGatePublicacaoCargaP4_1,
+  sanitizarMotivoAvisoP4,
   type DestinoEnderecoP4,
 } from "./p4-1-f2-puro";
 
@@ -184,7 +184,7 @@ export async function carregarAvisoWhatsappP4(input: {
   const avisos = await lerAvisosDaCarga(admin, input.organizationId, input.cargaId);
   const primeira = carga.started_at == null && carga.status === "montando";
   const aviso = montarAvisoWhatsappP4_1({
-    primeiraPublicacao: avisos.length > 0 ? true : primeira,
+    primeiraPublicacao: primeira,
     avisos,
   });
   return { carga, aviso };
@@ -219,7 +219,7 @@ export async function carregarPublicacaoCargaP4(input: {
     limite: LIMITE_SELECAO_PEDIDOS,
   });
   const aviso = montarAvisoWhatsappP4_1({
-    primeiraPublicacao: avisos.length > 0 ? true : primeira,
+    primeiraPublicacao: primeira,
     avisos,
   });
   return {
@@ -284,6 +284,7 @@ export async function publicarCargaP4(input: {
     .eq("id", input.cargaId)
     .eq("organization_id", input.organizationId)
     .eq("status", "montando")
+    .eq("rota_versao", input.versao)
     .select("id");
   if (erroUpdate) throw new CargaIndisponivelP4Error();
   if (!Array.isArray(atualizadas) || atualizadas.length === 0) {
@@ -295,7 +296,22 @@ export async function publicarCargaP4(input: {
     .eq("shipment_id", input.cargaId)
     .eq("organization_id", input.organizationId)
     .eq("status", "na_carga");
-  if (erroItens) throw new CargaIndisponivelP4Error();
+  if (erroItens) {
+    // Compensação sem migration: a carga não pode ficar em_rota com itens
+    // ainda na_carga se o segundo UPDATE falhar (CAS reverso pela mesma org/ator).
+    try {
+      await admin
+        .from("shipments")
+        .update({ status: "montando", started_at: null, started_by: null })
+        .eq("id", input.cargaId)
+        .eq("organization_id", input.organizationId)
+        .eq("status", "em_rota")
+        .eq("started_by", input.usuarioId);
+    } catch {
+      // A falha original continua sendo o erro devolvido (503).
+    }
+    throw new CargaIndisponivelP4Error();
+  }
 
   await audit({
     action: "shipment.rota.iniciada",
@@ -519,17 +535,32 @@ export async function carregarEnderecosCargaP4(input: {
     input.cargaId,
   );
   const chave = input.chaveGoogle === undefined ? chaveGoogleServidor() : input.chaveGoogle;
-  const mapa: MapaP4_1 = montarMapaP4_1({
-    cargaId: input.cargaId,
-    provedor: chave ? "google" : "osm",
-    degradado: !chave,
-    motivoDegradacao: chave ? null : MOTIVO_SEM_CHAVE,
-  });
   const geocodificados = await geocodificarParadasFaltantesP4(paradas, chave);
   const nomes = await resolverNomesSeguro(
     paradas.map((p) => p.destino.entrada_confirmada_por),
     input.resolverNomes,
   );
+  // O mapa do envelope é o MESMO resultado (com cache TTL) servido por
+  // `/mapa`: provedor/degradado só dizem Google quando o Static Maps respondeu;
+  // caso contrário o envelope já declara OSM degradado (sem contradição).
+  const pontosMapa: PontoMapaP4[] = paradas.flatMap((p) => {
+    const g = geocodificados.get(p.destinationId);
+    const lat = g?.latitude ?? p.destino.latitude;
+    const lng = g?.longitude ?? p.destino.longitude;
+    if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    return [{ latitude: lat, longitude: lng }];
+  });
+  const mapaServido = await gerarMapaDaCargaP4({
+    pontos: pontosMapa,
+    chave,
+    cargaId: input.cargaId,
+  });
+  const mapa: MapaP4_1 = montarMapaP4_1({
+    cargaId: input.cargaId,
+    provedor: mapaServido.provedor,
+    degradado: mapaServido.degradado,
+    motivoDegradacao: mapaServido.motivoDegradacao,
+  });
   const itens = paradas.map((p) => {
     const endereco = montarEnderecoP4_1({
       endereco: p.endereco,
@@ -565,20 +596,21 @@ export async function servirMapaCargaP4(input: {
     input.organizationId,
     input.cargaId,
   );
-  const pontos: PontoMapaP4[] = paradas
-    .filter(
-      (p) =>
-        p.destino.latitude != null &&
-        p.destino.longitude != null &&
-        Number.isFinite(p.destino.latitude) &&
-        Number.isFinite(p.destino.longitude),
-    )
-    .map((p, i) => ({
-      latitude: p.destino.latitude as number,
-      longitude: p.destino.longitude as number,
-      rotulo: String(i + 1),
-    }));
-  const mapa = await gerarMapaDaCargaP4({ pontos, chave: input.chaveGoogle });
+  const chave = input.chaveGoogle === undefined ? chaveGoogleServidor() : input.chaveGoogle;
+  const geocodificados = await geocodificarParadasFaltantesP4(paradas, chave);
+  const pontos: PontoMapaP4[] = [];
+  paradas.forEach((p) => {
+    const g = geocodificados.get(p.destinationId);
+    const lat = g?.latitude ?? p.destino.latitude;
+    const lng = g?.longitude ?? p.destino.longitude;
+    if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    pontos.push({ latitude: lat, longitude: lng, rotulo: String(pontos.length + 1) });
+  });
+  const mapa = await gerarMapaDaCargaP4({
+    pontos,
+    chave,
+    cargaId: input.cargaId,
+  });
   return { carga, mapa };
 }
 
@@ -725,6 +757,11 @@ export async function gravarFechamentoCargaP4(input: {
       });
     }
   }
+  if (conferidosUnicos.length === 0) {
+    throw new ValidacaoP4Error("O fechamento exige ao menos uma parada conferida.", {
+      avisos: ["Nenhuma parada foi conferida."],
+    });
+  }
 
   let montado: Awaited<ReturnType<typeof montarFechamento>>;
   try {
@@ -837,6 +874,11 @@ export async function conciliarCargaP4(input: {
 }): Promise<{ carga: CargaF2Row; conciliacao: ConciliacaoP4_1 }> {
   if (!UUID_RE.test(input.cargaId)) throw new CargaNaoEncontradaP4Error();
   const admin = input.admin ?? createAdminClient();
+  if (input.confirmacoes.length === 0) {
+    throw new ValidacaoP4Error("Informe ao menos uma confirmação para conciliar.", {
+      confirmacoes: "lista vazia",
+    });
+  }
   const carga = await lerCargaF2(admin, input.organizationId, input.cargaId);
   if (carga.status !== "concluida") {
     throw new CargaEstadoConflitoP4Error(carga.status);
@@ -993,7 +1035,8 @@ export async function conciliarCargaP4(input: {
           numero,
           resultado: "em_aberto",
           valor_cents: null,
-          motivo: `Não consegui registrar o recebimento (${resultado.erro}).`,
+          // Nunca interpola o erro interno do serviço no texto devolvido.
+          motivo: "Não foi possível registrar o recebimento.",
           saldo_restante_cents: d.valorCents,
         });
       }
@@ -1010,21 +1053,25 @@ export async function conciliarCargaP4(input: {
   }
 
   const conciliacao = montarConciliacaoP4_1({ jaConciliada, linhas });
-  await audit({
-    action: "shipment.conciliado",
-    organizationId: input.organizationId,
-    actorUserId: input.usuarioId,
-    resourceType: "shipments",
-    resourceId: input.cargaId,
-    requestId: input.requestId,
-    metadata: {
-      rota: input.rota,
-      carga: carga.numero,
-      baixados: conciliacao.baixados,
-      em_aberto: conciliacao.em_aberto,
-      total_baixado_cents: conciliacao.total_baixado_cents,
-    },
-  });
+  // Só registra o ato de conciliação quando houve ao menos uma baixa efetiva;
+  // nada confirmado/pago não pode marcar a carga como conciliada.
+  if (conciliacao.baixados > 0) {
+    await audit({
+      action: "shipment.conciliado",
+      organizationId: input.organizationId,
+      actorUserId: input.usuarioId,
+      resourceType: "shipments",
+      resourceId: input.cargaId,
+      requestId: input.requestId,
+      metadata: {
+        rota: input.rota,
+        carga: carga.numero,
+        baixados: conciliacao.baixados,
+        em_aberto: conciliacao.em_aberto,
+        total_baixado_cents: conciliacao.total_baixado_cents,
+      },
+    });
+  }
   return { carga, conciliacao: conciliacaoP4_1Schema.parse(conciliacao) };
 }
 
@@ -1564,7 +1611,9 @@ export async function carregarTimelineCargaP4(input: {
           evidencia: null,
           detalhes: {
             order_id: a.order_id,
-            ...(a.last_error ? { motivo: a.last_error.slice(0, 160) } : {}),
+            ...(sanitizarMotivoAvisoP4(a.last_error)
+              ? { motivo: sanitizarMotivoAvisoP4(a.last_error) }
+              : {}),
           },
         });
       }

@@ -48,8 +48,19 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     });
   }
 
-  const base = process.env.FISCAL_SIDECAR_URL?.trim();
-  const segredo = process.env.FISCAL_SIDECAR_SECRET?.trim();
+  const baseBruta = process.env.FISCAL_SIDECAR_URL?.trim() ?? "";
+  const segredo = process.env.FISCAL_SIDECAR_SECRET?.trim() ?? "";
+  let base: string | null = null;
+  if (baseBruta) {
+    try {
+      const u = new URL(baseBruta);
+      const httpsOk = u.protocol === "https:";
+      const devHttpOk = u.protocol === "http:" && process.env.NODE_ENV !== "production";
+      if (httpsOk || devHttpOk) base = baseBruta.replace(/\/$/, "");
+    } catch {
+      base = null;
+    }
+  }
   if (!base || !segredo) {
     return fail(
       "validation_failed",
@@ -60,13 +71,13 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
   }
 
   const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), 120_000);
+  const limite = setTimeout(() => controle.abort(), 30_000);
   try {
     const logoBase64 = await buscarLogoDocumentoFiscalP4({
       organizationId: auth.sessao.organizationId,
       sinal: controle.signal,
     });
-    const res = await fetch(`${base.replace(/\/$/, "")}/danfe`, {
+    const res = await fetch(`${base}/danfe`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Fiscal-Secret": segredo },
       body: JSON.stringify({ xml: nota.xml, ...(logoBase64 ? { logo_base64: logoBase64 } : {}) }),
@@ -78,7 +89,12 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
       mensagem?: string;
     } | null;
     if (!corpo?.ok || !corpo.pdf_base64) {
-      return fail("validation_failed", corpo?.mensagem ?? "DANFE indisponível.", 422, {
+      const mensagemBruta = typeof corpo?.mensagem === "string" ? corpo.mensagem.trim() : "";
+      const mensagemSegura =
+        mensagemBruta.length > 0 && !mensagemBruta.includes(segredo)
+          ? mensagemBruta.slice(0, 200)
+          : "DANFE indisponível.";
+      return fail("validation_failed", mensagemSegura, 422, {
         requestId,
         headers: NO_STORE,
       });

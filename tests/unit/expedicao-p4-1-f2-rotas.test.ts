@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- sessão/serviço mockados (teste) */
 import { NextRequest } from "next/server";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORG = "0a000000-0000-4000-8000-000000000001";
 const USER = "e0000000-0000-4000-8000-0000000000a1";
@@ -217,6 +217,7 @@ vi.mock("@/lib/expedicao-bff/p4-1-f2-pedido", async (importOriginal) => {
       estado.chamadas.push({ fn: "nota", input });
       return estado.nota(input);
     },
+    buscarLogoDocumentoFiscalP4: async () => null,
   };
 });
 
@@ -240,6 +241,10 @@ const KEY = { "idempotency-key": "idem-p4-1-f2-0001" };
 async function importar(sub: string) {
   return import(`@/app/api/v1/expedicao-bff/${sub}/route`);
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -370,6 +375,35 @@ describe("P4.1 F2 — rotas de leitura da carga", () => {
     expect(await res404.json()).toEqual({
       error: { code: "not_found", message: "Recurso não encontrado." },
     });
+  });
+
+  it("SEG-02: excesso de GET enderecos/mapa na mesma sessão/org → 429 rate_limited no-store", async () => {
+    estado.auth.sessao.organizationId = "0c000000-0000-4000-8000-0000000000f1";
+    estado.auth.sessao.userId = "e0000000-0000-4000-8000-0000000000f1";
+    const { GET } = await importar("cargas/[id]/enderecos");
+    let ultima: Response | null = null;
+    for (let i = 0; i < 31; i += 1) {
+      ultima = await GET(req(`/api/v1/expedicao-bff/cargas/${CARGA}/enderecos`), {
+        params: Promise.resolve({ id: CARGA }),
+      });
+    }
+    expect(ultima?.status).toBe(429);
+    expect(ultima?.headers.get("cache-control")).toBe("no-store");
+    expect(ultima?.headers.get("retry-after")).toBe("60");
+    expect((await ultima?.json()).error.code).toBe("rate_limited");
+
+    estado.auth.sessao.organizationId = "0c000000-0000-4000-8000-0000000000f2";
+    estado.auth.sessao.userId = "e0000000-0000-4000-8000-0000000000f2";
+    const { GET: GETMapa } = await importar("cargas/[id]/mapa");
+    let ultimoMapa: Response | null = null;
+    for (let i = 0; i < 31; i += 1) {
+      ultimoMapa = await GETMapa(req(`/api/v1/expedicao-bff/cargas/${CARGA}/mapa`), {
+        params: Promise.resolve({ id: CARGA }),
+      });
+    }
+    expect(ultimoMapa?.status).toBe(429);
+    expect(ultimoMapa?.headers.get("cache-control")).toBe("no-store");
+    expect((await ultimoMapa?.json()).error.code).toBe("rate_limited");
   });
 
   it("GET publicacao e enderecos devolvem envelope do servidor", async () => {
@@ -768,7 +802,7 @@ describe("P4.1 F2 — pedido comercial/fiscal e documento fiscal", () => {
     });
   });
 
-  it("GET documento-fiscal: 404 uniforme, 422 sem sidecar (nunca vaza segredo)", async () => {
+  it("GET documento-fiscal: 404 uniforme, 422 sem XML/sem sidecar (nunca vaza segredo)", async () => {
     const originalUrl = process.env.FISCAL_SIDECAR_URL;
     const originalSecret = process.env.FISCAL_SIDECAR_SECRET;
     delete process.env.FISCAL_SIDECAR_URL;
@@ -783,7 +817,9 @@ describe("P4.1 F2 — pedido comercial/fiscal e documento fiscal", () => {
       const corpo = await res.json();
       expect(corpo.error.code).toBe("validation_failed");
 
-      const { PedidoNaoEncontradoP4Error } = await import("@/lib/expedicao-bff/p4-1-erros");
+      const { PedidoNaoEncontradoP4Error, ValidacaoP4Error } = await import(
+        "@/lib/expedicao-bff/p4-1-erros"
+      );
       estado.nota = async () => {
         throw new PedidoNaoEncontradoP4Error();
       };
@@ -794,9 +830,102 @@ describe("P4.1 F2 — pedido comercial/fiscal e documento fiscal", () => {
       expect(await res404.json()).toEqual({
         error: { code: "not_found", message: "Recurso não encontrado." },
       });
+
+      estado.nota = async () => {
+        throw new ValidacaoP4Error("Nota ainda sem XML autorizado.");
+      };
+      const resSemXml = await GET(req(`/api/v1/expedicao-bff/orders/${ORDER}/documento-fiscal`), {
+        params: Promise.resolve({ id: ORDER }),
+      });
+      expect(resSemXml.status).toBe(422);
+      expect((await resSemXml.json()).error.code).toBe("validation_failed");
     } finally {
       if (originalUrl !== undefined) process.env.FISCAL_SIDECAR_URL = originalUrl;
       if (originalSecret !== undefined) process.env.FISCAL_SIDECAR_SECRET = originalSecret;
+    }
+  });
+
+  it("GET documento-fiscal: DANFE feliz pelo sidecar com no-store, sem vazar segredo; 422/503 tratados", async () => {
+    const originalUrl = process.env.FISCAL_SIDECAR_URL;
+    const originalSecret = process.env.FISCAL_SIDECAR_SECRET;
+    const segredo = "segredo-sintetico-danfe-123";
+    process.env.FISCAL_SIDECAR_URL = "https://sidecar.example.invalid";
+    process.env.FISCAL_SIDECAR_SECRET = segredo;
+    try {
+      const { GET } = await importar("orders/[id]/documento-fiscal");
+      const pdfBase64 = Buffer.from("%PDF-1.4 danfe sintetico").toString("base64");
+      const fetchOk = vi.fn(async () =>
+        new Response(JSON.stringify({ ok: true, pdf_base64: pdfBase64 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchOk);
+      const res = await GET(req(`/api/v1/expedicao-bff/orders/${ORDER}/documento-fiscal`), {
+        params: Promise.resolve({ id: ORDER }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("application/pdf");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("content-disposition")).toBe(
+        'attachment; filename="danfe-1-10.pdf"',
+      );
+      const corpoPdf = Buffer.from(await res.arrayBuffer()).toString("utf8");
+      expect(corpoPdf).toContain("%PDF-1.4 danfe sintetico");
+      expect(corpoPdf).not.toContain(segredo);
+      expect(JSON.stringify([...res.headers.entries()])).not.toContain(segredo);
+      const urlChamada = String((fetchOk.mock.calls[0] as unknown[])[0]);
+      expect(urlChamada).toBe("https://sidecar.example.invalid/danfe");
+      const init = (fetchOk.mock.calls[0] as unknown[])[1] as RequestInit;
+      expect((init.headers as Record<string, string>)["X-Fiscal-Secret"]).toBe(segredo);
+      expect(JSON.parse(String(init.body))).toEqual({ xml: "<NFe/>" });
+
+      // Sidecar devolve mensagem contendo o segredo → resposta genérica, sem vazar.
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          new Response(JSON.stringify({ ok: false, mensagem: `falha com ${segredo}` }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+      const res422 = await GET(req(`/api/v1/expedicao-bff/orders/${ORDER}/documento-fiscal`), {
+        params: Promise.resolve({ id: ORDER }),
+      });
+      expect(res422.status).toBe(422);
+      const texto422 = JSON.stringify(await res422.json());
+      expect(texto422).toContain("DANFE indisponível.");
+      expect(texto422).not.toContain(segredo);
+
+      // Sidecar inalcançável → 503 unavailable.
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new Error(`connect ECONNREFUSED ${segredo}`);
+        }),
+      );
+      const res503 = await GET(req(`/api/v1/expedicao-bff/orders/${ORDER}/documento-fiscal`), {
+        params: Promise.resolve({ id: ORDER }),
+      });
+      expect(res503.status).toBe(503);
+      const texto503 = JSON.stringify(await res503.json());
+      expect(JSON.parse(texto503).error.code).toBe("unavailable");
+      expect(texto503).not.toContain(segredo);
+
+      // URL inválida/HTTP em produção é recusada; em teste (NODE_ENV=test) o
+      // gate HTTPS vale para produção e a URL má formada continua 422.
+      process.env.FISCAL_SIDECAR_URL = "nao-e-url";
+      const resUrlInvalida = await GET(
+        req(`/api/v1/expedicao-bff/orders/${ORDER}/documento-fiscal`),
+        { params: Promise.resolve({ id: ORDER }) },
+      );
+      expect(resUrlInvalida.status).toBe(422);
+    } finally {
+      if (originalUrl === undefined) delete process.env.FISCAL_SIDECAR_URL;
+      else process.env.FISCAL_SIDECAR_URL = originalUrl;
+      if (originalSecret === undefined) delete process.env.FISCAL_SIDECAR_SECRET;
+      else process.env.FISCAL_SIDECAR_SECRET = originalSecret;
     }
   });
 });

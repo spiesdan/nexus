@@ -20,6 +20,43 @@ import type { MapaP4_1, PrecisaoEndereco, ProvedorMapaP4_1 } from "./contrato-p4
 const HOST_GOOGLE = "maps.googleapis.com" as const;
 const TIMEOUT_MS = 4000;
 
+/** TTLs curtos para conter custo/quota da chave Google do dono (SEG-02). */
+export const TTL_MAPA_MS = 60_000;
+export const TTL_MAPA_FALHA_MS = 30_000;
+export const TTL_GEOCODE_OK_MS = 24 * 60 * 60 * 1000;
+export const TTL_GEOCODE_FALHA_MS = 5 * 60 * 1000;
+const MAX_CACHE_MAPA = 64;
+const MAX_CACHE_GEOCODE = 500;
+
+interface CacheMapa {
+  resultado: MapaServidoP4;
+  expiraEm: number;
+}
+
+const cacheMapa = new Map<string, CacheMapa>();
+const cacheGeocode = new Map<
+  string,
+  { valor: ResultadoGeocodificacaoGoogleP4 | null; expiraEm: number }
+>();
+
+/** Limpa os caches em memória (testes e troca de configuração). */
+export function limparCachesP4(): void {
+  cacheMapa.clear();
+  cacheGeocode.clear();
+}
+
+function normalizarChaveGeocode(endereco: string): string {
+  return endereco.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 300);
+}
+
+function guardarCache<T>(mapa: Map<string, T>, chave: string, valor: T, limite: number): void {
+  if (mapa.size >= limite) {
+    const primeira = mapa.keys().next().value;
+    if (primeira !== undefined) mapa.delete(primeira);
+  }
+  mapa.set(chave, valor);
+}
+
 export const ATRIBUICAO_OSM = "© OpenStreetMap contributors";
 export const ATRIBUICAO_GOOGLE = "© Google";
 export const ATRIBUICAO_OPENFREEMAP =
@@ -211,7 +248,7 @@ async function baixarMapaEstaticoGoogle(
     });
     if (!resp.ok) return null;
     const tipo = (resp.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-    if (!tipo.startsWith("image/")) return null;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(tipo)) return null;
     const bytes = new Uint8Array(await resp.arrayBuffer());
     if (bytes.byteLength === 0) return null;
     return { bytes, contentType: tipo };
@@ -228,12 +265,26 @@ async function baixarMapaEstaticoGoogle(
 export async function gerarMapaDaCargaP4(input: {
   pontos: readonly PontoMapaP4[];
   chave?: string | null;
+  cargaId?: string;
 }): Promise<MapaServidoP4> {
   const chave = input.chave === undefined ? chaveGoogleServidor() : input.chave;
+  const agora = Date.now();
+  const chaveCache = input.cargaId
+    ? `${input.cargaId}|${chave ? "google" : "sem-chave"}|${input.pontos
+        .map((p) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
+        .join(";")}`
+    : null;
+  if (chaveCache) {
+    const guardado = cacheMapa.get(chaveCache);
+    if (guardado && guardado.expiraEm > agora) return guardado.resultado;
+    if (guardado) cacheMapa.delete(chaveCache);
+  }
+
+  let resultado: MapaServidoP4;
   if (chave) {
     const google = await baixarMapaEstaticoGoogle(input.pontos, chave);
     if (google) {
-      return {
+      resultado = {
         bytes: google.bytes,
         contentType: google.contentType,
         provedor: "google",
@@ -241,34 +292,49 @@ export async function gerarMapaDaCargaP4(input: {
         motivoDegradacao: null,
         atribuicao: ATRIBUICAO_GOOGLE,
       };
+    } else {
+      const svg = renderizarMapaFallbackSvg(input.pontos, {
+        provedor: "osm",
+        atribuicao: ATRIBUICAO_OSM,
+        motivo: MOTIVO_FALHA_GOOGLE,
+      });
+      resultado = {
+        bytes: new TextEncoder().encode(svg),
+        contentType: "image/svg+xml; charset=utf-8",
+        provedor: "osm",
+        degradado: true,
+        motivoDegradacao: MOTIVO_FALHA_GOOGLE,
+        atribuicao: ATRIBUICAO_OSM,
+      };
     }
+  } else {
     const svg = renderizarMapaFallbackSvg(input.pontos, {
       provedor: "osm",
       atribuicao: ATRIBUICAO_OSM,
-      motivo: MOTIVO_FALHA_GOOGLE,
+      motivo: MOTIVO_SEM_CHAVE,
     });
-    return {
+    resultado = {
       bytes: new TextEncoder().encode(svg),
       contentType: "image/svg+xml; charset=utf-8",
       provedor: "osm",
       degradado: true,
-      motivoDegradacao: MOTIVO_FALHA_GOOGLE,
+      motivoDegradacao: MOTIVO_SEM_CHAVE,
       atribuicao: ATRIBUICAO_OSM,
     };
   }
-  const svg = renderizarMapaFallbackSvg(input.pontos, {
-    provedor: "osm",
-    atribuicao: ATRIBUICAO_OSM,
-    motivo: MOTIVO_SEM_CHAVE,
-  });
-  return {
-    bytes: new TextEncoder().encode(svg),
-    contentType: "image/svg+xml; charset=utf-8",
-    provedor: "osm",
-    degradado: true,
-    motivoDegradacao: MOTIVO_SEM_CHAVE,
-    atribuicao: ATRIBUICAO_OSM,
-  };
+  if (chaveCache) {
+    guardarCache(
+      cacheMapa,
+      chaveCache,
+      {
+        resultado,
+        expiraEm:
+          Date.now() + (resultado.degradado ? TTL_MAPA_FALHA_MS : TTL_MAPA_MS),
+      },
+      MAX_CACHE_MAPA,
+    );
+  }
+  return resultado;
 }
 
 export interface ResultadoGeocodificacaoGoogleP4 {
@@ -289,6 +355,13 @@ export async function geocodificarEnderecoGoogleP4(input: {
   if (!endereco) return null;
   const chave = input.chave === undefined ? chaveGoogleServidor() : input.chave;
   if (!chave) return null;
+  const chaveCache = normalizarChaveGeocode(endereco);
+  const agora = Date.now();
+  const guardado = cacheGeocode.get(chaveCache);
+  if (guardado && guardado.expiraEm > agora) return guardado.valor;
+  if (guardado) cacheGeocode.delete(chaveCache);
+
+  let valor: ResultadoGeocodificacaoGoogleP4 | null = null;
   let url: string;
   try {
     url = urlGoogle(
@@ -297,44 +370,63 @@ export async function geocodificarEnderecoGoogleP4(input: {
       chave,
     );
   } catch {
-    return null;
+    url = "";
   }
-  try {
-    const resp = await fetch(url, {
-      method: "GET",
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json" },
-    });
-    if (!resp.ok) return null;
-    const corpo = (await resp.json()) as {
-      status?: string;
-      results?: Array<{
-        geometry?: {
-          location?: { lat?: number; lng?: number };
-          location_type?: string;
+  if (url) {
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { accept: "application/json" },
+      });
+      if (resp.ok) {
+        const corpo = (await resp.json()) as {
+          status?: string;
+          results?: Array<{
+            geometry?: {
+              location?: { lat?: number; lng?: number };
+              location_type?: string;
+            };
+            types?: string[];
+          }>;
         };
-        types?: string[];
-      }>;
-    };
-    if (corpo?.status !== "OK") return null;
-    const primeiro = corpo.results?.[0];
-    const lat = primeiro?.geometry?.location?.lat;
-    const lng = primeiro?.geometry?.location?.lng;
-    if (typeof lat !== "number" || typeof lng !== "number") return null;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    const tipo = primeiro?.geometry?.location_type ?? "";
-    const types = primeiro?.types ?? [];
-    let precisao: PrecisaoEndereco = "pino_aproximado";
-    if (tipo === "ROOFTOP" || types.includes("premise") || types.includes("street_address")) {
-      precisao = "porta";
-    } else if (tipo === "RANGE_INTERPOLATED" || types.includes("route")) {
-      precisao = "pino_rua";
-    } else if (tipo === "APPROXIMATE") {
-      precisao = "pino_cidade";
+        if (corpo?.status === "OK") {
+          const primeiro = corpo.results?.[0];
+          const lat = primeiro?.geometry?.location?.lat;
+          const lng = primeiro?.geometry?.location?.lng;
+          if (
+            typeof lat === "number" &&
+            typeof lng === "number" &&
+            Number.isFinite(lat) &&
+            Number.isFinite(lng)
+          ) {
+            const tipo = primeiro?.geometry?.location_type ?? "";
+            const types = primeiro?.types ?? [];
+            let precisao: PrecisaoEndereco = "pino_aproximado";
+            if (tipo === "ROOFTOP" || types.includes("premise") || types.includes("street_address")) {
+              precisao = "porta";
+            } else if (tipo === "RANGE_INTERPOLATED" || types.includes("route")) {
+              precisao = "pino_rua";
+            } else if (tipo === "APPROXIMATE") {
+              precisao = "pino_cidade";
+            }
+            valor = { latitude: lat, longitude: lng, precisao };
+          }
+        }
+      }
+    } catch {
+      valor = null;
     }
-    return { latitude: lat, longitude: lng, precisao };
-  } catch {
-    return null;
   }
+  guardarCache(
+    cacheGeocode,
+    chaveCache,
+    {
+      valor,
+      expiraEm: Date.now() + (valor ? TTL_GEOCODE_OK_MS : TTL_GEOCODE_FALHA_MS),
+    },
+    MAX_CACHE_GEOCODE,
+  );
+  return valor;
 }

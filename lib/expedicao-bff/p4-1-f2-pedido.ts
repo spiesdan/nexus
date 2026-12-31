@@ -217,7 +217,7 @@ export async function buscarNotaParaDocumentoFiscalP4(input: {
   if (error) throw new CargaIndisponivelP4Error();
   if (!pedido) throw new PedidoNaoEncontradoP4Error();
   const nota = await buscarNotaDoPedidoP4(admin, input.organizationId, input.orderId);
-  if (!nota) throw new PedidoNaoEncontradoP4Error();
+  if (!nota) throw new ValidacaoP4Error("Pedido ainda sem nota fiscal.");
   if (typeof nota.xml !== "string" || nota.xml.trim().length === 0) {
     throw new ValidacaoP4Error("Nota ainda sem XML autorizado.");
   }

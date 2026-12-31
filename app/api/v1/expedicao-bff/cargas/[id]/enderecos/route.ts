@@ -15,7 +15,10 @@ import { ok } from "@/lib/api/wrappers";
 import { NO_STORE } from "@/lib/expedicao-bff/console-auth";
 import { carregarEnderecosCargaP4 } from "@/lib/expedicao-bff/p4-1-f2-carga";
 import { responderErroP4_1 } from "@/lib/expedicao-bff/p4-1-erros";
-import { autenticarConsoleComPapel } from "@/lib/expedicao-bff/p4-1-http";
+import {
+  autenticarConsoleComPapel,
+  limitarUsoCaroP4,
+} from "@/lib/expedicao-bff/p4-1-http";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,6 +34,13 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
     mensagemNegado: "Leitura de endereços exige perfil de leitura.",
   });
   if (!auth.ok) return auth.response;
+  const limite = await limitarUsoCaroP4({
+    organizationId: auth.sessao.organizationId,
+    usuarioId: auth.sessao.userId,
+    acao: "enderecos",
+    requestId,
+  });
+  if (limite) return limite;
   const { id } = await params;
   try {
     const { enderecos } = await carregarEnderecosCargaP4({

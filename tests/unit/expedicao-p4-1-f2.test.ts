@@ -19,7 +19,9 @@ import {
   linhasDoCaixaParaLegado,
   linhasDoCaixaParaP4,
   montarTotaisFechamentoP4,
+  redigirPiiP4,
   rotuloEventoP4_1,
+  sanitizarMotivoAvisoP4,
 } from "@/lib/expedicao-bff/p4-1-f2-puro";
 import { situacaoFiscalHumana } from "@/lib/expedicao-bff/p4-1-f2-pedido";
 import { contaDoCaixa } from "@/lib/comercial/fechamento-carga";
@@ -138,7 +140,7 @@ describe("P4.1 F2 — aviso WhatsApp (AD-P4.1-04)", () => {
     ).toEqual({
       primeira_publicacao: true,
       estado: "falhou",
-      motivo: "numero_invalido",
+      motivo: "Número inválido",
     });
     expect(
       montarAvisoWhatsappP4_1({
@@ -146,6 +148,34 @@ describe("P4.1 F2 — aviso WhatsApp (AD-P4.1-04)", () => {
         avisos: [{ status: "falhou", last_error: null }],
       })?.motivo,
     ).toBe("Falha no envio do aviso.");
+  });
+
+  it("redige PII de last_error livre (telefone, e-mail, CPF, URL, token) sem vazar no motivo", () => {
+    const bruto =
+      "Falha ao enviar para (11) 99999-8888 / cliente@example.com CPF 123.456.789-01 https://x.test/a?token=abc 0123456789abcdef0123456789abcdef";
+    const motivo = sanitizarMotivoAvisoP4(bruto);
+    expect(motivo).toContain("[dado pessoal]");
+    for (const proibido of [
+      "99999",
+      "8888",
+      "cliente@example.com",
+      "123.456.789-01",
+      "x.test",
+      "0123456789abcdef",
+    ]) {
+      expect(motivo ?? "").not.toContain(proibido);
+    }
+    const aviso = montarAvisoWhatsappP4_1({
+      primeiraPublicacao: true,
+      avisos: [{ status: "falhou", last_error: bruto }],
+    });
+    expect(aviso?.motivo ?? "").not.toContain("cliente@example.com");
+    expect(redigirPiiP4("erro em contato 11999998888")).not.toContain("11999998888");
+    expect(sanitizarMotivoAvisoP4("pedido_sem_contato")).toBe("Pedido sem contato");
+    expect(sanitizarMotivoAvisoP4("codigo_desconhecido_xyz")).toBe(
+      "Falha no envio (codigo_desconhecido_xyz)",
+    );
+    expect(sanitizarMotivoAvisoP4("")).toBeNull();
   });
 });
 
@@ -200,6 +230,34 @@ describe("P4.1 F2 — endereço/CNEFE/é aqui/mapa (AD-P4.1-05)", () => {
     });
     expect(rua.fonte).toBe("openstreetmap");
     expect(rua.precisao).toBe("pino_rua");
+
+    // geo_status='ok' sozinho NÃO vira porta: mesma régua de pinoEhDaPorta.
+    for (const [fonte, esperada] of [
+      ["nominatim:rua", "pino_rua"],
+      ["nominatim:bairro", "pino_bairro"],
+      ["nominatim:cidade", "pino_cidade"],
+      ["aproximado:cep", "pino_aproximado"],
+      ["aproximado:ibge-municipio", "pino_cidade"],
+    ] as const) {
+      const r = montarEnderecoP4_1({
+        endereco: base.endereco,
+        destino: { ...base, geo_status: "ok", geo_fonte: fonte, latitude: -27, longitude: -48 },
+        mapa: MAPA_FALLBACK,
+      });
+      expect(r.precisao, fonte).toBe(esperada);
+    }
+    const portaCnefeOk = montarEnderecoP4_1({
+      endereco: base.endereco,
+      destino: { ...base, geo_status: "ok", geo_fonte: "cnefe", latitude: -27, longitude: -48 },
+      mapa: MAPA_FALLBACK,
+    });
+    expect(portaCnefeOk.precisao).toBe("porta");
+    const cnefeAproximado = montarEnderecoP4_1({
+      endereco: base.endereco,
+      destino: { ...base, geo_status: "aproximado", geo_fonte: "cnefe", latitude: -27, longitude: -48 },
+      mapa: MAPA_FALLBACK,
+    });
+    expect(cnefeAproximado.precisao).not.toBe("porta");
   });
 
   it("geocoding Google server-side preenche fonte/precisão e nunca vaza chave", () => {
