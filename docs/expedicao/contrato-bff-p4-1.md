@@ -1,6 +1,6 @@
 # Contrato BFF P4.1 — 7 complementos Nexus no console tematizado
 
-**Versão:** `p4.1.1` (`CONTRATO_P4_1_VERSAO` em `lib/expedicao-bff/contrato-p4-1.ts`) · **Data:** 31/12/2026
+**Versão:** `p4.1.2` (`CONTRATO_P4_1_VERSAO` em `lib/expedicao-bff/contrato-p4-1.ts`) · **Data:** 31/12/2026 · **p4.1.2:** envelopes aditivos da F2 (`publicacaoCargaP4_1Schema`, `paradaEnderecoP4_1Schema`, `enderecosCargaP4_1Schema`, `conciliacaoP4_1Schema`) e rotas dos complementos restantes (seção 8).
 **Escopo:** contrato lógico console → BFF Nexus → zona (`/api/v1/expedicao-bff/**` proposto) para os **7 complementos** de P4.1. **AD-P4.1-01 ("Checagem Google de cargas") está REVOGADO** (decisão do dono 31/12/2026 00:13 — sem fluxo de conferência no navegador, sem gate 422/CAS de Google check, sem `google-checks`/relatório por carga).
 
 **Fontes:** adendo Design/UX `gates/p4-1-adendo-design-ux-complementos-20261231.md` (AD-P4.1-02..08); decisão do dono `gates/p4-1-decisao-dono-sem-checagem-google-20261231.md`; régua Segurança `gates/regua-seguranca-google-apis-chave-dono-20261231.md`; critérios QA/RQA P4.1; contrato P1 (`CON-05/06/07/09/13/15`).
@@ -78,3 +78,27 @@ Todas exigem sessão de console (`autenticarConsole`: cookie opaco `nexus_sessio
 - `separar` individual audita `shipment_order.separado`; `separar_todos` audita um único `shipment.separacao_lote` (`{ marcados, total, ja_separados }`). `403 forbidden_role` para papel sem a ação; o corpo/query nunca carregam tenant (`400` se tentar header/query de tenant; campo extra no corpo → `422`).
 - `selecao` usa o mesmo teto `LIMITE_SELECAO_PEDIDOS` (200) do domínio de montagem (`LIMITE_PEDIDOS_POR_CARGA`), sem migration nova: a fonte é `shipments`/`shipment_orders`/`commercial_orders` (0240/0297).
 - Gate de publicação: `montarGatePublicacaoP4_1` (`lib/expedicao-bff/p4-1-separacao.ts`) gera uma pendência `separacao` por pedido ainda `a_separar` (recurso = `order_id`, para o link individual) e `selecao_limite` quando a seleção excede 200 — nunca `checagem_google`.
+
+## 8. Rotas F2 implementadas (AD-P4.1-04..08 e publicação da carga)
+
+Mesma borda da F1: `autenticarConsole` (cookie opaco `nexus_session` ou sessão Supabase; Origin/CSRF em mutação), tenant só da sessão, 404 uniforme, `Cache-Control: no-store` em toda resposta, sem regra de checagem Google. Mutações exigem `Idempotency-Key` (8–200 chars) e corpo JSON estrito (`Content-Type: application/json`, campo extra → 422).
+
+| Rota | Método | Papel mínimo | Resposta / corpo |
+|---|---|---|---|
+| `/api/v1/expedicao-bff/cargas/:id/publicacao` | GET | `viewer` | `{ data: publicacaoCargaP4_1 }` — `status`, `versao`, `primeira_publicacao` (flag do servidor), `gate` (equipe + separação + seleção/limite 200; nunca Google) e `aviso_whatsapp` atual |
+| `/api/v1/expedicao-bff/cargas/:id/publicar` | POST | `agent` | Corpo `{ versao }` estrito + `Idempotency-Key`; gate fail-closed (`422 gate_publicacao` com `pendencias`, `409 state_conflict` para versão/estado); CAS `status='montando'`; marca itens `em_rota`; audita `shipment.rota.iniciada`; dispara o aviso WhatsApp da 1ª publicação (best-effort) e devolve `{ data: publicacaoCargaP4_1, meta: { avisados } }` relido |
+| `/api/v1/expedicao-bff/cargas/:id/aviso-whatsapp` | GET | `viewer` | `{ data: avisoWhatsapp \| null }` — agrega `shipment_notices` (`na_fila`, `enviado`, `falhou` com motivo), sem telefone/PII |
+| `/api/v1/expedicao-bff/cargas/:id/enderecos` | GET | `viewer` | `{ data: enderecosCargaP4_1 }` — por parada/destino: endereço do snapshot (fallback cadastro), fonte/precisão/"é aqui", `mapa` same-origin (Opção A) e fallback OSM/OpenFreeMap sem chave (`degradado: true` + atribuição visível) |
+| `/api/v1/expedicao-bff/cargas/:id/mapa` | GET | `viewer` | Imagem same-origin do mapa (Google Static Maps só server-side com `EXPEDICAO_GOOGLE_MAPS_SERVER_KEY`; sem chave/falha → SVG OSM com atribuição, nunca branco); `no-store`, `X-Mapa-Provedor`, `X-Mapa-Degradado` |
+| `/api/v1/expedicao-bff/cargas/:id/fechamento` | GET | `viewer` | `{ data: fechamentoP4_1 }` — conferência por pedido, 8 linhas em `_cents`, totais/diferença do servidor, `conferido_em/por`, `conciliado_em/por` e `pdfs.romaneio_url`/`fechamento_url` same-origin |
+| `/api/v1/expedicao-bff/cargas/:id/fechamento` | PUT | `manager` | Corpo estrito `{ linhas, conferidos[] (order_id), conferente_nome?, observacao? }` + `Idempotency-Key`; somas sempre do servidor; sem conferidos → `422 validation_failed`; diferença ≠ 0 é aviso; audita `shipment.fechamento_salvo`; relê `fechamentoP4_1` |
+| `/api/v1/expedicao-bff/cargas/:id/conciliar` | POST | `manager` | Corpo estrito `{ confirmacoes: [{ order_id, pago, valor_recebido_cents?, pago_em?, meio_pagamento?, observacao? }] }` + `Idempotency-Key`; exige carga `concluida` (senão `409 state_conflict`); baixa pedido a pedido só do confirmado (chave determinística) e devolve `{ data: conciliacaoP4_1 }`; audita `shipment.conciliado` |
+| `/api/v1/expedicao-bff/cargas/:id/romaneio` | GET | `manager` | PDF do romaneio (inline, `no-store`, mesma marca do tenant, rota autenticada same-origin); audita `shipment.romaneio_gerado` |
+| `/api/v1/expedicao-bff/cargas/:id/fechamento/pdf` | GET | `manager` | PDF do fechamento (inline, `no-store`); audita `shipment.fechamento_pdf_gerado` |
+| `/api/v1/expedicao-bff/cargas/:id/timeline` | GET | `viewer` | `{ data: eventoP4_1[] }` — rótulos humanos (desconhecido = "Evento registrado"), ator resolvido quando disponível, sem payload cru/PII; inclui aviso WhatsApp enfileirado/enviado/falhou |
+| `/api/v1/expedicao-bff/orders/:id/comercial-fiscal` | GET | `viewer` | `{ data: pedidoComercialFiscal }` — somente leitura; `documento_fiscal_url`/`pedido_url` same-origin (`/app/pedidos/:id`), `reconferir` do servidor |
+| `/api/v1/expedicao-bff/orders/:id/documento-fiscal` | GET | `viewer` | DANFE em PDF derivado do XML no sidecar fiscal e repassado com `no-store`; pedido/nota de outra org → 404 uniforme; sem XML/sem sidecar → 422; sidecar inalcançável → 503 |
+
+- Google: módulo `lib/expedicao-bff/p4-1-google.ts` é a única leitura de `EXPEDICAO_GOOGLE_MAPS_SERVER_KEY`; hosts fixos HTTPS (`maps.googleapis.com`), timeout de 4 s, sem redirect/log; a chave nunca aparece em resposta, SVG, headers ou erro. Sem chave/falha → fallback SVG OSM gerado pelo BFF (atribuição visível) e `mapa.mapa_url` continua same-origin.
+- `documento-fiscal` usa o mesmo contrato de resposta do DANFE legado (`/api/v1/invoices/:id/danfe`), porém autenticado pela sessão do console e com lookup escopado à organização.
+- `e2e`/UI/F2 do console (Ember) consomem estas rotas pelo contrato acima; rota/forma nova = subir `CONTRATO_P4_1_VERSAO`.

@@ -15,14 +15,18 @@ import {
   PAPEL_MINIMO_POR_ACAO,
   avisoWhatsappSchema,
   complementosP4_1Schema,
+  conciliacaoP4_1Schema,
   enderecoP4_1Schema,
+  enderecosCargaP4_1Schema,
   erroP4_1Schema,
   eventoP4_1Schema,
   fechamentoP4_1Schema,
   gatePublicacaoP4_1Schema,
   linhasDoCaixaSchema,
   papelPermitido,
+  paradaEnderecoP4_1Schema,
   pedidoComercialFiscalSchema,
+  publicacaoCargaP4_1Schema,
   regraGatePublicacaoSchema,
   selecaoPedidosSchema,
 } from "@/lib/expedicao-bff/contrato-p4-1";
@@ -85,7 +89,7 @@ const FECHAMENTO_OK = {
 
 describe("P4.1 F0 — cabeçalho do contrato versionado", () => {
   it("versão, no-store, limite 200 e chave Google server-side são constantes explícitas", () => {
-    expect(CONTRATO_P4_1_VERSAO).toBe("p4.1.1");
+    expect(CONTRATO_P4_1_VERSAO).toBe("p4.1.2");
     expect(CACHE_CONTROL_P4_1).toBe("no-store");
     expect(LIMITE_SELECAO_PEDIDOS).toBe(200);
     expect(CHAVE_GOOGLE_SERVIDOR_ENV).toBe("EXPEDICAO_GOOGLE_MAPS_SERVER_KEY");
@@ -305,6 +309,71 @@ describe("P4.1 F0 — AD-P4.1-07 fechamento/conciliação/romaneio", () => {
         ...FECHAMENTO_OK,
         pdfs: { romaneio_url: "https://evil.example/romaneio.pdf", fechamento_url: null },
       }).success,
+    ).toBe(false);
+  });
+});
+
+describe("P4.1 F2 (p4.1.2) — envelopes aditivos da carga/pedido", () => {
+  it("publicação da carga carrega gate sem regra Google e primeira_publicacao do servidor", () => {
+    const pub = publicacaoCargaP4_1Schema.parse({
+      status: "montando",
+      versao: 0,
+      primeira_publicacao: true,
+      gate: { liberado: true, pendencias: [] },
+      aviso_whatsapp: null,
+    });
+    expect(pub.primeira_publicacao).toBe(true);
+    expect(
+      publicacaoCargaP4_1Schema.safeParse({ ...pub, status: "desconhecido" }).success,
+    ).toBe(false);
+    expect(
+      publicacaoCargaP4_1Schema.safeParse({
+        ...pub,
+        gate: {
+          liberado: false,
+          pendencias: [
+            {
+              regra: "checagem_google",
+              recurso: "carga",
+              motivo: "x",
+              como_resolver: "y",
+            },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("parada/endereços e conciliação validam o envelope", () => {
+    const parada = paradaEnderecoP4_1Schema.parse({
+      destination_id: "dest-1",
+      order_ids: ["pedido-1"],
+      endereco: ENDERECO_OK,
+    });
+    const lista = enderecosCargaP4_1Schema.parse({ total: 1, itens: [parada] });
+    expect(lista.total).toBe(1);
+    expect(
+      paradaEnderecoP4_1Schema.safeParse({ ...parada, order_ids: [] }).success,
+    ).toBe(false);
+    const conc = conciliacaoP4_1Schema.parse({
+      ja_conciliada: false,
+      baixados: 1,
+      em_aberto: 0,
+      total_baixado_cents: 5000,
+      linhas: [
+        {
+          order_id: "pedido-1",
+          numero: "PED-0001",
+          resultado: "baixado",
+          valor_cents: 5000,
+          motivo: "Recebimento confirmado.",
+          saldo_restante_cents: 0,
+        },
+      ],
+    });
+    expect(conc.linhas).toHaveLength(1);
+    expect(
+      conciliacaoP4_1Schema.safeParse({ ...conc, baixados: -1 }).success,
     ).toBe(false);
   });
 });

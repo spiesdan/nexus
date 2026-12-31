@@ -1,0 +1,749 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- banco fake em memória (teste) */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async (_entry: any) => undefined) }));
+vi.mock("@/lib/audit", () => ({ audit: auditMock }));
+
+import { carregarPedidoComercialFiscalP4 } from "@/lib/expedicao-bff/p4-1-f2-pedido";
+import {
+  carregarAvisoWhatsappP4,
+  carregarEnderecosCargaP4,
+  carregarPublicacaoCargaP4,
+  carregarTimelineCargaP4,
+  conciliarCargaP4,
+  gravarFechamentoCargaP4,
+  publicarCargaP4,
+} from "@/lib/expedicao-bff/p4-1-f2-carga";
+import {
+  CargaEstadoConflitoP4Error,
+  CargaNaoEncontradaP4Error,
+} from "@/lib/expedicao-bff/p4-1-cargas";
+import {
+  GatePublicacaoP4Error,
+  PedidoNaoEncontradoP4Error,
+  ValidacaoP4Error,
+} from "@/lib/expedicao-bff/p4-1-erros";
+
+const ORG = "0a000000-0000-4000-8000-000000000001";
+const OUTRA_ORG = "0b000000-0000-4000-8000-000000000002";
+const CARGA = "11111111-1111-4111-8111-111111111111";
+const CARGA_OUTRA = "99999999-9999-4999-8999-999999999999";
+const USER = "e0000000-0000-4000-8000-0000000000a1";
+const OA = "22222222-2222-4222-8222-222222222222";
+const OB = "33333333-3333-4333-8333-333333333333";
+const ITEM_A = "aaaa1111-1111-4111-8111-111111111111";
+const ITEM_B = "bbbb1111-1111-4111-8111-111111111111";
+const DEST = "dddd1111-1111-4111-8111-111111111111";
+
+const LINHAS_ZERO = {
+  dinheiro_em_especie_contado_cents: 0,
+  comprovantes_de_pix_cents: 0,
+  canhotos_de_cartao_cents: 0,
+  cheques_recebidos_cents: 0,
+  boletos_entregues_assinados_cents: 0,
+  vale_ao_motorista_cents: 0,
+  combustivel_pedagio_cents: 0,
+  outras_despesas_autorizadas_viagem_cents: 0,
+};
+
+function bancoFake(inicial: Record<string, Array<Record<string, any>>>) {
+  const tabelas: Record<string, Array<Record<string, any>>> = {};
+  for (const [k, v] of Object.entries(inicial)) tabelas[k] = v.map((r) => ({ ...r }));
+  let seq = 0;
+
+  function from(tabela: string) {
+    let op: "select" | "update" | "upsert" = "select";
+    let payload: Record<string, any> | null = null;
+    const filtros: Array<{ tipo: "eq" | "in" | "is"; col: string; val: any }> = [];
+    const ordenacoes: Array<{ col: string; asc: boolean }> = [];
+    let limite: number | null = null;
+
+    const passa = (row: Record<string, any>): boolean =>
+      filtros.every((f) => {
+        const valor = row[f.col];
+        if (f.tipo === "eq") return valor === f.val;
+        if (f.tipo === "is") return f.val === null ? valor == null : valor === f.val;
+        return Array.isArray(f.val) && f.val.includes(valor);
+      });
+
+    const executar = (): { data: any; error: null } => {
+      const rows = tabelas[tabela] ?? (tabelas[tabela] = []);
+      if (op === "update") {
+        const alteradas: Array<Record<string, any>> = [];
+        for (const row of rows) {
+          if (passa(row)) {
+            Object.assign(row, payload);
+            alteradas.push({ ...row });
+          }
+        }
+        return { data: alteradas, error: null };
+      }
+      if (op === "upsert") {
+        const conflito = payload?.shipment_id
+          ? rows.find(
+              (r) =>
+                r.shipment_id === payload?.shipment_id &&
+                r.organization_id === payload?.organization_id,
+            )
+          : undefined;
+        if (conflito) Object.assign(conflito, payload);
+        else rows.push({ id: `gen-${++seq}`, ...payload });
+        return { data: null, error: null };
+      }
+      let out = rows.filter(passa);
+      for (const ord of [...ordenacoes].reverse()) {
+        out = [...out].sort((a, b) => {
+          const va = a[ord.col];
+          const vb = b[ord.col];
+          const cmp = va === vb ? 0 : va == null ? -1 : vb == null ? 1 : va < vb ? -1 : 1;
+          return ord.asc ? cmp : -cmp;
+        });
+      }
+      if (limite != null) out = out.slice(0, limite);
+      return { data: out.map((r) => ({ ...r })), error: null };
+    };
+
+    const builder: any = {
+      select: () => builder,
+      update: (p: Record<string, any>) => {
+        op = "update";
+        payload = p;
+        return builder;
+      },
+      upsert: (p: Record<string, any>) => {
+        op = "upsert";
+        payload = p;
+        return builder;
+      },
+      eq: (col: string, val: any) => {
+        filtros.push({ tipo: "eq", col, val });
+        return builder;
+      },
+      is: (col: string, val: any) => {
+        filtros.push({ tipo: "is", col, val });
+        return builder;
+      },
+      in: (col: string, val: any) => {
+        filtros.push({ tipo: "in", col, val });
+        return builder;
+      },
+      order: (col: string, opts?: { ascending?: boolean }) => {
+        ordenacoes.push({ col, asc: opts?.ascending !== false });
+        return builder;
+      },
+      limit: (n: number) => {
+        limite = n;
+        return builder;
+      },
+      maybeSingle: () => {
+        const r = executar();
+        const data = op === "select" && Array.isArray(r.data) ? (r.data[0] ?? null) : r.data;
+        return Promise.resolve({ data, error: null });
+      },
+      then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
+        Promise.resolve(executar()).then(res, rej),
+    };
+    return builder;
+  }
+
+  return { admin: { from } as any, tabelas };
+}
+
+function base() {
+  return {
+    shipments: [
+      {
+        id: CARGA,
+        organization_id: ORG,
+        numero: 12,
+        status: "montando",
+        motorista_nome: "Motorista Sintético",
+        rota_versao: 1,
+        started_at: null,
+        started_by: null,
+        finished_at: null,
+        created_at: "2026-12-31T10:00:00.000Z",
+        created_by: USER,
+        rota_versao_confirmada: null,
+        rota_confirmada_em: null,
+        placa: "ABC1D23",
+        veiculo_tipo: "VUC",
+      },
+      {
+        id: CARGA_OUTRA,
+        organization_id: OUTRA_ORG,
+        numero: 99,
+        status: "montando",
+        motorista_nome: "Outro Motorista",
+        rota_versao: 0,
+        started_at: null,
+        started_by: null,
+        finished_at: null,
+        created_at: "2026-12-31T10:00:00.000Z",
+        created_by: null,
+      },
+    ],
+    shipment_orders: [
+      {
+        id: ITEM_A,
+        organization_id: ORG,
+        shipment_id: CARGA,
+        order_id: OA,
+        sequencia: 1,
+        status: "na_carga",
+        separado_em: "2026-12-31T10:30:00.000Z",
+        separado_por: USER,
+        reconferir_em: null,
+        reconferir_motivo: null,
+        entregue_em: null,
+        entregue_lat: null,
+        entregue_lng: null,
+        motivo: null,
+        destination_id: DEST,
+        conferido: false,
+      },
+      {
+        id: ITEM_B,
+        organization_id: ORG,
+        shipment_id: CARGA,
+        order_id: OB,
+        sequencia: 2,
+        status: "na_carga",
+        separado_em: null,
+        separado_por: null,
+        reconferir_em: null,
+        reconferir_motivo: null,
+        entregue_em: null,
+        entregue_lat: null,
+        entregue_lng: null,
+        motivo: null,
+        destination_id: DEST,
+        conferido: false,
+      },
+    ],
+    commercial_orders: [
+      {
+        id: OA,
+        organization_id: ORG,
+        numero: 1,
+        cliente_nome: "Cliente Sintético A",
+        total_cents: 1000,
+        condicao_pagamento: "À vista",
+        moeda: "BRL",
+        status: "aprovado",
+        endereco_entrega: "Rua Sintética, 100",
+        contact_id: null,
+        cliente_documento: null,
+        created_at: "2026-12-31T09:00:00.000Z",
+      },
+      {
+        id: OB,
+        organization_id: ORG,
+        numero: 2,
+        cliente_nome: "Cliente Sintético B",
+        total_cents: 2500,
+        condicao_pagamento: "30 dias",
+        moeda: "BRL",
+        status: "aprovado",
+        endereco_entrega: "Rua Sintética, 100",
+        contact_id: null,
+        cliente_documento: null,
+        created_at: "2026-12-31T09:10:00.000Z",
+      },
+    ],
+    shipment_notices: [] as Array<Record<string, any>>,
+    shipment_destinations: [
+      {
+        id: DEST,
+        organization_id: ORG,
+        endereco: "Rua Sintética, 100 — Centro, Mafra/SC",
+        latitude: -26.111,
+        longitude: -49.8,
+        geo_status: "ok",
+        geo_fonte: "cnefe",
+        geo_precisao_m: 5,
+        entrada_confirmada_em: "2026-12-31T11:00:00.000Z",
+        entrada_confirmada_por: USER,
+      },
+    ],
+    shipment_proofs: [] as Array<Record<string, any>>,
+    shipment_closings: [] as Array<Record<string, any>>,
+    api_audit_log: [] as Array<Record<string, any>>,
+    event_log: [] as Array<Record<string, any>>,
+    commercial_order_items: [
+      {
+        id: "item-1",
+        organization_id: ORG,
+        order_id: OA,
+        produto_nome: "Produto Sintético",
+        produto_codigo: "SKU-1",
+        quantidade: 2,
+        subtotal_cents: 1000,
+        posicao: 0,
+      },
+    ],
+    invoices: [] as Array<Record<string, any>>,
+    invoice_orders: [] as Array<Record<string, any>>,
+    financial_receivables: [] as Array<Record<string, any>>,
+    financial_payments: [] as Array<Record<string, any>>,
+  };
+}
+
+function todosSeparados(db: ReturnType<typeof bancoFake>) {
+  for (const item of db.tabelas.shipment_orders ?? []) {
+    if (item.shipment_id === CARGA) item.separado_em = "2026-12-31T10:30:00.000Z";
+  }
+}
+
+beforeEach(() => {
+  auditMock.mockClear();
+});
+
+describe("P4.1 F2 serviço — isolamento por organização (RLS/tenant)", () => {
+  it("carga de outra organização e inexistente → CargaNaoEncontrada (404 uniforme no handler)", async () => {
+    const db = bancoFake(base());
+    await expect(
+      carregarAvisoWhatsappP4({ organizationId: ORG, cargaId: CARGA_OUTRA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarAvisoWhatsappP4({
+        organizationId: ORG,
+        cargaId: "00000000-0000-4000-8000-000000000000",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarPublicacaoCargaP4({ organizationId: ORG, cargaId: CARGA_OUTRA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarEnderecosCargaP4({
+        organizationId: ORG,
+        cargaId: CARGA_OUTRA,
+        admin: db.admin,
+        chaveGoogle: null,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarTimelineCargaP4({ organizationId: ORG, cargaId: CARGA_OUTRA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+    await expect(
+      carregarPedidoComercialFiscalP4({ organizationId: ORG, orderId: OA, admin: db.admin }),
+    ).resolves.toBeTruthy();
+    await expect(
+      carregarPedidoComercialFiscalP4({ organizationId: OUTRA_ORG, orderId: OA, admin: db.admin }),
+    ).rejects.toBeInstanceOf(PedidoNaoEncontradoP4Error);
+  });
+});
+
+describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
+  it("sem notices o aviso é null; com falha prevalece o motivo sem PII", async () => {
+    const db = bancoFake(base());
+    const vazio = await carregarAvisoWhatsappP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(vazio.aviso).toBeNull();
+
+    db.tabelas.shipment_notices.push(
+      {
+        id: "n1",
+        organization_id: ORG,
+        shipment_id: CARGA,
+        order_id: OA,
+        status: "enviado",
+        last_error: null,
+        sent_at: "2026-12-31T12:00:00.000Z",
+        created_at: "2026-12-31T11:59:00.000Z",
+        updated_at: "2026-12-31T12:00:00.000Z",
+      },
+      {
+        id: "n2",
+        organization_id: ORG,
+        shipment_id: CARGA,
+        order_id: OB,
+        status: "falhou",
+        last_error: "pedido_sem_contato",
+        sent_at: null,
+        created_at: "2026-12-31T11:59:00.000Z",
+        updated_at: "2026-12-31T12:01:00.000Z",
+      },
+    );
+    const comFalha = await carregarAvisoWhatsappP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(comFalha.aviso).toEqual({
+      primeira_publicacao: true,
+      estado: "falhou",
+      motivo: "pedido_sem_contato",
+    });
+  });
+
+  it("gate lê separação/equipe/versão e nunca checagem Google", async () => {
+    const db = bancoFake(base());
+    const { publicacao } = await carregarPublicacaoCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(publicacao.primeira_publicacao).toBe(true);
+    expect(publicacao.versao).toBe(1);
+    expect(publicacao.gate.liberado).toBe(false);
+    expect(publicacao.gate.pendencias).toEqual([
+      expect.objectContaining({ regra: "separacao", recurso: OB }),
+    ]);
+    expect(publicacao.gate.pendencias.some((p) => p.regra === "equipe")).toBe(false);
+
+    db.tabelas.shipments[0].motorista_nome = "";
+    const semMotorista = await carregarPublicacaoCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+    });
+    expect(semMotorista.publicacao.gate.pendencias.some((p) => p.regra === "equipe")).toBe(true);
+    expect(
+      semMotorista.publicacao.gate.pendencias.some((p) => /google/i.test(p.regra)),
+    ).toBe(false);
+  });
+
+  it("publicar: bloqueia por separação sem tocar estado, e publica quando gate libera", async () => {
+    const db = bancoFake(base());
+    const avisar = vi.fn(async () => ({ avisados: 1 }));
+    await expect(
+      publicarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        versao: 1,
+        requestId: "req-1",
+        rota: "/api/v1/expedicao-bff/cargas/x/publicar",
+        admin: db.admin,
+        avisar,
+      }),
+    ).rejects.toBeInstanceOf(GatePublicacaoP4Error);
+    expect(db.tabelas.shipments[0].status).toBe("montando");
+    expect(avisar).not.toHaveBeenCalled();
+
+    todosSeparados(db);
+    const res = await publicarCargaP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: CARGA,
+      versao: 1,
+      requestId: "req-2",
+      rota: "/api/v1/expedicao-bff/cargas/x/publicar",
+      admin: db.admin,
+      avisar,
+    });
+    expect(res.publicacao.status).toBe("em_rota");
+    expect(res.publicacao.primeira_publicacao).toBe(false);
+    expect(res.avisados).toBe(1);
+    expect(avisar).toHaveBeenCalledTimes(1);
+    expect(db.tabelas.shipments[0]).toMatchObject({
+      status: "em_rota",
+      started_by: USER,
+    });
+    expect(db.tabelas.shipment_orders.every((i: any) => i.status === "em_rota")).toBe(true);
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "shipment.rota.iniciada",
+        organizationId: ORG,
+        actorUserId: USER,
+        resourceId: CARGA,
+      }),
+    );
+  });
+
+  it("publicar: versão divergente vira conflito (pendencias de versao) e status errado 409 antes do gate", async () => {
+    const db = bancoFake(base());
+    todosSeparados(db);
+    await expect(
+      publicarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        versao: 0,
+        requestId: "req-3",
+        rota: "/rota",
+        admin: db.admin,
+        avisar: async () => ({ avisados: 0 }),
+      }),
+    ).rejects.toMatchObject({
+      name: "CargaEstadoConflitoP4Error",
+      pendencias: [expect.objectContaining({ regra: "versao" })],
+    });
+    db.tabelas.shipments[0].status = "em_rota";
+    await expect(
+      publicarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        versao: 1,
+        requestId: "req-4",
+        rota: "/rota",
+        admin: db.admin,
+        avisar: async () => ({ avisados: 0 }),
+      }),
+    ).rejects.toBeInstanceOf(CargaEstadoConflitoP4Error);
+  });
+});
+
+describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
+  it("endereços: fonte/precisão/é aqui do servidor, fallback OSM sem chave e Google só server-side", async () => {
+    const db = bancoFake(base());
+    const semChave = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+      resolverNomes: async () => new Map([[USER, "Motorista Sintético"]]),
+    });
+    expect(semChave.enderecos.total).toBe(1);
+    const parada = semChave.enderecos.itens[0]!;
+    expect(parada.order_ids).toEqual([OA, OB]);
+    expect(parada.endereco).toMatchObject({
+      fonte: "cnefe",
+      precisao: "pino_confirmado",
+      latitude: -26.111,
+      entrada_confirmada_por: "Motorista Sintético",
+      mapa: {
+        provedor: "osm",
+        degradado: true,
+        motivo_degradacao: "Chave Google ausente",
+      },
+    });
+    expect(parada.endereco.mapa.mapa_url).toBe(
+      `/api/v1/expedicao-bff/cargas/${CARGA}/mapa`,
+    );
+    expect(parada.endereco.mapa.atribuicao).toContain("OpenStreetMap");
+
+    const comChave = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+      resolverNomes: async () => new Map([[USER, "Motorista Sintético"]]),
+    });
+    expect(comChave.enderecos.itens[0]?.endereco.mapa.provedor).toBe("google");
+    expect(comChave.enderecos.itens[0]?.endereco.mapa.degradado).toBe(false);
+    expect(JSON.stringify(comChave)).not.toContain("chave-fake");
+  });
+
+  it("timeline: eventos dos complementos com rótulo humano, ator resolvido e aviso falhou", async () => {
+    const db = bancoFake(base());
+    db.tabelas.api_audit_log.push(
+      {
+        id: "a1",
+        organization_id: ORG,
+        actor_user_id: USER,
+        action: "shipment_order.separado",
+        resource_type: "shipment_orders",
+        resource_id: ITEM_A,
+        metadata: { order_id: OA },
+        created_at: "2026-12-31T10:30:00.000Z",
+      },
+      {
+        id: "a2",
+        organization_id: ORG,
+        actor_user_id: USER,
+        action: "shipment.fechamento_salvo",
+        resource_type: "shipments",
+        resource_id: CARGA,
+        metadata: { shipment_id: CARGA, diferenca_cents: 0 },
+        created_at: "2026-12-31T12:30:00.000Z",
+      },
+      {
+        id: "a3",
+        organization_id: OUTRA_ORG,
+        actor_user_id: USER,
+        action: "shipment.created",
+        resource_type: "shipments",
+        resource_id: CARGA,
+        metadata: {},
+        created_at: "2026-12-31T12:40:00.000Z",
+      },
+    );
+    db.tabelas.shipment_notices.push({
+      id: "n1",
+      organization_id: ORG,
+      shipment_id: CARGA,
+      order_id: OA,
+      status: "falhou",
+      last_error: "pedido_sem_contato",
+      sent_at: null,
+      created_at: "2026-12-31T11:59:00.000Z",
+      updated_at: "2026-12-31T12:01:00.000Z",
+    });
+    const { eventos } = await carregarTimelineCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      resolverNomes: async () => new Map([[USER, "Operador Sintético"]]),
+    });
+    const rotulos = eventos.map((e) => e.rotulo);
+    expect(rotulos).toContain("Pedido separado");
+    expect(rotulos).toContain("Fechamento gravado");
+    expect(rotulos).toContain("Aviso WhatsApp enfileirado");
+    expect(rotulos).toContain("Falha no aviso WhatsApp: pedido_sem_contato");
+    expect(eventos.some((e) => e.rotulo === "Carga criada" && /Outra/.test(e.rotulo))).toBe(false);
+    const separado = eventos.find((e) => e.rotulo === "Pedido separado");
+    expect(separado?.ator).toEqual({ nome: "Operador Sintético", papel: "Expedição" });
+    expect(separado?.resumo_depois).toBe("Separado");
+    expect(JSON.stringify(eventos)).not.toContain("telefone");
+  });
+});
+
+describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliação", () => {
+  it("pedido comercial/fiscal: itens/valor/fiscal/reconferir e documento only when XML", async () => {
+    const db = bancoFake(base());
+    db.tabelas.shipment_orders[0].reconferir_em = "2026-12-31T11:00:00.000Z";
+    db.tabelas.shipment_orders[0].reconferir_motivo = "Pedido alterado no Mercos";
+    const semNota = await carregarPedidoComercialFiscalP4({
+      organizationId: ORG,
+      orderId: OA,
+      admin: db.admin,
+    });
+    expect(semNota).toMatchObject({
+      numero: "PED-0001",
+      total_cents: 1000,
+      moeda: "BRL",
+      condicao_pagamento: "À vista",
+      situacao_fiscal: null,
+      documento_fiscal_url: null,
+      pedido_url: `/app/pedidos/${OA}`,
+      reconferir: { motivo: "Pedido alterado no Mercos" },
+    });
+    expect(semNota.itens).toEqual([
+      { descricao: "Produto Sintético", quantidade: 2, total_cents: 1000 },
+    ]);
+
+    db.tabelas.invoices.push({
+      id: "inv-1",
+      organization_id: ORG,
+      order_id: OA,
+      serie: "1",
+      numero: 10,
+      xml: "<NFe/>",
+      status: "autorizada",
+      created_at: "2026-12-31T11:30:00.000Z",
+    });
+    const comNota = await carregarPedidoComercialFiscalP4({
+      organizationId: ORG,
+      orderId: OA,
+      admin: db.admin,
+    });
+    expect(comNota.situacao_fiscal).toBe("Nota autorizada");
+    expect(comNota.documento_fiscal_url).toBe(
+      `/api/v1/expedicao-bff/orders/${OA}/documento-fiscal`,
+    );
+
+    const vazio = await carregarPedidoComercialFiscalP4({
+      organizationId: ORG,
+      orderId: OB,
+      admin: db.admin,
+    });
+    expect(vazio.itens).toEqual([]);
+  });
+
+  it("gravar fechamento recusa pedido de fora da carga antes de montar/gravar", async () => {
+    const db = bancoFake(base());
+    await expect(
+      gravarFechamentoCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        linhas: LINHAS_ZERO,
+        conferidos: ["44444444-4444-4444-8444-444444444444"],
+        requestId: "req-f",
+        rota: "/fechamento",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+    expect(db.tabelas.shipment_closings).toHaveLength(0);
+    await expect(
+      gravarFechamentoCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA_OUTRA,
+        linhas: LINHAS_ZERO,
+        conferidos: [OA],
+        requestId: "req-f",
+        rota: "/fechamento",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(CargaNaoEncontradaP4Error);
+  });
+
+  it("conciliar: só carga concluida (senão 409) e baixa apenas o confirmado (pedido a pedido)", async () => {
+    const db = bancoFake(base());
+    const registrarPagamentoFn = vi.fn(async () => ({ ok: true })) as any;
+    await expect(
+      conciliarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        confirmacoes: [],
+        requestId: "req-c",
+        rota: "/conciliar",
+        admin: db.admin,
+        registrarPagamentoFn,
+      }),
+    ).rejects.toBeInstanceOf(CargaEstadoConflitoP4Error);
+
+    db.tabelas.shipments[0].status = "concluida";
+    db.tabelas.financial_receivables.push({
+      id: "r1",
+      organization_id: ORG,
+      order_id: OA,
+      valor_original_cents: 1000,
+      status: "aberto",
+    });
+    const res = await conciliarCargaP4({
+      organizationId: ORG,
+      usuarioId: USER,
+      cargaId: CARGA,
+      confirmacoes: [{ order_id: OA, pago: true, valor_recebido_cents: 1000 }],
+      requestId: "req-c",
+      rota: "/conciliar",
+      admin: db.admin,
+      registrarPagamentoFn,
+    });
+    expect(registrarPagamentoFn).toHaveBeenCalledTimes(1);
+    expect(registrarPagamentoFn.mock.calls[0]?.[1]).toMatchObject({
+      orgId: ORG,
+      receivableId: "r1",
+      valorCents: 1000,
+      chave: `carga:${CARGA}:pedido:${OA}`,
+    });
+    expect(res.conciliacao).toMatchObject({
+      ja_conciliada: false,
+      baixados: 1,
+      em_aberto: 1,
+      total_baixado_cents: 1000,
+    });
+    expect(res.conciliacao.linhas.find((l) => l.order_id === OA)?.resultado).toBe("baixado");
+    expect(res.conciliacao.linhas.find((l) => l.order_id === OB)?.resultado).toBe("em_aberto");
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "shipment.conciliado",
+        organizationId: ORG,
+        resourceId: CARGA,
+      }),
+    );
+
+    await expect(
+      conciliarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        confirmacoes: [{ order_id: "44444444-4444-4444-8444-444444444444", pago: true }],
+        requestId: "req-c2",
+        rota: "/conciliar",
+        admin: db.admin,
+        registrarPagamentoFn,
+      }),
+    ).rejects.toBeInstanceOf(ValidacaoP4Error);
+  });
+});

@@ -786,6 +786,10 @@ export const AUDIT_ACTIONS = [
   "expedicao.frota_cadastro_criado",
   "expedicao.frota_cadastro_atualizado",
   "expedicao.frota_cadastro_removido",
+  // P4.1 F2 — geração dos PDFs do fechamento da carga pelo BFF do console
+  // (romaneio e fechamento de caixa). Leitura, mas deixa rastro de quem pediu.
+  "shipment.romaneio_gerado",
+  "shipment.fechamento_pdf_gerado",
   /** Gerência Fase 1: acesso permitido pelo gate do dono da organização. */
   "gerencia.acesso_permitido",
 ] as const;

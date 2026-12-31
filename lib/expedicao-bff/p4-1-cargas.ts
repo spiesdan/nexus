@@ -13,7 +13,11 @@ import { numeroDoPedido } from "@/lib/format/moeda";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { coletarEmLotes } from "@/lib/supabase/consultas-em-lote";
 
-import type { PainelSeparacao, SelecaoPedidos } from "./contrato-p4-1";
+import type {
+  PainelSeparacao,
+  PendenciaGateP4_1,
+  SelecaoPedidos,
+} from "./contrato-p4-1";
 import {
   montarPainelSeparacao,
   montarSelecaoPorContagem,
@@ -40,11 +44,13 @@ export class CargaNaoEncontradaP4Error extends Error {
 
 export class CargaEstadoConflitoP4Error extends Error {
   readonly status: string;
+  readonly pendencias?: PendenciaGateP4_1[];
 
-  constructor(status: string) {
+  constructor(status: string, pendencias?: PendenciaGateP4_1[]) {
     super("A carga não está mais em montagem.");
     this.name = "CargaEstadoConflitoP4Error";
     this.status = status;
+    this.pendencias = pendencias;
   }
 }
 

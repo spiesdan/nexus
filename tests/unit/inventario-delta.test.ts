@@ -45,14 +45,14 @@ describe("recontagem de rotas da API", () => {
     // passo do B-7/T4-8 (approvals, approve e reject) e as 3 rotas do Plano 05/G-IA1
     // (resumo-historico, indicadores/perguntar e settings/ia-fase1).
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1) + 7 (BFF de domínio da ponte MIT P1) + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 (complemento interno do gate de publicação) + 1 (login HTTP do console ADV-AUTH-11) + 14 (BFF do motorista D-24/P5: 13 espelhos N1 + avisos/ciencia) + 2 (contexto do motorista-app, P5 nativo) + 10 (BFF de frota e cadastros P4.2-01: 5 recursos com lista e :id) + 2 (P4.1 F1: seleção e separação da carga no BFF do console).
-    expect(agora.length - baseline.length).toBe(157);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1) + 7 (BFF de domínio da ponte MIT P1) + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 (complemento interno do gate de publicação) + 1 (login HTTP do console ADV-AUTH-11) + 14 (BFF do motorista D-24/P5: 13 espelhos N1 + avisos/ciencia) + 2 (contexto do motorista-app, P5 nativo) + 10 (BFF de frota e cadastros P4.2-01: 5 recursos com lista e :id) + 2 (P4.1 F1: seleção e separação da carga no BFF do console) + 12 (P4.1 F2: complementos e publicação da carga no BFF do console).
+    expect(agora.length - baseline.length).toBe(169);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 + 7 do BFF de domínio da ponte MIT P1 + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 do complemento interno do gate de publicação + 1 do login HTTP do console (ADV-AUTH-11) + 14 do BFF do motorista D-24/P5 + 2 do contexto do motorista-app (P5 nativo) + 10 do BFF de frota e cadastros (P4.2-01) + 2 do BFF P4.1 F1 (seleção/separacao da carga).
-    expect(novas).toHaveLength(162);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 + 7 do BFF de domínio da ponte MIT P1 + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 do complemento interno do gate de publicação + 1 do login HTTP do console (ADV-AUTH-11) + 14 do BFF do motorista D-24/P5 + 2 do contexto do motorista-app (P5 nativo) + 10 do BFF de frota e cadastros (P4.2-01) + 2 do BFF P4.1 F1 (seleção/separacao da carga) + 12 do BFF P4.1 F2 (complementos/publicação da carga).
+    expect(novas).toHaveLength(174);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -84,6 +84,19 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("Expedição — complementos P4.1 F1");
     expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/selecao");
     expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/separacao");
+    expect(secao).toContain("Expedição — complementos P4.1 F2");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/aviso-whatsapp");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/publicacao");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/publicar");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/enderecos");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/mapa");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/fechamento");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/conciliar");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/romaneio");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/fechamento/pdf");
+    expect(secao).toContain("/api/v1/expedicao-bff/cargas/:id/timeline");
+    expect(secao).toContain("/api/v1/expedicao-bff/orders/:id/comercial-fiscal");
+    expect(secao).toContain("/api/v1/expedicao-bff/orders/:id/documento-fiscal");
     expect(secao).toContain("Expedição — BFF do motorista (D-24/P5)");
     expect(secao).toContain("/api/v1/expedicao/motorista-app/context");
     expect(secao).toContain("/api/v1/motorista-app/context");
