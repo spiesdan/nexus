@@ -37,6 +37,34 @@ export function situacaoFiscalHumana(status: string | null | undefined): string 
   return SITUACAO_FISCAL_HUMANA[status] ?? null;
 }
 
+/**
+ * Aceita tanto o UUID do pedido comercial Nexus quanto o `order_...` da zona:
+ * a correspondência `pedido_comercial` (`fleetbase_id` → `nexus_id`) resolve o
+ * id da zona para o pedido Nexus, escopado à organização da sessão.
+ */
+async function resolverPedidoNexusP4(
+  admin: ClienteBanco,
+  organizationId: string,
+  orderId: string,
+): Promise<string | null> {
+  if (UUID_RE.test(orderId)) return orderId;
+  const id = orderId.trim();
+  if (id.length === 0 || id.length > 200) return null;
+  const { data, error } = await admin
+    .from("expedicao_correspondencia")
+    .select("nexus_id")
+    .eq("organization_id", organizationId)
+    .eq("entidade", "pedido_comercial")
+    .eq("fleetbase_id", id)
+    .maybeSingle();
+  if (error) throw new CargaIndisponivelP4Error();
+  const nexusId =
+    data && typeof (data as Record<string, unknown>).nexus_id === "string"
+      ? ((data as Record<string, unknown>).nexus_id as string)
+      : null;
+  return nexusId && UUID_RE.test(nexusId) ? nexusId : null;
+}
+
 async function buscarNotaDoPedidoP4(
   admin: ClienteBanco,
   organizationId: string,
@@ -79,13 +107,14 @@ export async function carregarPedidoComercialFiscalP4(input: {
   orderId: string;
   admin?: ClienteBanco;
 }): Promise<PedidoComercialFiscal> {
-  if (!UUID_RE.test(input.orderId)) throw new PedidoNaoEncontradoP4Error();
   const admin = input.admin ?? createAdminClient();
+  const orderIdNexus = await resolverPedidoNexusP4(admin, input.organizationId, input.orderId);
+  if (!orderIdNexus) throw new PedidoNaoEncontradoP4Error();
 
   const { data: pedidoData, error: erroPedido } = await admin
     .from("commercial_orders")
     .select("id, numero, total_cents, condicao_pagamento, moeda")
-    .eq("id", input.orderId)
+    .eq("id", orderIdNexus)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
   if (erroPedido) throw new CargaIndisponivelP4Error();
@@ -104,7 +133,7 @@ export async function carregarPedidoComercialFiscalP4(input: {
     .from("commercial_order_items")
     .select("produto_nome, produto_codigo, quantidade, subtotal_cents, posicao")
     .eq("organization_id", input.organizationId)
-    .eq("order_id", input.orderId)
+    .eq("order_id", orderIdNexus)
     .order("posicao", { ascending: true });
   if (erroItens) throw new CargaIndisponivelP4Error();
   const itens = ((itensData ?? []) as unknown as Array<Record<string, unknown>>).map((item) => {
@@ -124,7 +153,7 @@ export async function carregarPedidoComercialFiscalP4(input: {
     .from("shipment_orders")
     .select("reconferir_em, reconferir_motivo")
     .eq("organization_id", input.organizationId)
-    .eq("order_id", input.orderId)
+    .eq("order_id", orderIdNexus)
     .order("reconferir_em", { ascending: false });
   if (erroItensCarga) throw new CargaIndisponivelP4Error();
   const reconferencia = ((itensCarga ?? []) as unknown as Array<Record<string, unknown>>).find(
@@ -138,10 +167,10 @@ export async function carregarPedidoComercialFiscalP4(input: {
     ? { motivo: motivoReconferir.length > 0 ? motivoReconferir : "Reconferência solicitada." }
     : null;
 
-  const nota = await buscarNotaDoPedidoP4(admin, input.organizationId, input.orderId);
+  const nota = await buscarNotaDoPedidoP4(admin, input.organizationId, orderIdNexus);
   const documentoFiscalUrl =
     nota && typeof nota.xml === "string" && nota.xml.trim().length > 0
-      ? `/api/v1/expedicao-bff/orders/${input.orderId}/documento-fiscal`
+      ? `/api/v1/expedicao-bff/orders/${orderIdNexus}/documento-fiscal`
       : null;
 
   return pedidoComercialFiscalSchema.parse({
@@ -155,7 +184,7 @@ export async function carregarPedidoComercialFiscalP4(input: {
     condicao_pagamento: pedido.condicao_pagamento ?? null,
     situacao_fiscal: situacaoFiscalHumana(nota?.status),
     documento_fiscal_url: documentoFiscalUrl,
-    pedido_url: `/app/pedidos/${input.orderId}`,
+    pedido_url: `/app/pedidos/${orderIdNexus}`,
     reconferir,
   });
 }
@@ -206,17 +235,18 @@ export async function buscarNotaParaDocumentoFiscalP4(input: {
   orderId: string;
   admin?: ClienteBanco;
 }): Promise<NotaParaDocumentoFiscalP4> {
-  if (!UUID_RE.test(input.orderId)) throw new PedidoNaoEncontradoP4Error();
   const admin = input.admin ?? createAdminClient();
+  const orderIdNexus = await resolverPedidoNexusP4(admin, input.organizationId, input.orderId);
+  if (!orderIdNexus) throw new PedidoNaoEncontradoP4Error();
   const { data: pedido, error } = await admin
     .from("commercial_orders")
     .select("id")
-    .eq("id", input.orderId)
+    .eq("id", orderIdNexus)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
   if (error) throw new CargaIndisponivelP4Error();
   if (!pedido) throw new PedidoNaoEncontradoP4Error();
-  const nota = await buscarNotaDoPedidoP4(admin, input.organizationId, input.orderId);
+  const nota = await buscarNotaDoPedidoP4(admin, input.organizationId, orderIdNexus);
   if (!nota) throw new ValidacaoP4Error("Pedido ainda sem nota fiscal.");
   if (typeof nota.xml !== "string" || nota.xml.trim().length === 0) {
     throw new ValidacaoP4Error("Nota ainda sem XML autorizado.");

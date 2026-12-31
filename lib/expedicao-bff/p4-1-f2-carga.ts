@@ -449,6 +449,28 @@ async function carregarParadasComDestinoP4(
       )
     : { data: [] as Record<string, unknown>[], error: null };
   if (pedidosRes.error) throw new CargaIndisponivelP4Error();
+  // Ids da zona (`order_...`) via correspondência `pedido_comercial`, incluídos
+  // em `order_ids` junto com o UUID Nexus para a UI filtrar pelo id que já tem.
+  const zonaPorNexus = new Map<string, string>();
+  if (todosOrderIds.length > 0) {
+    const corrRes = await coletarEmLotes<Record<string, unknown>>(
+      [...new Set(todosOrderIds)],
+      (lote) =>
+        admin
+          .from("expedicao_correspondencia")
+          .select("nexus_id, fleetbase_id")
+          .eq("organization_id", organizationId)
+          .eq("entidade", "pedido_comercial")
+          .in("nexus_id", lote),
+    );
+    if (corrRes.error) throw new CargaIndisponivelP4Error();
+    for (const raw of corrRes.data) {
+      const r = raw as Record<string, unknown>;
+      if (typeof r.nexus_id === "string" && typeof r.fleetbase_id === "string") {
+        zonaPorNexus.set(r.nexus_id, r.fleetbase_id);
+      }
+    }
+  }
   const pedidos = pedidosRes.data as Array<{
     id?: string;
     endereco_entrega?: string | null;
@@ -480,9 +502,14 @@ async function carregarParadasComDestinoP4(
       }
     }
     if (!endereco) continue;
+    const orderIds = [...grupo.orderIds];
+    for (const orderId of grupo.orderIds) {
+      const zona = zonaPorNexus.get(orderId);
+      if (zona && !orderIds.includes(zona)) orderIds.push(zona);
+    }
     paradas.push({
       destinationId,
-      orderIds: grupo.orderIds,
+      orderIds,
       endereco,
       destino,
     });

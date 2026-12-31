@@ -78,6 +78,7 @@ interface TabelasFake {
   organizations: Array<Record<string, any>>;
   contacts: Array<Record<string, any>>;
   catalog_products: Array<Record<string, any>>;
+  expedicao_correspondencia: Array<Record<string, any>>;
   [tabela: string]: Array<Record<string, any>>;
 }
 
@@ -338,6 +339,7 @@ function base(): TabelasFake {
     ],
     contacts: [] as Array<Record<string, any>>,
     catalog_products: [] as Array<Record<string, any>>,
+    expedicao_correspondencia: [] as Array<Record<string, any>>,
   };
 }
 
@@ -1162,6 +1164,84 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
         registrarPagamentoFn,
       }),
     ).rejects.toBeInstanceOf(ValidacaoP4Error);
+  });
+
+  it("aceita order_... da zona via expedicao_correspondencia (pedido_comercial) em comercial-fiscal e documento-fiscal", async () => {
+    const db = bancoFake(base());
+    db.tabelas.expedicao_correspondencia.push({
+      id: "corr-1",
+      organization_id: ORG,
+      entidade: "pedido_comercial",
+      nexus_id: OA,
+      fleetbase_id: "order_zona_sint_1",
+    });
+    db.tabelas.invoices.push({
+      id: "inv-1",
+      organization_id: ORG,
+      order_id: OA,
+      serie: "1",
+      numero: 10,
+      xml: "<NFe/>",
+      status: "autorizada",
+      created_at: "2026-12-31T11:30:00.000Z",
+    });
+    const pedido = await carregarPedidoComercialFiscalP4({
+      organizationId: ORG,
+      orderId: "order_zona_sint_1",
+      admin: db.admin,
+    });
+    expect(pedido.numero).toBe("PED-0001");
+    expect(pedido.pedido_url).toBe(`/app/pedidos/${OA}`);
+    expect(pedido.documento_fiscal_url).toBe(
+      `/api/v1/expedicao-bff/orders/${OA}/documento-fiscal`,
+    );
+    const nota = await buscarNotaParaDocumentoFiscalP4({
+      organizationId: ORG,
+      orderId: "order_zona_sint_1",
+      admin: db.admin,
+    });
+    expect(nota.xml).toBe("<NFe/>");
+    await expect(
+      carregarPedidoComercialFiscalP4({
+        organizationId: ORG,
+        orderId: "order_zona_desconhecida",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(PedidoNaoEncontradoP4Error);
+    // Correspondência de outra org não resolve (404 uniforme).
+    db.tabelas.expedicao_correspondencia.push({
+      id: "corr-2",
+      organization_id: OUTRA_ORG,
+      entidade: "pedido_comercial",
+      nexus_id: OB,
+      fleetbase_id: "order_zona_outra",
+    });
+    await expect(
+      carregarPedidoComercialFiscalP4({
+        organizationId: ORG,
+        orderId: "order_zona_outra",
+        admin: db.admin,
+      }),
+    ).rejects.toBeInstanceOf(PedidoNaoEncontradoP4Error);
+  });
+
+  it("enderecos inclui o id da zona em order_ids quando há correspondência pedido_comercial", async () => {
+    const db = bancoFake(base());
+    db.tabelas.expedicao_correspondencia.push({
+      id: "corr-1",
+      organization_id: ORG,
+      entidade: "pedido_comercial",
+      nexus_id: OA,
+      fleetbase_id: "order_zona_sint_1",
+    });
+    const r = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+      resolverNomes: async () => new Map(),
+    });
+    expect(r.enderecos.itens[0]?.order_ids).toEqual([OA, OB, "order_zona_sint_1"]);
   });
 
   it("B-11: romaneio e fechamento PDF são gerados pelo serviço com marca do tenant e auditoria", async () => {
