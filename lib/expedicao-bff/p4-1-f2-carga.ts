@@ -550,8 +550,12 @@ export async function carregarEnderecosCargaP4(input: {
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
     return [{ latitude: lat, longitude: lng }];
   });
+  const pontosRotulados = pontosMapa.map((p, i) => ({
+    ...p,
+    rotulo: String(i + 1),
+  }));
   const mapaServido = await gerarMapaDaCargaP4({
-    pontos: pontosMapa,
+    pontos: pontosRotulados,
     chave,
     cargaId: input.cargaId,
   });

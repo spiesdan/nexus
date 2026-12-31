@@ -170,20 +170,24 @@ export function redigirPiiP4(texto: string): string {
     .trim();
 }
 
-/** Motivo exibido no bloco Aviso WhatsApp e na timeline — nunca `last_error` cru. */
+/**
+ * Motivo exibido no bloco Aviso WhatsApp e na timeline — nunca `last_error`
+ * cru. Só códigos conhecidos viram frase humana; qualquer outro texto (código
+ * desconhecido, inglês do provedor ou texto livre com PII) vira `null` e a UI
+ * mostra a frase genérica fixa, sem ecoar nada.
+ */
 export function sanitizarMotivoAvisoP4(
   bruto: string | null | undefined,
-  max = 160,
+  _max = 160,
 ): string | null {
   const texto = (bruto ?? "").trim();
   if (!texto) return null;
-  const conhecido = MOTIVOS_AVISO_CONHECIDOS[texto];
-  if (conhecido) return conhecido;
-  if (/^[a-z0-9_]{3,80}$/.test(texto)) {
-    return `Falha no envio (${texto})`;
-  }
-  const redigido = redigirPiiP4(texto).slice(0, max).trim();
-  return redigido.length > 0 ? redigido : "Falha no envio do aviso.";
+  const direto = MOTIVOS_AVISO_CONHECIDOS[texto];
+  if (direto) return direto;
+  // A timeline guarda o motivo já sanitizado (frase allowlistada); reaceitar
+  // essas frases evita perder o rótulo sem abrir espaço para eco de texto livre.
+  if (Object.values(MOTIVOS_AVISO_CONHECIDOS).includes(texto)) return texto;
+  return null;
 }
 
 /**
@@ -559,7 +563,11 @@ function resumosDoEvento(
       return { antes: antesGenerico, depois: depoisGenerico ?? "Enviado", motivo: motivoGenerico };
     case "aviso_whatsapp_falhou":
     case "aviso_falhou":
-      return { antes: antesGenerico, depois: depoisGenerico ?? "Falhou", motivo: motivoGenerico };
+      return {
+        antes: antesGenerico,
+        depois: depoisGenerico ?? "Falhou",
+        motivo: sanitizarMotivoAvisoP4(motivoGenerico),
+      };
     case "shipment.fechamento_salvo":
     case "fechamento_salvo":
       return { antes: antesGenerico, depois: depoisGenerico ?? "Fechamento gravado", motivo: motivoGenerico };

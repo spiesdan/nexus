@@ -153,8 +153,15 @@ describe("P4.1 F2 — aviso WhatsApp (AD-P4.1-04)", () => {
   it("redige PII de last_error livre (telefone, e-mail, CPF, URL, token) sem vazar no motivo", () => {
     const bruto =
       "Falha ao enviar para (11) 99999-8888 / cliente@example.com CPF 123.456.789-01 https://x.test/a?token=abc 0123456789abcdef0123456789abcdef";
-    const motivo = sanitizarMotivoAvisoP4(bruto);
-    expect(motivo).toContain("[dado pessoal]");
+    // Texto livre desconhecido nunca é ecoado (nem redigido): vira null e a
+    // UI mostra a frase genérica fixa.
+    expect(sanitizarMotivoAvisoP4(bruto)).toBeNull();
+    const aviso = montarAvisoWhatsappP4_1({
+      primeiraPublicacao: true,
+      avisos: [{ status: "falhou", last_error: bruto }],
+    });
+    expect(aviso?.motivo).toBe("Falha no envio do aviso.");
+    const textoAviso = JSON.stringify(aviso);
     for (const proibido of [
       "99999",
       "8888",
@@ -163,18 +170,15 @@ describe("P4.1 F2 — aviso WhatsApp (AD-P4.1-04)", () => {
       "x.test",
       "0123456789abcdef",
     ]) {
-      expect(motivo ?? "").not.toContain(proibido);
+      expect(textoAviso).not.toContain(proibido);
     }
-    const aviso = montarAvisoWhatsappP4_1({
-      primeiraPublicacao: true,
-      avisos: [{ status: "falhou", last_error: bruto }],
-    });
-    expect(aviso?.motivo ?? "").not.toContain("cliente@example.com");
     expect(redigirPiiP4("erro em contato 11999998888")).not.toContain("11999998888");
     expect(sanitizarMotivoAvisoP4("pedido_sem_contato")).toBe("Pedido sem contato");
-    expect(sanitizarMotivoAvisoP4("codigo_desconhecido_xyz")).toBe(
-      "Falha no envio (codigo_desconhecido_xyz)",
-    );
+    expect(sanitizarMotivoAvisoP4("codigo_desconhecido_xyz")).toBeNull();
+    expect(sanitizarMotivoAvisoP4("Pedido sem contato")).toBe("Pedido sem contato");
+    expect(sanitizarMotivoAvisoP4("rate_limited")).toBeNull();
+    expect(sanitizarMotivoAvisoP4("upstream timeout in english")).toBeNull();
+    expect(sanitizarMotivoAvisoP4("131026")).toBeNull();
     expect(sanitizarMotivoAvisoP4("")).toBeNull();
   });
 });
@@ -511,8 +515,14 @@ describe("P4.1 F2 — timeline com rótulos humanos (AD-P4.1-08)", () => {
     expect(rotuloEventoP4_1("shipment.conciliado")).toBe("Carga conciliada");
     expect(rotuloEventoP4_1("shipment.romaneio_gerado")).toBe("Romaneio gerado");
     expect(rotuloEventoP4_1("aviso_whatsapp_falhou", { motivo: "sem contato" })).toBe(
-      "Falha no aviso WhatsApp: sem contato",
+      "Falha no aviso WhatsApp",
     );
+    expect(rotuloEventoP4_1("aviso_whatsapp_falhou", { motivo: "rate_limited" })).toBe(
+      "Falha no aviso WhatsApp",
+    );
+    expect(
+      rotuloEventoP4_1("aviso_whatsapp_falhou", { motivo: "pedido_sem_contato" }),
+    ).toBe("Falha no aviso WhatsApp: Pedido sem contato");
     expect(rotuloEventoP4_1("evento_desconhecido_xyz")).toBe("Evento registrado");
   });
 

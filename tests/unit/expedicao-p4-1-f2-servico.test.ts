@@ -84,6 +84,7 @@ interface TabelasFake {
 function bancoFake(inicial: TabelasFake) {
   const tabelas = {} as TabelasFake;
   const erros: Record<string, string> = {};
+  const updatesVazios = new Set<string>();
   for (const [k, v] of Object.entries(inicial)) tabelas[k] = v.map((r) => ({ ...r }));
   let seq = 0;
 
@@ -106,6 +107,9 @@ function bancoFake(inicial: TabelasFake) {
       const rows = tabelas[tabela] ?? (tabelas[tabela] = []);
       if (op === "update" && erros[tabela]) {
         return { data: null, error: { message: erros[tabela] } };
+      }
+      if (op === "update" && updatesVazios.has(tabela)) {
+        return { data: [], error: null };
       }
       if (op === "update") {
         const alteradas: Array<Record<string, any>> = [];
@@ -185,7 +189,7 @@ function bancoFake(inicial: TabelasFake) {
     return builder;
   }
 
-  return { admin: { from } as any, tabelas, erros };
+  return { admin: { from } as any, tabelas, erros, updatesVazios };
 }
 
 function base(): TabelasFake {
@@ -459,6 +463,7 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
       expect(texto).not.toContain(proibido);
     }
     expect(aviso?.estado).toBe("falhou");
+    expect(aviso?.motivo).toBe("Falha no envio do aviso.");
   });
 
   it("gate lê separação/equipe/versão e nunca checagem Google", async () => {
@@ -594,6 +599,28 @@ describe("P4.1 F2 serviço — aviso WhatsApp e publicação da carga", () => {
     expect(auditMock).not.toHaveBeenCalled();
   });
 
+  it("B-15(i): corrida de rota_versao entre leitura e UPDATE (0 linhas) → 409 sem auditar/avisar", async () => {
+    const db = bancoFake(base());
+    todosSeparados(db);
+    db.updatesVazios.add("shipments");
+    const avisar = vi.fn(async () => ({ avisados: 1 }));
+    await expect(
+      publicarCargaP4({
+        organizationId: ORG,
+        usuarioId: USER,
+        cargaId: CARGA,
+        versao: 1,
+        requestId: "req-6",
+        rota: "/rota",
+        admin: db.admin,
+        avisar,
+      }),
+    ).rejects.toBeInstanceOf(CargaEstadoConflitoP4Error);
+    expect(auditMock).not.toHaveBeenCalled();
+    expect(avisar).not.toHaveBeenCalled();
+    expect(db.tabelas.shipments[0]!.status).toBe("montando");
+  });
+
   it("B-07: após publicada, aviso e publicacao concordam em primeira_publicacao=false", async () => {
     const db = bancoFake(base());
     db.tabelas.shipments[0]!.status = "em_rota";
@@ -684,10 +711,12 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     destino.entrada_confirmada_por = null;
     let geocodeCalls = 0;
     let staticCalls = 0;
+    const urls: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: unknown) => {
         const u = String(url);
+        urls.push(u);
         if (u.includes("/geocode/json")) {
           geocodeCalls += 1;
           return new Response(
@@ -733,6 +762,11 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     expect(mapa.mapa.provedor).toBe("google");
     expect(mapa.mapa.degradado).toBe(false);
     expect(staticCalls).toBe(1);
+    // B-13: o Static Maps baixado por /enderecos já leva o rótulo numerado e o
+    // /mapa seguinte reutiliza os mesmos bytes sem rebaixar com label:•.
+    const urlStatic = urls.find((u) => u.includes("/staticmap")) ?? "";
+    expect(urlStatic).toContain("label:1");
+    expect(urlStatic).not.toContain("%E2%80%A2");
   });
 
   it("B-06: chave presente mas Static Maps falhando → /enderecos e /mapa dizem OSM degradado", async () => {
@@ -987,6 +1021,7 @@ describe("P4.1 F2 serviço — pedido comercial/fiscal, fechamento e conciliaç�
 
   it("B-09: fechamento sem nenhum conferido é 422 mesmo em carga sem paradas e não grava", async () => {
     const db = bancoFake(base());
+    db.tabelas.shipment_orders = [];
     await expect(
       gravarFechamentoCargaP4({
         organizationId: ORG,

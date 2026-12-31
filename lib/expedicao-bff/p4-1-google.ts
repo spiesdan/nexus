@@ -271,7 +271,7 @@ export async function gerarMapaDaCargaP4(input: {
   const agora = Date.now();
   const chaveCache = input.cargaId
     ? `${input.cargaId}|${chave ? "google" : "sem-chave"}|${input.pontos
-        .map((p) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
+        .map((p) => `${p.rotulo ?? ""}:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
         .join(";")}`
     : null;
   if (chaveCache) {
