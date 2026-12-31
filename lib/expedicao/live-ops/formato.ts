@@ -122,6 +122,8 @@ const ROTULOS_DOS_EVENTOS: Readonly<Record<string, string>> = {
   "shipment.deleted": "Carga excluída",
   "shipment.conciliado": "Carga conciliada",
   "shipment.fechamento_salvo": "Fechamento salvo",
+  "shipment.romaneio_gerado": "Romaneio gerado",
+  "shipment.fechamento_pdf_gerado": "Fechamento em PDF gerado",
   "shipment_order.status": "Status do pedido alterado",
   "shipment_order.removed": "Pedido removido da carga",
   "shipment_order.added": "Pedido adicionado à carga",
