@@ -30,7 +30,7 @@ import { isIP } from "node:net";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 import {
-  carregarConexaoOrg,
+  carregarConexaoOrgParaFlag,
   criarClienteZona,
   origemDaConexao,
   type RespostaZona,
@@ -556,23 +556,27 @@ function lerFlagDaResposta(resp: RespostaZona): EstadoFlagRastreioP4208 {
  * Estado da flag `p4_2_08_rastreio` da organização na zona (usado só para
  * decidir o fallback legado: ele só é permitido com a org DESLIGADA).
  *
- * Sem conexão ativa/cifrável na org → o módulo não pode estar ligado na zona
- * (`desligado`). Com conexão, consulta `GET /v1/expedicao/flags` com a
+ * Sem conexão ativa na org (`carregarConexaoOrgParaFlag` → `sem_conexao`) →
+ * o módulo não pode estar ligado na zona (`desligado`). Erro de leitura do
+ * banco/decifra da credencial → `indisponivel` (503 fail-closed, nunca cai no
+ * legado — B-02). Com conexão, consulta `GET /v1/expedicao/flags` com a
  * credencial da org (nunca no browser); erro/credencial ausente/envelope
- * inesperado → `indisponivel` (fail-closed: não cai no legado).
+ * inesperado → `indisponivel`.
  */
 export async function estadoFlagRastreioP4208(
   organizationId: string,
   opts: { transporte?: TransporteZona; resolverDns?: (host: string) => Promise<string[]> } = {},
 ): Promise<EstadoFlagRastreioP4208> {
-  let conexao: Awaited<ReturnType<typeof carregarConexaoOrg>>;
+  let leitura: Awaited<ReturnType<typeof carregarConexaoOrgParaFlag>>;
   try {
-    conexao = await carregarConexaoOrg(organizationId);
+    leitura = await carregarConexaoOrgParaFlag(organizationId);
   } catch {
-    // Sem conexão ativa (ou company divergente/cifra inválida): a org não
-    // tem como ter a flag ligada na zona; o próprio legado segue respondendo.
-    return "desligado";
+    // Erro inesperado na leitura → fail-closed (nunca libera o legado).
+    return "indisponivel";
   }
+  if (leitura.tipo === "sem_conexao") return "desligado";
+  if (leitura.tipo === "indisponivel") return "indisponivel";
+  const conexao = leitura.conexao;
   const credencial = (conexao.credencial ?? "").trim();
   if (!credencial) return "indisponivel";
   try {
@@ -599,8 +603,16 @@ export function numeroPublicoP4208Valido(numero: string): boolean {
   return NUMERO_RE.test(numero);
 }
 
+const TOKEN_RE = /^[A-Za-z0-9._~-]{8,200}$/;
+
+/**
+ * Token no formato do link P4.2-08 (zona): 8..200 chars do charset aceito
+ * pela zona (`[A-Za-z0-9._~-]`). Token legado fora desse formato/charset (ex.:
+ * base64 com `+`, `/`, `=` ou >200 chars) NÃO vai à zona: o chamador vai
+ * direto ao legado com a trava de flag (preserva o contrato G2).
+ */
 export function tokenPublicoP4208Valido(token: string): boolean {
-  return token.length >= TOKEN_MIN && token.length <= TOKEN_MAX;
+  return token.length >= TOKEN_MIN && token.length <= TOKEN_MAX && TOKEN_RE.test(token);
 }
 
 export function pinPublicoP4208Valido(pin: string): boolean {

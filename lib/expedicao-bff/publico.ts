@@ -46,6 +46,8 @@ export interface InspecaoPublica {
 
 const TOKEN_FORTE_RE = /^[A-Za-z0-9._-]{32,200}$/;
 const STATUS_PERMITIDOS = new Set(["preparando", "em_rota", "entregue", "cancelado"]);
+const TOKEN_LEGADO_MIN = 8;
+const TOKEN_LEGADO_MAX = 512;
 
 export function hashTokenPublico(valor: string): string {
   return createHash("sha256").update(valor, "utf8").digest("hex");
@@ -65,10 +67,10 @@ const JANELA_GLOBAL_POST_SEG = 60;
  * primeiro erro, mas quem rotaciona `X-Forwarded-For` a cada tentativa não
  * passa do teto da credencial.
  *
- * `tracking_get` espelha o limitador do proxy (`limitarPublicoGet`): número
- * 60/min, IP 120/min e global 5000/min, nos MESMOS buckets
- * (`exp:publico:get:...`), para o handler do GET também ser limitado quando
- * chamado sem o proxy sem dobrar a contagem quando o proxy já consumiu.
+ * `tracking_get` é o ÚNICO ponto de rate do GET do tracking (B-01): roda
+ * sempre no handler, com os buckets `exp:publico:get:...` (global 5000/min,
+ * IP 120/min, número 60/min); o proxy não consome `tracking_get` e nenhum
+ * header pula esta checagem. `inspection_get` continua no proxy.
  */
 export const LIMITE_CREDENCIAL_POR_ROTA: Record<RotaPublicaRate, number> = {
   tracking_verify: 15,
@@ -255,18 +257,25 @@ export async function consultarTrackingPublico(input: {
 }): Promise<TrackingPublico | null> {
   const numero = typeof input.numero === "string" ? input.numero.trim() : "";
   const token = typeof input.token === "string" ? input.token.trim() : "";
-  if (!numeroPublicoP4208Valido(numero) || !tokenPublicoP4208Valido(token)) return null;
+  // Limite do legado G2 preservado (8..512 chars, qualquer charset); token
+  // fora do formato da zona (charset `[A-Za-z0-9._~-]`/≤200) pula a zona e vai
+  // direto ao legado com a trava de flag — nunca 503/404 por formato legado.
+  if (!numeroPublicoP4208Valido(numero) || token.length < TOKEN_LEGADO_MIN || token.length > TOKEN_LEGADO_MAX) {
+    return null;
+  }
 
-  const zona = await consultarZonaPublicoP4208({
-    numero,
-    token,
-    pin: input.pin ?? null,
-    comprovantePin: input.comprovantePin ?? null,
-    ...(input.headers ? { headers: input.headers } : {}),
-  });
-  if (zona.tipo === "ok") return zona.tracking;
-  if (zona.tipo === "muitas_requisicoes") throw new P4208MuitasRequisicoesError(zona.retryAfterSec);
-  if (zona.tipo === "indisponivel") throw new P4208IndisponivelError();
+  if (tokenPublicoP4208Valido(token)) {
+    const zona = await consultarZonaPublicoP4208({
+      numero,
+      token,
+      pin: input.pin ?? null,
+      comprovantePin: input.comprovantePin ?? null,
+      ...(input.headers ? { headers: input.headers } : {}),
+    });
+    if (zona.tipo === "ok") return zona.tracking;
+    if (zona.tipo === "muitas_requisicoes") throw new P4208MuitasRequisicoesError(zona.retryAfterSec);
+    if (zona.tipo === "indisponivel") throw new P4208IndisponivelError();
+  }
   return consultarTrackingLegadoComTravaDeFlag(numero, token);
 }
 

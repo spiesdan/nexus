@@ -647,7 +647,7 @@ describe("público P4.2-08 — GET /public/tracking/:numero", () => {
     expect(body).not.toContain(TOKEN);
   });
 
-  it("rate limit da rota: deny → 429 + Retry-After sem consultar; marcador interno do proxy evita contar 2×", async () => {
+  it("rate limit da rota: deny → 429 + Retry-After sem consultar; header forjado x-expedicao-rate-get NÃO pula o rate (B-01)", async () => {
     estado.publico.limite = { permitido: false, retryAfterSec: 17 };
     const r429 = await getPublico(pedirTracking(QS_TOKEN), CTX_NUMERO);
     expect(r429.status).toBe(429);
@@ -663,7 +663,24 @@ describe("público P4.2-08 — GET /public/tracking/:numero", () => {
       CTX_NUMERO,
     );
     expect(ok.status).toBe(200);
-    expect(estado.publico.chamadas.map((c) => c.fn)).toEqual(["consultar"]);
+    expect(estado.publico.chamadas.map((c) => c.fn)).toEqual(["consumirLimite", "consultar"]);
+  });
+
+  it("B-01: /public/tracking/x1.{js,mjs,css} com header forjado NÃO escapa do rate (429 + Retry-After, sem consultar)", async () => {
+    for (const numero of ["x1.js", "x1.mjs", "x1.css"]) {
+      estado.publico.limite = { permitido: false, retryAfterSec: 33 };
+      estado.publico.chamadas = [];
+      const res = await getPublico(
+        new Request(`https://console.exemplo.invalid/public/tracking/${numero}${QS_TOKEN}`, {
+          headers: { "x-expedicao-rate-get": "1" },
+        }),
+        { params: Promise.resolve({ numero }) },
+      );
+      expect(res.status, numero).toBe(429);
+      expect(res.headers.get("retry-after"), numero).toBe("33");
+      expect(estado.publico.chamadas.map((c) => c.fn), numero).toEqual(["consumirLimite"]);
+      expect(estado.publico.chamadas[0]!.args.slice(1)).toEqual(["tracking_get", 120, 60, numero]);
+    }
   });
 });
 

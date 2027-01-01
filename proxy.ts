@@ -23,7 +23,10 @@ import {
 const COOKIE_NAME = "sb-nexus-auth";
 
 const ROTAS_PUBLICAS_GET: ReadonlyArray<{ readonly padrao: RegExp; readonly rota: RotaPublicaGet }> = [
-  { padrao: /^\/public\/tracking\/[^/]+$/, rota: "tracking_get" },
+  // O GET do tracking tem o rate em ponto ÚNICO no próprio handler
+  // (`consumirLimitePublico(..., "tracking_get", ...)`, mesmos buckets
+  // `exp:publico:get:...`): nada de marcador/header de confiança entre proxy e
+  // handler (B-01). A inspeção continua limitada aqui no proxy.
   { padrao: /^\/public\/inspection\/[^/]+$/, rota: "inspection_get" },
 ];
 
@@ -47,16 +50,16 @@ export async function proxy(request: NextRequest) {
   // para a resposta: ecoaria número/token/id em 200/403/404 e quebraria a
   // uniformidade entre recurso existente e inexistente de outra company.
   request.headers.set("x-pathname", pathname);
-  // Marcador interno (P4.2-08): nunca vem do cliente; só o proxy grava "1"
-  // DEPOIS de consumir o rate limit de GET público, para o handler do GET do
-  // tracking não contar duas vezes os mesmos buckets.
+  // Saneamento (B-01): nenhum header de marcador de rate limit é aceito do
+  // cliente. O handler do tracking não lê header algum para pular o limite.
   request.headers.delete("x-expedicao-rate-get");
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
 
   // SEG-1401-01: os GETs públicos da Expedição consultam a zona/banco a cada
   // tentativa, então passam por rate limit (global + por número/token + por
   // IP via ipDoCliente) ANTES de renderizar. 429 mantém os mesmos headers e
-  // Retry-After; os POSTs (verify/resposta) têm o limitador da própria rota.
+  // Retry-After; os POSTs (verify/resposta) e o GET do tracking (ponto único
+  // no handler, B-01) têm o limitador na própria rota.
   if (isPublicPath(pathname) && pathname.startsWith("/public/")) {
     const metodo = request.method.toUpperCase();
     if (metodo === "GET" || metodo === "HEAD") {
@@ -80,7 +83,6 @@ export async function proxy(request: NextRequest) {
             },
           });
         }
-        if (rotaPublica === "tracking_get") request.headers.set("x-expedicao-rate-get", "1");
       }
     }
   }
@@ -334,5 +336,10 @@ export const config = {
     // esperava JavaScript e abortava com "non-JavaScript MIME type of
     // text/html" — as rotas do mapa paravam de pintar em produção.
     "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|mjs)$).*)",
+    // B-01 (P4.2-08): `/public/**` NÃO é isento pela exclusão de extensões
+    // estáticas acima. `/public/tracking/x1.js` (ou `.mjs`/`.css`) casa o
+    // handler dinâmico (`[numero]`), então o proxy precisa rodar também nesses
+    // caminhos (rate da inspeção + headers no-store/no-referrer do público).
+    "/public/:path*",
   ],
 };

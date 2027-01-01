@@ -19,6 +19,12 @@ const estado = vi.hoisted(() => ({
     credencial: "org-api-key-sintetica" as string | null,
   },
   erroConexao: false as boolean,
+  leituraFlag:
+    null as
+      | null
+      | { tipo: "sem_conexao" }
+      | { tipo: "indisponivel" }
+      | { tipo: "lanca" },
   chamadas: [] as Array<{
     method: string;
     caminho: string;
@@ -41,6 +47,11 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", async (importOriginal) => {
       if (estado.erroConexao) throw new Error("sem conexao");
       return estado.conexao;
     },
+    carregarConexaoOrgParaFlag: async () => {
+      if (estado.leituraFlag?.tipo === "lanca") throw new Error("erro inesperado");
+      if (estado.leituraFlag) return estado.leituraFlag;
+      return { tipo: "conexao", conexao: estado.conexao };
+    },
   };
 });
 
@@ -54,6 +65,7 @@ import {
   normalizarIpP4208,
   P4208_CAMINHO_CONSULTAR,
   P4208_HEADER_INTERNO,
+  tokenPublicoP4208Valido,
   validarPayloadPublicoP4208,
   verificarPinZonaPublicoP4208,
 } from "@/lib/expedicao-bff/p4-2-08-publico";
@@ -94,6 +106,7 @@ function transporteFake() {
 }
 
 beforeEach(() => {
+  estado.leituraFlag = null;
   estado.conexao = {
     organizationId: "org-1",
     companyUuid: "company-1",
@@ -528,9 +541,9 @@ describe("P4.2-08 allowlist pública §4.2 (validarPayloadPublicoP4208)", () => 
 
 describe("P4.2-08 trava de flag (estadoFlagRastreioP4208) para o fallback legado", () => {
   it("sem conexão ativa → desligado (legado permitido); flag false → desligado; flag true → ligado", async () => {
-    estado.erroConexao = true;
+    estado.leituraFlag = { tipo: "sem_conexao" };
     expect(await estadoFlagRastreioP4208("org-1")).toBe("desligado");
-    estado.erroConexao = false;
+    estado.leituraFlag = null;
 
     const transporte = transporteFake();
     estado.resposta = {
@@ -573,6 +586,21 @@ describe("P4.2-08 trava de flag (estadoFlagRastreioP4208) para o fallback legado
     ] as Array<[number, unknown]>) {
       estado.resposta = { status, json, headers: {}, bytes: undefined };
       expect(await estadoFlagRastreioP4208("org-1", { transporte, resolverDns })).toBe("indisponivel");
+    }
+  });
+
+  it("B-02: erro de leitura DB/decifra (indisponivel) ou exceção inesperada → indisponivel (nunca desligado/legado)", async () => {
+    estado.leituraFlag = { tipo: "indisponivel" };
+    expect(await estadoFlagRastreioP4208("org-1")).toBe("indisponivel");
+    estado.leituraFlag = { tipo: "lanca" };
+    expect(await estadoFlagRastreioP4208("org-1")).toBe("indisponivel");
+    estado.leituraFlag = null;
+  });
+
+  it("B-02/token: token do link P4.2-08 exige charset da zona; legado fora do charset não é token de zona", async () => {
+    expect(tokenPublicoP4208Valido("tok_".padEnd(43, "a"))).toBe(true);
+    for (const legado of ["tok+com/mais=", "a".repeat(201), "com espaço"]) {
+      expect(tokenPublicoP4208Valido(legado), legado).toBe(false);
     }
   });
 });

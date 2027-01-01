@@ -56,7 +56,7 @@ vi.mock("@/lib/expedicao-bff/p4-2-08-publico", () => ({
     return estado.flag;
   },
   numeroPublicoP4208Valido: (n: string) => /^[A-Za-z0-9._-]{4,80}$/.test(n),
-  tokenPublicoP4208Valido: (t: string) => t.length >= 8 && t.length <= 200,
+  tokenPublicoP4208Valido: (t: string) => /^[A-Za-z0-9._~-]{8,200}$/.test(t),
   pinPublicoP4208Valido: (p: string) => /^\d{6}$/.test(p),
 }));
 
@@ -187,6 +187,20 @@ describe("consultarTrackingPublico — zona primeiro e fallback legado só com a
     expect(await consultarTrackingPublico({ numero: "ab", token: TOKEN })).toBeNull();
     expect(await consultarTrackingPublico({ numero: NUMERO, token: null })).toBeNull();
     expect(await consultarTrackingPublico({ numero: NUMERO, token: "curto" })).toBeNull();
+    expect(await consultarTrackingPublico({ numero: NUMERO, token: "a".repeat(513) })).toBeNull();
+    expect(estado.chamadasZona).toEqual([]);
+  });
+
+  it("OBS token legado: token com +, /, = ou >200 chars (formato G2) pula a zona e cai no legado com a trava de flag", async () => {
+    semearLegado();
+    estado.flag = "desligado";
+    for (const tokenLegado of ["aa+b/c=d=", "x".repeat(201)]) {
+      estado.rows[0]!.token_hash = sha(tokenLegado);
+      expect((await consultarTrackingPublico({ numero: NUMERO, token: tokenLegado }))?.numero).toBe(NUMERO);
+    }
+    expect(estado.chamadasZona).toEqual([]);
+    estado.flag = "ligado";
+    expect(await consultarTrackingPublico({ numero: NUMERO, token: "x".repeat(201) })).toBeNull();
     expect(estado.chamadasZona).toEqual([]);
   });
 
