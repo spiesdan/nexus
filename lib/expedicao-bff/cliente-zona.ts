@@ -103,6 +103,71 @@ export async function carregarConexaoOrg(
   };
 }
 
+export type LeituraConexaoParaFlag =
+  | { readonly tipo: "conexao"; readonly conexao: ConexaoOrg }
+  | { readonly tipo: "sem_conexao" }
+  | { readonly tipo: "indisponivel" };
+
+/**
+ * Leitura da conexão da org para a trava de flag do fallback legado P4.2-08
+ * (B-02/RQA): distingue AUSENTE/INATIVA (`sem_conexao` → org desligada, o
+ * legado G2 pode responder) de erro de banco/decifra (`indisponivel` → 503
+ * fail-closed, nunca cai no legado). `carregarConexaoOrg` continua com o
+ * throw único usado pelos guards de console (`tenant_suspended`) — este
+ * helper não altera aquele contrato.
+ */
+export async function carregarConexaoOrgParaFlag(
+  organizationId: string,
+): Promise<LeituraConexaoParaFlag> {
+  let data: unknown;
+  let error: unknown;
+  try {
+    const admin = createAdminClient();
+    const res = await admin
+      .from("expedicao_conexoes")
+      .select(
+        "company_uuid, origem_url, ativa, credencial_cifrada, credencial_iv, credencial_tag, credencial_kid",
+      )
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    data = res.data;
+    error = res.error;
+  } catch {
+    return { tipo: "indisponivel" };
+  }
+  if (error) return { tipo: "indisponivel" };
+  const row = data as ConexaoRow | null;
+  if (!row || !row.ativa) return { tipo: "sem_conexao" };
+  let credencial: string | null = null;
+  if (row.credencial_cifrada !== null && row.credencial_kid) {
+    try {
+      credencial = decifrarSegredo(
+        deBytea({
+          cifrado: row.credencial_cifrada,
+          iv: row.credencial_iv,
+          tag: row.credencial_tag,
+          kid: row.credencial_kid,
+        }),
+        organizationId,
+      );
+    } catch (erro) {
+      if (erro instanceof CriptoIndisponivelError || erro instanceof CifraInvalidaError) {
+        return { tipo: "indisponivel" };
+      }
+      return { tipo: "indisponivel" };
+    }
+  }
+  return {
+    tipo: "conexao",
+    conexao: {
+      organizationId,
+      companyUuid: row.company_uuid,
+      origemUrl: row.origem_url,
+      credencial,
+    },
+  };
+}
+
 export interface RequisicaoZona {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   /** Caminho relativo iniciando por `/`, sem query string montada pelo cliente. */

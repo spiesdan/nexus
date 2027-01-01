@@ -28,14 +28,6 @@ import { controladorDaInstalacao } from "@/lib/legal/controlador";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/**
- * Marcador INTERNO de requisição: o proxy já consumiu o rate limit de GET
- * (`limitarPublicoGet`, mesmos buckets) antes de renderizar. O proxy apaga
- * qualquer valor vindo do cliente e só grava `"1"` depois de consumir, então
- * o handler não conta duas vezes quando atrás do proxy e ainda limita quando
- * chamado direto.
- */
-const MARCADOR_LIMITE_PROXY = "x-expedicao-rate-get";
 const FORM_MAX_BYTES = 2 * 1024;
 const PIN_MAX = 64;
 
@@ -108,13 +100,12 @@ export async function GET(
   try {
     const { numero } = await ctx.params;
 
-    // 1ª camada de rate limit também no handler (global GET 5000/min +
-    // credencial número 60/min + IP 120/min). Atrás do proxy os mesmos
-    // buckets já foram consumidos — o marcador interno evita contar 2×.
-    if (req.headers.get(MARCADOR_LIMITE_PROXY) !== "1") {
-      const limite = await consumirLimitePublico(req.headers, "tracking_get", 120, 60, numero);
-      if (!limite.permitido) return muitasRequisicoes(limite.retryAfterSec);
-    }
+    // B-01: rate limit do GET em PONTO ÚNICO aqui (global 5000/min + IP
+    // 120/min + credencial número 60/min, buckets `exp:publico:get:...`).
+    // Nenhum header/marcador do cliente ou do proxy pula esta chamada — o
+    // proxy não consome mais `tracking_get`, então não há contagem dupla.
+    const limite = await consumirLimitePublico(req.headers, "tracking_get", 120, 60, numero);
+    if (!limite.permitido) return muitasRequisicoes(limite.retryAfterSec);
 
     const token = lerTokenDaQuery(req);
     const comprovantePin = lerCookieP4208(req, P4208_COOKIE_COMPROVANTE);

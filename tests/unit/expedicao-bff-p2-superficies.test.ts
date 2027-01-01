@@ -78,6 +78,7 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", () => {
     carregarConexaoOrg: async () => {
       throw new ClienteZonaIndisponivelError("sem conexao");
     },
+    carregarConexaoOrgParaFlag: async () => ({ tipo: "sem_conexao" }),
     origemDaConexao: () => "https://zona.example.invalid",
     criarClienteZona: async () => ({
       origem: "https://zona.example.invalid",
