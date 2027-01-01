@@ -45,14 +45,14 @@ describe("recontagem de rotas da API", () => {
     // passo do B-7/T4-8 (approvals, approve e reject) e as 3 rotas do Plano 05/G-IA1
     // (resumo-historico, indicadores/perguntar e settings/ia-fase1).
 
-    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1) + 7 (BFF de domínio da ponte MIT P1) + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 (complemento interno do gate de publicação) + 1 (login HTTP do console ADV-AUTH-11) + 14 (BFF do motorista D-24/P5: 13 espelhos N1 + avisos/ciencia) + 2 (contexto do motorista-app, P5 nativo) + 10 (BFF de frota e cadastros P4.2-01: 5 recursos com lista e :id) + 2 (P4.1 F1: seleção e separação da carga no BFF do console) + 12 (P4.1 F2: complementos e publicação da carga no BFF do console) + 8 (BFF P4.2-09: settings/auditoria/:categoria, flags/:flag e 3 relatórios sob demanda) + 6 (BFF P4.2-08: live, posições, links de pedido, links, revogação de link e auditoria do rastreio).
-    expect(agora.length - baseline.length).toBe(183);
+    // 52 até a 4.9.0 + 8 (9 rotas de /contacts/uf menos o cron antigo de correção de UF) + 3 (carteira/resumo + carteira/bulk + atividades/bulk) + 1 (google-checks) + 2 (fiscal-invoice-drafts) + 4 (RTC S3-A) + 3 (Plano 05/G-IA1) + 3 (B-7 approvals) + 2 (mapa + timeline F1) + 1 (ingress de webhook da ponte MIT P1) + 1 (troca SSO interna da ponte MIT P1) + 7 (BFF de domínio da ponte MIT P1) + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 (complemento interno do gate de publicação) + 1 (login HTTP do console ADV-AUTH-11) + 14 (BFF do motorista D-24/P5: 13 espelhos N1 + avisos/ciencia) + 2 (contexto do motorista-app, P5 nativo) + 10 (BFF de frota e cadastros P4.2-01: 5 recursos com lista e :id) + 2 (P4.1 F1: seleção e separação da carga no BFF do console) + 12 (P4.1 F2: complementos e publicação da carga no BFF do console) + 8 (BFF P4.2-09: settings/auditoria/:categoria, flags/:flag e 3 relatórios sob demanda) + 6 (BFF P4.2-08: live, posições, links de pedido, links, revogação de link e auditoria do rastreio) + 18 (BFF P4.2-04: 24 operações em 18 route.ts de turnos/horas).
+    expect(agora.length - baseline.length).toBe(201);
   });
 
   it("toda rota nova está nomeada no doc, com área e motivo", () => {
     const novas = agora.filter((caminho) => !baseline.includes(caminho));
-    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 + 7 do BFF de domínio da ponte MIT P1 + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 do complemento interno do gate de publicação + 1 do login HTTP do console (ADV-AUTH-11) + 14 do BFF do motorista D-24/P5 + 2 do contexto do motorista-app (P5 nativo) + 10 do BFF de frota e cadastros (P4.2-01) + 2 do BFF P4.1 F1 (seleção/separacao da carga) + 12 do BFF P4.1 F2 (complementos/publicação da carga) + 8 do BFF P4.2-09 (settings/flags/relatórios sob demanda) + 6 do BFF P4.2-08 (rastreio/portal: 6 rotas de console).
-    expect(novas).toHaveLength(188);
+    // 57 até a 4.9.0 + 9 rotas de /contacts/uf − o cron antigo sentinel-correcoes-uf + carteira/resumo + carteira/bulk + atividades/bulk + google-checks + 2 de fiscal-invoice-drafts + 4 de RTC S3-A + 3 de Plano 05/G-IA1 + 3 de B-7 approvals + mapa + timeline + ingress de webhook da ponte MIT P1 + troca SSO interna da ponte MIT P1 + 7 do BFF de domínio da ponte MIT P1 + 5 do BFF P2+ driver/notificações (0401, #1400) + 1 do complemento interno do gate de publicação + 1 do login HTTP do console (ADV-AUTH-11) + 14 do BFF do motorista D-24/P5 + 2 do contexto do motorista-app (P5 nativo) + 10 do BFF de frota e cadastros (P4.2-01) + 2 do BFF P4.1 F1 (seleção/separacao da carga) + 12 do BFF P4.1 F2 (complementos/publicação da carga) + 8 do BFF P4.2-09 (settings/flags/relatórios sob demanda) + 6 do BFF P4.2-08 (rastreio/portal: 6 rotas de console) + 18 do BFF P4.2-04 (turnos/horas: 24 operações em 18 route.ts).
+    expect(novas).toHaveLength(206);
     for (const caminho of novas) {
       // O doc mostra a rota HTTP, não o caminho do arquivo; o sufixo é o que
       // distingue [id]/revoke, correcao/conversa/simular etc.
@@ -104,6 +104,13 @@ describe("recontagem de rotas da API", () => {
     expect(secao).toContain("/api/v1/expedicao/rastreio/links");
     expect(secao).toContain("/api/v1/expedicao/rastreio/links/:id");
     expect(secao).toContain("/api/v1/expedicao/rastreio/auditoria");
+    expect(secao).toContain("Expedição — BFF P4.2-04 (turnos/horas)");
+    expect(secao).toContain("/api/v1/expedicao/turnos/auditoria");
+    expect(secao).toContain("/api/v1/expedicao/turnos/horas");
+    expect(secao).toContain("/api/v1/expedicao/turnos/intervalos/:id");
+    expect(secao).toContain("/api/v1/expedicao/turnos/disponibilidade/:motorista/aprovar");
+    expect(secao).toContain("/api/v1/expedicao/turnos/ausencias/:id/recusar");
+    expect(secao).toContain("/api/v1/expedicao/turnos/:id/publicar");
     expect(secao).toContain("Expedição — BFF P4.2-09 (settings/flags/relatórios)");
     expect(secao).toContain("/api/v1/expedicao-bff/settings");
     expect(secao).toContain("/api/v1/expedicao-bff/settings/auditoria");
