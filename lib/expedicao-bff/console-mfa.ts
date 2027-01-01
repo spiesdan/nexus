@@ -83,13 +83,11 @@ export async function verificarUsuarioMfa(
   const adminApi = client?.auth?.admin;
   if (
     !adminApi ||
-    !adminApi.mfa ||
     typeof adminApi.getUserById !== "function" ||
-    typeof adminApi.mfa.listFactors !== "function"
+    typeof adminApi.mfa?.listFactors !== "function"
   ) {
     return { ok: false, kind: "indisponivel" };
   }
-  const mfaApi = adminApi.mfa;
 
   let usuario: Record<string, unknown> | null = null;
   try {
@@ -117,7 +115,7 @@ export async function verificarUsuarioMfa(
 
   let fatoresBrutos: unknown;
   try {
-    const res = await mfaApi.listFactors({ userId });
+    const res = await adminApi.mfa.listFactors({ userId });
     if (res?.error) return { ok: false, kind: "indisponivel" };
     fatoresBrutos = res?.data?.factors;
   } catch {
