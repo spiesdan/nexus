@@ -17,7 +17,7 @@ export async function DELETE(req: NextRequest, { params }: Params): Promise<Resp
   const { id } = await params;
   return executarRotaP4204(
     req,
-    { escopo: "expedicao:manage", mutacao: true, chavesCorpo: [] },
+    { escopo: "expedicao:manage", mutacao: true, semCorpo: true },
     (sessao, entrada) => cancelarAusenciaP4204(sessao, id, entrada.idem ?? ""),
   );
 }

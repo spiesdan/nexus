@@ -48,6 +48,16 @@ da flag `p4_2_04_turnos=false` (P4.2-09). Contrato normativo em
   variáveis AUSENTES; presente curta/inválida → 503 sem chamar a zona; origem só
   de `expedicao_conexoes`/env; TLS IP fixado, sem redirect, timeout 8 s, teto
   2 MiB. 401/403/3xx/5xx/envelope estranho → 503 fixo.
+- **`meta` da zona repassado sem alterar:** inclui `meta.timezone` (fuso da
+  org, `expedicao.fuso_horario`) em toda resposta de lista — GET `/turnos`,
+  `/auditoria`, `/intervalos`, `/jornadas`, `/disponibilidade`, `/ausencias` —
+  além de `/horas`; a UI lê `meta.timezone` para não cair no default
+  `America/Sao_Paulo` em org com fuso próprio (OBS QA/TL, verificar no G5).
+- **DELETE sem corpo:** `semCorpo: true` em `DELETE /intervalos/{id}` e
+  `DELETE /ausencias/{id}` — corpo vazio (com ou sem `Content-Type`) segue o
+  fluxo (exige `Idempotency-Key`, chama a zona); corpo não vazio → 400
+  `invalid_request` antes da zona (§4.2; nunca 415 por `Content-Type` ausente).
+  GET com corpo → 400 `invalid_request`; GET sem corpo segue.
 - **Saída:** `{data, meta?}` (200/201), 204 sem corpo; 4xx de negócio
   (400/404/409/413/415/422/429) preservados; 429 com `Retry-After` inteiro ≥ 1;
   `Idempotency-Replayed: true` repassado; headers `Cache-Control: no-store,

@@ -307,6 +307,12 @@ export interface ConfigRotaP4204 {
   chavesCorpo?: readonly string[];
   /** corpo vazio/`{}` aceito (POST de ação) */
   vazioPermitido?: boolean;
+  /**
+   * DELETE (mutação sem corpo, como GET): corpo vazio segue o fluxo (ainda
+   * exige Idempotency-Key e chama a zona); corpo não vazio -> 400
+   * invalid_request antes da zona (§4.2), sem 415 por Content-Type ausente.
+   */
+  semCorpo?: boolean;
 }
 
 export interface EntradaRotaP4204 {
@@ -352,6 +358,17 @@ export async function executarRotaP4204(
     return responderZonaP4204(chamarZona(auth.sessao, { query: query.valor }), requestId);
   }
 
+  if (cfg.semCorpo) {
+    if (raw !== "") {
+      return erroP4204("invalid_request", "Requisição inválida.", 400, requestId);
+    }
+    const idemSemCorpo = validarIdempotencyKeyP4204(req, requestId);
+    if (!idemSemCorpo.ok) return idemSemCorpo.response;
+    return responderZonaP4204(
+      chamarZona(auth.sessao, { query: query.valor, body: {}, rawBody: "", idem: idemSemCorpo.key }),
+      requestId,
+    );
+  }
   const idem = validarIdempotencyKeyP4204(req, requestId);
   if (!idem.ok) return idem.response;
   const corpo = lerCorpoP4204(

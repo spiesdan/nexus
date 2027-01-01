@@ -24,17 +24,34 @@ const estado = vi.hoisted(() => ({
     lanca: false,
     chamadas: [] as Array<{ bucket: string; limit: number; window: number }>,
   },
+  authOk: false,
 }));
 
 vi.mock("@/lib/expedicao-bff/console-auth", () => ({
   autenticarConsole: async () =>
-    ({
-      ok: false,
-      response: NextResponse.json(
-        { error: { code: "unauthenticated", message: "Sessão ausente." } },
-        { status: 401 },
-      ),
-    }) as any,
+    estado.authOk
+      ? ({
+          ok: true,
+          sessao: {
+            id: "ses-1",
+            organizationId: "org-1",
+            companyUuid: "comp-1",
+            userId: "0a000000-0000-4000-8000-0000000000f1",
+            papel: "manager",
+            scope: ["expedicao:read", "expedicao:manage"],
+            expiraEm: "2027-01-01T18:00:00Z",
+            jti: "jti-1",
+          },
+          usuario: { id: "0a000000-0000-4000-8000-0000000000f1" },
+          requestId: "req-guard-mock",
+        } as any)
+      : ({
+          ok: false,
+          response: NextResponse.json(
+            { error: { code: "unauthenticated", message: "Sessão ausente." } },
+            { status: 401 },
+          ),
+        } as any),
 }));
 
 vi.mock("@/lib/expedicao-bff/cliente-zona", async (importOriginal) => {
@@ -70,6 +87,7 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", async (importOriginal) => {
 
 import {
   erroP4204,
+  executarRotaP4204,
   lerCorpoP4204,
   lerQueryP4204,
   P4204_HEADERS,
@@ -111,6 +129,7 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
     estado.rate.allowed = true;
     estado.rate.lanca = false;
     estado.rate.chamadas.length = 0;
+    estado.authOk = false;
     process.env.EXPEDICAO_P4204_BFF_SECRET = SECRET;
     delete process.env.EXPEDICAO_P4204_BFF_SECRET_PREVIOUS;
     delete process.env.EXPEDICAO_P4204_RATE_SECRET;
@@ -340,5 +359,81 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
     const guard503 = await respostaErroGuardP4204(NextResponse.json({ error: { code: "x", message: "y" } }, { status: 503 }), "r3");
     expect(guard503.status).toBe(503);
     expect(await guard503.json()).toEqual({ error: "Turnos indisponível.", codigo: "indisponivel" });
+  });
+
+  it("executarRotaP4204: DELETE sem corpo (sem Content-Type) segue o fluxo e exige Idempotency-Key; corpo não vazio -> 400 antes da zona", async () => {
+    estado.authOk = true;
+    const base = "https://console.example.invalid/api/v1/expedicao/turnos/intervalos/0a000000-0000-4000-8000-0000000000a1";
+    const cfg = { escopo: "expedicao:manage" as const, mutacao: true, semCorpo: true };
+    const entradas: any[] = [];
+    const chamar = async (_s: any, entrada: any) => {
+      entradas.push(entrada);
+      return { status: 204 as const };
+    };
+
+    // DELETE vazio, sem Content-Type e sem Idempotency-Key -> 422 (não 415)
+    const semKey = await executarRotaP4204(new NextRequest(base, { method: "DELETE" }), cfg, chamar);
+    expect(semKey.status).toBe(422);
+    expect(await semKey.json()).toMatchObject({ codigo: "idempotency_key_invalida" });
+    expect(entradas).toHaveLength(0);
+
+    // DELETE vazio com Idempotency-Key (sem Content-Type) -> 204 e chama a zona
+    const ok = await executarRotaP4204(
+      new NextRequest(base, { method: "DELETE", headers: { "idempotency-key": "idem-delete-0001" } }),
+      cfg,
+      chamar,
+    );
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get("cache-control")).toBe("no-store, private");
+    expect(ok.headers.get("x-request-id")).toBeTruthy();
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0].idem).toBe("idem-delete-0001");
+    expect(entradas[0].body).toEqual({});
+    expect(entradas[0].rawBody).toBe("");
+
+    // DELETE com Content-Type JSON e corpo vazio -> também 204 (vazio segue fluxo)
+    const okJsonVazio = await executarRotaP4204(
+      new NextRequest(base, {
+        method: "DELETE",
+        headers: { "idempotency-key": "idem-delete-0002", "content-type": "application/json" },
+      }),
+      cfg,
+      chamar,
+    );
+    expect(okJsonVazio.status).toBe(204);
+    expect(entradas).toHaveLength(2);
+
+    // DELETE com corpo ({}) -> 400 invalid_request antes da zona (sem 415)
+    for (const ct of [undefined, "application/json", "text/plain"]) {
+      const h: Record<string, string> = { "idempotency-key": "idem-delete-0003" };
+      if (ct) h["content-type"] = ct;
+      const comCorpo = await executarRotaP4204(
+        new NextRequest(base, { method: "DELETE", headers: h, body: "{}" }),
+        cfg,
+        chamar,
+      );
+      expect(comCorpo.status, String(ct)).toBe(400);
+      expect(await comCorpo.json()).toMatchObject({ codigo: "invalid_request" });
+      expect(entradas).toHaveLength(2);
+    }
+  });
+
+  it("executarRotaP4204: GET com corpo -> 400; sem corpo -> 200 repassando meta (timezone)", async () => {
+    estado.authOk = true;
+    const base = "https://console.example.invalid/api/v1/expedicao/turnos";
+    const cfg = { escopo: "expedicao:read" as const, query: ["limite"] as const };
+    const meta = { limite: 50, cursor: null, tem_mais: false, timezone: "America/Sao_Paulo" };
+    const chamar = async () => ({ status: 200 as const, data: [], meta });
+
+    const reqGetCorpo = new NextRequest(base, { method: "GET" });
+    vi.spyOn(reqGetCorpo, "text").mockResolvedValue("{}");
+    const comCorpo = await executarRotaP4204(reqGetCorpo, cfg, chamar as any);
+    expect(comCorpo.status).toBe(400);
+    expect(await comCorpo.json()).toMatchObject({ codigo: "invalid_request" });
+
+    const ok = await executarRotaP4204(new NextRequest(`${base}?limite=10`, { method: "GET" }), cfg, chamar as any);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("no-store, private");
+    expect(await ok.json()).toEqual({ data: [], meta });
   });
 });
