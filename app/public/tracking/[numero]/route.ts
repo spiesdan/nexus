@@ -13,9 +13,11 @@ import { resolverFontePublica } from "@/lib/expedicao-bff/fonte-publica";
 import {
   HEADERS_HTML_PUBLICO,
   paginaIndisponivelPublica,
-  paginaNaoEncontradaPublica,
+  paginaMuitasTentativasPublica,
+  paginaTrackingNaoEncontradaPublica,
   paginaTrackingPublica,
 } from "@/lib/expedicao-bff/publico-html";
+import { rotuloStatusPublico } from "@/lib/expedicao-bff/publico-texto";
 import {
   consumirLimitePublico,
   consultarTrackingPublico,
@@ -30,7 +32,9 @@ const FORM_MAX_BYTES = 2 * 1024;
 const PIN_MAX = 64;
 
 function naoEncontrado(): Response {
-  return new Response(paginaNaoEncontradaPublica(), {
+  // 404 uniforme do tracking (com o form de PIN, idêntico para todos os
+  // motivos; nunca revela se o link existe ou exige PIN — C-03).
+  return new Response(paginaTrackingNaoEncontradaPublica(), {
     status: 404,
     headers: HEADERS_HTML_PUBLICO,
   });
@@ -44,13 +48,10 @@ function indisponivel(): Response {
 }
 
 function muitasRequisicoes(retryAfterSec: number): Response {
-  return new Response("Muitas tentativas. Tente novamente em instantes.", {
+  return new Response(paginaMuitasTentativasPublica(retryAfterSec), {
     status: 429,
     headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "private, no-store",
-      "referrer-policy": "no-referrer",
-      "x-content-type-options": "nosniff",
+      ...HEADERS_HTML_PUBLICO,
       "retry-after": String(Math.max(1, Math.trunc(retryAfterSec))),
     },
   });
@@ -127,6 +128,12 @@ export async function GET(
       tracking = null;
     }
     if (!tracking) return naoEncontrado();
+    // D-9: status fora do vocabulário público fechado nunca é ecoado nem vira
+    // rótulo; responde o MESMO 404 uniforme (nunca revela o valor cru).
+    const trackingBruto = tracking as { status?: unknown; status_rotulo?: unknown };
+    if (!rotuloStatusPublico(trackingBruto.status, trackingBruto.status_rotulo)) {
+      return naoEncontrado();
+    }
 
     const marca = await marcaDaSaida(null);
     const marcaNome =
@@ -173,15 +180,15 @@ export async function POST(
 
     const tipo = (req.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
     if (tipo !== "application/x-www-form-urlencoded") {
-      return textoPublico("Unsupported Media Type.", 415);
+      return textoPublico("Tipo de conteúdo não suportado.", 415);
     }
     let corpo: string;
     try {
       const bytes = await req.arrayBuffer();
-      if (bytes.byteLength > FORM_MAX_BYTES) return textoPublico("Payload Too Large.", 413);
+      if (bytes.byteLength > FORM_MAX_BYTES) return textoPublico("Dados enviados são grandes demais.", 413);
       corpo = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      return textoPublico("Bad Request.", 400);
+      return textoPublico("Não foi possível enviar os dados. Tente novamente.", 400);
     }
     // D-9 (Design): PIN ausente/malformado/errado → MESMO 404 uniforme do
     // GET (nunca 422 no caminho do form). O PIN cru segue para o helper, que
@@ -213,7 +220,10 @@ export async function POST(
     headers.set("referrer-policy", "no-referrer");
     headers.set("x-content-type-options", "nosniff");
     if (comprovantePinP4208Valido(resultado.comprovantePin)) {
-      headers.set("set-cookie", montarSetCookieComprovanteP4208(resultado.comprovantePin, resultado.expiraEm));
+      headers.set(
+        "set-cookie",
+        montarSetCookieComprovanteP4208(resultado.comprovantePin, resultado.expiraEm),
+      );
     }
     const tokenDestino =
       typeof token === "string" && token.length > 0 && token.length <= 512 ? token : null;

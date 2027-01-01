@@ -643,7 +643,7 @@ describe("público P4.2-08 — GET /public/tracking/:numero", () => {
     expect(r503.headers.get("referrer-policy")).toBe("no-referrer");
     expect(r503.headers.get("x-content-type-options")).toBe("nosniff");
     const body = await r503.text();
-    expect(body).toContain("Temporariamente indisponível");
+    expect(body).toContain("Não foi possível consultar o rastreio agora");
     expect(body).not.toContain(TOKEN);
   });
 
