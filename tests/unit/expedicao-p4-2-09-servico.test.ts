@@ -295,6 +295,30 @@ describe("P4.2-09 serviço — envelope de resposta e erros", () => {
       status: 404,
       corpo: { error: "Módulo de relatórios desativado para a organização.", codigo: "modulo_desativado" },
     });
+
+    // Corpo real da zona para período > 92 dias: `erros.periodo` é INTEIRO
+    // (RelatoriosSobDemanda.php:47). O 422 não pode virar 503 no BFF.
+    estado.resposta = {
+      status: 422,
+      json: {
+        error: "O período máximo é de 92 dias.",
+        codigo: "periodo_muito_longo",
+        erros: { periodo: 365 },
+      },
+    };
+    try {
+      await gerarRelatorioP4209(SESSAO, "resumo", { de: "2026-01-01", ate: "2026-12-31" }, OPTS);
+      throw new Error("deveria ter lançado");
+    } catch (erro) {
+      expect(erro).toBeInstanceOf(P4209ErroZonaError);
+      const e = erro as P4209ErroZonaError;
+      expect(e.status).toBe(422);
+      expect(e.corpo).toEqual({
+        error: "O período máximo é de 92 dias.",
+        codigo: "periodo_muito_longo",
+        erros: { periodo: "365" },
+      });
+    }
   });
 
   it("401/403/5xx/erro fora do envelope → 503 fail-closed (nunca repassa detalhe da zona)", async () => {
@@ -309,7 +333,10 @@ describe("P4.2-09 serviço — envelope de resposta e erros", () => {
       { status: 200, json: [] },
       { status: 422, json: { error: "x", codigo: "configuracao_invalida", extra: 1 } },
       { status: 422, json: { error: "x", codigo: "CODIGO MAIUSCULO" } },
-      { status: 422, json: { error: "x", codigo: "configuracao_invalida", erros: { campo: 123 } } },
+      { status: 422, json: { error: "x", codigo: "configuracao_invalida", erros: { campo: { aninhado: 1 } } } },
+      { status: 422, json: { error: "x", codigo: "configuracao_invalida", erros: { campo: [1, 2] } } },
+      { status: 422, json: { error: "x", codigo: "configuracao_invalida", erros: { campo: null } } },
+      { status: 422, json: { error: "x", codigo: "configuracao_invalida", erros: { campo: "" } } },
     ] as RespostaFake[]) {
       estado.resposta = resposta;
       await expect(listarSettingsP4209(SESSAO, OPTS)).rejects.toBeInstanceOf(P4209IndisponivelError);

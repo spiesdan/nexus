@@ -101,8 +101,15 @@ function validarErroZona(status: number, json: unknown): P4209ErroZonaError | nu
     const erros: Record<string, string> = {};
     for (const [chave, valor] of entradas) {
       if (!CHAVE_ERRO_RE.test(chave)) return null;
-      if (typeof valor !== "string" || valor.length === 0 || valor.length > MAX_MENSAGEM_ERRO) return null;
-      erros[chave] = valor;
+      // A zona usa `erros` como map<string, mixed>: `periodo_muito_longo` traz
+      // `{ periodo: <int> }` (ex.: 365). Escalares viram texto; objeto/lista/
+      // null continuam recusados (envelope inesperado → 503).
+      if (typeof valor !== "string" && typeof valor !== "number" && typeof valor !== "boolean") {
+        return null;
+      }
+      const texto = String(valor);
+      if (texto.length === 0 || texto.length > MAX_MENSAGEM_ERRO) return null;
+      erros[chave] = texto;
     }
     if (entradas.length > 0) corpo.erros = erros;
   }

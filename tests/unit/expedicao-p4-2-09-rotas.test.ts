@@ -246,6 +246,13 @@ describe("P4.2-09 rotas — GETs de settings e flags (viewer+)", () => {
     res = await GET(req("/api/v1/expedicao-bff/settings/auditoria?limite=0"));
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: { code: "payload_invalido" } });
+    // Chave em maiúsculas passa pelo guard (compara lowercase), mas aqui é
+    // recusada — nunca vira default silencioso.
+    for (const qs of ["LIMITE=50", "Limite=50", "limite=10&LIMITE=50"]) {
+      res = await GET(req(`/api/v1/expedicao-bff/settings/auditoria?${qs}`));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_request" } });
+    }
     expect(estado.chamadas).toHaveLength(0);
   });
 
@@ -612,6 +619,11 @@ describe("P4.2-09 rotas — relatórios sob demanda (viewer+)", () => {
     expect(res.status).toBe(400);
     res = await GET(req("/api/v1/expedicao-bff/relatorios/resumo?foo=1"));
     expect(res.status).toBe(400);
+    for (const qs of ["DE=2026-12-01&ate=2026-12-31", "de=2026-12-01&ATE=2026-12-31"]) {
+      res = await GET(req(`/api/v1/expedicao-bff/relatorios/resumo?${qs}`));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_request" } });
+    }
     expect(estado.chamadas).toHaveLength(0);
   });
 
@@ -629,15 +641,24 @@ describe("P4.2-09 rotas — relatórios sob demanda (viewer+)", () => {
       codigo: "modulo_desativado",
     });
 
+    // A zona devolve `erros: { periodo: 365 }` (inteiro); o serviço
+    // (`validarErroZona`, coberto em expedicao-p4-2-09-servico.test.ts)
+    // normaliza o escalar para texto antes de a rota repassar o 422.
     estado.erroZona = {
       status: 422,
-      corpo: { error: "O período máximo é de 92 dias.", codigo: "periodo_muito_longo" },
+      corpo: {
+        error: "O período máximo é de 92 dias.",
+        codigo: "periodo_muito_longo",
+        erros: { periodo: "365" },
+      },
     };
     res = await GET(req("/api/v1/expedicao-bff/relatorios/tentativas-entrega?de=2026-01-01&ate=2026-12-31"));
     expect(res.status).toBe(422);
+    assertHeadersP4209(res);
     expect(await res.json()).toEqual({
       error: "O período máximo é de 92 dias.",
       codigo: "periodo_muito_longo",
+      erros: { periodo: "365" },
     });
   });
 });

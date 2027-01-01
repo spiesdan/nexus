@@ -241,7 +241,18 @@ export type LeituraQuery<T> = { ok: true; valor: T } | { ok: false; response: Ne
 
 /** `?limite=` opcional, inteiro 1..200, sem repetição; ausente → null (zona aplica 50). */
 export function lerLimiteAuditoriaP4209(req: NextRequest, requestId: string): LeituraQuery<number | null> {
-  const valores = req.nextUrl.searchParams.getAll("limite");
+  const params = req.nextUrl.searchParams;
+  // O guard de console compara chaves em minúsculas; aqui a query é
+  // case-sensitive — `?LIMITE=` não pode virar default silencioso.
+  for (const chave of params.keys()) {
+    if (chave !== "limite") {
+      return {
+        ok: false,
+        response: erroP4209("invalid_request", "Requisição inválida.", 400, requestId),
+      };
+    }
+  }
+  const valores = params.getAll("limite");
   if (valores.length === 0) return { ok: true, valor: null };
   const invalido = {
     ok: false as const,
@@ -261,6 +272,15 @@ export function lerPeriodoRelatorioP4209(
   requestId: string,
 ): LeituraQuery<{ de?: string; ate?: string }> {
   const params = req.nextUrl.searchParams;
+  // Case-sensitive: `?DE=`/`?ATE=` não podem ser ignorados em silêncio.
+  for (const chave of params.keys()) {
+    if (chave !== "de" && chave !== "ate") {
+      return {
+        ok: false,
+        response: erroP4209("invalid_request", "Requisição inválida.", 400, requestId),
+      };
+    }
+  }
   const invalido = {
     ok: false as const,
     response: erroP4209("periodo_invalido", "Parâmetros de período inválidos.", 422, requestId),
