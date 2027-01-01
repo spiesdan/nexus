@@ -107,6 +107,8 @@ export interface RequisicaoZona {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   /** Caminho relativo iniciando por `/`, sem query string montada pelo cliente. */
   caminho: string;
+  /** Query string validada (chave `[a-z][a-z0-9_]{0,39}`, valor `[A-Za-z0-9._:-]{1,80}`). */
+  query?: Readonly<Record<string, string>>;
   headers?: Record<string, string>;
   body?: unknown;
   timeoutMs?: number;
@@ -134,9 +136,6 @@ export type TransporteZona = (args: {
 
 function transportarHttps(args: Parameters<TransporteZona>[0]): Promise<RespostaZona> {
   return new Promise((resolve, reject) => {
-    const url = new URL(args.origem.toString());
-    url.pathname = args.caminho;
-    url.search = "";
     const headers = { ...args.headers };
     if (args.body) headers["content-length"] = String(args.body.byteLength);
     const req = httpsRequest(
@@ -145,7 +144,7 @@ function transportarHttps(args: Parameters<TransporteZona>[0]): Promise<Resposta
         hostname: args.origem.hostname,
         port: args.origem.port || 443,
         method: args.method,
-        path: url.pathname,
+        path: args.caminho,
         servername: isIP(args.origem.hostname) === 0 ? args.origem.hostname : undefined,
         headers,
         rejectUnauthorized: true,
@@ -223,6 +222,19 @@ function validarCaminhoZona(caminho: string): string {
   return caminho;
 }
 
+function validarQueryZona(query: Readonly<Record<string, string>> | undefined): string {
+  if (!query) return "";
+  const pares: string[] = [];
+  for (const [chave, valor] of Object.entries(query)) {
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(chave)) throw new ClienteZonaIndisponivelError();
+    if (typeof valor !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(valor)) {
+      throw new ClienteZonaIndisponivelError();
+    }
+    pares.push(`${chave}=${encodeURIComponent(valor)}`);
+  }
+  return pares.length > 0 ? `?${pares.join("&")}` : "";
+}
+
 export interface OpcoesClienteZona {
   origem: string;
   resolverDns?: ResolvedorDns;
@@ -253,7 +265,7 @@ export async function criarClienteZona(opts: OpcoesClienteZona): Promise<Cliente
   return {
     origem: opts.origem,
     async requisitar(requisicao: RequisicaoZona): Promise<RespostaZona> {
-      const caminho = validarCaminhoZona(requisicao.caminho);
+      const caminho = validarCaminhoZona(requisicao.caminho) + validarQueryZona(requisicao.query);
       const headers: Record<string, string> = {
         accept: "application/json",
         ...(requisicao.headers ?? {}),

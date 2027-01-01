@@ -206,5 +206,65 @@
       "PUT /api/v1/expedicao-bff/cargas/:id/fechamento"
     ],
     "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-28",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/PUT",
+    "alvo": "sessão de console, RBAC viewer/agent/manager, CSRF/Origin, Idempotency-Key e cabeçalhos no-store nas rotas BFF P4.2-09 /api/v1/expedicao-bff/** (GET settings, GET/PUT settings/:categoria, GET settings/auditoria, GET flags, PUT flags/:flag, GET relatorios/resumo, tentativas-entrega e widgets-home; contrato p4209-v1)",
+    "ator": "anônimo; Bearer api_key/driver/exs_ da empresa A em rota de console; sessões de console A viewer/agent/manager (usuarios_console a2/a3/a1); sessão de console suspensa/revogada/expirada; Origin hostil ou CSRF ausente em PUT",
+    "acao": "chamar as 9 operações sem sessão; com Bearer api_key/driver/exs_; com cookie de console revogado/expirado/desconhecido ou org suspensa; como viewer em GET (permitido) e em PUT settings/:categoria e flags/:flag (negado); como agent em GET (permitido) e em PUT settings/:categoria e flags/:flag (negado — agent não escreve config/flag); como manager em GET/PUT (permitido); PUT sem Origin ou com Origin hostil; PUT sem X-CSRF-Token ou com token inválido; PUT sem Idempotency-Key ou com chave fora de ^[A-Za-z0-9._:-]{8,200}$; conferir efeito no espelho da org, auditoria (configuracao.atualizada/flag.atualizada via zona) e cabeçalhos",
+    "esperado": "sem sessão → 401 unauthenticated uniforme; Bearer api_key/driver/exs_ em rota de console → 403 forbidden_role; cookie revogado/expirado/desconhecido → 401; org suspensa → 403 tenant_suspended; Origin ausente/hostil em PUT → 403 csrf_origin_invalido; X-CSRF-Token ausente/inválido → 403 csrf_token_invalido (sem CSRF configurado em produção → 503 fail-closed); viewer e agent: GET 200, PUT 403 forbidden_role; manager: GET/PUT 200; PUT sem/inválida Idempotency-Key → 422 payload_invalido; 401/403/422 zero escrita/auditoria/efeito em A ou B; sucesso 200 com Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff e X-Request-Id; tenant só da sessão (company da zona pela credencial da org); nenhum segredo/credencial/PII/tenant em resposta/log/auditoria",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/settings",
+      "GET /api/v1/expedicao-bff/settings/:categoria",
+      "PUT /api/v1/expedicao-bff/settings/:categoria",
+      "GET /api/v1/expedicao-bff/settings/auditoria",
+      "GET /api/v1/expedicao-bff/flags",
+      "PUT /api/v1/expedicao-bff/flags/:flag",
+      "GET /api/v1/expedicao-bff/relatorios/resumo",
+      "GET /api/v1/expedicao-bff/relatorios/tentativas-entrega",
+      "GET /api/v1/expedicao-bff/relatorios/widgets-home"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-29",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/PUT",
+    "alvo": "validação estrita de tenant/query/corpo, 404/409/422/429/503, envelope e headers nas rotas BFF P4.2-09 /api/v1/expedicao-bff/** (settings, settings/:categoria GET/PUT, settings/auditoria, flags, flags/:flag PUT, relatorios/resumo, tentativas-entrega e widgets-home; contrato p4209-v1)",
+    "ator": "sessão de console A viewer/manager; atacante com header/query/corpo/parâmetro fora do contrato; credencial da conexão da org ausente/inválida ou conexão inativa; zona devolvendo 4xx de negócio, 401/403, 3xx, 5xx ou envelope inesperado",
+    "acao": "GET/PUT com header de tenant (X-Org/X-Organization-Id/X-Company-Uuid/X-Tenant) ou query de tenant/desconhecida/maiúscula (?company_uuid, ?LIMITE=, ?Limite=, ?DE=) → 400; PUT settings com Content-Type inválido → 415, corpo >16 KiB → 413, JSON inválido/vazio → 400, lista/null/escalar/objeto vazio/tenant no corpo (company_uuid, organization_id, tenant) ou protótipo (__proto__, constructor) → 422 payload_invalido; PUT flags com corpo diferente de exatamente {\"habilitada\": true|false} ou chave extra → 422; categoria/flag fora do formato (maiúscula, símbolo, longa) → 404 categoria_desconhecida/flag_desconhecida sem chamar a zona; ?limite=0/201/abc/repetido → 422 payload_invalido; ?de/?ate malformados/repetidos/maiúsculos → 422 periodo_invalido/400; chamada à zona com credencial ausente/inválida/401/403/3xx/5xx/envelope inesperado → 503 unavailable fixo sem detalhe; 404 da zona preservado (categoria_desconhecida, flag_desconhecida, modulo_desativado com p4_2_09_relatorios_settings=false); 422 da zona preservado (configuracao_invalida, chave_secreta_proibida com erros por campo; periodo_invalido; periodo_muito_longo real com erros:{periodo:365} inteiro normalizado para texto {periodo:\"365\"}, não 503); 409/429 da zona preservados; conferir corpo, envelope, headers e ausência de segredo/PII/stack/SQL/tenant",
+    "esperado": "400/404/409/413/415/422/429/503 conforme contrato; sem stack/erro SQL/segredo/PII/tenant; zero escrita em B (org da sessão; chaves de tenant/protótipo bloqueadas antes da zona); 4xx de negócio da zona preservados somente com {error, codigo, erros?} (escalares de erros normalizados a texto); 503 fixo {error:{code:\"unavailable\"}} sem detalhe para 401/403/3xx/5xx/envelope/credencial; respostas de negócio com Cache-Control: no-store, private + Pragma: no-cache + X-Content-Type-Options: nosniff + X-Request-Id (guard: no-store + X-Request-Id); nenhuma credencial/token/segredo em resposta/log; allowlist fechada de caminhos e query validada no cliente da zona",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/settings",
+      "GET /api/v1/expedicao-bff/settings/:categoria",
+      "PUT /api/v1/expedicao-bff/settings/:categoria",
+      "GET /api/v1/expedicao-bff/settings/auditoria",
+      "GET /api/v1/expedicao-bff/flags",
+      "PUT /api/v1/expedicao-bff/flags/:flag",
+      "GET /api/v1/expedicao-bff/relatorios/resumo",
+      "GET /api/v1/expedicao-bff/relatorios/tentativas-entrega",
+      "GET /api/v1/expedicao-bff/relatorios/widgets-home"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
   }
 ]
