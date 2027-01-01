@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { resolverOperador } from "@/lib/legal/operador";
 import { createClient } from "@/lib/supabase/server";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
@@ -120,80 +128,82 @@ export default async function PrivacyPage() {
 
       <section className="space-y-2">
         <h2 className="text-base font-medium text-text">3. Finalidades e bases legais</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] border-collapse text-left align-top">
-            <thead>
-              <tr className="border-b">
-                <th className="py-2 pr-3 font-medium">Finalidade</th>
-                <th className="py-2 pr-3 font-medium">Dados principais</th>
-                <th className="py-2 font-medium">Base legal (LGPD)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">
-                  Planejar, executar e comprovar entregas e rotas
-                </td>
-                <td className="py-2 pr-3 align-top">
-                  motoristas, destinatários, POD, posição/GPS em rota, documentos
-                </td>
-                <td className="py-2 align-top">
-                  Execução de contrato ou procedimentos preliminares (art. 7º, V)
-                </td>
-              </tr>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">
-                  Segurança, prevenção a fraude e registro de ocorrências
-                </td>
-                <td className="py-2 pr-3 align-top">posição, fotos, logs, auditoria</td>
-                <td className="py-2 align-top">
-                  Legítimo interesse (art. 7º, IX) com avaliação registrada (LIA/RIPD) e/ou
-                  exercício regular de direitos (art. 7º, VI)
-                </td>
-              </tr>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">
-                  Acompanhamento público da entrega pelo destinatário/remetente
-                </td>
-                <td className="py-2 pr-3 align-top">status, previsão, dados mínimos da entrega</td>
-                <td className="py-2 align-top">
-                  Execução de contrato (art. 7º, V) e/ou legítimo interesse (art. 7º, IX)
-                </td>
-              </tr>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">Comunicações e notificações operacionais</td>
-                <td className="py-2 pr-3 align-top">nome, contato, mensagens</td>
-                <td className="py-2 align-top">Execução de contrato (art. 7º, V)</td>
-              </tr>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">
-                  Obrigações legais e regulatórias (fiscais, contábeis, trabalhistas e de guarda de
-                  registros)
-                </td>
-                <td className="py-2 pr-3 align-top">documentos, valores, logs</td>
-                <td className="py-2 align-top">
-                  Cumprimento de obrigação legal ou regulatória (art. 7º, II)
-                </td>
-              </tr>
-              <tr className="border-b">
-                <td className="py-2 pr-3 align-top">
-                  Exercício regular de direitos em processos e auditorias
-                </td>
-                <td className="py-2 pr-3 align-top">provas, logs, comunicações</td>
-                <td className="py-2 align-top">Exercício regular de direitos (art. 7º, VI)</td>
-              </tr>
-              <tr>
-                <td className="py-2 pr-3 align-top">
-                  Gestão de pessoas, turnos e pagamentos de motoristas/equipe
-                </td>
-                <td className="py-2 pr-3 align-top">cadastro, turnos, ganhos, caixa/COD</td>
-                <td className="py-2 align-top">
-                  Execução de contrato (art. 7º, V) e obrigação legal (art. 7º, II) quando aplicável
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <Table className="min-w-[36rem]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Finalidade</TableHead>
+              <TableHead>Dados principais</TableHead>
+              <TableHead>Base legal (LGPD)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="align-top">
+                Planejar, executar e comprovar entregas e rotas
+              </TableCell>
+              <TableCell className="align-top">
+                motoristas, destinatários, POD, posição/GPS em rota, documentos
+              </TableCell>
+              <TableCell className="align-top">
+                Execução de contrato ou procedimentos preliminares (art. 7º, V)
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">
+                Segurança, prevenção a fraude e registro de ocorrências
+              </TableCell>
+              <TableCell className="align-top">posição, fotos, logs, auditoria</TableCell>
+              <TableCell className="align-top">
+                Legítimo interesse (art. 7º, IX) com avaliação registrada (LIA/RIPD) e/ou exercício
+                regular de direitos (art. 7º, VI)
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">
+                Acompanhamento público da entrega pelo destinatário/remetente
+              </TableCell>
+              <TableCell className="align-top">
+                status, previsão, dados mínimos da entrega
+              </TableCell>
+              <TableCell className="align-top">
+                Execução de contrato (art. 7º, V) e/ou legítimo interesse (art. 7º, IX)
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">Comunicações e notificações operacionais</TableCell>
+              <TableCell className="align-top">nome, contato, mensagens</TableCell>
+              <TableCell className="align-top">Execução de contrato (art. 7º, V)</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">
+                Obrigações legais e regulatórias (fiscais, contábeis, trabalhistas e de guarda de
+                registros)
+              </TableCell>
+              <TableCell className="align-top">documentos, valores, logs</TableCell>
+              <TableCell className="align-top">
+                Cumprimento de obrigação legal ou regulatória (art. 7º, II)
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">
+                Exercício regular de direitos em processos e auditorias
+              </TableCell>
+              <TableCell className="align-top">provas, logs, comunicações</TableCell>
+              <TableCell className="align-top">
+                Exercício regular de direitos (art. 7º, VI)
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="align-top">
+                Gestão de pessoas, turnos e pagamentos de motoristas/equipe
+              </TableCell>
+              <TableCell className="align-top">cadastro, turnos, ganhos, caixa/COD</TableCell>
+              <TableCell className="align-top">
+                Execução de contrato (art. 7º, V) e obrigação legal (art. 7º, II) quando aplicável
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
         <p>
           Os fundamentos de <strong>legítimo interesse</strong> estão avaliados em documento próprio
           (LIA/RIPD — L4) e asseguram o equilíbrio entre o interesse legítimo do controlador e os
