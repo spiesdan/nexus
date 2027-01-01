@@ -66,21 +66,34 @@ export function temFatorPendente(fatores: readonly FatorMfa[]): boolean {
   return fatores.some((f) => f.status !== "verified");
 }
 
-/** Lê usuário (banido/deletado) e fatores MFA via service role; fail-closed. */
+/**
+ * Lê usuário (banido/deletado) e fatores MFA via service role; fail-closed.
+ *
+ * MANTENHA o cliente e chame os métodos COMO MÉTODOS
+ * (`client.auth.admin.getUserById(...)` / `...admin.mfa.listFactors(...)`):
+ * no supabase-js 2.119.2 eles dependem de `this`; desacoplar
+ * (`const fn = client.auth.admin.getUserById`) perde o `this`, lança e vira
+ * 503 `indisponivel` em toda sessão opaca `nexus_session` (P4.1/G2).
+ */
 export async function verificarUsuarioMfa(
   admin: unknown,
   userId: string,
 ): Promise<ResultadoUsuarioMfa> {
   const client = admin as AdminMfa;
-  const getUserById = client.auth?.admin?.getUserById;
-  const listFactors = client.auth?.admin?.mfa?.listFactors;
-  if (typeof getUserById !== "function" || typeof listFactors !== "function") {
+  const adminApi = client?.auth?.admin;
+  if (
+    !adminApi ||
+    !adminApi.mfa ||
+    typeof adminApi.getUserById !== "function" ||
+    typeof adminApi.mfa.listFactors !== "function"
+  ) {
     return { ok: false, kind: "indisponivel" };
   }
+  const mfaApi = adminApi.mfa;
 
   let usuario: Record<string, unknown> | null = null;
   try {
-    const res = await getUserById(userId);
+    const res = await adminApi.getUserById(userId);
     if (res?.error) {
       const status = (res.error as { status?: unknown }).status;
       if (status === 404) return { ok: false, kind: "invalido" };
@@ -104,7 +117,7 @@ export async function verificarUsuarioMfa(
 
   let fatoresBrutos: unknown;
   try {
-    const res = await listFactors({ userId });
+    const res = await mfaApi.listFactors({ userId });
     if (res?.error) return { ok: false, kind: "indisponivel" };
     fatoresBrutos = res?.data?.factors;
   } catch {
