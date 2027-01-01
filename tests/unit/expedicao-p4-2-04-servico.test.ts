@@ -465,8 +465,9 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
 
     const comTenant = semana();
     (comTenant[0] as Record<string, unknown>).company_uuid = "x";
+    // chave de tenant/protótipo não é ecoada: reportada no caminho seguro `.payload`
     expect(validarSemanalDisponibilidadeP4204({ semanal: comTenant })).toMatchObject({
-      "semanal[0].company_uuid": "Campo não permitido.",
+      "semanal[0].payload": "Campo não permitido.",
     });
 
     const naoObjeto = [...semana()] as unknown[];
@@ -591,14 +592,22 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
       }> =>
         [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
 
-      const reqQuery = new NextRequest(`${base}?de=${marker}`);
-      const rQuery = await executarRotaP4204(
-        reqQuery,
-        { escopo: "expedicao:read", query: ["de"] },
-        chamar as any,
-      );
-      expect(rQuery.status).toBe(422);
-      expect(await rQuery.text()).not.toContain(marker);
+      // query com marcador em erro: chave fora da allowlist (400), repetida (400)
+      // e valor fora do padrão (422 filtro_invalido) — nenhuma ecoa o marcador.
+      const casosQuery: Array<{ url: string; status: number }> = [
+        { url: `${base}?${marker}=1`, status: 400 },
+        { url: `${base}?de=${marker}&de=1`, status: 400 },
+        { url: `${base}?de=${marker}!`, status: 422 },
+      ];
+      for (const caso of casosQuery) {
+        const rQuery = await executarRotaP4204(
+          new NextRequest(caso.url),
+          { escopo: "expedicao:read", query: ["de"] },
+          chamar as any,
+        );
+        expect(rQuery.status, caso.url).toBe(caso.status);
+        expect(await rQuery.text()).not.toContain(marker);
+      }
 
       const comExtra = semana();
       (comExtra[0] as Record<string, unknown>).extra = marker;
