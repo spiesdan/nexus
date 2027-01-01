@@ -103,14 +103,85 @@ export async function carregarConexaoOrg(
   };
 }
 
+export type LeituraConexaoParaFlag =
+  | { readonly tipo: "conexao"; readonly conexao: ConexaoOrg }
+  | { readonly tipo: "sem_conexao" }
+  | { readonly tipo: "indisponivel" };
+
+/**
+ * Leitura da conexão da org para a trava de flag do fallback legado P4.2-08
+ * (B-02/RQA): distingue AUSENTE/INATIVA (`sem_conexao` → org desligada, o
+ * legado G2 pode responder) de erro de banco/decifra (`indisponivel` → 503
+ * fail-closed, nunca cai no legado). `carregarConexaoOrg` continua com o
+ * throw único usado pelos guards de console (`tenant_suspended`) — este
+ * helper não altera aquele contrato.
+ */
+export async function carregarConexaoOrgParaFlag(
+  organizationId: string,
+): Promise<LeituraConexaoParaFlag> {
+  let data: unknown;
+  let error: unknown;
+  try {
+    const admin = createAdminClient();
+    const res = await admin
+      .from("expedicao_conexoes")
+      .select(
+        "company_uuid, origem_url, ativa, credencial_cifrada, credencial_iv, credencial_tag, credencial_kid",
+      )
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    data = res.data;
+    error = res.error;
+  } catch {
+    return { tipo: "indisponivel" };
+  }
+  if (error) return { tipo: "indisponivel" };
+  const row = data as ConexaoRow | null;
+  if (!row || !row.ativa) return { tipo: "sem_conexao" };
+  let credencial: string | null = null;
+  if (row.credencial_cifrada !== null && row.credencial_kid) {
+    try {
+      credencial = decifrarSegredo(
+        deBytea({
+          cifrado: row.credencial_cifrada,
+          iv: row.credencial_iv,
+          tag: row.credencial_tag,
+          kid: row.credencial_kid,
+        }),
+        organizationId,
+      );
+    } catch (erro) {
+      if (erro instanceof CriptoIndisponivelError || erro instanceof CifraInvalidaError) {
+        return { tipo: "indisponivel" };
+      }
+      return { tipo: "indisponivel" };
+    }
+  }
+  return {
+    tipo: "conexao",
+    conexao: {
+      organizationId,
+      companyUuid: row.company_uuid,
+      origemUrl: row.origem_url,
+      credencial,
+    },
+  };
+}
+
 export interface RequisicaoZona {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   /** Caminho relativo iniciando por `/`, sem query string montada pelo cliente. */
   caminho: string;
-  /** Query string validada (chave `[a-z][a-z0-9_]{0,39}`, valor `[A-Za-z0-9._:-]{1,80}`). */
+  /** Query string validada (chave `[a-z][a-z0-9_]{0,39}`, valor `[A-Za-z0-9._:+,~-]{1,120}`). */
   query?: Readonly<Record<string, string>>;
   headers?: Record<string, string>;
   body?: unknown;
+  /**
+   * Corpo já serializado (bytes exatos). Usado quando a assinatura HMAC cobre
+   * o corpo (P4.2-08 `X-Expedicao-P4208`): o que foi assinado é o que vai no
+   * fio. Mutuamente exclusivo com `body`.
+   */
+  bodyBruto?: string;
   timeoutMs?: number;
   maxBytes?: number;
 }
@@ -189,7 +260,7 @@ function transportarHttps(args: Parameters<TransporteZona>[0]): Promise<Resposta
             }
           }
           const headersSaida: Record<string, string> = {};
-          for (const nome of ["content-type", "cache-control", "etag"]) {
+          for (const nome of ["content-type", "cache-control", "etag", "retry-after"]) {
             const valor = res.headers[nome];
             if (typeof valor === "string") headersSaida[nome] = valor;
           }
@@ -227,7 +298,10 @@ function validarQueryZona(query: Readonly<Record<string, string>> | undefined): 
   const pares: string[] = [];
   for (const [chave, valor] of Object.entries(query)) {
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(chave)) throw new ClienteZonaIndisponivelError();
-    if (typeof valor !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(valor)) {
+    // `+`/`~`/`,`: ISO-8601 com offset (`+00:00`), cursor base64url e csv de
+    // status (`dispatched,started`) do P4.2-08; o valor vai sempre por
+    // `encodeURIComponent` e a zona revalida cada parâmetro.
+    if (typeof valor !== "string" || !/^[A-Za-z0-9._:+,~-]{1,120}$/.test(valor)) {
       throw new ClienteZonaIndisponivelError();
     }
     pares.push(`${chave}=${encodeURIComponent(valor)}`);
@@ -271,7 +345,10 @@ export async function criarClienteZona(opts: OpcoesClienteZona): Promise<Cliente
         ...(requisicao.headers ?? {}),
       };
       let body: Buffer | undefined;
-      if (requisicao.body !== undefined) {
+      if (requisicao.bodyBruto !== undefined) {
+        body = Buffer.from(requisicao.bodyBruto, "utf8");
+        headers["content-type"] = headers["content-type"] ?? "application/json";
+      } else if (requisicao.body !== undefined) {
         body = Buffer.from(JSON.stringify(requisicao.body), "utf8");
         headers["content-type"] = headers["content-type"] ?? "application/json";
       }

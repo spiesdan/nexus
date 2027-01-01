@@ -119,6 +119,10 @@ export function paginaTrackingPublica({
     "name" | "cnpj" | "dpo_email" | "contact_channel"
   >;
 }): string {
+  // P4.2-08 §4.2/§4.3: `status_rotulo`/`instrucoes` vêm da zona (allowlist) e
+  // são só texto controlado; marca white-label usa `tracking.marca.nome`
+  // quando presente (fallback `marcaDaSaida` no chamador). O restante do HTML
+  // segue o mínimo garantido `TrackingPublico` — sem PII/GPS/ids.
   const eventos =
     tracking.eventos.length === 0
       ? `<p class="publico-vazio">Nenhum evento registrado ainda.</p>`
@@ -160,4 +164,13 @@ const PAGINA_NAO_ENCONTRADA = documentoPublico("Não encontrado", CORPO_NAO_ENCO
 /** 404 uniforme: constante idêntica para qualquer número, token ou motivo. */
 export function paginaNaoEncontradaPublica(): string {
   return PAGINA_NAO_ENCONTRADA;
+}
+
+const CORPO_INDISPONIVEL = `<main id="conteudo" class="publico-pagina"><div class="publico-conteudo"><header class="publico-cabecalho"><p class="publico-sobretitulo">503</p><h1 class="publico-titulo">Temporariamente indisponível</h1><p class="publico-subtitulo">Não foi possível consultar o rastreio agora. Tente novamente em instantes.</p></header></div></main>`;
+
+const PAGINA_INDISPONIVEL = documentoPublico("Temporariamente indisponível", CORPO_INDISPONIVEL);
+
+/** 503 uniforme fail-closed (sem número, token, motivo ou detalhe interno). */
+export function paginaIndisponivelPublica(): string {
+  return PAGINA_INDISPONIVEL;
 }

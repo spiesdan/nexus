@@ -104,12 +104,12 @@ describe("proxy — x-pathname só na requisição, nunca na resposta", () => {
     semXPathnameNaResposta(res, path);
   });
 
-  it("429 do rate limit público não traz x-pathname", async () => {
+  it("429 do rate limit público (inspeção) não traz x-pathname", async () => {
     limitarPublicoGet.mockResolvedValueOnce(42);
-    const res = await proxy(pedir("/public/tracking/SYNTH-TRK-A-0001?token=token-sintetico-a"));
+    const res = await proxy(pedir("/public/inspection/token-sintetico-a"));
     expect(res.status).toBe(429);
     expect(res.headers.get("x-pathname")).toBeNull();
-    expect(await res.text()).not.toContain("SYNTH-TRK-A-0001");
+    expect(await res.text()).not.toContain("token-sintetico-a");
   });
 
   it("GET /api/v1/expedicao-bff/files/:id (allowlist) também segue sem x-pathname", async () => {

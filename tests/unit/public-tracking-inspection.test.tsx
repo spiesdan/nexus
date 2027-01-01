@@ -31,10 +31,12 @@ vi.mock("@/lib/legal/controlador", () => ({
 const consultarTrackingPublico = vi.fn();
 const consultarInspecaoPublica = vi.fn();
 const limitarPublicoGetMock = vi.fn();
+const consumirLimitePublicoMock = vi.fn();
 
 vi.mock("@/lib/expedicao-bff/publico", () => ({
   consultarTrackingPublico: (...args: unknown[]) => consultarTrackingPublico(...args),
   consultarInspecaoPublica: (...args: unknown[]) => consultarInspecaoPublica(...args),
+  consumirLimitePublico: (...args: unknown[]) => consumirLimitePublicoMock(...args),
 }));
 
 vi.mock("@/lib/http/limite-publico-expedicao", () => ({
@@ -113,6 +115,8 @@ beforeEach(() => {
   consultarInspecaoPublica.mockReset();
   limitarPublicoGetMock.mockReset();
   limitarPublicoGetMock.mockResolvedValue(null);
+  consumirLimitePublicoMock.mockReset();
+  consumirLimitePublicoMock.mockResolvedValue({ permitido: true, retryAfterSec: 0 });
 });
 
 afterEach(() => {
@@ -136,6 +140,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
       numero: TRACKING.numero,
       token: TOKEN,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
     expect(body).toContain("Carga SYNTH-TRK-A-0001");
     expect(body).toContain("em_rota");
@@ -169,6 +175,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
       numero: TRACKING.numero,
       token: TOKEN_ESPECIAL,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
     expect(body).not.toContain(TOKEN_ESPECIAL);
     expect(body).not.toContain(encodeURIComponent(TOKEN_ESPECIAL));
@@ -219,6 +227,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenLastCalledWith({
       numero: TRACKING.numero,
       token: null,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
   });
 
@@ -384,21 +394,17 @@ describe("allowlist e cabeçalhos públicos", () => {
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
-  it("proxy aplica rate limit no GET de tracking: 429 com Retry-After e headers no-store/no-referrer", async () => {
+  it("B-01: o GET de tracking NÃO é limitado no proxy (ponto único no handler) e mantém no-store/no-referrer", async () => {
     limitarPublicoGetMock.mockResolvedValue(37);
     const req = new NextRequest(
       `https://crm.exemplo.com/public/tracking/SYNTH-TRK-A-0001?token=${TOKEN}`,
       { headers: { "x-forwarded-for": "198.51.100.10" } },
     );
     const res = await proxy(req);
-    expect(res.status).toBe(429);
-    expect(res.headers.get("retry-after")).toBe("37");
+    expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(limitarPublicoGetMock).toHaveBeenCalledWith(expect.any(Headers), {
-      rota: "tracking_get",
-      credencial: "SYNTH-TRK-A-0001",
-    });
+    expect(limitarPublicoGetMock).not.toHaveBeenCalled();
   });
 
   it("proxy aplica o mesmo rate limit no GET de inspeção, com o token do path", async () => {

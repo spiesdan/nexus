@@ -82,6 +82,12 @@ export const PUBLIC_PATHS: RegExp[] = [
   // P3.1a: bootstrap/context/logout do console (cookie opaco nexus_session,
   // Origin exato + CSRF por sessão; guard P3 dentro de cada handler).
   /^\/api\/v1\/expedicao\/console\/(bootstrap|context|logout)$/,
+  // P4.2-08 (rastreio): Live Operations do console (6 rotas em
+  // `app/api/v1/expedicao/rastreio/**`). O proxy só libera a borda; cada
+  // handler exige sessão de console + escopo `expedicao:read`/`expedicao:manage`
+  // via `autenticarConsole` (fail-closed dentro da rota). Ancorado no conjunto
+  // fechado de segmentos — nenhum sub-path nasce público de carona.
+  /^\/api\/v1\/expedicao\/rastreio\/(live(\/[^/]+\/posicoes)?|pedidos\/[^/]+\/links|links(\/[^/]+)?|auditoria)$/,
   // LOGIN HTTP DO CONSOLE (ADV-AUTH-11): o contrato de erros do login precisa
   // ser medível sem sessão; a rota responde 401 uniforme (sem eco de e-mail,
   // no-store, piso de tempo) e, no sucesso, mantém o cookie de sessão do login

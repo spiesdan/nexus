@@ -19,9 +19,12 @@ import { ipDoCliente } from "@/lib/http/ip-do-cliente";
  *  3. por IP + rota (120/min) — isolado por `ipDoCliente`; sem IP não cria
  *     balde compartilhado `"local"` (o global continua valendo).
  *
- * O mesmo módulo é chamado pelo `proxy.ts` antes de renderizar a página. Os
- * POSTs (`verify`/`resposta`) têm o limitador próprio em
- * `lib/expedicao-bff/publico.ts`. Nenhuma chave/log leva o número/token cru.
+ * O `proxy.ts` chama este módulo para a inspeção pública (`inspection_get`)
+ * antes de renderizar a página. O GET do tracking tem o rate em ponto único
+ * no próprio handler (`consumirLimitePublico(..., "tracking_get", ...)` em
+ * `lib/expedicao-bff/publico.ts`, mesmos buckets `exp:publico:get:*` — B-01);
+ * POSTs (`verify`/`resposta`) têm o limitador próprio no mesmo módulo.
+ * Nenhuma chave/log leva o número/token cru.
  */
 export const JANELA_PUBLICA_GET_SEG = 60;
 export const GLOBAL_PUBLICO_GET_POR_MINUTO = 5_000;

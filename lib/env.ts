@@ -251,6 +251,22 @@ const schema = z.object({
   EXPEDICAO_GATE_COMPLEMENTO_URL: z.string().optional().default(""),
   EXPEDICAO_GATE_COMPLEMENTO_SECRET: z.string().optional().default(""),
   /**
+   * P4.2-08 (rastreio/portal): segredo HMAC (>=32 chars) das rotas internas
+   * BFF→zona `/int/v1/expedicao/rastreio/publico/{consultar,verificar-pin}`
+   * (`X-Expedicao-P4208`); `_PREVIOUS` aceito na rotação. Vazio/curto = 503
+   * fail-closed (sem fallback inseguro). Segredos nunca em log/resposta.
+   */
+  EXPEDICAO_P4208_BFF_SECRET: z.string().optional().default(""),
+  EXPEDICAO_P4208_BFF_SECRET_PREVIOUS: z.string().optional().default(""),
+  /**
+   * P4.2-08 (C-04): segredo dedicado (>=32 chars) do `ip_hmac` = HMAC-SHA256
+   * do IP normalizado enviado à zona no corpo (nunca IP cru); `_PREVIOUS`
+   * para rotação e `IP_KEY_ID` como identificador da chave (1..32 chars).
+   */
+  EXPEDICAO_P4208_IP_HMAC_SECRET: z.string().optional().default(""),
+  EXPEDICAO_P4208_IP_HMAC_SECRET_PREVIOUS: z.string().optional().default(""),
+  EXPEDICAO_P4208_IP_KEY_ID: z.string().optional().default(""),
+  /**
    * Token anti-CSRF do console (cabeçalho `X-CSRF-Token` exigido nas mutações
    * com cookie de sessão quando configurado). Ausente = valida só same-origin.
    */
