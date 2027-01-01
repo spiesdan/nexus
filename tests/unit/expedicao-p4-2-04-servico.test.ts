@@ -76,7 +76,7 @@ import {
   respostaErroGuardP4204,
   validarIdempotencyKeyP4204,
 } from "@/lib/expedicao-bff/p4-2-04-http";
-import { P4204ErroZonaError, P4204IndisponivelError, P4204MuitasRequisicoesError } from "@/lib/expedicao-bff/p4-2-04-erros";
+import { P4204IndisponivelError, P4204MuitasRequisicoesError } from "@/lib/expedicao-bff/p4-2-04-erros";
 import {
   canonicalP4204,
   chamarZonaP4204,
