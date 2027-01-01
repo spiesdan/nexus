@@ -439,7 +439,12 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
   });
 
   it("C-11/BLOQ-2: PUT disponibilidade valida `semanal`/WeekdayHours aninhados no BFF (chaves exatas, tipos) antes da zona", () => {
-    const semana = () =>
+    const semana = (): Array<{
+      day: number;
+      available: boolean | null;
+      from: string | null;
+      to: string | null;
+    }> =>
       [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
     expect(validarSemanalDisponibilidadeP4204({ semanal: semana() })).toEqual({});
     const comHorario = semana();
@@ -578,7 +583,12 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
     try {
       const base = "https://console.example.invalid/api/v1/expedicao/turnos";
       const chamar = async () => ({ status: 200 as const, data: [] });
-      const semana = () =>
+      const semana = (): Array<{
+        day: number;
+        available: boolean | null;
+        from: string | null;
+        to: string | null;
+      }> =>
         [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
 
       const reqQuery = new NextRequest(`${base}?de=${marker}`);
@@ -635,12 +645,13 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
         headers: {},
         bytes: Buffer.from("{}"),
       };
+      const idemZona = ["idem", "zona", "0001"].join("-");
       const rZona = await executarRotaP4204(
         new NextRequest(base, {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "idempotency-key": "idem-zone-marker-0001",
+            "idempotency-key": idemZona,
           },
           body: JSON.stringify({ titulo: marker }),
         }),

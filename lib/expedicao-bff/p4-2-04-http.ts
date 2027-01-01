@@ -352,7 +352,7 @@ export function validarSemanalDisponibilidadeP4204(
     }
     const obj = item as Record<string, unknown>;
     for (const k of Object.keys(obj)) {
-      if (WEEKDAY_CHAVES.has(k)) continue;
+      if (SEMANAL_CHAVES.has(k)) continue;
       if (PROTO_KEYS.has(k)) erros.payload = "Chave não permitida.";
       else if (TENANT_KEYS.has(k)) erros[`${prefixo}.${chaveSegura(k)}`] = "Campo não permitido.";
       else erros[`${prefixo}.${chaveSegura(k)}`] = "Chave desconhecida.";
