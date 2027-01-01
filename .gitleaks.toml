@@ -107,7 +107,7 @@ description = "Teste sintetico P4.2-04: literal do header idempotency-key em tes
 condition = "AND"
 targetRules = ["generic-api-key"]
 regexTarget = "line"
-paths = ['''^tests/unit/expedicao-p4-2-04-servico\.test\.ts$''']
+paths = ['''tests/unit/expedicao-p4-2-04-servico\.test\.ts$''']
 regexes = [
   '''"idempotency-key": "idem-zone-marker-0001"''',
 ]
