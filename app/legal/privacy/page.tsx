@@ -206,9 +206,9 @@ export default async function PrivacyPage() {
         </Table>
         <p>
           Os fundamentos de <strong>legítimo interesse</strong> estão avaliados em documento próprio
-          (LIA/RIPD — L4) e asseguram o equilíbrio entre o interesse legítimo do controlador e os
-          direitos e liberdades do titular, com salvaguardas como minimização, prazos curtos de
-          retenção e acesso restrito.
+          — a avaliação de impacto (LIA/RIPD) desta instalação — e asseguram o equilíbrio entre o
+          interesse legítimo do controlador e os direitos e liberdades do titular, com salvaguardas
+          como minimização, prazos curtos de retenção e acesso restrito.
         </p>
       </section>
 
@@ -219,7 +219,7 @@ export default async function PrivacyPage() {
           <li>
             <strong>Operadores e subprocessadores</strong> que prestam serviços à operação
             (hospedagem, comunicação, mapas/geocoding, envio de mensagens, suporte técnico do
-            software), conforme lista atualizada em L8-subprocessadores-DPA-transferencia.md e
+            software), conforme a lista de subprocessadores e o DPA mantida pelo controlador,
             disponível mediante solicitação ao Encarregado.
           </li>
           <li>
@@ -254,8 +254,7 @@ export default async function PrivacyPage() {
         <h2 className="text-base font-medium text-text">5. Retenção e eliminação</h2>
         <p>
           Guardamos os dados somente pelo prazo necessário às finalidades e às obrigações legais,
-          conforme a tabela de retenção do controlador (L5-politica-retencao-e-expurgo.md). Em
-          resumo:
+          conforme a tabela de retenção do controlador. Em resumo:
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
