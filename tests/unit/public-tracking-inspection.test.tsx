@@ -31,10 +31,12 @@ vi.mock("@/lib/legal/controlador", () => ({
 const consultarTrackingPublico = vi.fn();
 const consultarInspecaoPublica = vi.fn();
 const limitarPublicoGetMock = vi.fn();
+const consumirLimitePublicoMock = vi.fn();
 
 vi.mock("@/lib/expedicao-bff/publico", () => ({
   consultarTrackingPublico: (...args: unknown[]) => consultarTrackingPublico(...args),
   consultarInspecaoPublica: (...args: unknown[]) => consultarInspecaoPublica(...args),
+  consumirLimitePublico: (...args: unknown[]) => consumirLimitePublicoMock(...args),
 }));
 
 vi.mock("@/lib/http/limite-publico-expedicao", () => ({
@@ -113,6 +115,8 @@ beforeEach(() => {
   consultarInspecaoPublica.mockReset();
   limitarPublicoGetMock.mockReset();
   limitarPublicoGetMock.mockResolvedValue(null);
+  consumirLimitePublicoMock.mockReset();
+  consumirLimitePublicoMock.mockResolvedValue({ permitido: true, retryAfterSec: 0 });
 });
 
 afterEach(() => {
@@ -136,6 +140,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
       numero: TRACKING.numero,
       token: TOKEN,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
     expect(body).toContain("Carga SYNTH-TRK-A-0001");
     expect(body).toContain("em_rota");
@@ -169,6 +175,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenCalledWith({
       numero: TRACKING.numero,
       token: TOKEN_ESPECIAL,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
     expect(body).not.toContain(TOKEN_ESPECIAL);
     expect(body).not.toContain(encodeURIComponent(TOKEN_ESPECIAL));
@@ -219,6 +227,8 @@ describe("GET /public/tracking/:numero — corpo HTML sem token e 404 uniforme",
     expect(consultarTrackingPublico).toHaveBeenLastCalledWith({
       numero: TRACKING.numero,
       token: null,
+      comprovantePin: null,
+      headers: expect.any(Headers),
     });
   });
 

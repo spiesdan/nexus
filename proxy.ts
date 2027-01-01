@@ -47,10 +47,47 @@ export async function proxy(request: NextRequest) {
   // para a resposta: ecoaria número/token/id em 200/403/404 e quebraria a
   // uniformidade entre recurso existente e inexistente de outra company.
   request.headers.set("x-pathname", pathname);
+  // Marcador interno (P4.2-08): nunca vem do cliente; só o proxy grava "1"
+  // DEPOIS de consumir o rate limit de GET público, para o handler do GET do
+  // tracking não contar duas vezes os mesmos buckets.
+  request.headers.delete("x-expedicao-rate-get");
+  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
+
+  // SEG-1401-01: os GETs públicos da Expedição consultam a zona/banco a cada
+  // tentativa, então passam por rate limit (global + por número/token + por
+  // IP via ipDoCliente) ANTES de renderizar. 429 mantém os mesmos headers e
+  // Retry-After; os POSTs (verify/resposta) têm o limitador da própria rota.
+  if (isPublicPath(pathname) && pathname.startsWith("/public/")) {
+    const metodo = request.method.toUpperCase();
+    if (metodo === "GET" || metodo === "HEAD") {
+      const rotaPublica = rotaPublicaGetDaPagina(pathname);
+      if (rotaPublica) {
+        const credencial = credencialDaRotaPublica(pathname);
+        const retryAfter = await limitarPublicoGet(request.headers, {
+          rota: rotaPublica,
+          credencial,
+        });
+        if (retryAfter !== null) {
+          return new NextResponse("Muitas tentativas. Tente novamente em instantes.", {
+            status: 429,
+            headers: {
+              "content-type": "text/plain; charset=utf-8",
+              "cache-control": "private, no-store",
+              "referrer-policy": "no-referrer",
+              "x-content-type-options": "nosniff",
+              "retry-after": String(retryAfter),
+              "x-request-id": requestId,
+            },
+          });
+        }
+        if (rotaPublica === "tracking_get") request.headers.set("x-expedicao-rate-get", "1");
+      }
+    }
+  }
+
   const response = NextResponse.next({ request: { headers: request.headers } });
 
   // Inject X-Request-Id for downstream correlation (audit log, error wrappers).
-  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   response.headers.set("x-request-id", requestId);
 
   // EPIC-11: in dev we route by path (`/admin/*`); in prod the
@@ -151,34 +188,6 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith("/public/")) {
       response.headers.set("referrer-policy", "no-referrer");
       response.headers.set("cache-control", "private, no-store");
-
-      // SEG-1401-01: os GETs públicos consultam o banco a cada tentativa, então
-      // passam por rate limit (global + por número/token + por IP via
-      // ipDoCliente) ANTES de renderizar. 429 mantém os mesmos headers e
-      // Retry-After; os POSTs (verify/resposta) têm o limitador da própria rota.
-      const metodo = request.method.toUpperCase();
-      if (metodo === "GET" || metodo === "HEAD") {
-        const rotaPublica = rotaPublicaGetDaPagina(pathname);
-        if (rotaPublica) {
-          const credencial = credencialDaRotaPublica(pathname);
-          const retryAfter = await limitarPublicoGet(request.headers, {
-            rota: rotaPublica,
-            credencial,
-          });
-          if (retryAfter !== null) {
-            return new NextResponse("Muitas tentativas. Tente novamente em instantes.", {
-              status: 429,
-              headers: {
-                "content-type": "text/plain; charset=utf-8",
-                "cache-control": "private, no-store",
-                "referrer-policy": "no-referrer",
-                "retry-after": String(retryAfter),
-                "x-request-id": requestId,
-              },
-            });
-          }
-        }
-      }
     }
     return response;
   }

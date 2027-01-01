@@ -19,22 +19,32 @@ import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export interface TrackingPublico {
-  numero: string;
-  status: string;
-  atualizado_em: string | null;
-  eventos: Array<{ descricao: string; criado_em: string | null }>;
-}
+import { P4208IndisponivelError, P4208MuitasRequisicoesError } from "./p4-2-08-erros";
+import {
+  consultarZonaPublicoP4208,
+  estadoFlagRastreioP4208,
+  numeroPublicoP4208Valido,
+  pinPublicoP4208Valido,
+  tokenPublicoP4208Valido,
+  verificarPinZonaPublicoP4208,
+  type TrackingPublicoP4208,
+} from "./p4-2-08-publico";
+
+/**
+ * Shape público do tracking (P4.2-08 §4.2): o mínimo garantido
+ * `{numero,status,atualizado_em,eventos}` continua igual para as linhas
+ * legadas/G2; os extras opcionais (`em_rota`, `expira_em`, `janela`,
+ * `instrucoes`, `provas`, `marca`, condicionais legais) vêm só da zona e
+ * passam antes pela allowlist fechada `validarPayloadPublicoP4208`.
+ */
+export type TrackingPublico = TrackingPublicoP4208;
 
 export interface InspecaoPublica {
   formulario: { titulo: string; descricao: string };
   pode_responder: boolean;
 }
 
-const NUMERO_RE = /^[A-Za-z0-9._-]{4,80}$/;
-const PIN_RE = /^\d{6}$/;
 const TOKEN_FORTE_RE = /^[A-Za-z0-9._-]{32,200}$/;
-const TOKEN_MAX = 512;
 const STATUS_PERMITIDOS = new Set(["preparando", "em_rota", "entregue", "cancelado"]);
 
 export function hashTokenPublico(valor: string): string {
@@ -42,6 +52,8 @@ export function hashTokenPublico(valor: string): string {
 }
 
 export type RotaPublicaPost = "tracking_verify" | "inspection_resposta";
+/** Rotas públicas com limitador próprio (POSTs + o GET do tracking P4.2-08). */
+export type RotaPublicaRate = RotaPublicaPost | "tracking_get";
 
 /** Balde global dos POSTs públicos (tracking/verify + inspection/resposta). */
 export const GLOBAL_PUBLICO_POST_POR_MINUTO = 5_000;
@@ -52,10 +64,16 @@ const JANELA_GLOBAL_POST_SEG = 60;
  * IP da rota: um NAT compartilhado não estoura o balde da credencial no
  * primeiro erro, mas quem rotaciona `X-Forwarded-For` a cada tentativa não
  * passa do teto da credencial.
+ *
+ * `tracking_get` espelha o limitador do proxy (`limitarPublicoGet`): número
+ * 60/min, IP 120/min e global 5000/min, nos MESMOS buckets
+ * (`exp:publico:get:...`), para o handler do GET também ser limitado quando
+ * chamado sem o proxy sem dobrar a contagem quando o proxy já consumiu.
  */
-export const LIMITE_CREDENCIAL_POR_ROTA: Record<RotaPublicaPost, number> = {
+export const LIMITE_CREDENCIAL_POR_ROTA: Record<RotaPublicaRate, number> = {
   tracking_verify: 15,
   inspection_resposta: 30,
+  tracking_get: 60,
 };
 
 function hashCurtoPublico(valor: string): string {
@@ -84,13 +102,16 @@ function segundosAteVirarJanela(janelaSec: number): number {
  */
 export async function consumirLimitePublico(
   headers: Headers,
-  rota: RotaPublicaPost,
+  rota: RotaPublicaRate,
   limite: number,
   janelaSec: number,
   credencial?: string | null,
 ): Promise<{ permitido: boolean; retryAfterSec: number }> {
+  // GET do tracking usa os mesmos buckets do proxy (`exp:publico:get:...`);
+  // POSTs seguem em `exp:publico:post:...`.
+  const prefixo = rota === "tracking_get" ? "get" : "post";
   const global = await checkRateLimit(
-    "exp:publico:post:global",
+    `exp:publico:${prefixo}:global`,
     GLOBAL_PUBLICO_POST_POR_MINUTO,
     JANELA_GLOBAL_POST_SEG,
   );
@@ -101,7 +122,7 @@ export async function consumirLimitePublico(
   const ip = ipDoCliente(headers);
   if (ip) {
     const porIp = await checkRateLimit(
-      `exp:publico:post:${rota}:ip:${hashCurtoPublico(ip)}`,
+      `exp:publico:${prefixo}:${rota}:ip:${hashCurtoPublico(ip)}`,
       limite,
       janelaSec,
     );
@@ -113,7 +134,7 @@ export async function consumirLimitePublico(
   const cred = typeof credencial === "string" ? credencial.trim() : "";
   if (cred.length > 0) {
     const porCredencial = await checkRateLimit(
-      `exp:publico:post:${rota}:cred:${hashCurtoPublico(cred)}`,
+      `exp:publico:${prefixo}:${rota}:cred:${hashCurtoPublico(cred)}`,
       LIMITE_CREDENCIAL_POR_ROTA[rota],
       janelaSec,
     );
@@ -125,10 +146,11 @@ export async function consumirLimitePublico(
   return { permitido: true, retryAfterSec: 0 };
 }
 
-/** Headers obrigatórios das respostas públicas (ADV-PUB-08). */
+/** Headers obrigatórios das respostas públicas (ADV-PUB-08 + P4.2-08 C-02). */
 export const HEADERS_PUBLICOS = {
   "Cache-Control": "no-store",
   "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
 } as const;
 
 function hashesIguais(a: string, b: string): boolean {
@@ -144,6 +166,7 @@ interface TrackingRow {
   status: string;
   atualizado_em: string | null;
   eventos: unknown;
+  organization_id: string;
 }
 
 interface InspecaoRow {
@@ -155,6 +178,7 @@ interface InspecaoRow {
   status: string;
   expira_em: string | null;
 }
+
 
 function normalizarEventos(bruto: unknown): Array<{ descricao: string; criado_em: string | null }> {
   if (!Array.isArray(bruto)) return [];
@@ -168,23 +192,19 @@ function normalizarEventos(bruto: unknown): Array<{ descricao: string; criado_em
     .filter((e) => e.descricao.length > 0);
 }
 
-export async function consultarTrackingPublico(input: {
-  numero: string;
-  token: string | null | undefined;
-}): Promise<TrackingPublico | null> {
-  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
-  const token = typeof input.token === "string" ? input.token.trim() : "";
-  if (!NUMERO_RE.test(numero) || token.length < 8 || token.length > TOKEN_MAX) return null;
-
+/** Linha legada G2 (`expedicao_tracking_publico`) da tabela do Supabase. */
+async function lerLinhaTrackingLegada(numero: string): Promise<TrackingRow | null> {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("expedicao_tracking_publico")
-    .select("numero, token_hash, pin_hash, status, atualizado_em, eventos")
+    .select("numero, token_hash, pin_hash, status, atualizado_em, eventos, organization_id")
     .eq("numero", numero)
     .maybeSingle();
   if (error || !data) return null;
-  const row = data as TrackingRow;
-  if (!hashesIguais(row.token_hash, hashTokenPublico(token))) return null;
+  return data as TrackingRow;
+}
+
+function linhaLegadaParaTracking(row: TrackingRow): TrackingPublico {
   const status = STATUS_PERMITIDOS.has(row.status) ? row.status : "em_rota";
   return {
     numero: row.numero,
@@ -192,6 +212,113 @@ export async function consultarTrackingPublico(input: {
     atualizado_em: row.atualizado_em ?? null,
     eventos: normalizarEventos(row.eventos),
   };
+}
+
+/**
+ * P4.2-08 §4.3 (condição vinculante do #20): o legado Supabase SÓ responde
+ * quando a organização está DESLIGADA na zona (`p4_2_08_rastreio=false` ou
+ * sem conexão que permita ligar o módulo). Nunca após o 404 uniforme de link
+ * expirado/revogado/token/PIN errado com a flag ligada — nesses casos
+ * `estadoFlagRastreioP4208` devolve `ligado` e o resultado é `null` (404
+ * uniforme). Estado indeterminado (zona/credencial fora) → 503 fail-closed,
+ * sem fallback silencioso.
+ */
+async function consultarTrackingLegadoComTravaDeFlag(
+  numero: string,
+  token: string,
+): Promise<TrackingPublico | null> {
+  const row = await lerLinhaTrackingLegada(numero);
+  if (!row) return null;
+  if (!hashesIguais(row.token_hash, hashTokenPublico(token))) return null;
+  const estado = await estadoFlagRastreioP4208(row.organization_id);
+  if (estado === "ligado") return null;
+  if (estado === "indisponivel") throw new P4208IndisponivelError();
+  return linhaLegadaParaTracking(row);
+}
+
+/**
+ * Consulta pública do tracking (GET /public/tracking/:numero).
+ *
+ * Ordem P4.2-08: tenta primeiro a zona (`consultar` assinado com HMAC
+ * `X-Expedicao-P4208` e `ip_hmac`); 200 volta revalidado pela allowlist §4.2;
+ * 429 → `P4208MuitasRequisicoesError` (a rota responde 429 + Retry-After);
+ * 503/config/transporte → `P4208IndisponivelError` (503, sem fallback);
+ * 404 uniforme (ou BFF sem segredo HMAC) → só cai no legado Supabase se a
+ * organização estiver desligada na zona. `null` = 404 uniforme.
+ */
+export async function consultarTrackingPublico(input: {
+  numero: string;
+  token: string | null | undefined;
+  pin?: string | null;
+  comprovantePin?: string | null;
+  headers?: Headers;
+}): Promise<TrackingPublico | null> {
+  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (!numeroPublicoP4208Valido(numero) || !tokenPublicoP4208Valido(token)) return null;
+
+  const zona = await consultarZonaPublicoP4208({
+    numero,
+    token,
+    pin: input.pin ?? null,
+    comprovantePin: input.comprovantePin ?? null,
+    ...(input.headers ? { headers: input.headers } : {}),
+  });
+  if (zona.tipo === "ok") return zona.tracking;
+  if (zona.tipo === "muitas_requisicoes") throw new P4208MuitasRequisicoesError(zona.retryAfterSec);
+  if (zona.tipo === "indisponivel") throw new P4208IndisponivelError();
+  return consultarTrackingLegadoComTravaDeFlag(numero, token);
+}
+
+async function verificarPinLegadoComTravaDeFlag(
+  numero: string,
+  pin: string,
+): Promise<{ numero: string } | null> {
+  if (!pinPublicoP4208Valido(pin)) return null;
+  const row = await lerLinhaTrackingLegada(numero);
+  if (!row || !row.pin_hash) return null;
+  if (!hashesIguais(row.pin_hash, hashTokenPublico(pin))) return null;
+  const estado = await estadoFlagRastreioP4208(row.organization_id);
+  if (estado === "ligado") return null;
+  if (estado === "indisponivel") throw new P4208IndisponivelError();
+  return { numero: row.numero };
+}
+
+/**
+ * PIN do tracking público (POST /public/tracking/:numero/verify).
+ *
+ * Com `token` (link P4.2-08): chama `verificar-pin` da zona com HMAC e, no
+ * sucesso, devolve o `comprovantePin`/`expiraEm` que a rota grava em cookie
+ * HttpOnly (nunca em JSON/log). Sem `token` ou 404 uniforme da zona: legado
+ * com a trava de flag (PIN 6 dígitos `^\d{6}$`, hash SHA-256 da linha G2).
+ * PIN ausente/malformado/errado e número inexistente respondem `null` (404
+ * uniforme); 429/503 sobem como `P4208MuitasRequisicoesError`/
+ * `P4208IndisponivelError`.
+ */
+export async function verificarPinTrackingPublico(input: {
+  numero: string;
+  pin: string;
+  token?: string | null;
+  headers?: Headers;
+}): Promise<{ numero: string; comprovantePin?: string; expiraEm?: string } | null> {
+  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
+  const pin = typeof input.pin === "string" ? input.pin.trim() : "";
+  if (!numeroPublicoP4208Valido(numero)) return null;
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  if (tokenPublicoP4208Valido(token)) {
+    const zona = await verificarPinZonaPublicoP4208({
+      numero,
+      token,
+      pin: pinPublicoP4208Valido(pin) ? pin : null,
+      ...(input.headers ? { headers: input.headers } : {}),
+    });
+    if (zona.tipo === "ok") {
+      return { numero, comprovantePin: zona.comprovantePin, expiraEm: zona.expiraEm };
+    }
+    if (zona.tipo === "muitas_requisicoes") throw new P4208MuitasRequisicoesError(zona.retryAfterSec);
+    if (zona.tipo === "indisponivel") throw new P4208IndisponivelError();
+  }
+  return verificarPinLegadoComTravaDeFlag(numero, pin);
 }
 
 export async function consultarInspecaoPublica(input: {
@@ -228,31 +355,6 @@ export async function consultarInspecaoPublica(input: {
     },
     pode_responder: true,
   };
-}
-
-/**
- * PIN do tracking público: mesmo caminho/retorno (null) para número inexistente
- * e PIN errado; comparação em tempo constante do hash do PIN.
- */
-export async function verificarPinTrackingPublico(input: {
-  numero: string;
-  pin: string;
-}): Promise<{ numero: string } | null> {
-  const numero = typeof input.numero === "string" ? input.numero.trim() : "";
-  const pin = typeof input.pin === "string" ? input.pin.trim() : "";
-  if (!NUMERO_RE.test(numero)) return null;
-
-  const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("expedicao_tracking_publico")
-    .select("numero, pin_hash")
-    .eq("numero", numero)
-    .maybeSingle();
-  if (error || !data) return null;
-  const row = data as { numero: string; pin_hash: string | null };
-  if (!PIN_RE.test(pin) || !row.pin_hash) return null;
-  if (!hashesIguais(row.pin_hash, hashTokenPublico(pin))) return null;
-  return { numero: row.numero };
 }
 
 /** Resposta do formulário público: só token forte de inspeção ativa grava. */

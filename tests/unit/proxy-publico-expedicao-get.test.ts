@@ -68,6 +68,20 @@ describe("proxy — rate limit dos GETs públicos da Expedição (SEG-1401-01)",
     expect(await r.text()).not.toContain("SYNTH-TRK-A-0001");
   });
 
+  it("GET /public/tracking marca a requisição (x-expedicao-rate-get=1) para o handler não contar 2×", async () => {
+    const r = await proxy(pedir("/public/tracking/SYNTH-TRK-A-0001"));
+    expect(limitarPublicoGet).toHaveBeenCalledTimes(1);
+    expect(r.headers.get("x-middleware-request-x-expedicao-rate-get")).toBe("1");
+  });
+
+  it("GET /public/inspection não leva o marcador, e o valor forjado pelo cliente é sempre apagado", async () => {
+    const req = new NextRequest("https://crm.exemplo.com/public/inspection/token-forte-123", {
+      headers: { "x-expedicao-rate-get": "1" },
+    });
+    const r = await proxy(req);
+    expect(r.headers.get("x-middleware-request-x-expedicao-rate-get")).toBeNull();
+  });
+
   it("POST /public/.../verify não chama o limitador de GET (tem o próprio nas rotas)", async () => {
     const r = await proxy(pedir("/public/tracking/SYNTH-TRK-A-0001/verify", "POST"));
     expect(r.status).toBe(200);

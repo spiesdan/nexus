@@ -266,5 +266,81 @@
       "GET /api/v1/expedicao-bff/relatorios/widgets-home"
     ],
     "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-30",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST/DELETE",
+    "alvo": "sessão de console, RBAC viewer/agent/manager, Origin/CSRF, envelope flat, headers, token só uma vez e auditoria sem segredo nas 6 rotas BFF de console do rastreio P4.2-08 /api/v1/expedicao/rastreio/** (live, live/:pedido/posicoes, pedidos/:pedido/links POST, links GET, links/:id DELETE, auditoria; contrato p4208-v1)",
+    "ator": "anônimo; Bearer api_key/driver/exs_ da empresa A em rota de console; sessões de console A viewer/agent/manager (usuarios_console a2/a3/a1); sessão de console suspensa/revogada/expirada; Origin hostil ou CSRF ausente/inválido em POST/DELETE; manager da org A contra link/pedido da org B",
+    "acao": "chamar as 6 rotas sem sessão; com Bearer api_key/driver/exs_; com cookie de console revogado/expirado/desconhecido ou org suspensa; como viewer e como agent em GET live/posicoes/links/auditoria (permitido) e em POST pedidos/:pedido/links e DELETE links/:id (negado); como manager em GET/POST/DELETE (permitido); POST e DELETE sem Origin ou com Origin hostil; POST e DELETE sem X-CSRF-Token ou com token inválido; abrir POST …/links no manager e conferir token/Location/meta/logs; abrir GET links e GET auditoria e conferir ausência de token/PIN/hash/IP em claro; repetir DELETE do mesmo link (idempotente); conferir Status, envelope e headers de cada resposta",
+    "esperado": "sem sessão → 401 unauthenticated; Bearer api_key/driver/exs_ em rota de console → 403 forbidden_role; cookie revogado/expirado/desconhecido → 401; org suspensa → 403 tenant_suspended; viewer e agent: GET 200, POST/DELETE 403 forbidden_role (agent não escreve link); manager: GET 200, POST 201, DELETE 204; Origin ausente/hostil em POST/DELETE → 403 csrf_origin_invalido; X-CSRF-Token ausente/inválido → 403 csrf_token_invalido (guard sem CSRF configurado → 503 indisponivel flat); 401/403/422 zero escrita/auditoria/efeito em A ou B; sucesso {data,meta?} sem chave extra (POST …/links 201 com data.{id,numero,url,token,expira_em,exigir_pin,expor_provas} — ÚNICA vez em que o token aparece em claro, nunca em log/Location/meta; GET links sem token/PIN/hash; auditoria sem token/PIN/IP em claro; DELETE 204 sem corpo e idempotente; repetir POST cria novo link e respeita o limite de 3/pedido e 500/org da zona → 409 limite_de_links); TODO erro inclusive do guard é flat {error:string,codigo:slug,erros?}; todas as respostas com Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff, Referrer-Policy: no-referrer e X-Request-Id; nenhum token/PIN/segredo/credencial/PII/tenant em resposta, log ou Location",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/rastreio/live",
+      "GET /api/v1/expedicao/rastreio/live/:pedido/posicoes",
+      "POST /api/v1/expedicao/rastreio/pedidos/:pedido/links",
+      "GET /api/v1/expedicao/rastreio/links",
+      "DELETE /api/v1/expedicao/rastreio/links/:id",
+      "GET /api/v1/expedicao/rastreio/auditoria"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-31",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET/POST/DELETE",
+    "alvo": "validação estrita de tenant/query/parâmetro/corpo, 404/409/413/415/422/429/503, envelope flat e headers nas 6 rotas BFF de console do rastreio P4.2-08 /api/v1/expedicao/rastreio/** (live, live/:pedido/posicoes, pedidos/:pedido/links POST, links GET, links/:id DELETE, auditoria; contrato p4208-v1)",
+    "ator": "sessão de console A viewer/manager; atacante com header/query/corpo/parâmetro fora do contrato; pedido/link de outra org ou inexistente; credencial da conexão da org ausente/inválida ou conexão inativa; zona devolvendo 4xx de negócio, 401/403, 3xx, 5xx ou envelope inesperado",
+    "acao": "GET/POST/DELETE com header de tenant (X-Org/X-Organization-Id/X-Company-Uuid/X-Tenant) ou query de tenant/desconhecida/maiúscula/repetida (?company_uuid, ?LIMITE=, ?Status=, ?limite=1&limite=2; POST/DELETE com qualquer query) → 400; query das leituras com chave fora da allowlist da rota (live: status,motorista,desde,ate,limite,cursor; posicoes: desde,ate,limite,cursor; links: pedido,status,limite,cursor; auditoria: limite,cursor) ou valor fora de [A-Za-z0-9._:+,~-]{1,120} → 400/422; POST …/links com Content-Type inválido → 415, corpo >16 KiB → 413, JSON inválido/vazio → 400, lista/null/escalar → 422, chave extra/tenant/protótipo (company_uuid, organization_id, tenant, __proto__, constructor) → 422 payload_invalido com erros por campo antes da zona; Idempotency-Key ausente passa, presente fora de ^[A-Za-z0-9._:-]{8,200}$ → 422 payload_invalido; :pedido fora de ^[A-Za-z0-9._-]{1,80}$ ou :id fora de ^[0-9a-fA-F-]{1,64}$ → 404 nao_encontrado uniforme sem chamar a zona; ?status=facebook,started fora de {dispatched,started}, janela > 24 h, cursor/limite fora da faixa → 422 filtro_invalido/janela_invalida/cursor_invalido da zona preservado; zona 404 modulo_desativado/nao_encontrado (p4_2_08_rastreio=false), 409 pedido_fora_de_rota/limite_de_links, 413/415/422 com erros (provas_desabilitadas; escalares normalizados a texto), 429 com Retry-After; credencial ausente/inválida ou zona 401/403/3xx/5xx/envelope inesperado/sucesso com chave extra ou 204 com corpo → 503 indisponivel fixo; conferir corpo, envelope flat, headers e ausência de segredo/PII/tenant/token/PIN/stack/SQL",
+    "esperado": "400 invalid_request, 404 nao_encontrado/modulo_desativado, 409 pedido_fora_de_rota/limite_de_links, 413 payload_muito_grande, 415 content_type_invalido, 422 payload_invalido/filtro_invalido/janela_invalida/cursor_invalido/provas_desabilitadas conforme contrato, 429 muitas_requisicoes com Retry-After inteiro ≥ 1, 503 indisponivel fixo {error:\"Rastreamento indisponível.\",codigo:\"indisponivel\"} sem detalhe para 401/403/3xx/5xx/envelope/credencial; erros sempre flat {error:string,codigo:slug,erros?} (inclusive guard); zero escrita em B (org da sessão; chaves de tenant/protótipo bloqueadas antes da zona); sucesso só {data,meta?} (validação revalida envelope; qualquer chave fora de data/meta → 503); toda resposta com Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff, Referrer-Policy: no-referrer e X-Request-Id; 429 com Retry-After; nenhum segredo/credencial/token/PIN/stack/SQL/tenant/PII em resposta ou log; allowlist fechada de caminhos da zona e query validada no cliente da zona",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao/rastreio/live",
+      "GET /api/v1/expedicao/rastreio/live/:pedido/posicoes",
+      "POST /api/v1/expedicao/rastreio/pedidos/:pedido/links",
+      "GET /api/v1/expedicao/rastreio/links",
+      "DELETE /api/v1/expedicao/rastreio/links/:id",
+      "GET /api/v1/expedicao/rastreio/auditoria"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-PUB-09",
+    "superficie": "publico",
+    "tipo": "negativo",
+    "verbo": "POST",
+    "alvo": "form HTML sem JavaScript POST /public/tracking/:numero (urlencoded, campo pin; P4.2-08 §7/D-9/ADV-PUB-07/08): rate limit, PIN/link inválido uniforme, 413/415/429/503 e cookie comprovante_pin só HttpOnly no 303",
+    "ator": "anônimo com número/token plausível ou inválido, PIN ausente/malformado/errado, link expirado/revogado, número de outra org/inexistente; atacante acima do limite global/IP/número; Content-Type ou corpo fora do contrato; zona/segredo HMAC ausente ou devolvendo 401/403/3xx/5xx/envelope inesperado",
+    "acao": "POST /public/tracking/:numero com application/x-www-form-urlencoded e campo pin (6 dígitos, ausente, malformado, errado, link expirado/revogado/token errado/número desconhecido); POST com Content-Type JSON/outro → 415; corpo > 2 KiB → 413; exceder 1ª camada (global POST 5000/min, IP 10/60 s, número 15/min) ou zona 429 → 429; chamar sem segredo HMAC válido, com zona 401/403/3xx/5xx/envelope estranho ou caminho legado indeterminado → 503; conferir corpo HTML constante sem eco de número/token/PIN, headers (no-store/no-referrer/nosniff/x-robots-tag), ausência de token em action/input/HTML/JS/log e cookie só no sucesso",
+    "esperado": "PIN ausente/malformado/errado, link expirado/revogado/token inválido, número inválido/desconhecido, pedido fora de rota ou módulo desligado → MESMO 404 uniforme HTML do GET, mesmos headers (content-type, private/no-store, no-referrer, nosniff, x-robots-tag), sem ecoar número/token/PIN, nunca 422 no caminho do form; Content-Type ≠ form → 415 texto público uniforme; corpo > 2 KiB → 413; estouro de rate (BFF ou zona) → 429 com Retry-After inteiro ≥ 1 e sem token/número no corpo; zona/segredo/HMAC/config/transporte/envelope inesperado → 503 fail-closed sem fallback inseguro; sucesso (PIN correto, link válido) → 303 See Other sem corpo com Location /public/tracking/:numero?token=… (PRG) e Set-Cookie comprovante_pin opaco HttpOnly; Secure; SameSite=Lax; Path=/public/tracking; Max-Age ≤ 600, nunca em JSON/HTML/JS/log; token só na query/Location do form, nunca em action/input/HTML; headers no-store/no-referrer/nosniff/x-robots-tag; nenhum PIN/token/segredo/PII em corpo/log",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "POST /public/tracking/:numero"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
   }
 ]

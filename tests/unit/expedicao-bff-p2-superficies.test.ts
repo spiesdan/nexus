@@ -73,6 +73,12 @@ vi.mock("@/lib/expedicao-bff/cliente-zona", () => {
   return {
     ClienteZonaIndisponivelError,
     ClienteZonaRespostaInvalidaError,
+    // P4.2-08 (trava de flag do fallback legado): neste teste a org não tem
+    // conexão ativa com a zona → módulo desligado → o legado G2 responde.
+    carregarConexaoOrg: async () => {
+      throw new ClienteZonaIndisponivelError("sem conexao");
+    },
+    origemDaConexao: () => "https://zona.example.invalid",
     criarClienteZona: async () => ({
       origem: "https://zona.example.invalid",
       requisitar: async (req: { caminho: string; headers?: Record<string, string> }) => {
