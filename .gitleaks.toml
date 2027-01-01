@@ -89,3 +89,15 @@ regexTarget = "secret"
 regexes = [
   '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vI[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$''',
 ]
+
+[[allowlists]]
+description = "Placeholders VAZIOS de P4.2-04 (.env.example, branch feat/p4-2-04-bff/PR #1444): so nomes, nenhum segredo real; o scan de historico do CI varre todas as refs, entao a allowlist estreita acompanha tambem este PR ate o #1444 entrar na main"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+paths = ['''\.env\.example$''']
+regexes = [
+  '''EXPEDICAO_P4204_BFF_SECRET=''',
+  '''EXPEDICAO_P4204_BFF_SECRET_PREVIOUS=''',
+  '''EXPEDICAO_P4204_RATE_SECRET=''',
+]
