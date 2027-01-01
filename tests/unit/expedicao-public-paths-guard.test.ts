@@ -253,6 +253,36 @@ const ROTAS: readonly RotaLiberada[] = [
     guarda: GUARDA.console,
   },
   {
+    arquivo: "app/api/v1/expedicao/rastreio/auditoria/route.ts",
+    url: "/api/v1/expedicao/rastreio/auditoria",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/rastreio/links/route.ts",
+    url: "/api/v1/expedicao/rastreio/links",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/rastreio/links/[id]/route.ts",
+    url: "/api/v1/expedicao/rastreio/links/link-sintetico-01",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/rastreio/live/route.ts",
+    url: "/api/v1/expedicao/rastreio/live",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/rastreio/live/[pedido]/posicoes/route.ts",
+    url: "/api/v1/expedicao/rastreio/live/pedido-sintetico-01/posicoes",
+    guarda: GUARDA.console,
+  },
+  {
+    arquivo: "app/api/v1/expedicao/rastreio/pedidos/[pedido]/links/route.ts",
+    url: "/api/v1/expedicao/rastreio/pedidos/pedido-sintetico-01/links",
+    guarda: GUARDA.console,
+  },
+  {
     arquivo: "app/api/v1/expedicao/reports/export/route.ts",
     url: "/api/v1/expedicao/reports/export",
     guarda: GUARDA.consoleOuServico,
@@ -352,6 +382,11 @@ describe("allowlist das rotas de console e P2+ da Expedição", () => {
       "/api/v1/expedicao/console/bootstrap/extra",
       "/api/v1/expedicao/console/context/extra",
       "/api/v1/expedicao/webhooks/fleetbase/a/extra",
+      "/api/v1/expedicao/rastreio/live/extra",
+      "/api/v1/expedicao/rastreio/live/pedido-sintetico-01/posicoes/extra",
+      "/api/v1/expedicao/rastreio/pedidos/pedido-sintetico-01/links/extra",
+      "/api/v1/expedicao/rastreio/links/a/b",
+      "/api/v1/expedicao/rastreio/auditoria/extra",
     ];
     for (const caminho of subpaths) expect(isPublicPath(caminho), caminho).toBe(false);
   });
