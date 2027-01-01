@@ -61,6 +61,10 @@ const GUARDA = {
     "ingress de webhook (verificarAssinaturaFleetbase)",
     /verificarAssinaturaFleetbase\s*\(/,
   ] as Guarda,
+  p4204: [
+    "sessão de console em cada handler via executarRotaP4204 → autenticarConsole",
+    /executarRotaP4204\s*\(/,
+  ] as Guarda,
   cadastrosFrota: [
     "fábrica de cadastros da Frota (autenticarConsole em frota-cadastros-rotas)",
     // Caminho relativo de propósito: o gate de cobrança (billing-gate-rotas)
@@ -282,6 +286,30 @@ const ROTAS: readonly RotaLiberada[] = [
     url: "/api/v1/expedicao/rastreio/pedidos/pedido-sintetico-01/links",
     guarda: GUARDA.console,
   },
+  ...([
+    ["turnos", "/api/v1/expedicao/turnos"],
+    ["turnos/auditoria", "/api/v1/expedicao/turnos/auditoria"],
+    ["turnos/horas", "/api/v1/expedicao/turnos/horas"],
+    ["turnos/intervalos", "/api/v1/expedicao/turnos/intervalos"],
+    ["turnos/intervalos/[id]", "/api/v1/expedicao/turnos/intervalos/00000000-0000-4000-8000-0000000000a1"],
+    ["turnos/jornadas", "/api/v1/expedicao/turnos/jornadas"],
+    ["turnos/jornadas/[id]", "/api/v1/expedicao/turnos/jornadas/00000000-0000-4000-8000-0000000000a1"],
+    ["turnos/disponibilidade", "/api/v1/expedicao/turnos/disponibilidade"],
+    ["turnos/disponibilidade/[motorista]", "/api/v1/expedicao/turnos/disponibilidade/00000000-0000-4000-8000-0000000000a1"],
+    ["turnos/disponibilidade/[motorista]/aprovar", "/api/v1/expedicao/turnos/disponibilidade/00000000-0000-4000-8000-0000000000a1/aprovar"],
+    ["turnos/disponibilidade/[motorista]/recusar", "/api/v1/expedicao/turnos/disponibilidade/00000000-0000-4000-8000-0000000000a1/recusar"],
+    ["turnos/ausencias", "/api/v1/expedicao/turnos/ausencias"],
+    ["turnos/ausencias/[id]", "/api/v1/expedicao/turnos/ausencias/00000000-0000-4000-8000-0000000000a1"],
+    ["turnos/ausencias/[id]/aprovar", "/api/v1/expedicao/turnos/ausencias/00000000-0000-4000-8000-0000000000a1/aprovar"],
+    ["turnos/ausencias/[id]/recusar", "/api/v1/expedicao/turnos/ausencias/00000000-0000-4000-8000-0000000000a1/recusar"],
+    ["turnos/[id]", "/api/v1/expedicao/turnos/00000000-0000-4000-8000-0000000000a1"],
+    ["turnos/[id]/publicar", "/api/v1/expedicao/turnos/00000000-0000-4000-8000-0000000000a1/publicar"],
+    ["turnos/[id]/cancelar", "/api/v1/expedicao/turnos/00000000-0000-4000-8000-0000000000a1/cancelar"],
+  ] as const).map(([rota, url]) => ({
+    arquivo: `app/api/v1/expedicao/${rota}/route.ts`,
+    url,
+    guarda: GUARDA.p4204,
+  })),
   {
     arquivo: "app/api/v1/expedicao/reports/export/route.ts",
     url: "/api/v1/expedicao/reports/export",
@@ -387,6 +415,16 @@ describe("allowlist das rotas de console e P2+ da Expedição", () => {
       "/api/v1/expedicao/rastreio/pedidos/pedido-sintetico-01/links/extra",
       "/api/v1/expedicao/rastreio/links/a/b",
       "/api/v1/expedicao/rastreio/auditoria/extra",
+      "/api/v1/expedicao/turnos/extra/extra",
+      "/api/v1/expedicao/turnos/intervalos/a/b",
+      "/api/v1/expedicao/turnos/intervalos/a/publicar",
+      "/api/v1/expedicao/turnos/disponibilidade/a/aprovar/extra",
+      "/api/v1/expedicao/turnos/disponibilidade/a/recusar/extra",
+      "/api/v1/expedicao/turnos/ausencias/a/aprovar/extra",
+      "/api/v1/expedicao/turnos/a/publicar/extra",
+      "/api/v1/expedicao/turnos/a/cancelar/extra",
+      "/api/v1/expedicao/turnosx",
+      "/api/v1/expedicao/turnos-extra/auditoria",
     ];
     for (const caminho of subpaths) expect(isPublicPath(caminho), caminho).toBe(false);
   });
@@ -401,8 +439,37 @@ describe("allowlist das rotas de console e P2+ da Expedição", () => {
       "/api/v1/expedicao/orders/../../login",
       "/api/v1/expedicao/files/../members/a",
       "/api/v1/expedicao/exports/../orders",
+      // C-01/BLOQ-1 (G5 Segurança): travessia/dot-segment/percent-encoded no namespace P4.2-04
+      "/api/v1/expedicao/turnos/..",
+      "/api/v1/expedicao/turnos/../publicar",
+      "/api/v1/expedicao/turnos/../cancelar",
+      "/api/v1/expedicao/turnos/intervalos/../auditoria",
+      "/api/v1/expedicao/turnos/%2e%2e/publicar",
+      "/api/v1/expedicao/turnos/%2E%2E/publicar",
+      "/api/v1/expedicao/turnos/%2Fauditoria",
+      "/api/v1/expedicao/turnos/intervalos/%2e%2e",
+      "/api/v1/expedicao/turnos/jornadas/%2f%2e%2e",
+      "/api/v1/expedicao/turnos/disponibilidade/../aprovar",
+      "/api/v1/expedicao/turnos/ausencias/%2E%2E/aprovar",
+      "/api/v1/expedicao/turnos/intervalos/%5c..",
+      "/api/v1/expedicao/turnos//auditoria",
     ];
     for (const caminho of travessias) expect(isPublicPath(caminho), caminho).toBe(false);
+  });
+
+  it("P4.2-04: id malformado comum (não-UUID) segue chegando ao handler autenticado (404 uniforme), mas dot-segment/percent não", () => {
+    const validos = [
+      "/api/v1/expedicao/turnos/intervalos/a",
+      "/api/v1/expedicao/turnos/jornadas/a",
+      "/api/v1/expedicao/turnos/disponibilidade/a/aprovar",
+      "/api/v1/expedicao/turnos/ausencias/a/recusar",
+      "/api/v1/expedicao/turnos/a",
+      "/api/v1/expedicao/turnos/a/publicar",
+      "/api/v1/expedicao/turnos/a/cancelar",
+    ];
+    for (const caminho of validos) expect(isPublicPath(caminho), caminho).toBe(true);
+    expect(isPublicPath("/api/v1/expedicao/turnos/.")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao/turnos/intervalos/.")).toBe(false);
   });
 
   it("preserva o webhook ancorado e o namespace expedicao-bff como estavam", () => {
@@ -412,5 +479,24 @@ describe("allowlist das rotas de console e P2+ da Expedição", () => {
     expect(isPublicPath("/api/v1/expedicao/webhooks/outro/rota")).toBe(false);
     expect(isPublicPath("/api/v1/expedicao-bff/orders/o-1")).toBe(true);
     expect(isPublicPath("/api/v1/expedicao-bff")).toBe(false);
+  });
+
+  it("P4.2-04: cada handler passa por executarRotaP4204 e o wrapper autentica a sessão (C-01)", () => {
+    const base = path.join(RAIZ, "app/api/v1/expedicao/turnos");
+    const arquivos = routeTs(base);
+    expect(arquivos.length).toBe(18);
+    let handlers = 0;
+    for (const arquivo of arquivos) {
+      const fonte = readFileSync(arquivo, "utf8");
+      const chamadas = fonte.match(/executarRotaP4204\s*\(/g)?.length ?? 0;
+      const exports = fonte.match(/export async function (GET|POST|PATCH|PUT|DELETE)\s*\(/g)?.length ?? 0;
+      expect(chamadas, arquivo).toBe(exports);
+      expect(fonte, arquivo).toMatch(new RegExp('from "@/lib/expedicao-bff/p4-2-04-http"'));
+      handlers += chamadas;
+    }
+    expect(handlers).toBe(24);
+    const wrapper = readFileSync(path.join(RAIZ, "lib/expedicao-bff/p4-2-04-http.ts"), "utf8");
+    expect(wrapper).toMatch(/autenticarConsole\s*\(/);
+    expect(wrapper).toMatch(/escopo/);
   });
 });

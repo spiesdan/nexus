@@ -89,3 +89,25 @@ regexTarget = "secret"
 regexes = [
   '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vI[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$''',
 ]
+
+[[allowlists]]
+description = "Placeholders VAZIOS de P4.2-04 no .env.example (so nomes; nenhum segredo real)"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+paths = ['''\.env\.example$''']
+regexes = [
+  '''(?m)^EXPEDICAO_P4204_BFF_SECRET=[ \t]*$''',
+  '''(?m)^EXPEDICAO_P4204_BFF_SECRET_PREVIOUS=[ \t]*$''',
+  '''(?m)^EXPEDICAO_P4204_RATE_SECRET=[ \t]*$''',
+]
+
+[[allowlists]]
+description = "Teste sintetico P4.2-04: literal do header idempotency-key em teste unitario (nao e segredo; so este literal exato)"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+paths = ['''tests/unit/expedicao-p4-2-04-servico\.test\.ts$''']
+regexes = [
+  '''"idempotency-key": "idem-zone-marker-0001"''',
+]
