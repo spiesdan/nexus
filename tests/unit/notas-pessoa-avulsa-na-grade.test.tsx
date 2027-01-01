@@ -55,7 +55,9 @@ const AVULSA = {
       itens: [],
     },
   },
-  created_at: "2026-11-25T13:00:00.000Z",
+  // Ano corrente: a grade filtra por padrão em "este ano" (virada de ano não
+  // pode sumir com a nota do fixture).
+  created_at: `${new Date().getFullYear()}-11-25T13:00:00.000Z`,
 } as unknown as NotaFiscal;
 
 afterEach(cleanup);
