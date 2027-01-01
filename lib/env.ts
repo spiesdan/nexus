@@ -256,6 +256,21 @@ const schema = z.object({
    * (`X-Expedicao-P4208`); `_PREVIOUS` aceito na rotação. Vazio/curto = 503
    * fail-closed (sem fallback inseguro). Segredos nunca em log/resposta.
    */
+  /**
+   * P4.2-04 (turnos/horas): segredo HMAC interno (>=32 chars) BFF→zona
+   * `/v1/expedicao/turnos/**` (headers `X-Expedicao-P4204` + `X-Expedicao-P4204-Ator`);
+   * domínio `expedicao:p4204:hmac:v1:`; `_PREVIOUS` só verificação na zona.
+   * Ausente (ambas) = fallback unsigned permitido (flag off → 404 repassado);
+   * presente curta/inválida = 503 sem chamar a zona. Segredos nunca em log.
+   */
+  EXPEDICAO_P4204_BFF_SECRET: z.string().optional().default(""),
+  EXPEDICAO_P4204_BFF_SECRET_PREVIOUS: z.string().optional().default(""),
+  /**
+   * P4.2-04 (C-05/C-13): segredo de rate do BFF (>=32 chars; fallback só com
+   * a variável AUSENTE para `EXPEDICAO_P4204_BFF_SECRET`), domínio
+   * `expedicao:p4204:rate:v1:`; buckets HMAC de sessão/org; sem segredo -> 503.
+   */
+  EXPEDICAO_P4204_RATE_SECRET: z.string().optional().default(""),
   EXPEDICAO_P4208_BFF_SECRET: z.string().optional().default(""),
   EXPEDICAO_P4208_BFF_SECRET_PREVIOUS: z.string().optional().default(""),
   /**
