@@ -93,6 +93,7 @@ import {
   P4204_HEADERS,
   respostaErroGuardP4204,
   validarIdempotencyKeyP4204,
+  validarSemanalDisponibilidadeP4204,
 } from "@/lib/expedicao-bff/p4-2-04-http";
 import { P4204IndisponivelError, P4204MuitasRequisicoesError } from "@/lib/expedicao-bff/p4-2-04-erros";
 import {
@@ -435,5 +436,237 @@ describe("P4.2-04 serviço BFF (p4204-v1)", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store, private");
     expect(await ok.json()).toEqual({ data: [], meta });
+  });
+
+  it("C-11/BLOQ-2: PUT disponibilidade valida `semanal`/WeekdayHours aninhados no BFF (chaves exatas, tipos) antes da zona", () => {
+    const semana = () =>
+      [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
+    expect(validarSemanalDisponibilidadeP4204({ semanal: semana() })).toEqual({});
+    const comHorario = semana();
+    comHorario[0] = { day: 1, available: true, from: "08:00", to: "17:00" };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: comHorario })).toEqual({});
+
+    const extra = semana();
+    (extra[0] as Record<string, unknown>).extra = 1;
+    expect(validarSemanalDisponibilidadeP4204({ semanal: extra })).toMatchObject({
+      "semanal[0].extra": "Chave desconhecida.",
+    });
+
+    const comTimezone = semana();
+    (comTimezone[0] as Record<string, unknown>).timezone = "UTC";
+    expect(validarSemanalDisponibilidadeP4204({ semanal: comTimezone })).toMatchObject({
+      "semanal[0].timezone": "Chave desconhecida.",
+    });
+
+    const comTenant = semana();
+    (comTenant[0] as Record<string, unknown>).company_uuid = "x";
+    expect(validarSemanalDisponibilidadeP4204({ semanal: comTenant })).toMatchObject({
+      "semanal[0].company_uuid": "Campo não permitido.",
+    });
+
+    const naoObjeto = [...semana()] as unknown[];
+    naoObjeto[1] = "x";
+    expect(validarSemanalDisponibilidadeP4204({ semanal: naoObjeto })).toMatchObject({
+      "semanal[1]": "Objeto inválido.",
+    });
+
+    expect(validarSemanalDisponibilidadeP4204({ semanal: semana().slice(0, 6) })).toMatchObject({
+      semanal: "Lista deve conter 7 dias.",
+    });
+    expect(validarSemanalDisponibilidadeP4204({ semanal: "x" })).toMatchObject({
+      semanal: "Lista obrigatória.",
+    });
+
+    const repetido = semana();
+    repetido[1] = { ...repetido[1]!, day: 1 };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: repetido })).toMatchObject({
+      "semanal[1].day": "Dia repetido.",
+    });
+
+    const semCampo = semana();
+    delete (semCampo[0] as Record<string, unknown>).to;
+    expect(validarSemanalDisponibilidadeP4204({ semanal: semCampo })).toMatchObject({
+      "semanal[0].to": "Campo obrigatório.",
+    });
+
+    const disponivelSemHora = semana();
+    disponivelSemHora[0] = { day: 1, available: true, from: null, to: "17:00" };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: disponivelSemHora })).toMatchObject({
+      "semanal[0].from": "Horário inválido.",
+    });
+
+    const indisponivelComHora = semana();
+    indisponivelComHora[0] = { day: 1, available: false, from: "08:00", to: null };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: indisponivelComHora })).toMatchObject({
+      "semanal[0].from": "Deve ser nulo.",
+    });
+
+    const invertido = semana();
+    invertido[0] = { day: 1, available: true, from: "17:00", to: "08:00" };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: invertido })).toMatchObject({
+      "semanal[0].to": "Deve ser maior que from.",
+    });
+
+    const horaRuim = semana();
+    horaRuim[0] = { day: 1, available: true, from: "8:00", to: "17:00" };
+    expect(validarSemanalDisponibilidadeP4204({ semanal: horaRuim })).toMatchObject({
+      "semanal[0].from": "Horário inválido.",
+    });
+
+    const diaRuim = semana();
+    (diaRuim[0] as Record<string, unknown>).day = 8;
+    expect(validarSemanalDisponibilidadeP4204({ semanal: diaRuim })).toMatchObject({
+      "semanal[0].day": "Valor inválido.",
+    });
+  });
+
+  it("C-11/BLOQ-2: executarRotaP4204 rejeita chave extra aninhada com 422 payload_invalido antes da zona e aceita o caminho feliz", async () => {
+    estado.authOk = true;
+    const base =
+      "https://console.example.invalid/api/v1/expedicao/turnos/disponibilidade/0a000000-0000-4000-8000-0000000000a1";
+    const cfg = {
+      escopo: "expedicao:manage" as const,
+      mutacao: true,
+      chavesCorpo: ["semanal"] as const,
+      validarCorpo: validarSemanalDisponibilidadeP4204,
+    };
+    const entradas: any[] = [];
+    const chamar = async (_s: any, entrada: any) => {
+      entradas.push(entrada);
+      return { status: 200 as const, data: { id: "ok" } };
+    };
+    const semana = () =>
+      [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
+    const comExtra = semana();
+    (comExtra[0] as Record<string, unknown>).extra = 1;
+    const reqExtra = new NextRequest(base, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "idem-disp-0001",
+      },
+      body: JSON.stringify({ semanal: comExtra }),
+    });
+    const rExtra = await executarRotaP4204(reqExtra, cfg, chamar);
+    expect(rExtra.status).toBe(422);
+    expect(await rExtra.json()).toMatchObject({
+      codigo: "payload_invalido",
+      erros: { "semanal[0].extra": "Chave desconhecida." },
+    });
+    expect(entradas).toHaveLength(0);
+
+    const reqOk = new NextRequest(base, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "idem-disp-0002",
+      },
+      body: JSON.stringify({ semanal: semana() }),
+    });
+    const rOk = await executarRotaP4204(reqOk, cfg, chamar);
+    expect(rOk.status).toBe(200);
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0].idem).toBe("idem-disp-0002");
+  });
+
+  it("C-07/BLOQ-3: PII_MARKER não aparece em resposta de erro nem em log do BFF", async () => {
+    estado.authOk = true;
+    const marker = "PII_MARKER";
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
+      vi.spyOn(console, m as "log").mockImplementation(() => {}),
+    );
+    try {
+      const base = "https://console.example.invalid/api/v1/expedicao/turnos";
+      const chamar = async () => ({ status: 200 as const, data: [] });
+      const semana = () =>
+        [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, available: false, from: null, to: null }));
+
+      const reqQuery = new NextRequest(`${base}?de=${marker}`);
+      const rQuery = await executarRotaP4204(
+        reqQuery,
+        { escopo: "expedicao:read", query: ["de"] },
+        chamar as any,
+      );
+      expect(rQuery.status).toBe(422);
+      expect(await rQuery.text()).not.toContain(marker);
+
+      const comExtra = semana();
+      (comExtra[0] as Record<string, unknown>).extra = marker;
+      const corpos = [
+        JSON.stringify({ semanal: semana(), extra: marker }),
+        JSON.stringify({ semanal: comExtra }),
+        JSON.stringify({ semanal: marker }),
+        JSON.stringify({ titulo: marker, notas: marker }),
+        marker,
+        `{"semanal":${JSON.stringify(semana())},"motivo":"${marker}"}`,
+      ];
+      const cfg = {
+        escopo: "expedicao:manage" as const,
+        mutacao: true,
+        chavesCorpo: ["semanal"] as const,
+        validarCorpo: validarSemanalDisponibilidadeP4204,
+      };
+      for (const [i, raw] of corpos.entries()) {
+        const req = new NextRequest(base, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": `idem-${marker}-000${i}`,
+          },
+          body: raw,
+        });
+        const r = await executarRotaP4204(req, cfg, chamar as any);
+        expect([400, 413, 415, 422]).toContain(r.status);
+        const texto = await r.text();
+        expect(texto).not.toContain(marker);
+      }
+
+      const reqGet = new NextRequest(base, { method: "GET" });
+      vi.spyOn(reqGet, "text").mockResolvedValue(marker);
+      const rGet = await executarRotaP4204(reqGet, { escopo: "expedicao:read" }, chamar as any);
+      expect(rGet.status).toBe(400);
+      expect(await rGet.text()).not.toContain(marker);
+
+      // Erro padrão da zona preservado pelo BFF não ecoa o marcador (a zona
+      // devolve a constante; o BFF não acrescenta entrada).
+      estado.resposta = {
+        status: 404,
+        json: { error: "Não encontrado.", codigo: "nao_encontrado" },
+        headers: {},
+        bytes: Buffer.from("{}"),
+      };
+      const rZona = await executarRotaP4204(
+        new NextRequest(base, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "idem-zone-marker-0001",
+          },
+          body: JSON.stringify({ titulo: marker }),
+        }),
+        { escopo: "expedicao:manage", mutacao: true, chavesCorpo: ["titulo"] },
+        (sessao, entrada) =>
+          chamarZonaP4204(sessao, {
+            method: "POST",
+            caminho: "/v1/expedicao/turnos",
+            bodyBruto: entrada.rawBody,
+            idem: entrada.idem,
+          }),
+      );
+      expect(rZona.status).toBe(404);
+      const textoZona = await rZona.text();
+      expect(textoZona).toContain("nao_encontrado");
+      expect(textoZona).not.toContain(marker);
+
+      for (const spy of spies) {
+        const calls = (spy as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+        const argumentos = calls.flat().map((a) => String(a)).join(" ");
+        expect(argumentos).not.toContain(marker);
+      }
+    } finally {
+      for (const spy of spies) {
+        (spy as unknown as { mockRestore: () => void }).mockRestore();
+      }
+    }
   });
 });

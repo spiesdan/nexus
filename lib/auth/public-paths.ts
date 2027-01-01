@@ -94,7 +94,11 @@ export const PUBLIC_PATHS: RegExp[] = [
   // `executarRotaP4204`, que exige sessão de console via `autenticarConsole`
   // (`expedicao:read`/`expedicao:manage`) — sub-path novo, prefixo vizinho,
   // barra dupla e `/../` ficam fora.
-  /^\/api\/v1\/expedicao\/turnos(?:\/(?:auditoria|horas|intervalos(?:\/[^/]+)?|jornadas(?:\/[^/]+)?|disponibilidade(?:\/[^/]+(?:\/(?:aprovar|recusar))?)?|ausencias(?:\/[^/]+(?:\/(?:aprovar|recusar))?)?|[^/]+(?:\/(?:publicar|cancelar))?))?$/,
+  // C-01 (G5 Segurança): o segmento dinâmico (`:id`/`:motorista`) NÃO aceita
+  // `.`/`..` (dot-segments) nem `%` (percent-encoded `%2e`/`%2f`/`%5c`) nem
+  // barra invertida; id malformado comum (ex.: `a`) continua chegando ao
+  // handler autenticado, que responde 404 uniforme.
+  /^\/api\/v1\/expedicao\/turnos(?:\/(?:auditoria|horas|intervalos(?:\/(?:(?!\.{1,2}(?:\/|$))[^\/%\\]+))?|jornadas(?:\/(?:(?!\.{1,2}(?:\/|$))[^\/%\\]+))?|disponibilidade(?:\/(?:(?!\.{1,2}(?:\/|$))[^\/%\\]+)(?:\/(?:aprovar|recusar))?)?|ausencias(?:\/(?:(?!\.{1,2}(?:\/|$))[^\/%\\]+)(?:\/(?:aprovar|recusar))?)?|(?:(?!\.{1,2}(?:\/|$))[^\/%\\]+)(?:\/(?:publicar|cancelar))?))?$/,
   // LOGIN HTTP DO CONSOLE (ADV-AUTH-11): o contrato de erros do login precisa
   // ser medível sem sessão; a rota responde 401 uniforme (sem eco de e-mail,
   // no-store, piso de tempo) e, no sucesso, mantém o cookie de sessão do login

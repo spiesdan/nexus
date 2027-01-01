@@ -439,8 +439,37 @@ describe("allowlist das rotas de console e P2+ da Expedição", () => {
       "/api/v1/expedicao/orders/../../login",
       "/api/v1/expedicao/files/../members/a",
       "/api/v1/expedicao/exports/../orders",
+      // C-01/BLOQ-1 (G5 Segurança): travessia/dot-segment/percent-encoded no namespace P4.2-04
+      "/api/v1/expedicao/turnos/..",
+      "/api/v1/expedicao/turnos/../publicar",
+      "/api/v1/expedicao/turnos/../cancelar",
+      "/api/v1/expedicao/turnos/intervalos/../auditoria",
+      "/api/v1/expedicao/turnos/%2e%2e/publicar",
+      "/api/v1/expedicao/turnos/%2E%2E/publicar",
+      "/api/v1/expedicao/turnos/%2Fauditoria",
+      "/api/v1/expedicao/turnos/intervalos/%2e%2e",
+      "/api/v1/expedicao/turnos/jornadas/%2f%2e%2e",
+      "/api/v1/expedicao/turnos/disponibilidade/../aprovar",
+      "/api/v1/expedicao/turnos/ausencias/%2E%2E/aprovar",
+      "/api/v1/expedicao/turnos/intervalos/%5c..",
+      "/api/v1/expedicao/turnos//auditoria",
     ];
     for (const caminho of travessias) expect(isPublicPath(caminho), caminho).toBe(false);
+  });
+
+  it("P4.2-04: id malformado comum (não-UUID) segue chegando ao handler autenticado (404 uniforme), mas dot-segment/percent não", () => {
+    const validos = [
+      "/api/v1/expedicao/turnos/intervalos/a",
+      "/api/v1/expedicao/turnos/jornadas/a",
+      "/api/v1/expedicao/turnos/disponibilidade/a/aprovar",
+      "/api/v1/expedicao/turnos/ausencias/a/recusar",
+      "/api/v1/expedicao/turnos/a",
+      "/api/v1/expedicao/turnos/a/publicar",
+      "/api/v1/expedicao/turnos/a/cancelar",
+    ];
+    for (const caminho of validos) expect(isPublicPath(caminho), caminho).toBe(true);
+    expect(isPublicPath("/api/v1/expedicao/turnos/.")).toBe(false);
+    expect(isPublicPath("/api/v1/expedicao/turnos/intervalos/.")).toBe(false);
   });
 
   it("preserva o webhook ancorado e o namespace expedicao-bff como estavam", () => {

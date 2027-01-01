@@ -313,6 +313,85 @@ export interface ConfigRotaP4204 {
    * invalid_request antes da zona (§4.2), sem 415 por Content-Type ausente.
    */
   semCorpo?: boolean;
+  /**
+   * C-11: validação de níveis aninhados (chaves exatas/tipos) ANTES da zona.
+   * Retorna mapa de erros por campo (vazio = ok); erros -> 422
+   * `payload_invalido` com `erros` (sem eco de valores).
+   */
+  validarCorpo?: (corpo: Record<string, unknown>) => Record<string, string>;
+}
+
+const SEMANAL_CHAVES = new Set(["day", "available", "from", "to"]);
+const HORA_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * C-11/§4.2: validação estrita do `PUT /disponibilidade/{motorista}`
+ * (`semanal`: array de exatamente 7 `WeekdayHours` com chaves exatas
+ * `day`,`available`,`from`,`to`; `day` 1..7 uma vez cada; `available`
+ * bool|null; `available=true` exige `from`/`to` HH:MM com `from < to`;
+ * `false|null` exige `from`/`to` nulos). Chave extra (inclusive `timezone`
+ * aninhado), tenant/protótipo ou elemento inválido -> erro por campo.
+ */
+export function validarSemanalDisponibilidadeP4204(
+  corpo: Record<string, unknown>,
+): Record<string, string> {
+  const erros: Record<string, string> = Object.create(null) as Record<string, string>;
+  const semanal = Object.prototype.hasOwnProperty.call(corpo, "semanal") ? corpo.semanal : undefined;
+  if (!Array.isArray(semanal)) {
+    erros.semanal = "Lista obrigatória.";
+    return erros;
+  }
+  if (semanal.length !== 7) erros.semanal = "Lista deve conter 7 dias.";
+  const dias = new Set<number>();
+  for (let i = 0; i < semanal.length; i++) {
+    const prefixo = `semanal[${i}]`;
+    const item = semanal[i];
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      erros[prefixo] = "Objeto inválido.";
+      continue;
+    }
+    const obj = item as Record<string, unknown>;
+    for (const k of Object.keys(obj)) {
+      if (WEEKDAY_CHAVES.has(k)) continue;
+      if (PROTO_KEYS.has(k)) erros.payload = "Chave não permitida.";
+      else if (TENANT_KEYS.has(k)) erros[`${prefixo}.${chaveSegura(k)}`] = "Campo não permitido.";
+      else erros[`${prefixo}.${chaveSegura(k)}`] = "Chave desconhecida.";
+    }
+    for (const k of ["day", "available", "from", "to"]) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) {
+        erros[`${prefixo}.${k}`] = "Campo obrigatório.";
+      }
+    }
+    const day = obj.day;
+    if (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 7) {
+      erros[`${prefixo}.day`] = "Valor inválido.";
+    } else if (dias.has(day)) {
+      erros[`${prefixo}.day`] = "Dia repetido.";
+    } else {
+      dias.add(day);
+    }
+    const available = obj.available;
+    const avOk = available === true || available === false || available === null;
+    if (!avOk) erros[`${prefixo}.available`] = "Valor inválido.";
+    const from = obj.from;
+    const to = obj.to;
+    const fromOk = typeof from === "string" && HORA_HHMM_RE.test(from);
+    const toOk = typeof to === "string" && HORA_HHMM_RE.test(to);
+    if (available === true) {
+      if (!fromOk) erros[`${prefixo}.from`] = "Horário inválido.";
+      if (!toOk) erros[`${prefixo}.to`] = "Horário inválido.";
+      if (fromOk && toOk && (from as string) >= (to as string)) {
+        erros[`${prefixo}.to`] = "Deve ser maior que from.";
+      }
+    } else if (available === false || available === null) {
+      if (from !== null) erros[`${prefixo}.from`] = "Deve ser nulo.";
+      if (to !== null) erros[`${prefixo}.to`] = "Deve ser nulo.";
+    }
+  }
+  if (semanal.length === 7 && dias.size !== 7 && !erros.semanal) {
+    erros.semanal = "Dias devem ser 1..7 uma vez cada.";
+  }
+  return erros;
 }
 
 export interface EntradaRotaP4204 {
@@ -350,6 +429,14 @@ export async function executarRotaP4204(
     return responderErroP4204(erro, requestId);
   }
 
+  // OBS-1 (G5 Segurança): barra cedo corpo declarado acima do teto em mutação
+  // com JSON antes de ler o stream (o guard ainda roda antes de tudo).
+  if (cfg.mutacao && !cfg.semCorpo) {
+    const declarado = Number(req.headers.get("content-length") ?? "");
+    if (Number.isFinite(declarado) && declarado > P4204_MAX_CORPO_BYTES) {
+      return erroP4204("payload_muito_grande", "Payload Too Large.", 413, requestId);
+    }
+  }
   const raw = await req.text().catch(() => "");
   if (!cfg.mutacao) {
     if (raw !== "") {
@@ -379,6 +466,14 @@ export async function executarRotaP4204(
     Boolean(cfg.vazioPermitido),
   );
   if (!corpo.ok) return corpo.response;
+  if (cfg.validarCorpo) {
+    const errosAninhados = cfg.validarCorpo(corpo.corpo);
+    if (Object.keys(errosAninhados).length > 0) {
+      return erroP4204("payload_invalido", "Payload inválido.", 422, requestId, {
+        erros: errosAninhados,
+      });
+    }
+  }
 
   return responderZonaP4204(
     chamarZona(auth.sessao, {
