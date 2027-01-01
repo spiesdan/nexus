@@ -357,35 +357,38 @@ export function validarSemanalDisponibilidadeP4204(
       else if (TENANT_KEYS.has(k)) erros[`${prefixo}.${chaveSegura(k)}`] = "Campo não permitido.";
       else erros[`${prefixo}.${chaveSegura(k)}`] = "Chave desconhecida.";
     }
+    const tem = (k: string) => Object.prototype.hasOwnProperty.call(obj, k);
     for (const k of ["day", "available", "from", "to"]) {
-      if (!Object.prototype.hasOwnProperty.call(obj, k)) {
-        erros[`${prefixo}.${k}`] = "Campo obrigatório.";
-      }
+      if (!tem(k)) erros[`${prefixo}.${k}`] = "Campo obrigatório.";
     }
     const day = obj.day;
-    if (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 7) {
-      erros[`${prefixo}.day`] = "Valor inválido.";
-    } else if (dias.has(day)) {
-      erros[`${prefixo}.day`] = "Dia repetido.";
-    } else {
-      dias.add(day);
+    if (tem("day")) {
+      if (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 7) {
+        erros[`${prefixo}.day`] = "Valor inválido.";
+      } else if (dias.has(day)) {
+        erros[`${prefixo}.day`] = "Dia repetido.";
+      } else {
+        dias.add(day);
+      }
     }
     const available = obj.available;
-    const avOk = available === true || available === false || available === null;
-    if (!avOk) erros[`${prefixo}.available`] = "Valor inválido.";
+    if (tem("available")) {
+      const avOk = available === true || available === false || available === null;
+      if (!avOk) erros[`${prefixo}.available`] = "Valor inválido.";
+    }
     const from = obj.from;
     const to = obj.to;
     const fromOk = typeof from === "string" && HORA_HHMM_RE.test(from);
     const toOk = typeof to === "string" && HORA_HHMM_RE.test(to);
     if (available === true) {
-      if (!fromOk) erros[`${prefixo}.from`] = "Horário inválido.";
-      if (!toOk) erros[`${prefixo}.to`] = "Horário inválido.";
-      if (fromOk && toOk && (from as string) >= (to as string)) {
+      if (tem("from") && !fromOk) erros[`${prefixo}.from`] = "Horário inválido.";
+      if (tem("to") && !toOk) erros[`${prefixo}.to`] = "Horário inválido.";
+      if (tem("from") && tem("to") && fromOk && toOk && (from as string) >= (to as string)) {
         erros[`${prefixo}.to`] = "Deve ser maior que from.";
       }
     } else if (available === false || available === null) {
-      if (from !== null) erros[`${prefixo}.from`] = "Deve ser nulo.";
-      if (to !== null) erros[`${prefixo}.to`] = "Deve ser nulo.";
+      if (tem("from") && from !== null) erros[`${prefixo}.from`] = "Deve ser nulo.";
+      if (tem("to") && to !== null) erros[`${prefixo}.to`] = "Deve ser nulo.";
     }
   }
   if (semanal.length === 7 && dias.size !== 7 && !erros.semanal) {
