@@ -88,6 +88,13 @@ export const PUBLIC_PATHS: RegExp[] = [
   // via `autenticarConsole` (fail-closed dentro da rota). Ancorado no conjunto
   // fechado de segmentos — nenhum sub-path nasce público de carona.
   /^\/api\/v1\/expedicao\/rastreio\/(live(\/[^/]+\/posicoes)?|pedidos\/[^/]+\/links|links(\/[^/]+)?|auditoria)$/,
+  // P4.2-04 (turnos/horas): 24 operações do console em
+  // `app/api/v1/expedicao/turnos/**` (C-01). Regex ANCORADA no conjunto fechado
+  // das 24 operações (nunca prefixo/catch-all); cada handler chama
+  // `executarRotaP4204`, que exige sessão de console via `autenticarConsole`
+  // (`expedicao:read`/`expedicao:manage`) — sub-path novo, prefixo vizinho,
+  // barra dupla e `/../` ficam fora.
+  /^\/api\/v1\/expedicao\/turnos(?:\/(?:auditoria|horas|intervalos(?:\/[^/]+)?|jornadas(?:\/[^/]+)?|disponibilidade(?:\/[^/]+(?:\/(?:aprovar|recusar))?)?|ausencias(?:\/[^/]+(?:\/(?:aprovar|recusar))?)?|[^/]+(?:\/(?:publicar|cancelar))?))?$/,
   // LOGIN HTTP DO CONSOLE (ADV-AUTH-11): o contrato de erros do login precisa
   // ser medível sem sessão; a rota responde 401 uniforme (sem eco de e-mail,
   // no-store, piso de tempo) e, no sucesso, mantém o cookie de sessão do login
