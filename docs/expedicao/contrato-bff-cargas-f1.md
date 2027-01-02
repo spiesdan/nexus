@@ -10,7 +10,7 @@
 | `GET /api/v1/expedicao-bff/cargas/:id` | Detalhe da carga: cabeçalho, itens (`shipment_orders` + pedido/cliente) e resumos de itens/rota/publicação. |
 | `GET /api/v1/expedicao-bff/cargas/:id/rota` | Leitura pura da rota/paradas da carga (mesmo conteúdo de `GET /api/v1/shipments/[id]/rota`), para o mapa/rota do console. |
 
-As rotas `GET /api/v1/expedicao-bff/cargas/:id/{mapa,enderecos,...}` e os complementos P4.1 já existentes continuam **intactos** e são servidos **same-origin** pelo BFF: o mapa (`/mapa`) devolve os bytes direto do servidor (Google Static Maps só no servidor, com fallback SVG OSM/OpenFreeMap e atribuição) e **nenhuma chave Google vai ao browser**; `/enderecos` devolve paradas/endereço/CNEFE/`order_ids` + metadado do mapa. **Não** há `POST /cargas`, `PATCH`, `DELETE`, `POST .../otimizar` nem `POST .../distribuir` neste recorte (escrita = Recorte 2; roteirizador = P2-B).
+As rotas `GET /api/v1/expedicao-bff/cargas/:id/{mapa,enderecos,...}` e os complementos P4.1 continuam servidos **same-origin** pelo BFF: o mapa (`/mapa`) devolve os bytes direto do servidor (Google Static Maps só no servidor, com fallback SVG OSM/OpenFreeMap e atribuição) e **nenhuma chave Google vai ao browser**; `/enderecos` devolve paradas/endereço/CNEFE/`order_ids` + metadado do mapa. Ver §6 para a numeração pino ↔ parada e a polyline da rota salva. **Não** há `POST /cargas`, `PATCH`, `DELETE`, `POST .../otimizar` nem `POST .../distribuir` neste recorte (escrita = Recorte 2; roteirizador = P2-B).
 
 ## 2. Autenticação, tenant e headers
 
@@ -84,3 +84,11 @@ Query estrita (allowlist case-sensitive, sem repetição; qualquer outra chave/v
 | Falha de leitura no banco | `500 internal_error` genérico |
 
 **Fora do escopo (não fazer neste PR):** escrita/criação de carga e mutações de itens/status (Recorte 2), roteirizador P2-B, telas/console (Frontend/zona), gate de flag/allowlist nas rotas do BFF (follow-up de Segurança; a porta/context/bootstrap já têm o gate), espelho Fleetbase/MySQL (P2-A/B). Sem regra de negócio no cliente; sem migration.
+
+## 6. Mapa e endereços (reuso P4.1 — numeração e polyline)
+
+- **Numeração pino ↔ parada:** `rotulo` é o **índice 1..N da parada em `/enderecos.itens`** (ordem de `sequencia`), preservando lacunas: paradas 1 e 3 com coordenada e 2/4 sem → mapa com pinos `1` e `3` (nunca `1` e `2`). Parada sem coordenada continua na lista com o seu número, só não vira pino. O mesmo rótulo vale para o SVG do fallback e para `label:` do Static Maps (`/mapa` e o `mapa` do envelope de `/enderecos` usam os mesmos pontos rotulados e a mesma chave de cache).
+- **Polyline da rota salva:** `/mapa` desenha `shipments.rota_geojson.geometria` (`[lng, lat]`) na mesma imagem same-origin — `path=` no Google Static Maps (server-side, com a chave do dono) e `<path data-rota="1">` no SVG OSM de fallback (halo branco + traço azul, enquadramento incluindo a rota) —, o que permite ao console usar só `<img src="/api/v1/expedicao-bff/cargas/{id}/mapa">` sem mapa em JS. Sem rota salva, geometria vazia/inválida (< 2 pontos) ou `rota_geojson` nulo → imagem sem polyline (nunca 500). Geometria longa é amostrada no `path=` para caber no limite prático de URL do Static Maps.
+- **Sem coordenadas:** se nenhuma parada tem coordenada (e não há rota salva), `/mapa` responde 200 com o SVG "Sem posições recebidas" (nunca quebrada); a UI não renderiza `<img>` quando todas as paradas de `/enderecos` estão sem latitude/longitude. Com rota salva e sem paradas geocodificadas, o SVG ainda desenha a rota.
+- **Chave Google:** só em `EXPEDICAO_GOOGLE_MAPS_SERVER_KEY` no servidor; nunca em resposta, SVG, headers, log ou browser.
+- **`/cargas/[id]/rota`** (leitura pura) continua devolvendo `carga.rota_geojson`, `rota_versao`, `paradas`, `ultima_posicao`, `distribuicao` e `historico_rotas`.

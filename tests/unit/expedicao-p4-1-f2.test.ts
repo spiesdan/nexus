@@ -7,6 +7,7 @@ import {
   geocodificarEnderecoGoogleP4,
   gerarMapaDaCargaP4,
   montarMapaP4_1,
+  normalizarGeometriaRotaP4,
   renderizarMapaFallbackSvg,
 } from "@/lib/expedicao-bff/p4-1-google";
 import {
@@ -296,6 +297,99 @@ describe("P4.1 F2 — endereço/CNEFE/é aqui/mapa (AD-P4.1-05)", () => {
     expect(renderizarMapaFallbackSvg([], { provedor: "osm", atribuicao: "<x>&", motivo: null })).toContain(
       "&lt;x&gt;&amp;",
     );
+  });
+
+  it("rota salva: normaliza [lng,lat], desenha polyline no SVG (respeita rótulos) e path= no Static Maps", async () => {
+    expect(normalizarGeometriaRotaP4(null)).toEqual([]);
+    expect(normalizarGeometriaRotaP4({ geometria: [[1, 2]] })).toEqual([]);
+    expect(normalizarGeometriaRotaP4({ geometria: [[-49.1, -26.1], [999, 0], [-49.2, -26.2]] })).toEqual([
+      [-49.1, -26.1],
+      [-49.2, -26.2],
+    ]);
+    expect(normalizarGeometriaRotaP4('{"geometria":[[-49.1,-26.1],[-49.2,-26.2]]}')).toHaveLength(2);
+
+    const svg = renderizarMapaFallbackSvg(
+      [
+        { latitude: -26.1, longitude: -49.1, rotulo: "1" },
+        { latitude: -26.3, longitude: -49.3, rotulo: "3" },
+      ],
+      {
+        provedor: "osm",
+        atribuicao: ATRIBUICAO_OSM,
+        motivo: MOTIVO_SEM_CHAVE,
+        rota: [
+          [-49.15, -26.2],
+          [-49.2, -26.25],
+        ],
+      },
+    );
+    expect(svg).toContain('data-rota="1"');
+    expect(svg).toContain(">1</text>");
+    expect(svg).toContain(">3</text>");
+    expect(svg).not.toContain(">2</text>");
+
+    const semRota = renderizarMapaFallbackSvg([{ latitude: -26.1, longitude: -49.1, rotulo: "1" }]);
+    expect(semRota).not.toContain("data-rota");
+
+    // Rota salva sozinha (sem paradas com coordenada) ainda desenha o traço.
+    const soRota = renderizarMapaFallbackSvg([], {
+      provedor: "osm",
+      atribuicao: ATRIBUICAO_OSM,
+      motivo: null,
+      rota: [
+        [-49.1, -26.1],
+        [-49.2, -26.2],
+      ],
+    });
+    expect(soRota).toContain('data-rota="1"');
+    expect(soRota).not.toContain("Sem posições recebidas");
+
+    const fetchOk = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchOk);
+    const comRota = await gerarMapaDaCargaP4({
+      pontos: [{ latitude: -26.1, longitude: -49.1, rotulo: "1" }],
+      rota: [
+        [-49.1, -26.1],
+        [-49.2, -26.2],
+        [-49.3, -26.3],
+      ],
+      chave: "chave-fake",
+      cargaId: "carga-rota-1",
+    });
+    expect(comRota.provedor).toBe("google");
+    const url = String((fetchOk.mock.calls[0] as unknown[])[0]);
+    expect(url).toContain("label:1");
+    expect(url).toContain("path=color:");
+    expect(url).toContain("-26.100000,-49.100000");
+    expect(url).toContain("-26.300000,-49.300000");
+
+    // Rota longa é amostrada para caber no limite prático de URL do Static Maps.
+    const longa: Array<[number, number]> = Array.from(
+      { length: 5000 },
+      (_, i) => [-49 - i * 0.0001, -26 - i * 0.0001] as [number, number],
+    );
+    const fetchLongo = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchLongo);
+    await gerarMapaDaCargaP4({
+      pontos: [{ latitude: -26.1, longitude: -49.1, rotulo: "1" }],
+      rota: longa,
+      chave: "chave-fake",
+      cargaId: "carga-rota-2",
+    });
+    const urlLongo = String((fetchLongo.mock.calls[0] as unknown[])[0]);
+    expect(urlLongo.length).toBeLessThan(8000);
   });
 
   it("sem chave devolve SVG OSM degradado com motivo; com chave usa Google e cai no fallback em falha", async () => {

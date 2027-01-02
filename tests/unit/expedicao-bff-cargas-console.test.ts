@@ -1005,6 +1005,13 @@ describe("GET /cargas/[id]/rota (leitura pura, mapa/rota do console)", () => {
 
     expect(data.carga.id).toBe(c.id);
     expect(data.carga.rota_versao).toBe(3);
+    expect(data.carga.rota_geojson).toEqual({
+      geometria: [
+        [-49, -26],
+        [-48, -25],
+      ],
+      provedor: "osm",
+    });
     expect(data.rota_versao).toBe(3);
     expect(data.itens).toHaveLength(1);
     expect(data.itens[0].order_id).toBe(pedidoRota.id);
