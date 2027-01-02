@@ -1,0 +1,36 @@
+# Override OPCIONAL do Caddy do kit: publica o site público da oferta AGPL da
+# zona Expedição (`expedicao.billhigiene.tech` → ingress da zona, via rede
+# interna `nexus-expedicao_expedicao-public-edge`).
+#
+# Só a VPS que tem a zona instalada usa este arquivo de fato: a rede
+# `nexus-expedicao_expedicao-public-edge` é EXTERNA e criada pelo compose da
+# zona. O `update.sh` (via `dc` em hostgator-setup-kit/_common.sh) só inclui
+# este `-f` quando o arquivo existe, `caddy-sites/expedicao.caddyfile` existe e
+# a rede externa existe no Docker; em qualquer outro self-host o Caddy continua
+# subindo só com `docker-compose.prod.yml`.
+#
+# O Caddy mantém a rede default (`internal`, com o alias
+# `crm.billhigiene.tech`) para ACME/egresso e troca tráfego com o `ingress` da
+# zona apenas pela rede interna nova — o ingress NÃO entra em `crm_internal`.
+# O domínio Bill NÃO vive no Caddyfile base genérico: o bloco de site é um
+# arquivo em `caddy-sites/`, importado pelo `import /etc/caddy/sites/*.caddyfile`
+# que o Caddyfile base já tem.
+#
+#   docker compose -f docker-compose.prod.yml \
+#     -f docker-compose.expedicao-caddy.yml --env-file .env up -d caddy
+services:
+  caddy:
+    networks:
+      internal:
+        # Preserva o alias do base: o app resolve o domínio público do CRM
+        # pelo Caddy da própria rede (ver docker-compose.prod.yml).
+        aliases:
+          - crm.billhigiene.tech
+      expedicao-public-edge: {}
+    volumes:
+      - ./caddy-sites/expedicao.caddyfile:/etc/caddy/sites/expedicao.caddyfile:ro
+
+networks:
+  expedicao-public-edge:
+    external: true
+    name: nexus-expedicao_expedicao-public-edge

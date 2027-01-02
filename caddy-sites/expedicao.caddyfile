@@ -1,0 +1,14 @@
+# Site público da oferta AGPL da zona Expedição (spiesdan/nexus-expedicao).
+#
+# Montado em /etc/caddy/sites/expedicao.caddyfile pelo override opcional
+# docker-compose.expedicao-caddy.yml e importado pelo `import /etc/caddy/sites/*.caddyfile`
+# do Caddyfile base — nenhum domínio da Bill vive no Caddyfile genérico.
+#
+# TLS automático (Let's Encrypt) para o host aprovado pelo CTO. O DNS A
+# expedicao.billhigiene.tech → IP da VPS (DNS-only, sem proxy/CDN) é do dono.
+# O bloco só encaminha para o `ingress` da zona (:8080, que responde apenas
+# /source*, /licenses*, /legal/privacy e /legal/terms; o resto é 404). API
+# base /v1, /int/v1, console, socket e health NÃO são expostos aqui.
+expedicao.billhigiene.tech {
+	reverse_proxy ingress:8080
+}
