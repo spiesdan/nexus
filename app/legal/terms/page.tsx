@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { nomeDoOperador, resolverOperador } from "@/lib/legal/operador";
 import { createClient } from "@/lib/supabase/server";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -10,9 +9,6 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Termos de Uso" };
 
 export default async function TermsPage() {
-  const op = await resolverOperador();
-  const operador = nomeDoOperador(op);
-
   // Rota fora da árvore de `app/app/layout.tsx` — sem `IdiomaProvider`, então
   // resolve o idioma direto, como `admin/forbidden/page.tsx`. Página legal
   // pública: pode ser lida sem sessão, por isso `user` é opcional.
@@ -20,144 +16,167 @@ export default async function TermsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const idioma = normalizarIdioma(
-    (user?.user_metadata?.locale as string | undefined) ?? null,
-  );
+  const idioma = normalizarIdioma((user?.user_metadata?.locale as string | undefined) ?? null);
   const t = (texto: string) => traduzir(texto, idioma);
 
   return (
     <>
       <header className="space-y-1">
-        <h1 className="text-2xl font-medium text-text tracking-tight">{t("Termos de Uso")}</h1>
-        <p className="text-muted-foreground">
-          {t("As regras de uso desta instalação do")} {op.sistema}.
-        </p>
+        <h1 className="text-2xl font-medium tracking-tight text-text">{t("Termos de Uso")}</h1>
+        <p className="text-muted-foreground">Bill Higiene e Limpeza — CNPJ 56.997.074/0001-07</p>
+        <p className="text-muted-foreground">Versão 1.0 — Data de vigência: 01/01/2027.</p>
       </header>
 
       <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("1. Quem é quem")}</h2>
+        <h2 className="text-base font-medium text-text">1. Aceitação e objeto</h2>
         <p>
-          {t("O")} {op.sistema} {t("é um software de código aberto instalado e operado por")}{" "}
-          <strong>{operador}</strong>
-          {op.cnpj ? ` (CNPJ ${op.cnpj})` : ""}, {t("daqui em diante")}{" "}
-          <strong>{t("o operador")}</strong>.{" "}
-          {t(
-            "É o operador quem mantém este servidor, decide como o sistema é usado e responde pelos dados tratados aqui.",
-          )}
+          Estes Termos de Uso (&quot;Termos&quot;) disciplinam o acesso e o uso da plataforma de
+          gestão de expedição e entregas (&quot;Plataforma&quot;) operada por{" "}
+          <strong>Bill Higiene e Limpeza</strong>, CNPJ 56.997.074/0001-07, com sede em Canoinhas/SC
+          (&quot;Operadora&quot;). O uso da Plataforma por empresas contratantes, motoristas,
+          colaboradores, clientes, remetentes ou destinatários implica concordância com estes Termos
+          e com a Política de Privacidade vigente.
         </p>
         <p>
-          {t(
-            "Os autores e mantenedores do software não operam esta instalação, não têm acesso a este servidor nem aos dados nele guardados, e não são parte da relação entre o operador e você. Qualquer pedido sobre uso, cobrança, suporte ou dados deve ser dirigido ao operador.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("2. O que o sistema faz")}</h2>
-        <p>
-          {t("O")} {op.sistema}{" "}
-          {t(
-            "organiza atendimento e vendas: recebe e envia mensagens pelos canais que o operador conectar, registra contatos e negócios, e permite que agentes de inteligência artificial atendam junto com pessoas, sob as regras que o operador configurar.",
-          )}
+          A Plataforma oferece recursos de cadastro de clientes, cargas, rotas, motoristas e
+          veículos; registro de posições e trajetos; provas de entrega (fotos, assinatura,
+          comprovantes); inspeções e documentos; comunicações; acompanhamento de entrega e painéis
+          de gestão, conforme os módulos contratados ou habilitados.
         </p>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("2.1 App motorista")}</h2>
-        <p>
-          {t(
-            "O app do motorista registra rota, chegada, entrega, devolução e, quando houver, foto de comprovante opcional. A localização é enviada apenas com o app aberto e a carga em rota; a fila offline fica no aparelho e é apagada ao sair da conta. O Nexus é o fornecedor do software e não decide como os dados são tratados; o controlador identificado nesta instalação responde pelo tratamento, conforme a Política de Privacidade.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("3. Sua conta")}</h2>
-        <p>
-          {t(
-            "O acesso é pessoal. Você é responsável por manter sua senha em segredo e pelo que for feito com a sua conta. Contas de administrador exigem verificação em duas etapas. Avise o operador imediatamente se suspeitar de acesso indevido.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("4. Uso aceitável")}</h2>
-        <p>{t("Ao usar este sistema, você concorda em não:")}</p>
+        <h2 className="text-base font-medium text-text">2. Perfis de acesso e responsabilidades</h2>
         <ul className="list-disc space-y-1 pl-5">
-          <li>{t("enviar mensagens não solicitadas em massa, nem burlar pedidos de descadastro;")}</li>
-          <li>{t("usar os dados de clientes para finalidade diferente da que os originou;")}</li>
-          <li>{t("tentar acessar dados de outra organização hospedada nesta instalação;")}</li>
           <li>
-            {t("violar os termos dos serviços conectados, como as regras da plataforma de mensagens.")}
+            <strong>Administradores/gestores:</strong> respondem pelo cadastro correto de usuários,
+            permissões e configurações da sua organização.
+          </li>
+          <li>
+            <strong>Motoristas/equipe de entrega:</strong> usam suas credenciais pessoais e
+            intransferíveis; devem fornecer informações verdadeiras e cumprir as orientações de
+            segurança e de tratamento de dados.
+          </li>
+          <li>
+            <strong>Clientes/remetentes e destinatários:</strong> podem receber comprovantes,
+            notificações e acesso público de acompanhamento da entrega, quando habilitado.
           </li>
         </ul>
         <p>
-          {t(
-            "O sistema respeita pedidos de parada enviados pelos clientes: quem pedir para não receber mais mensagens é bloqueado automaticamente para envios.",
-          )}
+          É vedado compartilhar senha, tentar acessar dados de outra organização, interferir na
+          segurança da Plataforma ou usar dados pessoais a que tiver acesso para finalidade diversa
+          da entrega.
         </p>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("5. Conteúdo e dados")}</h2>
+        <h2 className="text-base font-medium text-text">3. Dados pessoais e privacidade</h2>
         <p>
-          {t(
-            "Os dados inseridos aqui — contatos, conversas, negócios, arquivos — pertencem ao operador e às pessoas a que se referem. O tratamento desses dados é descrito na",
-          )}{" "}
-          <a className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 underline underline-offset-2" href="/legal/privacy">
-            {t("Política de Privacidade")}
+          O tratamento de dados pessoais é regido pela{" "}
+          <a className="underline underline-offset-2" href="/legal/privacy">
+            Política de Privacidade
+          </a>{" "}
+          (/legal/privacy), parte integrante destes Termos, e pelo Anexo LGPD do contrato entre a
+          Operadora e o fornecedor do software, quando aplicável. Destacam-se:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            o motorista poderá ser solicitado a compartilhar <strong>localização em rota</strong>{" "}
+            para registro e prova da entrega; o aplicativo informa quando o recurso está ativo e
+            permite a recusa, com as consequências operacionais descritas no aviso;
+          </li>
+          <li>
+            a <strong>foto/prova de entrega é opcional</strong>, ainda que a ausência possa ser
+            registrada como ocorrência para o cliente;
+          </li>
+          <li>
+            o acompanhamento público exibe apenas dados mínimos da entrega; não divulga endereço
+            completo ou dados além do necessário;
+          </li>
+          <li>
+            o titular pode exercer seus direitos pelo canal do Encarregado:{" "}
+            <a className="underline underline-offset-2" href="mailto:daniel.sspies@gmail.com">
+              daniel.sspies@gmail.com
+            </a>
+            .
+          </li>
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">4. Uso aceitável e suspensão</h2>
+        <p>
+          A Operadora pode suspender ou encerrar acessos em caso de uso indevido, fraude, violação
+          destes Termos ou da legislação, após análise e, quando possível, aviso prévio. O uso para
+          finalidade ilícita, discriminação, assédio ou coleta não autorizada de dados é proibido.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">5. Conteúdo e propriedade intelectual</h2>
+        <p>
+          A Operadora e seus clientes mantêm a titularidade de seus dados e conteúdos. A Plataforma
+          inclui componentes de código aberto, licenciados sob <strong>AGPL-3.0-or-later</strong> e
+          outras licenças; atribuições, avisos e link do código-fonte estão na página{" "}
+          <strong>&quot;Sobre e licenças&quot;</strong> da instalação. O uso não transfere
+          titularidade de software, marca ou código.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">
+          6. Disponibilidade, suporte e limitações
+        </h2>
+        <p>
+          A Operadora busca manter a Plataforma disponível e segura, mas não garante funcionamento
+          ininterrupto nem ausência de erros, especialmente em caso de manutenção, falhas de
+          terceiros, conectividade ou uso de dispositivos fora dos requisitos. A disponibilidade, o
+          suporte e eventuais níveis de serviço seguem o contrato aplicável entre as partes.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">7. Encerramento e devolução de dados</h2>
+        <p>
+          Ao término do uso ou do contrato, os dados são devolvidos/eliminados conforme o Anexo LGPD
+          e a Política de Privacidade, ressalvadas as obrigações legais de guarda.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">8. Foro e legislação aplicável</h2>
+        <p>
+          Aplica-se a legislação brasileira, incluindo a LGPD (Lei nº 13.709/2018) e o Marco Civil
+          da Internet (Lei nº 12.965/2014). Fica eleito o foro da comarca de Canoinhas/SC para
+          dirimir controvérsias, salvo regra especial aplicável ao consumidor.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-medium text-text">9. Contato</h2>
+        <p>
+          Bill Higiene e Limpeza — CNPJ 56.997.074/0001-07 — Rua Caetano Costa, 425, Canoinhas/SC,
+          CEP 89460-098 — billhigieneelimpeza@bol.com.br — (47) 3622-7025.
+        </p>
+        <p>
+          Encarregado (DPO):{" "}
+          <a className="underline underline-offset-2" href="mailto:daniel.sspies@gmail.com">
+            daniel.sspies@gmail.com
           </a>
           .
         </p>
         <p>
-          {t(
-            "Respostas geradas por inteligência artificial podem conter erros. Elas não substituem conferência humana em decisões que envolvam preço, prazo, saúde, crédito ou obrigação legal.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("6. Disponibilidade e garantias")}</h2>
-        <p>
-          {t(
-            "Este sistema roda em servidor do operador e depende de serviços de terceiros para funcionar. O software é distribuído “como está”, sem garantia de funcionamento ininterrupto ou de adequação a uma finalidade específica. Interrupções, falhas de terceiros e perda de dados por causas fora do controle do operador não geram obrigação de indenizar, salvo quando a lei determinar.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("7. Encerramento")}</h2>
-        <p>
-          {t(
-            "O operador pode suspender ou encerrar o seu acesso em caso de descumprimento destes termos. Você pode pedir o encerramento da sua conta a qualquer momento. O encerramento do acesso não apaga automaticamente os registros de atendimento, que seguem as regras de retenção descritas na Política de Privacidade.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("8. Mudanças")}</h2>
-        <p>
-          {t(
-            "O operador pode atualizar estes termos. Mudanças relevantes devem ser comunicadas antes de passarem a valer.",
-          )}
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-base font-medium text-text">{t("9. Contato")}</h2>
-        <p>
-          {t("Falar com o operador")}
-          {op.dpoEmail ? (
-            <>
-              :{" "}
-              <a className="underline underline-offset-2" href={`mailto:${op.dpoEmail}`}>
-                {op.dpoEmail}
-              </a>
-            </>
-          ) : (
-            ` ${t("pelos canais de atendimento da própria organização")}`
-          )}
+          <strong>Domínio e URL dos Termos:</strong>{" "}
+          <a
+            className="underline underline-offset-2"
+            href="https://crm.billhigiene.tech/legal/terms"
+          >
+            https://crm.billhigiene.tech/legal/terms
+          </a>
           .
+        </p>
+        <p>
+          <strong>Data de vigência/atualização:</strong> 01/01/2027.
         </p>
       </section>
     </>
