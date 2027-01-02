@@ -3,7 +3,8 @@
  * Nexus para o console (Fase 1, somente leitura).
  *
  * Sessão de console (`expedicao:read`), tenant só de `sessao.organizationId`,
- * query estrita (`validacao`), período no fuso de São Paulo, ordem `numero`
+ * query estrita (`validacao`), período no fuso da organização (`organizations.timezone`,
+ * default `America/Sao_Paulo`, devolvido em `data.fuso_horario`), ordem `numero`
  * desc, teto de 200 linhas com total real (`count: "exact"`), headers
  * `no-store, private` + `Pragma` + `nosniff`. Nenhum log de query/corpo/PII.
  */

@@ -80,3 +80,13 @@ export function fusoValido(tz: string): boolean {
     return false;
   }
 }
+
+/**
+ * O fuso de uma fonte externa (ex.: `organizations.timezone`) já normalizado:
+ * vazio/nulo ou código que o runtime não conhece caem no `FUSO_PADRAO`.
+ * Não lança — a coluna `organizations.timezone` não tem CHECK.
+ */
+export function fusoOuPadrao(valor: unknown): string {
+  const bruto = typeof valor === "string" ? valor.trim() : "";
+  return bruto !== "" && fusoValido(bruto) ? bruto : FUSO_PADRAO;
+}

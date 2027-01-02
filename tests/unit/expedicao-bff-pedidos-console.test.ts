@@ -9,8 +9,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *
  * Mede o contrato do CTO (02/01/2027): sessão de console com
  * `expedicao:read`, tenant só da sessão, query estrita (allowlist, 422
- * `validacao`), filtros/baldes de contato, período no fuso America/Sao_Paulo,
- * ordem `numero` desc, total real com teto de 200 linhas, nome do contato
+ * `validacao`), filtros/baldes de contato, período no fuso da organização
+ * (`organizations.timezone`, default America/Sao_Paulo) devolvido em
+ * `data.fuso_horario`, ordem `numero` desc, total real com teto de 200 linhas, nome do contato
  * (fantasia → display_name → name) com fallback no snapshot, vendedores por
  * nome, detalhe com itens/contato mínimo/totais derivados no servidor, 404
  * uniforme, 500 genérico sem detalhe e resposta sem segredo/PII extra.
@@ -472,6 +473,8 @@ describe("GET /commercial-orders (lista)", () => {
     expect(body.data.pagina).toBe(1);
     expect(body.data.por_pagina).toBe(50);
     expect(body.data.limite).toBe(200);
+    // Sem linha em `organizations` o fuso cai no padrão do produto.
+    expect(body.data.fuso_horario).toBe("America/Sao_Paulo");
     expect(body.data.opcoes).toEqual({
       status: [...STATUS_DO_PEDIDO],
       origens: [...ORIGENS_DO_PEDIDO],
@@ -602,6 +605,65 @@ describe("GET /commercial-orders (lista)", () => {
     const data = (await res.json()).data;
     expect(data.pedidos.map((p: Row) => p.numero)).toEqual([3, 2]);
     expect(data.total).toBe(2);
+  });
+
+  it("usa o organizations.timezone da sessão em data.fuso_horario e na janela de de/ate", async () => {
+    // Manaus = UTC-4 (sem horário de verão): o dia 2026-10-14 vai de 04:00Z a 04:00Z do dia 15.
+    db.tabelas.organizations = [
+      { id: ORG_A, timezone: "America/Manaus" },
+      { id: ORG_B, timezone: "UTC" },
+    ];
+    db.tabelas.commercial_orders = [
+      pedido({ numero: 1, created_at: "2026-10-14T03:30:00.000Z" }),
+      pedido({ numero: 2, created_at: "2026-10-14T04:00:00.000Z" }),
+      pedido({ numero: 3, created_at: "2026-10-15T03:59:59.999Z" }),
+      pedido({ numero: 4, created_at: "2026-10-15T04:00:00.000Z" }),
+    ];
+    const res = await getLista(reqLista("?de=2026-10-14&ate=2026-10-14"));
+    expect(res.status).toBe(200);
+    conferirHeaders(res);
+    const data = (await res.json()).data;
+    expect(data.fuso_horario).toBe("America/Manaus");
+    expect(data.pedidos.map((p: Row) => p.numero)).toEqual([3, 2]);
+    expect(data.total).toBe(2);
+  });
+
+  it("fuso ausente, vazio ou inválido em organizations.timezone cai em America/Sao_Paulo (e não lança)", async () => {
+    const casos: Array<{ timezone: unknown; rotulo: string }> = [
+      { timezone: null, rotulo: "null" },
+      { timezone: "", rotulo: "vazio" },
+      { timezone: "   ", rotulo: "espacos" },
+      { timezone: "America/Asunción", rotulo: "acento" },
+      { timezone: "Asuncion", rotulo: "sem_area" },
+      { timezone: 123, rotulo: "nao_string" },
+    ];
+    for (const caso of casos) {
+      db = new FakeDb();
+      vi.mocked(createAdminClient).mockReturnValue(db as never);
+      db.tabelas.organizations = [{ id: ORG_A, timezone: caso.timezone }];
+      db.tabelas.commercial_orders = [
+        pedido({ numero: 1, created_at: "2026-10-14T02:59:59.999Z" }),
+        pedido({ numero: 2, created_at: "2026-10-14T03:00:00.000Z" }),
+        pedido({ numero: 3, created_at: "2026-10-15T02:59:59.999Z" }),
+        pedido({ numero: 4, created_at: "2026-10-15T03:00:00.000Z" }),
+      ];
+      const res = await getLista(reqLista("?de=2026-10-14&ate=2026-10-14"));
+      expect(res.status, caso.rotulo).toBe(200);
+      const data = (await res.json()).data;
+      expect(data.fuso_horario, caso.rotulo).toBe("America/Sao_Paulo");
+      // Janela de São Paulo (UTC-3): 03:00Z do dia 14 até 03:00Z do dia 15.
+      expect(data.pedidos.map((p: Row) => p.numero), caso.rotulo).toEqual([3, 2]);
+    }
+  });
+
+  it("falha ao ler organizations.timezone não derruba a lista: degrada para America/Sao_Paulo", async () => {
+    db.falharEm = "organizations";
+    db.tabelas.commercial_orders = [pedido({ numero: 7, created_at: "2026-10-14T12:00:00.000Z" })];
+    const res = await getLista(reqLista("?de=2026-10-14&ate=2026-10-14"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()).data;
+    expect(data.fuso_horario).toBe("America/Sao_Paulo");
+    expect(data.pedidos.map((p: Row) => p.numero)).toEqual([7]);
   });
 
   it("respeita o teto total de 200 linhas anunciando o total real com count exact", async () => {

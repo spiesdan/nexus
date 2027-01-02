@@ -6,7 +6,9 @@
  * filtrada por ele mesmo usando o client administrativo. As regras de leitura
  * são as da tela atual (`app/app/pedidos/page.tsx`): filtros de status/origem/
  * vendedor, cidade/UF/sem cidade pelos contatos da organização, período em
- * `created_at` pela janela do dia em `America/Sao_Paulo` e ordem `numero` desc.
+ * `created_at` pela janela do dia no fuso da organização (`organizations.timezone`,
+ * default `America/Sao_Paulo`) e ordem `numero` desc. O fuso resolvido volta em
+ * `data.fuso_horario` na lista.
  * O teto de leitura é 200 linhas (o total real vem do `count: "exact"`), e a
  * resposta só expõe as colunas dos schemas canônicos + os campos resolvidos
  * (nome do contato, emitente, vendedor e os totais gravados do pedido).
@@ -14,7 +16,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 
 import { fail } from "@/lib/api/wrappers";
-import { extremosDoPeriodo, FUSO_PADRAO, janelaDoDia } from "@/lib/comercial/janela-do-dia";
+import { extremosDoPeriodo, janelaDoDia } from "@/lib/comercial/janela-do-dia";
 import { cidadeEUfDoContato, enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
 import { SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
@@ -28,6 +30,7 @@ import {
   type StatusDoPedido,
 } from "@/lib/schemas/pedidos";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { FUSO_PADRAO, fusoOuPadrao } from "@/lib/tempo/fusos";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 
 export const PEDIDOS_CONSOLE_QUERY_KEYS = [
@@ -117,6 +120,8 @@ export interface ListaPedidosConsole {
   pagina: number;
   por_pagina: number;
   limite: number;
+  /** Fuso IANA da organização usado nas janelas de `de`/`ate` (default America/Sao_Paulo). */
+  fuso_horario: string;
   vendedores: VendedorConsole[];
   opcoes: { status: string[]; origens: string[] };
 }
@@ -411,6 +416,26 @@ function aplicarCondicaoDeContato<T extends {
   return query.in("contact_id", condicao.ids);
 }
 
+/**
+ * Fuso da organização da sessão (`organizations.timezone`), a fonte oficial do
+ * repo (a mesma dos avisos de carga e do MCP). Ausente, vazio ou inválido cai
+ * em `America/Sao_Paulo`; falha de leitura também — o fuso é um refinamento da
+ * janela, não motivo para derrubar a lista.
+ */
+async function fusoDaOrganizacao(admin: ClienteBanco, organizationId: string): Promise<string> {
+  try {
+    const { data, error } = await admin
+      .from("organizations")
+      .select("timezone")
+      .eq("id", organizationId)
+      .maybeSingle();
+    if (error) return FUSO_PADRAO;
+    return fusoOuPadrao((data as { timezone?: unknown } | null)?.timezone);
+  } catch {
+    return FUSO_PADRAO;
+  }
+}
+
 export async function listarPedidosConsole(input: {
   organizationId: string;
   filtros: FiltrosPedidosConsole;
@@ -418,8 +443,9 @@ export async function listarPedidosConsole(input: {
 }): Promise<ListaPedidosConsole> {
   const admin = input.admin ?? createAdminClient();
   const { organizationId, filtros } = input;
+  const fuso = await fusoDaOrganizacao(admin, organizationId);
   const condicaoContato = await resolverCondicaoDeContato(admin, organizationId, filtros);
-  const periodo = extremosDoPeriodo(filtros.de ?? undefined, filtros.ate ?? undefined, FUSO_PADRAO);
+  const periodo = extremosDoPeriodo(filtros.de ?? undefined, filtros.ate ?? undefined, fuso);
 
   let query = admin
     .from("commercial_orders")
@@ -519,6 +545,7 @@ export async function listarPedidosConsole(input: {
     pagina: filtros.pagina,
     por_pagina: filtros.porPagina,
     limite: TETO_LEITURA_PEDIDOS_CONSOLE,
+    fuso_horario: fuso,
     vendedores,
     opcoes: { status: [...STATUS_DO_PEDIDO], origens: [...ORIGENS_DO_PEDIDO] },
   };
