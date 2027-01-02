@@ -1,6 +1,6 @@
 # Porta do console Ember no Nexus — `/app/expedicao/console`
 
-**Versão:** `console-ember-porta-v1` · **Data:** 02/01/2027 · **Base:** `spiesdan/nexus` `main` `78ec8fa4` · **Dono:** Backend (rotas/proxy/sessão/flag/env/testes) · **Fora deste PR:** link "Novo console" na UI antiga e menu restrito do Ember (Frontend, PR próprio/PR-C), build com prefixo e rede `expedicao-bff` na zona (PR-Z/Backend 2), redirect do ingress da zona (PR-Z).
+**Versão:** `console-ember-porta-v2` · **Data:** 02/01/2027 · **Base:** `spiesdan/nexus` `main` `952e968e` (v5.10.1) · **Donos:** Backend (rotas/proxy/sessão/flag/env/testes) e Frontend (item "Expedição" do menu do Nexus, PR-F) · **Fora deste contrato:** menu restrito e link de volta do Ember (PR-C, zona `spiesdan/nexus-expedicao`), build com prefixo e rede `expedicao-bff` na zona (PR-Z/Backend 2), redirect do ingress da zona (PR-Z).
 
 ## 1. Fronteira e entrada única
 
@@ -84,11 +84,22 @@ Sem CORS (nenhum `Access-Control-*`). Sem log de token, cookie, query, corpo, PI
 | Upstream fora/erro/timeout/não-2xx (exceto 404) | 502 |
 | Sessão opaca não gravável / MFA backend indisponível / erro interno | 503 |
 
+## 7-bis. Item "Expedição" do menu do Nexus quando o console novo está ativo (PR-F)
+
+Decisão do dono (02/01/2027, via CTO): `/app/expedicao` **continua sendo a tela antiga, sem redirect** (fallback para bug na tela nova; o link "Abrir o console atual" do console segue apontando para `/app/expedicao`, sem loop). O item **"Expedição" do menu do Nexus (crm)** passa a levar para a URL pública da zona quando o console novo está ativo.
+
+- **Regra (idêntica à da porta):** `EXPEDICAO_CONSOLE_EMBER_ENABLED=true` **e** o `organization_id` da sessão (`resolveActiveOrg`) em `EXPEDICAO_CONSOLE_EMBER_ORGS`. Reusa os mesmos parsers da porta (`lib/expedicao/menu-expedicao.ts` → `portaConsoleEmberHabilitada`/`allowlistConsoleEmber` de `lib/expedicao-bff/console-ember-porta.ts`), sem duplicar a regra.
+- **Configuração da URL (sem hardcode):** `EXPEDICAO_CONSOLE_EMBER_URL` (`.env.example` + `lib/env.ts`, default vazio). Ex.: `EXPEDICAO_CONSOLE_EMBER_URL=https://expedicao.exemplo.com` na VPS. Aceita só `https:` válido, sem usuário/senha, query ou fragmento; barra final é normalizada. O host da zona **nunca** aparece no código (white-label/multi-tenant).
+- **Estados do href (`hrefDoMenuExpedicao`):** flag ligada + org na allowlist + URL válida → URL da zona; flag desligada/ausente/inválida → `/app/expedicao`; org fora da allowlist/allowlist vazia/sem org → `/app/expedicao`; URL ausente/inválida → `/app/expedicao`. Rollback seguro: desligar a flag ou esvaziar a allowlist devolve o item à tela antiga.
+- **Resolução e superfície:** o servidor resolve o href em `app/app/layout.tsx` (`hrefDoMenuExpedicao(activeOrg?.orgId ?? null)`) e o entrega via `AuthProvider` (`expedicaoHref`). O cliente recebe só o href final — nunca flag, allowlist ou id da organização. O mesmo href resolvido é usado no sidebar (`Sidebar`), no dock mobile (`MobileDock`), na paleta ⌘K (`CommandPalette`) e na busca (`/app/busca`); `sidebarGroups`, `searchable` e `destinosDoDock` aceitam o override opcional e só trocam o item Expedição. O item continua ativo (e o dock também) quando a pessoa está em `/app/expedicao` (`hrefParaAtivo`).
+- **Navegação:** same-tab, padrão do menu (`<Link>`; na paleta/busca um href absoluto usa `window.location.assign`). Sem nova aba.
+- **Testes:** `tests/unit/expedicao-menu-expedicao.test.ts` (flag on+allowlist+URL → href da zona; flag off/ausente/inválida → `/app/expedicao`; org fora/allowlist vazia/sem org → `/app/expedicao`; URL ausente/inválida/esquema não-https → `/app/expedicao`; default do env; projeções do menu sem afetar os demais itens; fiação layout/AuthProvider/menu; ausência de hardcode; `/app/expedicao` sem redirect e sem botão), `tests/unit/sidebar-grupos.test.tsx`, `tests/unit/mobile-dock.test.ts` e `tests/unit/command-palette.test.tsx` (link do item com o href resolvido).
+
 ## 8. Escopo fora deste PR e rollback
 
-- **Frontend:** link "Novo console" na UI antiga `/app/expedicao` e revisão visual/estados (PR próprio) — não incluído aqui; `/app/expedicao` continua sendo a UI antiga e não redireciona.
+- **Frontend:** o item "Expedição" do menu do Nexus está descrito em §7-bis; o menu restrito do Ember mora no PR-C da zona. `/app/expedicao` continua sendo a UI antiga, sem redirect e sem botão novo.
 - **Zona (PR-Z/Backend 2):** `rootURL=/app/expedicao/console/` no build Ember, container `console` na rede `expedicao-bff` com alias `expedicao-console`, redirect do ingress da zona. O menu restrito das telas com BFF same-origin (Pedidos F1) é PR-C.
-- **Rollback:** desligar `EXPEDICAO_CONSOLE_EMBER_ENABLED` (ou esvaziar a allowlist) → 404 uniforme imediato; o console some sem migration/limpeza. As sessões opacas expiram em 20 min ou podem ser revogadas pelo logout.
+- **Rollback:** desligar `EXPEDICAO_CONSOLE_EMBER_ENABLED` (ou esvaziar a allowlist) → 404 uniforme imediato no console e o item "Expedição" do menu volta para `/app/expedicao`; o console some sem migration/limpeza. As sessões opacas expiram em 20 min ou podem ser revogadas pelo logout. `EXPEDICAO_CONSOLE_EMBER_URL` vazia também cai em `/app/expedicao`.
 - **Não medido:** runtime real do Ember sob `/app/expedicao/console` em Chromium com a CSP acima (Design/QA Visual após PR-Z/PR-C); proxy até o container real (testes mockam `fetch`); carga. Testes unitários cobrem: flag/allowlist 404, sessão Nexus obrigatória mesmo com cookie opaco, redirect login/MFA, vínculo/papel/org/conexão, emissão/reuso/expiração de sessão, CSP em todas as respostas, SPA fallback, assets hashed/não-hashed, 405, 403 Bearer, travessia/encoded/limites, logout único (revogação → 401 no context) e `PUBLIC_PATHS`.
 
 ## 9. Sistema Vivo (checklist da peça)
@@ -96,9 +107,9 @@ Sem CORS (nenhum `Access-Control-*`). Sem log de token, cookie, query, corpo, PI
 - **Alimenta-se de:** sessão Nexus viva (`getUser`/MFA/org/vínculo), allowlist `EXPEDICAO_CONSOLE_EMBER_ORGS`, `expedicao_conexoes.ativa` e do build estático do console Ember (`http://expedicao-console:4200`).
 - **Alimenta:** o console Ember same-origin e as APIs `/api/v1/expedicao/console/**` + `/api/v1/expedicao-bff/**` (que recebem o cookie opaco emitido no documento).
 - **Registro que emite:** linha em `expedicao_console_sessoes` (só SHA-256 do token) + `audit()` `expedicao.console_ember_sessao_emitida` (ator/org/requestId, sem token/PII); revogação registrada em `revogado_em`/`revogado_motivo` (inclusive `logout` no signout único).
-- **Onde aparece na tela:** o próprio console Ember servido em `/app/expedicao/console`; o link na UI antiga `/app/expedicao` está fora deste PR (Frontend, PR próprio).
+- **Onde aparece na tela:** o próprio console Ember servido em `/app/expedicao/console`; o item "Expedição" do menu do Nexus leva à URL da zona quando flag + allowlist + `EXPEDICAO_CONSOLE_EMBER_URL` (§7-bis), e `/app/expedicao` segue como tela antiga/fallback.
 - **Porta de entrada:** route handlers `app/app/expedicao/console/route.ts` e `[...caminho]/route.ts`, liberados em `PUBLIC_PATHS` com guarda próprio; flag+allowlist documentadas em `.env.example`/`lib/env.ts`.
 - **Anti-morte:** não é demanda; é porta de acesso. Em falha, nega fechado (404 uniforme/redirect/403/502/503) sem expor existência, token ou stack.
 - **Configuração:** `EXPEDICAO_CONSOLE_EMBER_ENABLED` (default `false`) e `EXPEDICAO_CONSOLE_EMBER_ORGS` (UUIDs, vazio = ninguém); desligar é o rollback imediato.
 - **Laço de retorno:** a sessão opaca é revalidada ao vivo a cada request do BFF (MFA fingerprint, membership, revogação, cobrança, conexão) e o logout do Nexus revoga todas as linhas do usuário; o 404 uniforme/redirect não revela qual condição falhou.
-- **Mapa:** este contrato (`docs/expedicao/console-ember-porta.md`) + `.changes/expedicao-console-ember-porta.md`; sem migration/schema novo.
+- **Mapa:** este contrato (`docs/expedicao/console-ember-porta.md`) + `.changes/expedicao-console-ember-porta.md` (porta) + `.changes/expedicao-menu-console-zona.md` (menu); sem migration/schema novo.

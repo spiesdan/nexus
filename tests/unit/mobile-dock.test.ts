@@ -59,3 +59,16 @@ describe("dock mobile — item ativo", () => {
     expect(dockAtivo("/app/inbox", "/app/inbox/abc")).toBe(true);
   });
 });
+
+describe("dock mobile — Expedição com o console novo ativo", () => {
+  it("usa a URL da zona resolvida no servidor sem duplicar o item", () => {
+    const zona = "https://zona-expedicao.exemplo.test";
+    const hrefs = destinosDoDock(false, "viewer", zona).map((d) => d.href);
+    expect(hrefs).toEqual([
+      "/app/indicadores",
+      "/app/pedidos",
+      zona,
+      "/app/inbox",
+    ]);
+  });
+});

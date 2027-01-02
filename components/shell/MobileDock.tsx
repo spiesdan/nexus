@@ -5,7 +5,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { Plus } from "@/lib/ui/icons";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
-import { searchable, type NavDestination } from "@/lib/navigation/registry";
+import { hrefParaAtivo, searchable, type NavDestination } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,10 +38,14 @@ const NOVO_PEDIDO = { href: "/app/pedidos/novo", minRole: "agent" } as const;
 const SEM_DOCK = ["/app/pedidos/novo"];
 
 /** Destinos que este papel vê no dock — a mesma filtragem do sidebar. */
-export function destinosDoDock(admin: boolean, role: Role | null): NavDestination[] {
-  return DESTINOS.map((href) => searchable(admin, role).find((d) => d.href === href)).filter(
-    (d): d is NavDestination => d !== undefined,
-  );
+export function destinosDoDock(
+  admin: boolean,
+  role: Role | null,
+  expedicaoHref?: string,
+): NavDestination[] {
+  return DESTINOS.map((href) =>
+    searchable(admin, role, expedicaoHref).find((d) => hrefParaAtivo(d.href) === href),
+  ).filter((d): d is NavDestination => d !== undefined);
 }
 
 /**
@@ -62,13 +66,13 @@ export function dockPresente(admin: boolean, role: Role | null, pathname: string
 export function MobileDock() {
   const t = useT();
   const pathname = usePathname();
-  const { user, activeOrg } = useAuth();
+  const { user, activeOrg, expedicaoHref } = useAuth();
   const role = activeOrg?.role ?? null;
   const admin = user.is_platform_admin;
 
   if (!dockPresente(admin, role, pathname)) return null;
 
-  const itens = destinosDoDock(admin, role);
+  const itens = destinosDoDock(admin, role, expedicaoHref);
   const podeCriarPedido = role !== null && ROLE_RANK[role] >= ROLE_RANK[NOVO_PEDIDO.minRole];
 
   return (
@@ -122,7 +126,7 @@ function ItemDock({
   pathname: string;
   t: (texto: string) => string;
 }) {
-  const ativo = dockAtivo(destino.href, pathname);
+  const ativo = dockAtivo(hrefParaAtivo(destino.href), pathname);
   const Icon = destino.icon;
   return (
     <Link

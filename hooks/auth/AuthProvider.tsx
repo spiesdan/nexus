@@ -16,6 +16,12 @@ import { limparSelecoesF2 } from "@/lib/expedicao/montagem-f2/selecao";
 interface AuthCtx {
   user: AuthUser;
   activeOrg: ActiveOrg | null;
+  /**
+   * href do item "Expedição" no menu, resolvido no SERVIDOR: a URL da zona
+   * quando o console novo está ativo para a org, senão `/app/expedicao`.
+   * O cliente nunca vê flag, allowlist nem id de organização.
+   */
+  expedicaoHref: string;
   isAuthenticated: true;
   refreshing: boolean;
   signOut: () => Promise<void>;
@@ -26,10 +32,12 @@ const Ctx = createContext<AuthCtx | null>(null);
 export function AuthProvider({
   user,
   activeOrg,
+  expedicaoHref = "/app/expedicao",
   children,
 }: {
   user: AuthUser;
   activeOrg: ActiveOrg | null;
+  expedicaoHref?: string;
   children: ReactNode;
 }) {
   const [refreshing, setRefreshing] = useState(false);
@@ -55,6 +63,7 @@ export function AuthProvider({
     () => ({
       user,
       activeOrg,
+      expedicaoHref,
       isAuthenticated: true,
       refreshing,
       signOut: async () => {
@@ -63,7 +72,7 @@ export function AuthProvider({
         await signOut();
       },
     }),
-    [user, activeOrg, refreshing],
+    [user, activeOrg, expedicaoHref, refreshing],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
