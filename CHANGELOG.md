@@ -15,6 +15,42 @@ O cruzamento das 332 tags `v*` remotas com as 294 GitHub Releases do repositóri
 
 ## [Não lançado]
 
+## [5.10.0] — 2027-01-02
+
+### Adicionado
+
+- **Porta do console Ember em /app/expedicao/console com sessão única do Nexus** O Nexus passa a servir o console Ember em `/app/expedicao/console` (mesma
+  origem), atrás da flag `EXPEDICAO_CONSOLE_EMBER_ENABLED` (default `false` → 404
+  uniforme) e da allowlist de organizações `EXPEDICAO_CONSOLE_EMBER_ORGS` (UUIDs
+  separados por vírgula; vazio = ninguém). A porta exige sempre sessão Nexus viva
+  (`getUser()` + MFA em dia + vínculo/papel viewer+ + org ativa + conexão
+  `expedicao_conexoes.ativa`), emite/renova o cookie opaco host-only
+  `nexus_session` (HttpOnly, Secure, SameSite=Strict, Path=/, 20 min) e faz proxy
+  interno somente GET/HEAD para `http://expedicao-console:4200` na rede
+  `expedicao-bff`, com SPA fallback, cache imutável para assets com hash, CSP
+  restritiva e sem repassar `Set-Cookie` do upstream. Sair no Nexus (signout e
+  signOutEverywhere) passa a revogar também as sessões opacas do console e a
+  limpar o cookie. Sem migration e sem mudança de UI; a UI antiga continua em
+  `/app/expedicao`. Para ativar numa instalação: definir
+  `EXPEDICAO_CONSOLE_EMBER_ENABLED=true`, incluir o UUID da organização em
+  `EXPEDICAO_CONSOLE_EMBER_ORGS` e reiniciar o app (o container do console na rede
+  interna é entrega da zona/PR-Z).
+
+- **BFF de pedidos do console (Fase 1 leitura) — lista e detalhe comercial** Adiciona o BFF somente leitura de pedidos comercial do Nexus para o console novo: `GET /api/v1/expedicao-bff/commercial-orders` e `GET /api/v1/expedicao-bff/commercial-orders/[id]`, com sessão de console (`autenticarConsole`, escopo `expedicao:read`), tenant sempre da sessão, query estrita (allowlist; chave desconhecida/de tenant ou valor inválido → 422 `validacao`), filtros de status/origem/vendedor e cidade/UF/sem cidade via contatos da organização (UF vale sozinho ou com cidade; sem_cidade não combina com cidade/UF → 422), período em `created_at` pela janela do dia em `America/Sao_Paulo` (`extremosDoPeriodo`), ordem `numero` desc, `count: "exact"` com teto de 200 linhas anunciado em `limite`, nome do cliente pelo contato vinculado (fantasia → display_name → name) com fallback no snapshot `cliente_nome`, vendedores resolvidos por nome, `vendedor_nome` resolvido de `vendedor_user_id` (Mercos sem usuário preserva o nome bruto) e detalhe com itens, contato projetado e os totais gravados do pedido (alinhados ao legado); 404 uniforme para id inválido/inexistente/outra org e 500 genérico sem detalhe. Sem migration, sem flag nova e sem UI; o release 5.9.0 não é tocado.
+
+- **Kit da zona Expedição em produção (overlays de compose, site no Caddy, update.sh e runbook)** Adiciona ao kit Nexus a integração opcional com a stack de produção da zona Expedição (`spiesdan/nexus-expedicao`), sem chave nova no `.env` e sem alterar instalações que não têm a zona: `docker-compose.expedicao.yml` (app, worker e scheduler na rede externa `nexus-expedicao_expedicao-bff`, volume externo `nexus-expedicao_expedicao_ca` em `/caddy-ca:ro`, `NODE_EXTRA_CA_CERTS=/caddy-ca/root.crt` e `extra_hosts` `zona.expedicao.invalid:198.41.0.10`), `docker-compose.expedicao-caddy.yml` (Caddy na rede externa `nexus-expedicao_expedicao-public-edge` mantendo `internal`/alias do CRM, e bind de `caddy-sites/expedicao.caddyfile` em `/etc/caddy/sites/expedicao.caddyfile:ro`), `caddy-sites/expedicao.caddyfile` (site `expedicao.billhigiene.tech` para `ingress:8080`, TLS automático, sem domínio da Bill no `Caddyfile` base), `hostgator-setup-kit/_common.sh` (`dc`/`dc_files` incluem os `-f` extras só quando o arquivo existe e a rede/volume externo correspondente existe no Docker; sem a zona o comportamento é o de antes) e o runbook `docs/runbooks/expedicao-zona-producao.md` (instalar, atualizar, backup, rollback e recuperar o site se um update rodar sem overlay). Coberto por `tests/shell/kit-expedicao-zona.test.sh` em `pnpm test:shell`: arquivos, `docker compose config` base + overlays, `dc` com e sem zona e `update.sh` real (docker dublado) provando que `up -d` e a recriação do Caddy mantêm o site público e, sem a zona, nada muda.
+
+### Alterado
+
+- **Política de Privacidade e Termos de Uso com os dados da controladora Bill Higiene e Limpeza** As páginas públicas `/legal/privacy` e `/legal/terms` passam a publicar os textos
+  legais aprovados da instalação de Bill Higiene e Limpeza (CNPJ
+  56.997.074/0001-07), com vigência em 01/01/2027, canal do Encarregado
+  (daniel.sspies@gmail.com), foro de Canoinhas/SC, URLs de
+  `https://crm.billhigiene.tech/legal/{privacy,terms}` e os prazos de retenção
+  aprovados. Conteúdo provisório desta instalação, sem nome de produto ou
+  revendedor; o layout, as rotas públicas e o redirecionamento para política
+  própria do operador permanecem.
+
 ## [5.9.0] — 2027-01-02
 
 ### Adicionado
@@ -11617,7 +11653,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.9.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.10.0...HEAD
+[5.10.0]: https://github.com/spiesdan/nexus/compare/v5.9.0...v5.10.0
 [5.9.0]: https://github.com/spiesdan/nexus/compare/v5.8.0...v5.9.0
 [5.8.0]: https://github.com/spiesdan/nexus/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/spiesdan/nexus/compare/v5.6.0...v5.7.0
