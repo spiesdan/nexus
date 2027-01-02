@@ -38,6 +38,13 @@ import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import {
+  allowlistConsoleEmber,
+  CSP_CONSOLE_EMBER,
+  portaConsoleEmberHabilitada,
+  respostaNaoEncontradaConsole,
+  TEXTO_NAO_ENCONTRADO,
+} from "./console-ember-escopo";
+import {
   aplicarCookieSessao,
   CONSOLE_TTL_SEGUNDOS,
   COOKIE_SESSAO_P3,
@@ -49,39 +56,27 @@ import {
 import { temFatorPendente, verificarUsuarioMfa, type ResultadoUsuarioMfa } from "./console-mfa";
 import { mapearPapelSso } from "./sso";
 
+export {
+  allowlistConsoleEmber,
+  CSP_CONSOLE_EMBER,
+  portaConsoleEmberHabilitada,
+} from "./console-ember-escopo";
+
 export const PREFIXO_PORTA_CONSOLE_EMBER = "/app/expedicao/console";
 export const URL_UPSTREAM_CONSOLE_EMBER = "http://expedicao-console:4200";
 export const TIMEOUT_UPSTREAM_MS = 4000;
-export const CSP_CONSOLE_EMBER =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 export const CACHE_ASSET_IMUTAVEL = "public, max-age=31536000, immutable";
 
 const MAX_CAMINHO = 512;
 const MAX_SEGMENTOS = 32;
 const MAX_SEGMENTO = 128;
 const SEGMENTO_RE = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const TEXTO_NAO_ENCONTRADO = "Não encontrado.";
 const TEXTO_NAO_PERMITIDO = "Acesso negado.";
 const TEXTO_METODO = "Método não permitido.";
 const TEXTO_INVALIDO = "Requisição inválida.";
 const TEXTO_URI_LONGA = "URI longa demais.";
 const TEXTO_UPSTREAM = "Console indisponível.";
 const TEXTO_SERVICO = "Serviço indisponível.";
-
-/** Allowlist de organizações (UUIDs separados por vírgula; vazio = ninguém). */
-export function allowlistConsoleEmber(valor: string | null | undefined): Set<string> {
-  const out = new Set<string>();
-  for (const item of (valor ?? "").split(",")) {
-    const id = item.trim().toLowerCase();
-    if (id && UUID_RE.test(id)) out.add(id);
-  }
-  return out;
-}
-
-export function portaConsoleEmberHabilitada(valor: string | null | undefined): boolean {
-  return (valor ?? "").trim().toLowerCase() === "true";
-}
 
 export interface CaminhoConsoleValidado {
   ok: true;
@@ -231,18 +226,24 @@ function respostaTexto(
 }
 
 function naoEncontrado(requestId: string, semCorpo: boolean): NextResponse {
-  return respostaTexto(404, TEXTO_NAO_ENCONTRADO, requestId, semCorpo);
+  return respostaNaoEncontradaConsole(requestId, semCorpo);
 }
 
 function redirecionarLogin(
-  req: NextRequest,
   destino: "/login" | "/login/mfa",
   pathname: string,
   requestId: string,
 ): NextResponse {
-  const url = new URL(destino, req.url);
-  url.searchParams.set("next", pathname);
-  const res = RespostaNext.redirect(url, 307);
+  // `Location` RELATIVO de propósito: atrás do proxy reverso `req.url` traz a
+  // origem interna do container (ex.: http://0.0.0.0:3000) e um redirect
+  // absoluto vazaria esse host ao navegador. Relativo resolve na origem
+  // pública que o navegador já está usando (https://crm.billhigiene.tech),
+  // sem confiar em Host/X-Forwarded-Host.
+  const params = new URLSearchParams({ next: pathname });
+  const res = new RespostaNext(null, {
+    status: 307,
+    headers: { Location: `${destino}?${params.toString()}` },
+  });
   aplicarCabecalhosSeguranca(res, requestId, "no-store");
   return res;
 }
@@ -351,10 +352,10 @@ export async function tratarRequisicaoPortaConsoleEmber(
     //    loadAuthUser). Cookie opaco nexus_session sozinho nunca abre a porta.
     const usuario = await loadAuthUser();
     if (!usuario) {
-      return redirecionarLogin(req, "/login", req.nextUrl.pathname, requestId);
+      return redirecionarLogin("/login", req.nextUrl.pathname, requestId);
     }
     if (await mfaEmDivida()) {
-      return redirecionarLogin(req, "/login/mfa", req.nextUrl.pathname, requestId);
+      return redirecionarLogin("/login/mfa", req.nextUrl.pathname, requestId);
     }
 
     const org = await resolveActiveOrg(usuario);
@@ -416,10 +417,10 @@ export async function tratarRequisicaoPortaConsoleEmber(
       if (mfa.kind === "indisponivel") {
         return respostaTexto(503, TEXTO_SERVICO, requestId, semCorpo);
       }
-      return redirecionarLogin(req, "/login", req.nextUrl.pathname, requestId);
+      return redirecionarLogin("/login", req.nextUrl.pathname, requestId);
     }
     if (temFatorPendente(mfa.fatores)) {
-      return redirecionarLogin(req, "/login/mfa", req.nextUrl.pathname, requestId);
+      return redirecionarLogin("/login/mfa", req.nextUrl.pathname, requestId);
     }
 
     // 6) Sessão opaca: só no GET do documento. Se já houver cookie válido para

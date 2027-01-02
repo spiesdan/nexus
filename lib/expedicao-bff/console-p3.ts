@@ -65,8 +65,17 @@ interface MembroRow {
 
 interface OrgRow {
   status: string | null;
-  name?: string | null;
+  display_name?: string | null;
+  legal_name?: string | null;
   settings?: unknown;
+}
+
+/** Nome da organização para o contexto: `display_name` (NOT NULL), fallback `legal_name`. */
+function nomeDaOrganizacao(org: OrgRow): string {
+  if (typeof org.display_name === "string" && org.display_name.trim() !== "") {
+    return org.display_name;
+  }
+  return typeof org.legal_name === "string" ? org.legal_name : "";
 }
 
 function iguaisSeguro(a: string, b: string): boolean {
@@ -282,7 +291,7 @@ export async function validarSessaoOpaca(
 
   const { data: orgData, error: erroOrg } = await admin
     .from("organizations")
-    .select("status, name, settings")
+    .select("status, display_name, legal_name, settings")
     .eq("id", row.organization_id)
     .maybeSingle();
   if (erroOrg) return indisponivel();
@@ -369,7 +378,7 @@ export async function validarSessaoOpaca(
     sessao: {
       id: row.id,
       organizationId: row.organization_id,
-      organizationName: typeof org.name === "string" ? org.name : "",
+      organizationName: nomeDaOrganizacao(org),
       userId: row.user_id,
       userName: mfa.nome,
       papel: mapeado.papel,
