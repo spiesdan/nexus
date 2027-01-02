@@ -16,7 +16,8 @@ import type { NextRequest, NextResponse } from "next/server";
 import { fail } from "@/lib/api/wrappers";
 import { extremosDoPeriodo, FUSO_PADRAO, janelaDoDia } from "@/lib/comercial/janela-do-dia";
 import { cidadeEUfDoContato, enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
-import { comNomeDoContato, nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import { nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
+import { SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
 import {
   COLUNAS_DO_ITEM,
   COLUNAS_DO_PEDIDO,
@@ -153,6 +154,31 @@ function normalizarLinha(
     if (campo in row) saida[campo] = row[campo];
   }
   return saida;
+}
+
+/**
+ * Nome exibido do cliente: contato vinculado (fantasia → display_name → name)
+ * e, se o contato não tem nome utilizável, fallback no snapshot
+ * `cliente_nome` do pedido (contrato CTO l.40).
+ */
+function comNomeDoClienteConsole<
+  T extends { contact_id?: string | null; cliente_nome: string },
+>(
+  linhas: readonly T[],
+  contatosPorId: ReadonlyMap<
+    string,
+    { fantasia: string | null; display_name: string | null; name: string | null }
+  >,
+): T[] {
+  return linhas.map((linha) => {
+    const contato = linha.contact_id ? contatosPorId.get(linha.contact_id) : undefined;
+    if (!contato) return linha;
+    const nome = nomeDeExibicao(contato);
+    if (nome === SEM_NOME && linha.cliente_nome.trim() !== "") {
+      return { ...linha, cliente_nome: linha.cliente_nome };
+    }
+    return { ...linha, cliente_nome: nome };
+  });
 }
 
 interface LinhaComNomesDoPedido {
@@ -458,7 +484,7 @@ export async function listarPedidosConsole(input: {
       });
     }
   }
-  const pedidosComNome = comNomeDoContato(pedidosBase, contatosPorId);
+  const pedidosComNome = comNomeDoClienteConsole(pedidosBase, contatosPorId);
 
   const { data: membros, error: erroMembros } = await admin
     .from("user_organizations")
@@ -547,11 +573,15 @@ export async function buscarPedidoConsole(input: {
 
   const pedidoBase = normalizarLinha(row, CAMPOS_DO_PEDIDO);
   if (contatoBruto) {
-    const nome = nomeDeExibicao({
+    const nomeDoContato = nomeDeExibicao({
       fantasia: textoOuNulo(contatoBruto.fantasia),
       display_name: textoOuNulo(contatoBruto.display_name),
       name: textoOuNulo(contatoBruto.name),
     });
+    const snapshot = typeof pedidoBase.cliente_nome === "string" ? pedidoBase.cliente_nome.trim() : "";
+    // Contato vinculado sem nome utilizável (placeholders/SEM_NOME) cai no
+    // snapshot do pedido, coerente com o contrato (l.40).
+    const nome = nomeDoContato === SEM_NOME && snapshot !== "" ? snapshot : nomeDoContato;
     pedidoBase.cliente_nome = nome;
     const cidadeUf = cidadeEUfDoContato({
       cidade: textoOuNulo(contatoBruto.cidade),

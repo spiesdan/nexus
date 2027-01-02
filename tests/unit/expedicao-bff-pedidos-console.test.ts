@@ -533,6 +533,10 @@ describe("GET /commercial-orders (lista)", () => {
     expect(res1.status).toBe(200);
     expect((await res1.json()).data.pedidos.map((p: Row) => p.id)).toEqual([o1.id]);
 
+    const resVendedor = await getLista(reqLista(`?vendedor=${VENDEDOR_A}`));
+    expect(resVendedor.status).toBe(200);
+    expect((await resVendedor.json()).data.pedidos.map((p: Row) => p.id)).toEqual([o1.id]);
+
     const res2 = await getLista(reqLista("?cidade=Canoinhas&uf=SC"));
     expect(res2.status).toBe(200);
     expect((await res2.json()).data.pedidos.map((p: Row) => p.id)).toEqual([o1.id]);
@@ -562,6 +566,27 @@ describe("GET /commercial-orders (lista)", () => {
     const resVazia = await getLista(reqLista("?cidade=Inexistente"));
     expect(resVazia.status).toBe(200);
     expect((await resVazia.json()).data).toMatchObject({ pedidos: [], total: 0 });
+  });
+
+  it("contato vinculado sem nome cai no snapshot e, sem snapshot, vira Sem nome", async () => {
+    const cSemNome = contato({ name: null, display_name: null, fantasia: null });
+    const cMascara = contato({ name: "****", display_name: null, fantasia: null });
+    const oComSnapshot = pedido({
+      numero: 2,
+      contact_id: cSemNome.id,
+      cliente_nome: "Snapshot do pedido",
+    });
+    const oSemSnapshot = pedido({ numero: 1, contact_id: cMascara.id, cliente_nome: "" });
+    db.tabelas.contacts = [cSemNome, cMascara];
+    db.tabelas.commercial_orders = [oComSnapshot, oSemSnapshot];
+
+    const res = await getLista(reqLista());
+    expect(res.status).toBe(200);
+    const data = (await res.json()).data;
+    expect(data.pedidos.map((p: Row) => p.cliente_nome)).toEqual([
+      "Snapshot do pedido",
+      "Sem nome",
+    ]);
   });
 
   it("filtra created_at pela janela do dia em America/Sao_Paulo (não em UTC)", async () => {
@@ -794,6 +819,20 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     });
   });
 
+  it("contato vinculado sem nome cai no snapshot do pedido também no detalhe", async () => {
+    const id = randomUUID();
+    const cSemNome = contato({ name: null, display_name: null, fantasia: null });
+    db.tabelas.contacts = [cSemNome];
+    db.tabelas.commercial_orders = [
+      pedido({ id, numero: 9, contact_id: cSemNome.id, cliente_nome: "Snapshot detalhe" }),
+    ];
+    const res = await getDetalhe(reqDetalhe(id), CTX_DETALHE(id));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.pedido.cliente_nome).toBe("Snapshot detalhe");
+    expect(body.data.contato.nome).toBe("Snapshot detalhe");
+  });
+
   it("sem contato vinculado mantém snapshot e contato null", async () => {
     const id = randomUUID();
     db.tabelas.commercial_orders = [
@@ -865,7 +904,12 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     expect(comTenant.status).toBe(400);
     conferirHeaders(comTenant);
 
-    for (const query of ["?foo=1", `?organization_id=${ORG_A}`, "?Status=aprovado"]) {
+    for (const query of [
+      "?foo=bar",
+      "?tenant=acme",
+      `?organization_id=${ORG_A}`,
+      "?Status=aprovado",
+    ]) {
       const res = await getDetalhe(reqDetalhe(id, query), CTX_DETALHE(id));
       expect(res.status, query).toBe(422);
       conferirHeaders(res);
