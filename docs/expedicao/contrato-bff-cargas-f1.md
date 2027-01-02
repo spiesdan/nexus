@@ -10,7 +10,7 @@
 | `GET /api/v1/expedicao-bff/cargas/:id` | Detalhe da carga: cabeçalho, itens (`shipment_orders` + pedido/cliente) e resumos de itens/rota/publicação. |
 | `GET /api/v1/expedicao-bff/cargas/:id/rota` | Leitura pura da rota/paradas da carga (mesmo conteúdo de `GET /api/v1/shipments/[id]/rota`), para o mapa/rota do console. |
 
-As rotas `GET /api/v1/expedicao-bff/cargas/:id/{mapa,enderecos,...}` e os complementos P4.1 já existentes continuam como estão. **Não** há `POST /cargas`, `PATCH`, `DELETE`, `POST .../otimizar` nem `POST .../distribuir` neste recorte (escrita = Recorte 2; roteirizador = P2-B).
+As rotas `GET /api/v1/expedicao-bff/cargas/:id/{mapa,enderecos,...}` e os complementos P4.1 já existentes continuam **intactos** e são servidos **same-origin** pelo BFF: o mapa (`/mapa`) devolve os bytes direto do servidor (Google Static Maps só no servidor, com fallback SVG OSM/OpenFreeMap e atribuição) e **nenhuma chave Google vai ao browser**; `/enderecos` devolve paradas/endereço/CNEFE/`order_ids` + metadado do mapa. **Não** há `POST /cargas`, `PATCH`, `DELETE`, `POST .../otimizar` nem `POST .../distribuir` neste recorte (escrita = Recorte 2; roteirizador = P2-B).
 
 ## 2. Autenticação, tenant e headers
 
@@ -66,6 +66,7 @@ Query estrita (allowlist case-sensitive, sem repetição; qualquer outra chave/v
 ## 5. Rota/paradas — `GET /cargas/:id/rota`
 
 - Leitura pura (GET); qualquer query → `422 validacao`; id inválido/inexistente/outra org → mesmo **404 uniforme**; falha de leitura → `500 internal_error` genérico.
+- Carga sem rota salva/geometria (`rota_geojson: null`, `rota_versao: 0`, sem posições/versões) → **`200`** com `carga.rota_geojson: null`, `paradas` presentes, `ultima_posicao: null`, `distribuicao: null` e `historico_rotas: []` — nunca `500`.
 - Reusa `carregarCargaComParadas` (`app/api/v1/shipments/[id]/rota/_carga.ts`, todas as consultas filtram `organization_id`) com o client administrativo do BFF, e anexa `shipment_positions` (última posição) e `shipment_route_versions` (últimas 20 + distribuição ativa com `veiculos`), exatamente como `GET /api/v1/shipments/[id]/rota`.
 - Resposta `data`: `{ carga, itens, paradas, google_checks, ultima_posicao, gps_sem_sinal_minutos, rota_versao, distribuicao, historico_rotas }`.
 - Sem `POST` de otimização/distribuição/ordem — roteirizador é P2-B, fora deste recorte.

@@ -700,10 +700,10 @@ describe("GET /cargas (lista — Recorte 1 somente leitura)", () => {
     const texto = JSON.stringify(body);
     expect(texto).not.toContain("falha sintetica");
     expect(texto).not.toContain("shipments");
-    expect(texto).not.toContain("77");
+    expect(texto).not.toContain("busca");
     conferirHeaders(res);
     expect(JSON.stringify(estado.logsErro)).not.toContain("falha sintetica");
-    expect(JSON.stringify(estado.logsErro)).not.toContain("77");
+    expect(JSON.stringify(estado.logsErro)).not.toContain("busca");
   });
 });
 
@@ -1025,6 +1025,32 @@ describe("GET /cargas/[id]/rota (leitura pura, mapa/rota do console)", () => {
     expect(data.historico_rotas[0].versao).toBe(3);
     // Nada de outra organização nem de organization_id no corpo.
     expect(JSON.stringify(data)).not.toContain(ORG_A);
+  });
+
+  it("200 sem rota salva/geometria: carga.rota_geojson null, paradas presentes e nunca 500", async () => {
+    const c = carga({ numero: 9, status: "montando", rota_versao: 0, rota_geojson: null, rota_em: null });
+    const pedidoSemRota = pedido({ numero: 202, cliente_nome: "Cliente Sem Rota", status: "confirmado" });
+    db.tabelas.shipments = [c];
+    db.tabelas.shipment_orders = [
+      itemCarga({ shipment_id: c.id, order_id: pedidoSemRota.id, sequencia: 1, status: "na_carga" }),
+    ];
+    db.tabelas.commercial_orders = [pedidoSemRota];
+    db.tabelas.shipment_positions = [];
+    db.tabelas.shipment_route_versions = [];
+
+    const res = await getRota(reqRota(c.id), CTX(c.id));
+    expect(res.status).toBe(200);
+    conferirHeaders(res);
+    const { data } = await corpo(res);
+    expect(data.carga.rota_geojson).toBeNull();
+    expect(data.carga.rota_em).toBeNull();
+    expect(data.carga.rota_versao).toBe(0);
+    expect(data.rota_versao).toBe(0);
+    expect(data.paradas).toHaveLength(1);
+    expect(data.paradas[0].pedidos ?? data.paradas[0].order_ids ?? data.paradas[0].chave).toBeTruthy();
+    expect(data.ultima_posicao).toBeNull();
+    expect(data.distribuicao).toBeNull();
+    expect(data.historico_rotas).toEqual([]);
   });
 
   it("404 uniforme para id inválido/inexistente/outra org e 422 para query; 401 sem sessão", async () => {
