@@ -88,18 +88,3 @@ export function hrefDoMenuExpedicao(
   if (!consoleEmberAtivoParaOrg(orgId, config)) return HREF_MENU_EXPEDICAO_PADRAO;
   return urlDaZonaExpedicao(config) ?? HREF_MENU_EXPEDICAO_PADRAO;
 }
-
-/**
- * `href` do botão/link "Novo console" na tela antiga `/app/expedicao`:
- * mesma regra do item de menu — URL da zona somente com flag ligada + org da
- * sessão na allowlist + `EXPEDICAO_CONSOLE_EMBER_URL` válida; caso contrário
- * `null` (o botão não é renderizado e a tela antiga segue normal, sem
- * redirect). Resolvido no servidor; o cliente recebe só o href final ou null.
- */
-export function hrefDoBotaoNovoConsole(
-  orgId: string | null | undefined,
-  config: ConfigMenuExpedicao = {},
-): string | null {
-  const href = hrefDoMenuExpedicao(orgId, config);
-  return href === HREF_MENU_EXPEDICAO_PADRAO ? null : href;
-}

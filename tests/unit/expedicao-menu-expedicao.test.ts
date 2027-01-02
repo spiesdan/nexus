@@ -25,7 +25,6 @@ import { env } from "@/lib/env";
 import {
   consoleEmberAtivoParaOrg,
   HREF_MENU_EXPEDICAO_PADRAO,
-  hrefDoBotaoNovoConsole,
   hrefDoMenuExpedicao,
   urlDaZonaExpedicao,
 } from "@/lib/expedicao/menu-expedicao";
@@ -130,20 +129,6 @@ describe("PR-F — item Expedição do menu: flag + allowlist + URL configurada"
     expect(HREF_MENU_EXPEDICAO_PADRAO).toBe("/app/expedicao");
     expect(HREF_EXPEDICAO_INTERNO).toBe("/app/expedicao");
   });
-
-  it("botão Novo console da tela antiga usa a mesma regra: visível só com flag+allowlist+URL", () => {
-    expect(hrefDoBotaoNovoConsole(ORG_A, LIGADO)).toBe(ZONA);
-    expect(hrefDoBotaoNovoConsole(ORG_A, { ...LIGADO, urlZona: `${ZONA}/` })).toBe(ZONA);
-
-    // flag off/ausente/inválida, org fora/sem org, URL ausente/inválida/http → oculto
-    expect(hrefDoBotaoNovoConsole(ORG_A, { ...LIGADO, habilitada: "false" })).toBeNull();
-    expect(hrefDoBotaoNovoConsole(ORG_A, { ...LIGADO, habilitada: "" })).toBeNull();
-    expect(hrefDoBotaoNovoConsole(ORG_B, LIGADO)).toBeNull();
-    expect(hrefDoBotaoNovoConsole(null, LIGADO)).toBeNull();
-    for (const urlZona of ["", "   ", "nao-e-url", "http://zona.exemplo.test", "javascript:alert(1)"]) {
-      expect(hrefDoBotaoNovoConsole(ORG_A, { ...LIGADO, urlZona }), String(urlZona)).toBeNull();
-    }
-  });
 });
 
 describe("PR-F — projeções do menu usam o href resolvido sem afetar o resto", () => {
@@ -240,16 +225,8 @@ describe("PR-F — fiação no servidor/cliente e ausência de hardcode", () => 
 
     const cliente = ler("app/app/expedicao/_client.tsx");
     expect(cliente).not.toMatch(/EXPEDICAO_CONSOLE_EMBER/);
-    expect(cliente).toContain("novoConsoleHref");
-    expect(cliente).toContain('data-testid="expedicao-novo-console"');
-    expect(cliente).toContain("href={novoConsoleHref}");
+    expect(cliente).not.toContain("Novo console");
     expect(cliente).not.toContain("/app/expedicao/console");
-
-    // O botão "Novo console" é resolvido no servidor pela mesma regra do menu;
-    // sem flag+allowlist+URL o valor é null e nada é renderizado.
-    expect(pagina).toContain("hrefDoBotaoNovoConsole");
-    expect(pagina).toContain("hrefDoBotaoNovoConsole(activeOrg.orgId)");
-    expect(pagina).toContain("novoConsoleHref={novoConsoleHref}");
   });
 
   it("variável de ambiente documentada no .env.example e em lib/env.ts", () => {

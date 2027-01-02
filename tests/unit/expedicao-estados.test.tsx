@@ -53,7 +53,6 @@ const TEXTOS: Textos = {
   embarcaveis: "Aguardando embarque",
   verRomaneio: "Romaneio (PDF)",
   frota: "Frota",
-  novoConsole: "Novo console",
 };
 
 const SITUACAO_VAZIA: SituacaoDaExpedicao = {
@@ -113,31 +112,6 @@ describe("Expedição — erro, vazio, offline e carregando", () => {
     const links = screen.getAllByRole("link", { name: "Nova carga" });
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute("href")).toBe("/app/expedicao/nova");
-  });
-
-  it("botão Novo console ausente sem href resolvido no servidor", () => {
-    renderizar();
-    expect(screen.queryByRole("link", { name: "Novo console" })).toBeNull();
-
-    cleanup();
-    renderizar({ novoConsoleHref: null });
-    expect(screen.queryByRole("link", { name: "Novo console" })).toBeNull();
-  });
-
-  it("botão Novo console aponta para a URL da zona resolvida no servidor, na mesma aba", () => {
-    const zona = "https://zona-expedicao.exemplo.test";
-    renderizar({ novoConsoleHref: zona, podeCriar: false });
-
-    const link = screen.getByRole("link", { name: "Novo console" });
-    expect(link.getAttribute("href")).toBe(zona);
-    expect(link.getAttribute("target")).toBeNull();
-    expect(link.getAttribute("data-testid")).toBe("expedicao-novo-console");
-    expect(screen.queryByRole("link", { name: "Nova carga" })).toBeNull();
-  });
-
-  it("botão Novo console some no modo entregador (cabeçalho do motorista)", () => {
-    renderizar({ novoConsoleHref: "https://zona-expedicao.exemplo.test", motorista: true });
-    expect(screen.queryByRole("link", { name: "Novo console" })).toBeNull();
   });
 
   it("sem permissão de criar, o vazio não oferece CTA de Nova carga", () => {

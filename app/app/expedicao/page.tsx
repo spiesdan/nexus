@@ -7,7 +7,6 @@ import { cidadesDaCarga } from "@/lib/expedicao/cidades-da-carga";
 import { carregarContatosDaEntrega } from "@/lib/expedicao/endereco-da-entrega";
 import { calcularSituacaoDaExpedicao } from "@/lib/expedicao/situacao-da-expedicao";
 import { calcularExcecoesDoDespacho, chaveValida } from "@/lib/expedicao/excecoes-do-despacho";
-import { hrefDoBotaoNovoConsole } from "@/lib/expedicao/menu-expedicao";
 import { logger } from "@/lib/logger";
 import { COLUNAS_DA_CARGA, STATUS_EMBARCAVEIS, type Carga } from "@/lib/schemas/expedicao";
 import { createClient } from "@/lib/supabase/server";
@@ -35,11 +34,6 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
   const motorista = activeOrg.motorista === true;
   const podeCriar =
     !motorista && (user.is_platform_admin || ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent);
-  // PR-F: o botão "Novo console" aponta para a mesma URL resolvida do item de
-  // menu (flag + allowlist + EXPEDICAO_CONSOLE_EMBER_URL válida). Sem a
-  // condição completa o valor é `null` e nada é renderizado; a tela antiga
-  // continua normal, sem redirect.
-  const novoConsoleHref = hrefDoBotaoNovoConsole(activeOrg.orgId);
 
   const supabase = await createClient();
   const [
@@ -353,7 +347,6 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
       progresso={progresso}
       podeCriar={podeCriar}
       motorista={motorista}
-      novoConsoleHref={novoConsoleHref}
       avisosNaFila={avisosNaFila ?? 0}
       erroInicial={erroInicial}
       causaSegura={causaSegura}
@@ -368,7 +361,6 @@ export default async function ExpedicaoPage({ searchParams }: { searchParams: Pr
         embarcaveis: t("Aguardando embarque"),
         verRomaneio: t("Romaneio (PDF)"),
         frota: t("Frota"),
-        novoConsole: t("Novo console"),
       }}
     />
   );
