@@ -126,8 +126,13 @@ cp "$KIT/_common.sh" "$KIT/update.sh" "$PROJ/hostgator-setup-kit/"
 cp "$EXP_COMPOSE" "$CADDY_COMPOSE" "$PROJ/"
 cp "$SITE" "$PROJ/caddy-sites/"
 printf 'services:\n  app:\n    image: ${APP_IMAGE:-x}\n' > "$PROJ/docker-compose.prod.yml"
-cat > "$PROJ/.env" <<'ENV'
-APP_IMAGE=ghcr.io/spiesdan/nexus:latest
+# O namespace das imagens vem da FONTE (_common.sh, IMG_NS) — o namespace
+# não pode ser escrito à mão aqui (guarda em
+# tests/unit/namespace-das-imagens.test.ts).
+NS="$(sed -n 's/^IMG_NS="\(.*\)"$/\1/p' "$KIT/_common.sh" | head -1)"
+export NS
+cat > "$PROJ/.env" <<ENV
+APP_IMAGE=${NS}/nexus:latest
 APP_PULL_POLICY=always
 SUPABASE_DB_URL=postgresql://x/y
 NEXT_PUBLIC_APP_URL=https://crm.exemplo.com.br
@@ -140,8 +145,6 @@ cat > "$PROJ/hostgator-setup-kit/backup.sh" <<'STUB'
 exit 0
 STUB
 
-NS="$(sed -n 's/^IMG_NS="\(.*\)"$/\1/p' "$KIT/_common.sh" | head -1)"
-export NS
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/docker" <<'STUB'
 #!/usr/bin/env bash
