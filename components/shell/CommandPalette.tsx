@@ -14,7 +14,7 @@ import {
   type ItemDeBusca,
   type SecaoDeBusca,
 } from "@/lib/busca/global";
-import { NAV_GROUPS, searchable, type NavDestination } from "@/lib/navigation/registry";
+import { ehHrefExterno, NAV_GROUPS, searchable, type NavDestination } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
 /**
@@ -66,14 +66,14 @@ export function CommandPalette({
 function Resultados({ aoEscolher }: { aoEscolher: () => void }) {
   const t = useT();
   const router = useRouter();
-  const { user, activeOrg } = useAuth();
+  const { user, activeOrg, expedicaoHref } = useAuth();
   const [busca, setBusca] = useState("");
   const [destacado, setDestacado] = useState(0);
   const [secoes, setSecoes] = useState<SecaoDeBusca[]>([]);
 
   const visiveis = useMemo(
-    () => searchable(user.is_platform_admin, activeOrg?.role ?? null),
-    [user.is_platform_admin, activeOrg?.role],
+    () => searchable(user.is_platform_admin, activeOrg?.role ?? null, expedicaoHref),
+    [user.is_platform_admin, activeOrg?.role, expedicaoHref],
   );
 
   const telas = useMemo(() => {
@@ -129,6 +129,12 @@ function Resultados({ aoEscolher }: { aoEscolher: () => void }) {
 
   function irPara(href: string) {
     aoEscolher();
+    // Item Expedição pode apontar para a zona (URL configurada no servidor):
+    // URL absoluta não é rota do App Router — navegação same-tab do navegador.
+    if (ehHrefExterno(href)) {
+      window.location.assign(href);
+      return;
+    }
     router.push(href);
   }
 

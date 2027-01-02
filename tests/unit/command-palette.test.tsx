@@ -83,7 +83,11 @@ vi.mock("@/lib/api/client", () => {
 });
 
 const push = vi.fn();
-const authRef: { user: Pick<AuthUser, "is_platform_admin">; activeOrg: ActiveOrg | null } = {
+const authRef: {
+  user: Pick<AuthUser, "is_platform_admin">;
+  activeOrg: ActiveOrg | null;
+  expedicaoHref?: string;
+} = {
   user: { is_platform_admin: false },
   activeOrg: { orgId: "org-1", name: "Org", role: "admin" },
 };
@@ -93,6 +97,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 function comoPapel(role: ActiveOrg["role"]) {
   authRef.activeOrg = { orgId: "org-1", name: "Org", role };
+  delete authRef.expedicaoHref;
 }
 
 afterEach(() => {
@@ -212,5 +217,18 @@ describe("CommandPalette", () => {
     const botao = await screen.findByRole("button", { name: /Ver todos os resultados/ });
     await user.click(botao);
     expect(push).toHaveBeenCalledWith("/app/busca?q=conhec");
+  });
+});
+
+describe("CommandPalette — Expedição com console ativo", () => {
+  it("a tela Expedição carrega o href da zona resolvido no servidor", async () => {
+    comoPapel("admin");
+    authRef.expedicaoHref = "https://zona-expedicao.exemplo.test";
+    const user = userEvent.setup();
+    abrir();
+    await user.clear(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "Expedição");
+    const opcao = screen.getByRole("option", { name: /Expedição/ });
+    expect(opcao.getAttribute("data-href")).toBe("https://zona-expedicao.exemplo.test");
   });
 });

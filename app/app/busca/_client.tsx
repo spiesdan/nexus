@@ -20,7 +20,7 @@ import {
   type SecaoId,
 } from "@/lib/busca/global";
 import { MagnifyingGlass } from "@/lib/ui/icons";
-import { NAV_GROUPS, searchable, type NavDestination } from "@/lib/navigation/registry";
+import { ehHrefExterno, NAV_GROUPS, searchable, type NavDestination } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
 /**
@@ -76,7 +76,7 @@ interface Bloco {
 export function BuscaClient({ q }: { q: string }) {
   const t = useT();
   const router = useRouter();
-  const { user, activeOrg } = useAuth();
+  const { user, activeOrg, expedicaoHref } = useAuth();
   const [busca, setBusca] = useState(q);
   const [secoes, setSecoes] = useState<SecaoDeBusca[]>([]);
   const [entidade, setEntidade] = useState<SecaoId | "">("");
@@ -98,8 +98,8 @@ export function BuscaClient({ q }: { q: string }) {
   const consultaAtual = useRef(0);
 
   const visiveis = useMemo(
-    () => searchable(user.is_platform_admin, activeOrg?.role ?? null),
-    [user.is_platform_admin, activeOrg?.role],
+    () => searchable(user.is_platform_admin, activeOrg?.role ?? null, expedicaoHref),
+    [user.is_platform_admin, activeOrg?.role, expedicaoHref],
   );
 
   const telas = useMemo(() => telasQueCasam(visiveis, busca), [busca, visiveis]);
@@ -178,7 +178,11 @@ export function BuscaClient({ q }: { q: string }) {
     if (e.key !== "Enter") return;
     e.preventDefault();
     const primeiro = blocos[0]?.itens[0];
-    if (primeiro) router.push(primeiro.href);
+    if (primeiro) {
+      // Item Expedição pode apontar para a zona (URL absoluta configurada no servidor).
+      if (ehHrefExterno(primeiro.href)) window.location.assign(primeiro.href);
+      else router.push(primeiro.href);
+    }
   }
 
   return (

@@ -10,7 +10,7 @@ import { ConnectionHealthDot } from "@/components/connections/ConnectionHealthDo
 import { VersionFooter } from "@/components/shell/VersionFooter";
 import { RodapeAjuda } from "@/components/shell/RodapeAjuda";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
-import { GRUPO_NO_RODAPE, NAV_GROUPS, sidebarGroups } from "@/lib/navigation/registry";
+import { GRUPO_NO_RODAPE, hrefParaAtivo, NAV_GROUPS, sidebarGroups } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 import { ArrowDown, ArrowRight, Gear, Sparkle, X } from "@/lib/ui/icons";
 import {
@@ -44,15 +44,17 @@ export function isNavActive(href: string, pathname: string): boolean {
 function SidebarInner() {
   const t = useT();
   const pathname = usePathname() ?? "";
-  const { user, activeOrg } = useAuth();
+  const { user, activeOrg, expedicaoHref } = useAuth();
   const brand = useMarcaDaInstalacao();
   const { open, toggleSidebar, state, isMobile, openMobile, setOpenMobile } = useSidebar();
   const surface = useSidebarSurface();
   const collapsed = !isMobile && state === "collapsed";
 
-  const grupos = sidebarGroups(user.is_platform_admin, activeOrg?.role ?? null).filter(
-    ({ group }) => group.id !== GRUPO_NO_RODAPE,
-  );
+  const grupos = sidebarGroups(
+    user.is_platform_admin,
+    activeOrg?.role ?? null,
+    expedicaoHref,
+  ).filter(({ group }) => group.id !== GRUPO_NO_RODAPE);
   const rodape = NAV_GROUPS.find((g) => g.id === GRUPO_NO_RODAPE)?.hub;
 
   // A marca vem do banco (organização > instalação), nunca fixa.
@@ -205,7 +207,7 @@ function SidebarInner() {
                     className={collapsed ? "items-center gap-0.5" : "gap-0.5"}
                   >
                     {items.map((item) => {
-                      const active = isNavActive(item.href, pathname);
+                      const active = isNavActive(hrefParaAtivo(item.href), pathname);
                       const Icon = item.icon;
                       return (
                         <SidebarMenuItem key={item.href}>

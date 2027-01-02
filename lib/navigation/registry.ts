@@ -163,6 +163,28 @@ export const NAV_GROUPS: NavGroup[] = [
  */
 export const GRUPO_NO_RODAPE: NavGroupId = "organizacao";
 
+/** Href interno da Expedição (tela antiga). O menu pode sobrescrevê-lo. */
+export const HREF_EXPEDICAO_INTERNO = "/app/expedicao";
+
+/** O destino Expedição pode apontar para a zona (URL configurada no servidor). */
+export function comHrefExpedicao(d: NavDestination, expedicaoHref?: string): NavDestination {
+  if (!expedicaoHref || d.href !== HREF_EXPEDICAO_INTERNO || expedicaoHref === d.href) return d;
+  return { ...d, href: expedicaoHref };
+}
+
+/** `true` para href absoluto http(s) — hoje só o item Expedição com a zona ativa. */
+export function ehHrefExterno(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}
+
+/**
+ * Href usado para decidir o estado ativo do menu. O item Expedição pode levar
+ * à zona, mas continua ativo quando a pessoa está na tela interna `/app/expedicao`.
+ */
+export function hrefParaAtivo(href: string): string {
+  return ehHrefExterno(href) ? HREF_EXPEDICAO_INTERNO : href;
+}
+
 /**
  * Como `minRole` foi escolhido — medido tela a tela, não estimado:
  *
@@ -1170,11 +1192,12 @@ export function canSee(d: NavDestination, isPlatformAdmin: boolean, role: Role |
 export function sidebarGroups(
   isPlatformAdmin: boolean,
   role: Role | null,
+  expedicaoHref?: string,
 ): Array<{ group: NavGroup; items: NavDestination[] }> {
   return NAV_GROUPS.map((group) => {
     const items = NAV_DESTINATIONS.filter(
       (d) => d.group === group.id && d.sidebar && canSee(d, isPlatformAdmin, role),
-    );
+    ).map((d) => comHrefExpedicao(d, expedicaoHref));
     const algumaPorta = NAV_DESTINATIONS.some(
       (d) => d.group === group.id && canSee(d, isPlatformAdmin, role),
     );
@@ -1194,19 +1217,27 @@ export function hubSections(
   group: NavGroupId,
   isPlatformAdmin: boolean,
   role: Role | null,
+  expedicaoHref?: string,
 ): Array<{ section: string; items: NavDestination[] }> {
   const porSecao = new Map<string, NavDestination[]>();
   for (const d of NAV_DESTINATIONS) {
     if (d.group !== group || !canSee(d, isPlatformAdmin, role)) continue;
     const secao = d.section ?? "";
+    const item = comHrefExpedicao(d, expedicaoHref);
     const atual = porSecao.get(secao);
-    if (atual) atual.push(d);
-    else porSecao.set(secao, [d]);
+    if (atual) atual.push(item);
+    else porSecao.set(secao, [item]);
   }
   return [...porSecao.entries()].map(([section, items]) => ({ section, items }));
 }
 
 /** Projeção do ⌘K: todo destino visível, do sidebar ou não. */
-export function searchable(isPlatformAdmin: boolean, role: Role | null): NavDestination[] {
-  return NAV_DESTINATIONS.filter((d) => canSee(d, isPlatformAdmin, role));
+export function searchable(
+  isPlatformAdmin: boolean,
+  role: Role | null,
+  expedicaoHref?: string,
+): NavDestination[] {
+  return NAV_DESTINATIONS.filter((d) => canSee(d, isPlatformAdmin, role)).map((d) =>
+    comHrefExpedicao(d, expedicaoHref),
+  );
 }

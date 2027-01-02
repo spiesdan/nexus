@@ -25,6 +25,7 @@ import { RegistrarServiceWorker } from "./_components/RegistrarServiceWorker";
 import { SincronizadorOffline } from "./_components/SincronizadorOffline";
 import { ConfirmacaoProvider } from "@/components/nexus-ui/forms/ConfirmacaoProvider";
 import { tituloDaRota } from "@/lib/navigation/titulos";
+import { hrefDoMenuExpedicao } from "@/lib/expedicao/menu-expedicao";
 
 /**
  * O TÍTULO DA ABA — resolvido de `lib/navigation/titulos.ts`, não redigitado.
@@ -173,6 +174,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     }
   }
 
+  // Item "Expedição" do menu: URL da zona quando o console novo está ativo
+  // para a org (flag + allowlist + EXPEDICAO_ZONA_URL); senão `/app/expedicao`.
+  // Resolvido no servidor; o cliente recebe só o href final.
+  const expedicaoHref = hrefDoMenuExpedicao(activeOrg?.orgId ?? null);
+
   // Read sidebar collapsed state SSR to avoid flash. (`store` veio do
   // Promise.all acima — o mesmo await de antes, só que não serializado.)
   const collapsed = store.get("sidebar_collapsed")?.value === "1";
@@ -217,7 +223,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // pergunta quem está logado. Ver `lib/i18n/IdiomaProvider`: foi o
     // acoplamento com a autenticação que derrubou 32 casos.
     <IdiomaProvider locale={user.idioma}>
-    <AuthProvider user={user} activeOrg={activeOrg}>
+    <AuthProvider user={user} activeOrg={activeOrg} expedicaoHref={expedicaoHref}>
       {/*
         O MARCADOR da marca da organização — o elemento cuja existência define o
         escopo `body:has([data-marca-org])` (lib/branding/css.ts).

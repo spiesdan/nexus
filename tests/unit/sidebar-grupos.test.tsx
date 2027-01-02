@@ -18,7 +18,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { Sidebar } from "@/components/shell/Sidebar";
 import type { ActiveOrg, AuthUser } from "@/lib/auth/types";
 
-const authRef: { user: Pick<AuthUser, "is_platform_admin">; activeOrg: ActiveOrg | null } = {
+const authRef: {
+  user: Pick<AuthUser, "is_platform_admin">;
+  activeOrg: ActiveOrg | null;
+  expedicaoHref?: string;
+} = {
   user: { is_platform_admin: false },
   activeOrg: null,
 };
@@ -47,6 +51,7 @@ vi.mock("@/components/shell/VersionFooter", () => ({
 function comoPapel(role: ActiveOrg["role"]) {
   authRef.user = { is_platform_admin: false };
   authRef.activeOrg = { orgId: "org-1", name: "Org", role };
+  delete authRef.expedicaoHref;
 }
 
 afterEach(cleanup);
@@ -151,5 +156,24 @@ describe("Sidebar agrupado", () => {
     expect(screen.getByRole("link", { name: /Inbox/ })).toHaveAttribute("aria-current", "page");
     // "Kanban" saiu da interface; o item da mesma URL agora se chama "Funis".
     expect(screen.getByRole("link", { name: "Funis" })).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("Item Expedição no menu", () => {
+  it("usa o href resolvido no servidor (zona) quando o console está ativo", () => {
+    comoPapel("admin");
+    authRef.expedicaoHref = "https://zona-expedicao.exemplo.test";
+    render(<Sidebar collapsed={false} />);
+    const link = screen.getByRole("link", { name: "Expedição" });
+    expect(link.getAttribute("href")).toBe("https://zona-expedicao.exemplo.test");
+    expect(link.getAttribute("target")).toBeNull();
+  });
+
+  it("sem URL configurada o item segue para /app/expedicao", () => {
+    comoPapel("admin");
+    render(<Sidebar collapsed={false} />);
+    expect(screen.getByRole("link", { name: "Expedição" }).getAttribute("href")).toBe(
+      "/app/expedicao",
+    );
   });
 });

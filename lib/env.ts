@@ -318,6 +318,14 @@ const schema = z.object({
     .catch("false"),
   EXPEDICAO_CONSOLE_EMBER_ORGS: z.string().optional().default(""),
   /**
+   * URL pública da zona (`nexus-expedicao`) para onde o item "Expedição" do
+   * menu do Nexus aponta quando o console novo está ativo (flag acima + org na
+   * allowlist). Ex.: `https://expedicao.exemplo.com` — NUNCA hardcoded no
+   * código (white-label/multi-tenant). Vazio/inválida → item cai no fallback
+   * interno `/app/expedicao`. Lida só no servidor.
+   */
+  EXPEDICAO_ZONA_URL: z.string().optional().default(""),
+  /**
    * Prévia F2 — montagem e despacho em `/app/expedicao/preview/montagem`
    * (e `/[id]`). 1 liga; ausente/0/inválido = 404 (fail-closed). Lida só no
    * servidor; a UI antiga de `/app/expedicao` continua sendo a de produção.
