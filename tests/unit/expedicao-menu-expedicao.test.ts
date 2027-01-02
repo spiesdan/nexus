@@ -164,7 +164,7 @@ describe("PR-F — projeções do menu usam o href resolvido sem afetar o resto"
     expect(ehHrefExterno("/app/expedicao/console")).toBe(false);
     expect(hrefParaAtivo(ZONA)).toBe("/app/expedicao");
     expect(hrefParaAtivo("/app/pedidos")).toBe("/app/pedidos");
-    expect(comHrefExpedicao(searchable(true, "admin")[0], ZONA)).toBe(searchable(true, "admin")[0]);
+    expect(comHrefExpedicao(searchable(true, "admin")[0]!, ZONA)).toBe(searchable(true, "admin")[0]);
   });
 });
 
