@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ORIGEM = "https://bff.staging.invalid";
 const CSRF_SECRET = "segredo-csrf-console-sintetico-1234567890";
 const ORG_A = "0a000000-0000-4000-8000-000000000001";
+const ORG_B = "0b000000-0000-4000-8000-000000000002";
 const COMPANY_A = "aa000000-0000-4000-8000-0000000000aa";
 const USER_A = "e0000000-0000-4000-8000-0000000000a1";
 const TOKEN_A = "A".repeat(43);
@@ -22,7 +23,11 @@ const estado = vi.hoisted(() => ({
     EXPEDICAO_BFF_ORIGEM: "https://bff.staging.invalid",
     EXPEDICAO_BFF_CSRF_TOKEN: "csrf-legado-sintetico-123456",
     EXPEDICAO_CONSOLE_CSRF_SECRET: "segredo-csrf-console-sintetico-1234567890",
+    EXPEDICAO_CONSOLE_EMBER_ENABLED: "true",
+    EXPEDICAO_CONSOLE_EMBER_ORGS: "",
   },
+  queries: [] as string[],
+  selects: [] as Array<{ table: string; cols: string }>,
   authUser: null as null | Record<string, unknown>,
   orgRole: "manager" as string,
   semOrg: false,
@@ -75,6 +80,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         return f.tipo === "is" && f.val === null ? valor == null : valor === f.val;
       });
     const executar = (q: any, single: boolean): any => {
+      if (q.erro) return { data: null, error: q.erro };
       const erro = estado.erros[q.table];
       if (erro) return { data: null, error: erro };
       const rows = linhas(q.table);
@@ -94,9 +100,20 @@ vi.mock("@/lib/supabase/admin", () => ({
       return { data: null, error: null };
     };
     const from = (table: string): any => {
-      const q: any = { table, op: "select", payload: null, filtros: [], limite: null };
+      estado.queries.push(table);
+      const q: any = { table, op: "select", payload: null, filtros: [], limite: null, erro: null };
       const builder: any = {
-        select: () => builder,
+        select: (cols: string) => {
+          q.cols = String(cols ?? "");
+          estado.selects.push({ table, cols: q.cols });
+          // Como o PostgREST real: `organizations` não tem coluna `name` (o
+          // schema tem `display_name`/`legal_name`); pedir `name` é erro 42703.
+          const colunas = q.cols.split(",").map((c: string) => c.trim());
+          if (table === "organizations" && colunas.includes("name")) {
+            q.erro = { message: "column organizations.name does not exist", code: "42703" };
+          }
+          return builder;
+        },
         insert: (row: any) => {
           q.op = "insert";
           q.payload = row;
@@ -187,7 +204,15 @@ function usuarioAuth(): Record<string, unknown> {
 
 function seedSessao(token: string, mfaHash: string | null, extra: Record<string, unknown> = {}): void {
   const orgs = (estado.tables.organizations ??= []);
-  if (!orgs.some((o) => o.id === ORG_A)) orgs.push({ id: ORG_A, status: "active", name: "Org Sintética A" });
+  if (!orgs.some((o) => o.id === ORG_A)) {
+    orgs.push({
+      id: ORG_A,
+      status: "active",
+      display_name: "Org Sintética A",
+      legal_name: "Org Sintética A LTDA",
+      settings: null,
+    });
+  }
   const membros = (estado.tables.user_organizations ??= []);
   if (!membros.some((m) => m.organization_id === ORG_A && m.user_id === USER_A)) {
     membros.push({
@@ -213,8 +238,12 @@ function seedSessao(token: string, mfaHash: string | null, extra: Record<string,
 beforeEach(() => {
   estado.tables = {};
   estado.erros = {};
+  estado.queries = [];
+  estado.selects = [];
   estado.env.EXPEDICAO_BFF_ORIGEM = ORIGEM;
   estado.env.EXPEDICAO_CONSOLE_CSRF_SECRET = CSRF_SECRET;
+  estado.env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "true";
+  estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = ORG_A;
   estado.authUser = usuarioAuth();
   estado.orgRole = "manager";
   estado.semOrg = false;
@@ -646,5 +675,166 @@ describe("P3.1a marca.rampa_accent (contrato P3.2)", () => {
     expect(res.status).toBe(200);
     const body = JSON.parse(await res.text()) as { data: Record<string, any> };
     checarRampa(body.data.marca);
+  });
+});
+
+
+describe("P0 hotfix — schema de organizations (sem name) e escopo flag/allowlist nas APIs do console", () => {
+  function cookie(token: string): Record<string, string> {
+    return { cookie: `nexus_session=${token}` };
+  }
+  function bootstrapReq() {
+    return req("/api/v1/expedicao/console/bootstrap", { method: "POST", headers: { origin: ORIGEM } });
+  }
+  function conferir404Uniforme(res: Response): void {
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("pragma")).toBe("no-cache");
+    expect(res.headers.get("expires")).toBe("0");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("content-security-policy")).toContain("base-uri 'self'");
+    expect(res.headers.get("x-request-id")).toBeTruthy();
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  }
+
+  it("context: select em organizations usa display_name/legal_name (schema sem name) e organizationName vem de display_name", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    const res = await contextGet(
+      req("/api/v1/expedicao/console/context", { headers: cookie(TOKEN_A) }),
+    );
+    expect(res.status).toBe(200);
+    const body = JSON.parse(await res.text()) as { data: Record<string, any> };
+    expect(body.data.organizacao.nome).toBe("Org Sintética A");
+    const sel = estado.selects.find((s) => s.table === "organizations");
+    expect(sel).toBeTruthy();
+    const cols = sel!.cols.split(",").map((c) => c.trim());
+    expect(cols).toContain("display_name");
+    expect(cols).not.toContain("name");
+  });
+
+  it("context: organizationName cai para legal_name quando display_name está vazio", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    const org = (estado.tables.organizations ?? [])[0]!;
+    org.display_name = "   ";
+    org.legal_name = "Razão Legal Sintética LTDA";
+    const res = await contextGet(
+      req("/api/v1/expedicao/console/context", { headers: cookie(TOKEN_A) }),
+    );
+    expect(res.status).toBe(200);
+    const body = JSON.parse(await res.text()) as { data: Record<string, any> };
+    expect(body.data.organizacao.nome).toBe("Razão Legal Sintética LTDA");
+  });
+
+  it("context e bootstrap: flag desligada/ausente/inválida → 404 uniforme sem tocar banco/sessão", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    for (const valor of [undefined, "", "false", "invalido", "1"]) {
+      estado.env.EXPEDICAO_CONSOLE_EMBER_ENABLED = valor as unknown as string;
+      estado.queries = [];
+      estado.audits = [];
+      const ctx = await contextGet(
+        req("/api/v1/expedicao/console/context", { headers: cookie(TOKEN_A) }),
+      );
+      conferir404Uniforme(ctx);
+      expect(await ctx.text()).toBe("Não encontrado.");
+      expect(estado.queries).toEqual([]);
+      expect(estado.audits).toEqual([]);
+      const boot = await bootstrapPost(bootstrapReq());
+      conferir404Uniforme(boot);
+      expect(await boot.text()).toBe("Não encontrado.");
+      expect(estado.queries).toEqual([]);
+      expect(estado.audits).toEqual([]);
+    }
+    expect(estado.tables.expedicao_console_sessoes ?? []).toHaveLength(1);
+  });
+
+  it("context: org da sessão fora da allowlist ou allowlist vazia → 404 uniforme sem contexto/CSRF", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    for (const lista of [ORG_B, "", " , invalido , "]) {
+      estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = lista;
+      const res = await contextGet(
+        req("/api/v1/expedicao/console/context", { headers: cookie(TOKEN_A) }),
+      );
+      conferir404Uniforme(res);
+      const texto = await res.text();
+      expect(texto).toBe("Não encontrado.");
+      expect(texto).not.toContain(TOKEN_A);
+      expect(texto).not.toContain(ORG_A);
+    }
+  });
+
+  it("context: flag ligada + org na allowlist segue o caminho normal", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "true";
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = ORG_A;
+    const res = await contextGet(
+      req("/api/v1/expedicao/console/context", { headers: cookie(TOKEN_A) }),
+    );
+    expect(res.status).toBe(200);
+    const body = JSON.parse(await res.text()) as { data: Record<string, any> };
+    expect(body.data.csrf_token).toBe(csrfSessao(TOKEN_A));
+  });
+
+  it("bootstrap: org ativa fora da allowlist → 404 uniforme antes de qualquer escrita/auditoria", async () => {
+    for (const lista of [ORG_B, ""]) {
+      estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = lista;
+      estado.queries = [];
+      estado.audits = [];
+      const res = await bootstrapPost(bootstrapReq());
+      conferir404Uniforme(res);
+      expect(await res.text()).toBe("Não encontrado.");
+      expect(estado.tables.expedicao_console_sessoes ?? []).toHaveLength(0);
+      expect(estado.audits).toEqual([]);
+      expect(estado.queries.some((t) => t === "expedicao_console_sessoes")).toBe(false);
+    }
+  });
+
+  it("bootstrap: flag ligada + org na allowlist segue o caminho normal", async () => {
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "true";
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = ORG_A;
+    const res = await bootstrapPost(bootstrapReq());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie") ?? "").toContain("nexus_session=");
+    expect(estado.tables.expedicao_console_sessoes ?? []).toHaveLength(1);
+  });
+
+  it("logout: flag desligada → 404 uniforme sem revogar nem limpar cookie", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "false";
+    estado.queries = [];
+    const res = await logoutPost(
+      req("/api/v1/expedicao/console/logout", {
+        method: "POST",
+        headers: {
+          origin: ORIGEM,
+          cookie: `nexus_session=${TOKEN_A}`,
+          "x-csrf-token": csrfSessao(TOKEN_A),
+        },
+      }),
+    );
+    conferir404Uniforme(res);
+    expect(await res.text()).toBe("Não encontrado.");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect((estado.tables.expedicao_console_sessoes ?? [])[0]!.revogado_em).toBeNull();
+    expect(estado.queries).toEqual([]);
+  });
+
+  it("logout: flag ligada continua limpando cookie e revogando a própria linha mesmo com org fora da allowlist", async () => {
+    seedSessao(TOKEN_A, fingerprintMfa([]));
+    estado.env.EXPEDICAO_CONSOLE_EMBER_ORGS = ORG_B;
+    const res = await logoutPost(
+      req("/api/v1/expedicao/console/logout", {
+        method: "POST",
+        headers: {
+          origin: ORIGEM,
+          cookie: `nexus_session=${TOKEN_A}`,
+          "x-csrf-token": csrfSessao(TOKEN_A),
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect((estado.tables.expedicao_console_sessoes ?? [])[0]!.revogado_em).toBeTruthy();
+    expect(res.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
   });
 });

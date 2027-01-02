@@ -10,6 +10,11 @@ import type { NextRequest } from "next/server";
 
 import { ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { env } from "@/lib/env";
+import {
+  portaConsoleEmberHabilitada,
+  respostaNaoEncontradaConsole,
+} from "@/lib/expedicao-bff/console-ember-escopo";
 import {
   limparCookieSessao,
   lerTokenCookie,
@@ -28,6 +33,13 @@ export const runtime = "nodejs";
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
+  // Flag do console Ember desligada → 404 uniforme (mesmo formato da porta),
+  // sem efeito. Ligada, o logout segue idempotente como antes: revoga a
+  // própria linha pelo token e limpa o cookie, sem depender da allowlist
+  // (sair é sempre permitido e não vaza dado).
+  if (!portaConsoleEmberHabilitada(env.EXPEDICAO_CONSOLE_EMBER_ENABLED)) {
+    return respostaNaoEncontradaConsole(requestId);
+  }
   if (requestTemTenantOuQueryLivre(req)) return respostaTenantInvalido(requestId);
   const origem = origemExataConsole(req, requestId);
   if (!origem.ok) return origem.response;

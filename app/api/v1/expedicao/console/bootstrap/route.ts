@@ -13,8 +13,14 @@ import { audit } from "@/lib/audit";
 import { authRateLimited } from "@/lib/auth/rate-limit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { bloqueioPorCobranca } from "@/lib/billing/gate-servidor";
+import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { carregarConexaoOrg } from "@/lib/expedicao-bff/cliente-zona";
+import {
+  consoleEmberOrgAutorizada,
+  portaConsoleEmberHabilitada,
+  respostaNaoEncontradaConsole,
+} from "@/lib/expedicao-bff/console-ember-escopo";
 import { temFatorPendente, verificarUsuarioMfa } from "@/lib/expedicao-bff/console-mfa";
 import {
   aplicarCookieSessao,
@@ -37,6 +43,14 @@ export const runtime = "nodejs";
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
+
+  // Escopo do console Ember: flag desligada → 404 uniforme antes de qualquer
+  // leitura/efeito (sem revelar existência do endpoint). A allowlist é
+  // conferida depois de resolver a org ativa da SESSÃO Nexus, antes de
+  // qualquer escrita.
+  if (!portaConsoleEmberHabilitada(env.EXPEDICAO_CONSOLE_EMBER_ENABLED)) {
+    return respostaNaoEncontradaConsole(requestId);
+  }
 
   if (requestTemTenantOuQueryLivre(req)) return respostaTenantInvalido(requestId);
   const origem = origemExataConsole(req, requestId);
@@ -83,6 +97,11 @@ export async function POST(req: NextRequest): Promise<Response> {
       requestId,
       headers: NO_STORE_P3,
     });
+  }
+  // Org da sessão Nexus/ativa (nunca body/query/header) fora da allowlist →
+  // 404 uniforme, antes de qualquer escrita/efeito.
+  if (!consoleEmberOrgAutorizada(org.orgId)) {
+    return respostaNaoEncontradaConsole(requestId);
   }
   const vinculo = usuario.organizations.find((o) => o.organization_id === org.orgId);
   const estado = vinculo?.status ?? null;

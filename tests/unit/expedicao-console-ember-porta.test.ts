@@ -220,7 +220,13 @@ function prepararConexao(ativa: boolean | null = true, org = ORG_A): void {
 function prepararOrg(org = ORG_A): void {
   const rows = (estado.tables.organizations ??= []);
   if (!rows.some((r) => r.id === org)) {
-    rows.push({ id: org, status: "active", name: "Org Sintética A", settings: null });
+    rows.push({
+      id: org,
+      status: "active",
+      display_name: "Org Sintética A",
+      legal_name: "Org Sintética A LTDA",
+      settings: null,
+    });
   }
 }
 
@@ -242,9 +248,9 @@ function seedSessao(token: string, extra: Record<string, unknown> = {}): Record<
 
 function req(
   path: string,
-  opts: { method?: string; headers?: Record<string, string> } = {},
+  opts: { method?: string; headers?: Record<string, string>; base?: string } = {},
 ): NextRequest {
-  return new NextRequest(`https://crm.example.invalid${path}`, {
+  return new NextRequest(`${opts.base ?? "https://crm.example.invalid"}${path}`, {
     method: opts.method ?? "GET",
     headers: opts.headers ?? {},
   });
@@ -282,6 +288,19 @@ function respostaUpstreamAsset(extra: Record<string, string> = {}): Response {
       ...extra,
     },
   });
+}
+
+/**
+ * Redirect de login/MFA deve ser RELATIVO (`/login?...`): atrás do proxy
+ * reverso `req.url` traz o host interno do container (ex.: 0.0.0.0:3000) e um
+ * `Location` absoluto construído dali vazaria esse host ao navegador.
+ */
+function conferirLocationRelativo(res: Response): URL {
+  const raw = res.headers.get("location") ?? "";
+  expect(raw.startsWith("/")).toBe(true);
+  expect(raw).not.toContain("://");
+  expect(raw).not.toContain("0.0.0.0");
+  return new URL(raw, "https://crm.example.invalid");
 }
 
 function conferirCabecalhosSeguranca(res: Response, cache: "no-store" | "imutavel" = "no-store"): void {
@@ -389,7 +408,7 @@ describe("envelope único — sessão Nexus sempre obrigatória", () => {
       req("/app/expedicao/console", { headers: { cookie: `nexus_session=${TOKEN_A}` } }),
     );
     expect(res.status).toBe(307);
-    const location = new URL(res.headers.get("location") ?? "");
+    const location = conferirLocationRelativo(res);
     expect(location.pathname).toBe("/login");
     expect(location.searchParams.get("next")).toBe("/app/expedicao/console");
     conferirCabecalhosSeguranca(res);
@@ -401,7 +420,7 @@ describe("envelope único — sessão Nexus sempre obrigatória", () => {
     estado.authUser = null;
     const res = await subGet(req("/app/expedicao/console/pedidos/123"), ctx(["pedidos", "123"]));
     expect(res.status).toBe(307);
-    const location = new URL(res.headers.get("location") ?? "");
+    const location = conferirLocationRelativo(res);
     expect(location.pathname).toBe("/login");
     expect(location.searchParams.get("next")).toBe("/app/expedicao/console/pedidos/123");
     conferirCabecalhosSeguranca(res);
@@ -412,7 +431,7 @@ describe("envelope único — sessão Nexus sempre obrigatória", () => {
     estado.mfaDivida = true;
     const res = await consoleGet(req("/app/expedicao/console"));
     expect(res.status).toBe(307);
-    const location = new URL(res.headers.get("location") ?? "");
+    const location = conferirLocationRelativo(res);
     expect(location.pathname).toBe("/login/mfa");
     expect(location.searchParams.get("next")).toBe("/app/expedicao/console");
     conferirCabecalhosSeguranca(res);
@@ -423,8 +442,36 @@ describe("envelope único — sessão Nexus sempre obrigatória", () => {
     estado.fatores = [{ id: "f1", factor_type: "totp", status: "unverified", created_at: "x", updated_at: "x" }];
     const res = await consoleGet(req("/app/expedicao/console"));
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location") ?? "").pathname).toBe("/login/mfa");
+    expect(conferirLocationRelativo(res).pathname).toBe("/login/mfa");
     expect(estado.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("atrás do proxy reverso (req.url interno 0.0.0.0:3000) o Location é relativo e ignora X-Forwarded-Host", async () => {
+    estado.authUser = null;
+    const res = await consoleGet(
+      req("/app/expedicao/console", {
+        base: "http://0.0.0.0:3000",
+        headers: { "x-forwarded-host": "hostil.invalid", "x-forwarded-proto": "https" },
+      }),
+    );
+    expect(res.status).toBe(307);
+    const raw = res.headers.get("location") ?? "";
+    expect(raw).toBe("/login?next=%2Fapp%2Fexpedicao%2Fconsole");
+    expect(raw).not.toContain("0.0.0.0");
+    expect(raw).not.toContain("hostil.invalid");
+    expect(raw).not.toContain("://");
+    conferirCabecalhosSeguranca(res);
+    expect(estado.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("MFA em dívida com req.url interno também devolve Location relativo", async () => {
+    estado.mfaDivida = true;
+    const res = await consoleGet(req("/app/expedicao/console", { base: "http://0.0.0.0:3000" }));
+    expect(res.status).toBe(307);
+    const raw = res.headers.get("location") ?? "";
+    expect(raw).toBe("/login/mfa?next=%2Fapp%2Fexpedicao%2Fconsole");
+    expect(raw).not.toContain("0.0.0.0");
+    conferirCabecalhosSeguranca(res);
   });
 
   it("sem org ativa, org suspensa, vínculo não aceito/revogado, papel motorista ou conexão inativa → 404 uniforme", async () => {
