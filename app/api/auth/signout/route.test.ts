@@ -12,12 +12,18 @@ import { createClient } from "@/lib/supabase/server";
 
 import { POST } from "./route";
 
-const { deletarCookie } = vi.hoisted(() => ({ deletarCookie: vi.fn() }));
+const { deletarCookie, revogarConsole } = vi.hoisted(() => ({
+  deletarCookie: vi.fn(),
+  revogarConsole: vi.fn(async () => undefined),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ delete: deletarCookie })),
+}));
+vi.mock("@/lib/expedicao-bff/console-sessoes-revogacao", () => ({
+  revogarSessoesConsoleDoUsuario: revogarConsole,
 }));
 
 function cliente(user: { id: string } | null) {
@@ -47,8 +53,17 @@ describe("POST /api/auth/signout", () => {
 
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(deletarCookie).toHaveBeenCalledWith("active_org");
+    expect(revogarConsole).toHaveBeenCalledWith("u1", "logout");
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("http://localhost/login");
+    const setCookie = res.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("nexus_session=");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("Secure");
+    expect(setCookie.toLowerCase()).toContain("samesite=strict");
+    expect(setCookie).toContain("Path=/");
+    expect(setCookie).toContain("Max-Age=0");
+    expect(setCookie).not.toContain("Domain=");
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "auth.logout", actorUserId: "u1" }),
     );
@@ -61,7 +76,9 @@ describe("POST /api/auth/signout", () => {
 
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(deletarCookie).toHaveBeenCalledWith("active_org");
+    expect(revogarConsole).not.toHaveBeenCalled();
     expect(res.status).toBe(303);
+    expect(res.headers.get("set-cookie") ?? "").toContain("nexus_session=");
     expect(audit).not.toHaveBeenCalled();
   });
 });

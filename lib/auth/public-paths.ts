@@ -82,6 +82,14 @@ export const PUBLIC_PATHS: RegExp[] = [
   // P3.1a: bootstrap/context/logout do console (cookie opaco nexus_session,
   // Origin exato + CSRF por sessão; guard P3 dentro de cada handler).
   /^\/api\/v1\/expedicao\/console\/(bootstrap|context|logout)$/,
+  // PORTA DO CONSOLE EMBER (PR-N): `/app/expedicao/console` e subcaminhos têm
+  // guarda própria DENTRO do route handler (flag+allowlist, sessão Nexus viva,
+  // MFA/vínculo/org/conexão, sessão opaca e proxy interno). Sem esta linha o
+  // proxy redireciona/barra antes de o handler aplicar o 404 uniforme da flag
+  // desligada, o redirect de login e o 403 de Bearer/API key. Ancorada e sem
+  // dot-segment/percent-encoding/barra invertida/barra dupla: travessia não
+  // nasce pública de carona.
+  /^\/app\/expedicao\/console(?:\/(?!\.{1,2}(?:\/|$))[^\/%\\]+)*\/?$/,
   // P4.2-08 (rastreio): Live Operations do console (6 rotas em
   // `app/api/v1/expedicao/rastreio/**`). O proxy só libera a borda; cada
   // handler exige sessão de console + escopo `expedicao:read`/`expedicao:manage`
