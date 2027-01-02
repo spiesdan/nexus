@@ -4,6 +4,42 @@ set -euo pipefail
 
 COMPOSE="docker-compose.prod.yml"
 COMPOSE_TRAEFIK="docker-compose.traefik.yml"
+COMPOSE_EXPEDICAO="docker-compose.expedicao.yml"
+COMPOSE_EXPEDICAO_CADDY="docker-compose.expedicao-caddy.yml"
+
+# Overlays opcionais da zona Expedição em produção (spiesdan/nexus-expedicao).
+#
+# Os arquivos docker-compose.expedicao.yml / docker-compose.expedicao-caddy.yml
+# e caddy-sites/expedicao.caddyfile vivem no repositório para TODAS as
+# instalações, mas as redes/volumes EXTERNOS que eles referenciam só existem
+# na VPS que tem a stack da zona instalada (projeto `nexus-expedicao`):
+#   rede nexus-expedicao_expedicao-bff, volume nexus-expedicao_expedicao_ca
+#   e rede nexus-expedicao_expedicao-public-edge.
+# Incluir o `-f` só porque o arquivo está no checkout quebraria todo self-host
+# sem a zona ("network ... declared as external, but could not be found").
+# Por isso o gatilho é duplo: arquivo presente E recurso externo existente.
+# Sem os dois, o comportamento é exatamente o de antes (nenhum -f a mais).
+# Uma vez instalada a zona, todo `dc` (update.sh, pull, up, caddy recriado)
+# passa a levar os overlays sozinho — inclusive o do Caddy, que senão perderia
+# o site público a cada atualização.
+EXPEDICAO_REDE_BFF="nexus-expedicao_expedicao-bff"
+EXPEDICAO_REDE_PUBLICA="nexus-expedicao_expedicao-public-edge"
+EXPEDICAO_VOLUME_CA="nexus-expedicao_expedicao_ca"
+
+expedicao_overlays() {  # imprime a lista textual de -f extras (vazia = nada)
+  local out=""
+  if [ -f "$COMPOSE_EXPEDICAO" ] \
+     && docker network inspect "$EXPEDICAO_REDE_BFF" >/dev/null 2>&1 \
+     && docker volume inspect "$EXPEDICAO_VOLUME_CA" >/dev/null 2>&1; then
+    out="-f $COMPOSE_EXPEDICAO"
+  fi
+  if [ -f "$COMPOSE_EXPEDICAO_CADDY" ] \
+     && [ -f "caddy-sites/expedicao.caddyfile" ] \
+     && docker network inspect "$EXPEDICAO_REDE_PUBLICA" >/dev/null 2>&1; then
+    out="${out:+$out }-f $COMPOSE_EXPEDICAO_CADDY"
+  fi
+  printf '%s' "$out"
+}
 
 # Proxy reverso desta instalação. Vem do .env (load_env), com default 'caddy' —
 # ou seja, toda instalação que já existe continua exatamente como está.
@@ -24,12 +60,15 @@ dc() {
   # String e não array de propósito: `${array[@]}` vazio estoura sob `set -u`
   # em bash antigo (o 3.2 do macOS, que é onde o `test:shell` roda), e o kit
   # precisa funcionar igual no VPS e na máquina de quem testa.
-  local perfil=""
+  local perfil="" overlays=""
   [ "${MAPS_SCRAPER_ENABLED:-0}" = "1" ] && perfil="--profile maps"
+  overlays="$(expedicao_overlays)"
   if [ "${REVERSE_PROXY:-caddy}" = "traefik" ]; then
-    docker compose $perfil -f "$COMPOSE" -f "$COMPOSE_TRAEFIK" "$@"
+    # shellcheck disable=SC2086  # $perfil/$overlays são listas de palavras de propósito
+    docker compose $perfil -f "$COMPOSE" -f "$COMPOSE_TRAEFIK" $overlays "$@"
   else
-    docker compose $perfil -f "$COMPOSE" "$@"
+    # shellcheck disable=SC2086
+    docker compose $perfil -f "$COMPOSE" $overlays "$@"
   fi
 }
 
@@ -37,10 +76,12 @@ dc() {
 # dono. Se a mensagem omitisse o override numa instalação com proxy externo, o
 # próprio dono derrubaria o site seguindo a instrução do kit.
 dc_files() {
+  local overlays
+  overlays="$(expedicao_overlays)"
   if [ "${REVERSE_PROXY:-caddy}" = "traefik" ]; then
-    printf -- '-f %s -f %s' "$COMPOSE" "$COMPOSE_TRAEFIK"
+    printf -- '-f %s -f %s%s' "$COMPOSE" "$COMPOSE_TRAEFIK" "${overlays:+ $overlays}"
   else
-    printf -- '-f %s' "$COMPOSE"
+    printf -- '-f %s%s' "$COMPOSE" "${overlays:+ $overlays}"
   fi
 }
 

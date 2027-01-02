@@ -1,0 +1,52 @@
+# Override OPCIONAL: integra o Nexus (app/worker/scheduler) à stack da zona
+# Expedição em produção.
+#
+# Só a VPS que tem a zona instalada usa este arquivo de fato: as redes/volumes
+# abaixo são EXTERNOS e criados pelo compose da zona (projeto `nexus-expedicao`).
+# O `update.sh` (via `dc` em hostgator-setup-kit/_common.sh) só inclui este
+# `-f` quando o arquivo existe E a rede `nexus-expedicao_expedicao-bff` e o
+# volume `nexus-expedicao_expedicao_ca` existem no Docker; em qualquer outro
+# self-host o kit continua com exatamente o comportamento antigo.
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.expedicao.yml \
+#     --env-file .env up -d
+#
+# O que ele dá aos serviços que falam com o BFF da zona:
+#   - rede externa `nexus-expedicao_expedicao-bff` (bridge interna
+#     198.41.0.0/24, sem rota à internet) — onde vive o `zona-tls` (198.41.0.10);
+#   - volume externo `nexus-expedicao_expedicao_ca` montado read-only em
+#     `/caddy-ca` + `NODE_EXTRA_CA_CERTS=/caddy-ca/root.crt` (a CA interna do
+#     `zona-tls`, emitida por `tls internal` — sem ela o fetch do BFF falha TLS);
+#   - `extra_hosts` fixo `zona.expedicao.invalid` → `198.41.0.10` (hostname
+#     interno aprovado pelo CTO; o validador SSRF do BFF aceita a faixa
+#     sintética 198.41.0.0/24 e recusa RFC1918/loopback/.internal).
+#
+# Sem chaves novas no .env do Nexus: `EXPEDICAO_*` e `LGPD_*` já existem.
+x-expedicao-integracao: &expedicao-integracao
+  networks:
+    - internal
+    - expedicao-bff
+  volumes:
+    - expedicao-ca:/caddy-ca:ro
+  environment:
+    NODE_EXTRA_CA_CERTS: /caddy-ca/root.crt
+  extra_hosts:
+    - "zona.expedicao.invalid:198.41.0.10"
+
+services:
+  app:
+    <<: *expedicao-integracao
+  worker:
+    <<: *expedicao-integracao
+  scheduler:
+    <<: *expedicao-integracao
+
+networks:
+  expedicao-bff:
+    external: true
+    name: nexus-expedicao_expedicao-bff
+
+volumes:
+  expedicao-ca:
+    external: true
+    name: nexus-expedicao_expedicao_ca
