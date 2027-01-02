@@ -89,8 +89,12 @@ function urlGoogle(path: string, params: Record<string, string>, chave: string):
 export interface PontoMapaP4 {
   latitude: number;
   longitude: number;
+  /** Índice 1..N da parada na lista da carga (preserva lacunas de paradas sem coordenada). */
   rotulo?: string;
 }
+
+/** Ponto da rota salva no formato GeoJSON: `[lng, lat]`. */
+export type CoordenadaRotaP4 = readonly [number, number];
 
 function pontoValido(p: PontoMapaP4): boolean {
   return (
@@ -101,6 +105,70 @@ function pontoValido(p: PontoMapaP4): boolean {
     p.longitude >= -180 &&
     p.longitude <= 180
   );
+}
+
+function coordenadaRotaValida(valor: unknown): valor is [number, number] {
+  if (!Array.isArray(valor) || valor.length < 2) return false;
+  const lng = valor[0];
+  const lat = valor[1];
+  return (
+    typeof lng === "number" &&
+    typeof lat === "number" &&
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    Math.abs(lng) <= 180 &&
+    Math.abs(lat) <= 90
+  );
+}
+
+/**
+ * Normaliza `shipments.rota_geojson` (`{ geometria: [[lng, lat], ...] }`, ou o
+ * próprio array/JSON string) para a polilinha da rota salva. Menos de dois
+ * pontos válidos não é linha → `[]` (mapa sai sem polyline, nunca quebra).
+ */
+export function normalizarGeometriaRotaP4(valor: unknown): [number, number][] {
+  let bruto = valor;
+  if (typeof bruto === "string") {
+    try {
+      bruto = JSON.parse(bruto);
+    } catch {
+      return [];
+    }
+  }
+  const lista = Array.isArray(bruto)
+    ? bruto
+    : bruto && typeof bruto === "object" && Array.isArray((bruto as { geometria?: unknown }).geometria)
+      ? (bruto as { geometria: unknown[] }).geometria
+      : [];
+  const pontos = lista
+    .filter(coordenadaRotaValida)
+    .map((c) => [c[0], c[1]] as [number, number]);
+  return pontos.length >= 2 ? pontos : [];
+}
+
+/** Amostra uniforme para caber no limite de URL do Static Maps (mantém pontas). */
+function amostrarRota(rota: readonly (readonly [number, number])[], maxPontos: number): Array<readonly [number, number]> {
+  if (rota.length <= maxPontos) return [...rota];
+  const saida: Array<readonly [number, number]> = [];
+  for (let i = 0; i < maxPontos; i += 1) {
+    saida.push(rota[Math.round((i * (rota.length - 1)) / (maxPontos - 1))]!);
+  }
+  return saida;
+}
+
+/** Assinatura curta da geometria para o cache do mapa (invalida quando a rota muda). */
+function assinaturaRota(rota: readonly (readonly [number, number])[]): string {
+  if (rota.length === 0) return "sem-rota";
+  let hash = 2166136261;
+  const passo = Math.max(1, Math.floor(rota.length / 64));
+  for (let i = 0; i < rota.length; i += passo) {
+    const ponto = rota[i]!;
+    for (const ch of `${ponto[0].toFixed(4)},${ponto[1].toFixed(4)};`) {
+      hash ^= ch.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return `${rota.length}:${(hash >>> 0).toString(16)}`;
 }
 
 export function escaparXml(valor: string): string {
@@ -119,7 +187,13 @@ export function escaparXml(valor: string): string {
  */
 export function renderizarMapaFallbackSvg(
   pontos: readonly PontoMapaP4[],
-  opcoes: { provedor: "osm" | "openfreemap"; atribuicao: string; motivo: string | null } = {
+  opcoes: {
+    provedor: "osm" | "openfreemap";
+    atribuicao: string;
+    motivo: string | null;
+    /** Polilinha da rota salva (`[lng, lat]`); vazia/curta = sem traço. */
+    rota?: readonly (readonly [number, number])[];
+  } = {
     provedor: "osm",
     atribuicao: ATRIBUICAO_OSM,
     motivo: MOTIVO_SEM_CHAVE,
@@ -129,6 +203,8 @@ export function renderizarMapaFallbackSvg(
   const H = 360;
   const pad = 36;
   const validos = pontos.filter(pontoValido);
+  const rotaValida = (opcoes.rota ?? []).filter(coordenadaRotaValida);
+  const temRota = rotaValida.length >= 2;
   const partes: string[] = [];
   const attribution = opcoes.atribuicao;
   partes.push(
@@ -143,13 +219,20 @@ export function renderizarMapaFallbackSvg(
   for (let y = 0; y <= H; y += 60) {
     partes.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#d7dee5" stroke-width="1"/>`);
   }
-  if (validos.length === 0) {
+  if (validos.length === 0 && !temRota) {
     partes.push(
       `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" fill="#475569">Sem posições recebidas</text>`,
     );
   } else {
-    const lats = validos.map((p) => p.latitude);
-    const lngs = validos.map((p) => p.longitude);
+    // O enquadramento inclui a rota salva: o traço não pode sair cortado.
+    const lats = [
+      ...validos.map((p) => p.latitude),
+      ...(temRota ? rotaValida.map((c) => c[1]) : []),
+    ];
+    const lngs = [
+      ...validos.map((p) => p.longitude),
+      ...(temRota ? rotaValida.map((c) => c[0]) : []),
+    ];
     const minLat = Math.min(...lats);
     const maxLat = Math.max(...lats);
     const minLng = Math.min(...lngs);
@@ -158,15 +241,29 @@ export function renderizarMapaFallbackSvg(
     const lngSpan = Math.max(maxLng - minLng, 0.01);
     const usableW = W - pad * 2;
     const usableH = H - pad * 2;
+    const projetar = (lng: number, lat: number): [number, number] => [
+      pad + ((lng - minLng) / lngSpan) * usableW,
+      H - pad - ((lat - minLat) / latSpan) * usableH,
+    ];
+    if (temRota) {
+      const d = rotaValida
+        .map(([lng, lat], i) => {
+          const [x, y] = projetar(lng, lat);
+          return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(" ");
+      // Halo branco + traço azul: a rota salva fica visível sob os pinos.
+      partes.push(
+        `<path data-rota="halo" d="${d}" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path data-rota="1" d="${d}" fill="none" stroke="#1d4ed8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+      );
+    }
     validos.forEach((p, i) => {
-      const nx = (p.longitude - minLng) / lngSpan;
-      const ny = (p.latitude - minLat) / latSpan;
-      const x = pad + nx * usableW;
-      const y = H - pad - ny * usableH;
-      const rotulo = i + 1;
+      const [x, y] = projetar(p.longitude, p.latitude);
+      const rotulo = (p.rotulo ?? "").trim() || String(i + 1);
       partes.push(
         `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="#b91c1c" stroke="#ffffff" stroke-width="2"/>`,
-        `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#ffffff">${rotulo}</text>`,
+        `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#ffffff">${escaparXml(rotulo.slice(0, 2))}</text>`,
       );
     });
   }
@@ -214,11 +311,15 @@ export interface MapaServidoP4 {
   atribuicao: string;
 }
 
+const MAX_PONTOS_ROTA_STATIC = 80;
+
 async function baixarMapaEstaticoGoogle(
   pontos: readonly PontoMapaP4[],
   chave: string,
+  rota: readonly (readonly [number, number])[] = [],
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
-  if (pontos.length === 0) return null;
+  const rotaValida = rota.filter(coordenadaRotaValida);
+  if (pontos.length === 0 && rotaValida.length < 2) return null;
   // Limite de marcadores por URL do Static Maps; acima disso cai no fallback.
   const usados = pontos.slice(0, 20);
   const params: Record<string, string> = {
@@ -239,6 +340,13 @@ async function baixarMapaEstaticoGoogle(
     return null;
   }
   if (marcadores) url += `&markers=${marcadores}`;
+  if (rotaValida.length >= 2) {
+    // `path=` do Static Maps usa `lat,lng`; a rota do banco é `[lng, lat]`.
+    const caminho = amostrarRota(rotaValida, MAX_PONTOS_ROTA_STATIC)
+      .map(([lng, lat]) => `${lat.toFixed(6)},${lng.toFixed(6)}`)
+      .join("|");
+    url += `&path=color:0x1d4ed8ff|weight:4|${caminho}`;
+  }
   try {
     const resp = await fetch(url, {
       method: "GET",
@@ -264,13 +372,16 @@ async function baixarMapaEstaticoGoogle(
  */
 export async function gerarMapaDaCargaP4(input: {
   pontos: readonly PontoMapaP4[];
+  /** Polilinha da rota salva (`[lng, lat]`); vazia/curta = mapa sem traço. */
+  rota?: readonly (readonly [number, number])[] | null;
   chave?: string | null;
   cargaId?: string;
 }): Promise<MapaServidoP4> {
   const chave = input.chave === undefined ? chaveGoogleServidor() : input.chave;
+  const rota = normalizarGeometriaRotaP4(input.rota ?? null);
   const agora = Date.now();
   const chaveCache = input.cargaId
-    ? `${input.cargaId}|${chave ? "google" : "sem-chave"}|${input.pontos
+    ? `${input.cargaId}|${chave ? "google" : "sem-chave"}|rota=${assinaturaRota(rota)}|${input.pontos
         .map((p) => `${p.rotulo ?? ""}:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
         .join(";")}`
     : null;
@@ -282,7 +393,7 @@ export async function gerarMapaDaCargaP4(input: {
 
   let resultado: MapaServidoP4;
   if (chave) {
-    const google = await baixarMapaEstaticoGoogle(input.pontos, chave);
+    const google = await baixarMapaEstaticoGoogle(input.pontos, chave, rota);
     if (google) {
       resultado = {
         bytes: google.bytes,
@@ -297,6 +408,7 @@ export async function gerarMapaDaCargaP4(input: {
         provedor: "osm",
         atribuicao: ATRIBUICAO_OSM,
         motivo: MOTIVO_FALHA_GOOGLE,
+        rota,
       });
       resultado = {
         bytes: new TextEncoder().encode(svg),
@@ -312,6 +424,7 @@ export async function gerarMapaDaCargaP4(input: {
       provedor: "osm",
       atribuicao: ATRIBUICAO_OSM,
       motivo: MOTIVO_SEM_CHAVE,
+      rota,
     });
     resultado = {
       bytes: new TextEncoder().encode(svg),

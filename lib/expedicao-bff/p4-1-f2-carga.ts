@@ -68,6 +68,7 @@ import {
   geocodificarEnderecoGoogleP4,
   gerarMapaDaCargaP4,
   montarMapaP4_1,
+  normalizarGeometriaRotaP4,
   type MapaServidoP4,
   type PontoMapaP4,
   type ResultadoGeocodificacaoGoogleP4,
@@ -549,6 +550,26 @@ async function geocodificarParadasFaltantesP4(
   return resultado;
 }
 
+/**
+ * Polilinha da rota salva da carga (`shipments.rota_geojson`), escopada à
+ * organização. Sem rota/vazia/inválida → `[]` (mapa sem traço). Erro de leitura
+ * propaga como indisponível (mesmo tratamento dos demais selects da carga).
+ */
+async function lerGeometriaRotaCargaP4(
+  admin: ClienteBanco,
+  organizationId: string,
+  cargaNexusId: string,
+): Promise<[number, number][]> {
+  const { data, error } = await admin
+    .from("shipments")
+    .select("rota_geojson")
+    .eq("id", cargaNexusId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) throw new CargaIndisponivelP4Error();
+  return normalizarGeometriaRotaP4((data as { rota_geojson?: unknown } | null)?.rota_geojson ?? null);
+}
+
 export async function carregarEnderecosCargaP4(input: {
   organizationId: string;
   cargaId: string;
@@ -573,19 +594,20 @@ export async function carregarEnderecosCargaP4(input: {
   // O mapa do envelope é o MESMO resultado (com cache TTL) servido por
   // `/mapa`: provedor/degradado só dizem Google quando o Static Maps respondeu;
   // caso contrário o envelope já declara OSM degradado (sem contradição).
-  const pontosMapa: PontoMapaP4[] = paradas.flatMap((p) => {
+  const rota = await lerGeometriaRotaCargaP4(admin, input.organizationId, cargaNexusId);
+  // O rótulo do pino é o índice 1..N da parada em `itens` (spec Design C-04):
+  // parada sem coordenada continua numerada e o pino dela não existe — parada
+  // 1 e 3 com coordenada, parada 2 sem → pinos "1" e "3", nunca "1" e "2".
+  const pontosRotulados: PontoMapaP4[] = paradas.flatMap((p, indice) => {
     const g = geocodificados.get(p.destinationId);
     const lat = g?.latitude ?? p.destino.latitude;
     const lng = g?.longitude ?? p.destino.longitude;
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
-    return [{ latitude: lat, longitude: lng }];
+    return [{ latitude: lat, longitude: lng, rotulo: String(indice + 1) }];
   });
-  const pontosRotulados = pontosMapa.map((p, i) => ({
-    ...p,
-    rotulo: String(i + 1),
-  }));
   const mapaServido = await gerarMapaDaCargaP4({
     pontos: pontosRotulados,
+    rota,
     chave,
     cargaId: cargaNexusId,
   });
@@ -633,16 +655,20 @@ export async function servirMapaCargaP4(input: {
   );
   const chave = input.chaveGoogle === undefined ? chaveGoogleServidor() : input.chaveGoogle;
   const geocodificados = await geocodificarParadasFaltantesP4(paradas, chave);
+  const rota = await lerGeometriaRotaCargaP4(admin, input.organizationId, cargaNexusId);
   const pontos: PontoMapaP4[] = [];
-  paradas.forEach((p) => {
+  // Mesmo índice 1..N de `/enderecos.itens`: parada sem coordenada mantém o
+  // número na lista e não vira pino (pinos 1 e 3, não 1 e 2).
+  paradas.forEach((p, indice) => {
     const g = geocodificados.get(p.destinationId);
     const lat = g?.latitude ?? p.destino.latitude;
     const lng = g?.longitude ?? p.destino.longitude;
     if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    pontos.push({ latitude: lat, longitude: lng, rotulo: String(pontos.length + 1) });
+    pontos.push({ latitude: lat, longitude: lng, rotulo: String(indice + 1) });
   });
   const mapa = await gerarMapaDaCargaP4({
     pontos,
+    rota,
     chave,
     cargaId: cargaNexusId,
   });

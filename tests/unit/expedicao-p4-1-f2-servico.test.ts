@@ -875,6 +875,227 @@ describe("P4.1 F2 serviço — endereços/mapa e timeline", () => {
     expect(urlStatic).not.toContain("%E2%80%A2");
   });
 
+  function quatroParadas(db: ReturnType<typeof bancoFake>) {
+    const D1 = "d1111111-1111-4111-8111-111111111111";
+    const D2 = "d2222222-2222-4222-8222-222222222222";
+    const D3 = "d3333333-3333-4333-8333-333333333333";
+    const D4 = "d4444444-4444-4444-8444-444444444444";
+    const O3 = "c3333333-3333-4333-8333-333333333333";
+    const O4 = "c4444444-4444-4444-8444-444444444444";
+    const baseOrdem = {
+      organization_id: ORG,
+      shipment_id: CARGA,
+      status: "na_carga",
+      separado_em: null,
+      separado_por: null,
+      reconferir_em: null,
+      reconferir_motivo: null,
+      entregue_em: null,
+      entregue_lat: null,
+      entregue_lng: null,
+      motivo: null,
+      conferido: false,
+    };
+    db.tabelas.shipment_orders = [
+      { ...baseOrdem, id: "it-1", order_id: OA, sequencia: 1, destination_id: D1 },
+      { ...baseOrdem, id: "it-2", order_id: OB, sequencia: 2, destination_id: D2 },
+      { ...baseOrdem, id: "it-3", order_id: O3, sequencia: 3, destination_id: D3 },
+      { ...baseOrdem, id: "it-4", order_id: O4, sequencia: 4, destination_id: D4 },
+    ];
+    db.tabelas.commercial_orders.push(
+      {
+        id: O3,
+        organization_id: ORG,
+        numero: 3,
+        cliente_nome: "Cliente Sintético C",
+        total_cents: 300,
+        condicao_pagamento: "À vista",
+        moeda: "BRL",
+        status: "aprovado",
+        endereco_entrega: "Rua Sintética, 300",
+        contact_id: null,
+        cliente_documento: null,
+        created_at: "2026-12-31T09:20:00.000Z",
+      },
+      {
+        id: O4,
+        organization_id: ORG,
+        numero: 4,
+        cliente_nome: "Cliente Sintético D",
+        total_cents: 400,
+        condicao_pagamento: "À vista",
+        moeda: "BRL",
+        status: "aprovado",
+        endereco_entrega: "Rua Sintética, 400",
+        contact_id: null,
+        cliente_documento: null,
+        created_at: "2026-12-31T09:30:00.000Z",
+      },
+    );
+    const destinoBase = {
+      organization_id: ORG,
+      geo_fonte: "cnefe",
+      geo_precisao_m: 5,
+      entrada_confirmada_em: null,
+      entrada_confirmada_por: null,
+    };
+    db.tabelas.shipment_destinations = [
+      { ...destinoBase, id: D1, endereco: "Rua 1, 10", latitude: -26.1, longitude: -49.1, geo_status: "ok" },
+      { ...destinoBase, id: D2, endereco: "Rua 2, 20", latitude: null, longitude: null, geo_status: "pendente", geo_fonte: null, geo_precisao_m: null },
+      { ...destinoBase, id: D3, endereco: "Rua 3, 30", latitude: -26.3, longitude: -49.3, geo_status: "ok" },
+      { ...destinoBase, id: D4, endereco: "Rua 4, 40", latitude: null, longitude: null, geo_status: "pendente", geo_fonte: null, geo_precisao_m: null },
+    ];
+    return { D1, D2, D3, D4 };
+  }
+
+  it("numeração pino ↔ parada preserva lacunas: paradas 2 e 4 sem coord → pinos 1 e 3 em /enderecos e /mapa", async () => {
+    const db = bancoFake(base());
+    const { D1, D2, D3, D4 } = quatroParadas(db);
+    const end = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+      resolverNomes: async () => new Map(),
+    });
+    expect(end.enderecos.itens.map((i) => i.destination_id)).toEqual([D1, D2, D3, D4]);
+    expect(end.enderecos.itens.map((i) => i.endereco.latitude)).toEqual([-26.1, null, -26.3, null]);
+    expect(end.enderecos.itens.map((i) => i.endereco.longitude)).toEqual([-49.1, null, -49.3, null]);
+
+    const mapa = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+    });
+    expect(mapa.mapa.provedor).toBe("osm");
+    expect(mapa.mapa.provedor).toBe(end.enderecos.itens[0]?.endereco.mapa.provedor);
+    expect(mapa.mapa.degradado).toBe(end.enderecos.itens[0]?.endereco.mapa.degradado);
+    const svg = new TextDecoder().decode(mapa.mapa.bytes);
+    expect(svg).toContain(">1</text>");
+    expect(svg).toContain(">3</text>");
+    expect(svg).not.toContain(">2</text>");
+    expect(svg).not.toContain(">4</text>");
+    expect((svg.match(/<circle /g) ?? []).length).toBe(2);
+  });
+
+  it("Static Maps server-side usa pinos 1 e 3 (não 2/4) e path= da rota salva; chave não sai na resposta", async () => {
+    const db = bancoFake(base());
+    quatroParadas(db);
+    db.tabelas.shipments[0]!.rota_geojson = {
+      geometria: [
+        [-49.1, -26.1],
+        [-49.25, -26.2],
+        [-49.3, -26.3],
+      ],
+      provedor: "osm",
+    };
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown) => {
+        const u = String(url);
+        urls.push(u);
+        if (u.includes("/geocode/json")) {
+          return new Response(JSON.stringify({ status: "ZERO_RESULTS", results: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (u.includes("/staticmap")) {
+          return new Response(new Uint8Array([7]), {
+            status: 200,
+            headers: { "content-type": "image/png" },
+          });
+        }
+        return new Response("", { status: 404 });
+      }),
+    );
+    const end = await carregarEnderecosCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+      resolverNomes: async () => new Map(),
+    });
+    const mapa = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: "chave-fake",
+    });
+    expect(mapa.mapa.provedor).toBe("google");
+    expect(end.enderecos.itens[0]?.endereco.mapa.provedor).toBe("google");
+    const urlStatic = urls.find((u) => u.includes("/staticmap")) ?? "";
+    expect(urlStatic).toContain("label:1");
+    expect(urlStatic).toContain("label:3");
+    expect(urlStatic).not.toContain("label:2");
+    expect(urlStatic).not.toContain("label:4");
+    expect(urlStatic).toContain("path=color:");
+    expect(urlStatic).toContain("-26.100000,-49.100000");
+    expect(urlStatic).toContain("-26.300000,-49.300000");
+    expect(JSON.stringify(end)).not.toContain("chave-fake");
+  });
+
+  it("mapa desenha a polyline da rota salva no SVG e omite sem rota ou com geometria inválida (sempre 200)", async () => {
+    const db = bancoFake(base());
+    const semRota = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+    });
+    const svgSem = new TextDecoder().decode(semRota.mapa.bytes);
+    expect(svgSem).not.toContain("data-rota");
+    expect(svgSem).toContain("<circle");
+
+    db.tabelas.shipments[0]!.rota_geojson = {
+      geometria: [
+        [-49.1, -26.1],
+        [-49.25, -26.2],
+        [-49.3, -26.3],
+      ],
+    };
+    const comRota = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+    });
+    expect(comRota.mapa.provedor).toBe("osm");
+    const svgCom = new TextDecoder().decode(comRota.mapa.bytes);
+    expect(svgCom).toContain('data-rota="1"');
+    const d = /data-rota="1"[^>]*d="([^"]+)"/.exec(svgCom)?.[1] ?? "";
+    expect(d.match(/[ML]/g)).toHaveLength(3);
+
+    // Sem coordenadas de parada, mas com rota salva: traça a rota e não diz "Sem posições".
+    const destino = db.tabelas.shipment_destinations[0]!;
+    destino.latitude = null;
+    destino.longitude = null;
+    const soRota = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+    });
+    const svgSoRota = new TextDecoder().decode(soRota.mapa.bytes);
+    expect(svgSoRota).toContain('data-rota="1"');
+    expect(svgSoRota).not.toContain("Sem posições recebidas");
+
+    // Geometria inválida (1 ponto só) → mapa sem polyline, 200, sem quebrar.
+    db.tabelas.shipments[0]!.rota_geojson = { geometria: [[1, 2]] };
+    const invalida = await servirMapaCargaP4({
+      organizationId: ORG,
+      cargaId: CARGA,
+      admin: db.admin,
+      chaveGoogle: null,
+    });
+    expect(invalida.mapa.provedor).toBe("osm");
+    const svgInvalida = new TextDecoder().decode(invalida.mapa.bytes);
+    expect(svgInvalida).not.toContain("data-rota");
+    expect(svgInvalida).toContain("Sem posições recebidas");
+  });
+
   it("B-06: chave presente mas Static Maps falhando → /enderecos e /mapa dizem OSM degradado", async () => {
     const db = bancoFake(base());
     const fetchMock = vi.fn(async (url: unknown) => {
