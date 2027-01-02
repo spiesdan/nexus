@@ -13,6 +13,8 @@ export const ApiErrorCodes = {
   /** Corpo que não é JSON válido — distinto de schema inválido (`validation_failed`). */
   invalid_json: "invalid_json",
   validation_failed: "validation_failed", // Zod retornou erros de schema (422 também aceita)
+  /** Query inválida do BFF de pedidos do console (allowlist estrita do contrato P4.2 Fase 1). */
+  validacao: "validacao",
   invalid_cursor: "invalid_cursor",
 
   // 401 — auth
