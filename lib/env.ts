@@ -306,6 +306,18 @@ const schema = z.object({
    */
   EXPEDICAO_CONSOLE_CSRF_SECRET: z.string().optional().default(""),
   /**
+   * Porta do console Ember (`/app/expedicao/console`) atrás de flag+allowlist.
+   * `false`/ausente/inválido = 404 uniforme; `true` só libera organização da
+   * allowlist `EXPEDICAO_CONSOLE_EMBER_ORGS` (UUIDs separados por vírgula,
+   * vazio = ninguém). Lida só no servidor.
+   */
+  EXPEDICAO_CONSOLE_EMBER_ENABLED: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .catch("false"),
+  EXPEDICAO_CONSOLE_EMBER_ORGS: z.string().optional().default(""),
+  /**
    * Prévia F2 — montagem e despacho em `/app/expedicao/preview/montagem`
    * (e `/[id]`). 1 liga; ausente/0/inválido = 404 (fail-closed). Lida só no
    * servidor; a UI antiga de `/app/expedicao` continua sendo a de produção.

@@ -801,6 +801,8 @@ Prefixo de quatro segmentos; agrupa o que o router separa em dezenas de arquivos
 
 Baseline = lista versionada de caminhos (`scripts/auditoria/inventario-baseline-1711.txt`), não um número decorado. O total do gerador acima inclui dois `route.ts` fora de `app/api` (`/auth/confirm`, `/icone-512`); esta seção compara só `app/api/**`.
 
+Além das rotas de `app/api/**`, o PR-N da porta do console Ember adiciona 2 route handlers fora de `app/api` (`/app/expedicao/console` e `/app/expedicao/console/:caminho*`, em `app/app/expedicao/console/`), documentados em `docs/expedicao/console-ember-porta.md`; eles não entram neste delta, que compara só `app/api/**`.
+
 | Área | Novas | Por que entraram | Rotas |
 |---|---:|---|---|
 | Observabilidade | 1 | Sonda sem cookie para o instrumento de métricas. | `/api/internal/observabilidade/sonda` |
