@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import type { Produto } from "@/lib/schemas/produtos";
 import { precoEfetivo } from "@/lib/schemas/precos";
 import { comoMoeda } from "@/lib/format/moeda";
+import { Package } from "@/lib/ui/icons";
 import { ordenarProdutosDaBusca } from "@/lib/catalogo/busca-para-pedido";
 
 export interface PrecoDeTabela {
@@ -47,6 +48,88 @@ export function filtrarProdutos(produtos: Produto[], termo: string): Produto[] {
 export const LIMITE_DA_LISTA = 100;
 /** Teto do que a busca remota pede ao servidor — o mesmo da lista exibida. */
 export const LIMITE_DA_BUSCA_REMOTA = 100;
+
+/**
+ * Busca as fotos de vários produtos numa ida (`POST /api/v1/products/images`).
+ *
+ * Usa `fetch` (e não `apiClient.post`) de propósito: é uma leitura em lote,
+ * não uma mutação do pedido — e não deve disputar com POSTs de salvamento
+ * (inclusive em testes que contam chamadas de API). A rota já valida a sessão
+ * e o `organization_id`; falha aqui vira fallback silencioso na miniatura.
+ */
+async function buscarFotosEmLote(ids: string[]): Promise<Record<string, { url?: string }[]>> {
+  const resposta = await fetch("/api/v1/products/images", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ ids }),
+  });
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+  const corpo = (await resposta.json()) as { data?: Record<string, { url?: string }[]> };
+  return corpo?.data ?? {};
+}
+
+/**
+ * Miniatura da foto principal do produto na lista de resultados.
+ *
+ * O quadro é SEMPRE 40×40 (foto ou placeholder): a foto chega depois, em
+ * lote, e não pode empurrar nome/código/preço nem mudar a altura da linha.
+ * A imagem é decorativa (`alt=""`, o nome já está no botão da opção); sem
+ * foto, lote pendente/falho ou `onError`, cai no mesmo placeholder Package.
+ */
+function ThumbDoProduto({
+  id,
+  url,
+  pendente = false,
+  falhou = false,
+  destacado = false,
+}: {
+  id: string;
+  url?: string | null;
+  pendente?: boolean;
+  falhou?: boolean;
+  destacado?: boolean;
+}) {
+  // Guarda PARA QUAL url a imagem falhou: quando a URL muda, o estado zera
+  // sem efeito/setState síncrono.
+  const [quebradaPara, setQuebradaPara] = React.useState<string | null>(null);
+  const quebrada = Boolean(url) && quebradaPara === url;
+  const estado =
+    url && !quebrada
+      ? "foto"
+      : quebrada || falhou
+        ? "falhou"
+        : pendente
+          ? "carregando"
+          : "sem-foto";
+  return (
+    <span
+      data-testid={`produto-foto-${id}`}
+      data-estado={estado}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border ${
+        destacado ? "bg-background" : "bg-muted"
+      }`}
+    >
+      {estado === "foto" ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url ?? undefined}
+          alt=""
+          width={40}
+          height={40}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover"
+          onError={() => setQuebradaPara(url ?? null)}
+        />
+      ) : (
+        <Package size={20} aria-hidden className="h-5 w-5 text-muted-foreground" />
+      )}
+    </span>
+  );
+}
 
 /**
  * Busca de produto (§7–9): nome/SKU/código de barras (EAN), parcial, com debounce.
@@ -208,6 +291,76 @@ export function ProductSearch({
   // A lista exibida tem teto para não despejar o catálogo inteiro no DOM, mas
   // o teto é DEPOIS da relevância — e a tela diz quando há mais.
   const visiveis = React.useMemo(() => filtrados.slice(0, LIMITE_DA_LISTA), [filtrados]);
+
+  // Foto principal dos resultados visíveis: um lote por lista exibida, cobrindo
+  // tanto o pool local quanto os produtos que só a busca remota trouxe. A rota
+  // `POST /api/v1/products/images` já aplica o organization_id da sessão e usa
+  // `urlDeExibicaoDaFoto` (inclusive para foto em disco). Falha ou produto sem
+  // foto cai no placeholder; a busca nunca depende da foto para funcionar.
+  const [fotoPrincipal, setFotoPrincipal] = React.useState<Record<string, string>>({});
+  const [fotosPendentes, setFotosPendentes] = React.useState<ReadonlySet<string>>(new Set());
+  const [fotosFalhas, setFotosFalhas] = React.useState<ReadonlySet<string>>(new Set());
+  const fotosSolicitadas = React.useRef<Set<string>>(new Set());
+  const conjuntosFalhos = React.useRef<Set<string>>(new Set());
+  const idsVisiveisRef = React.useRef<string[]>([]);
+  const idsVisiveis = React.useMemo(
+    () => [...new Set(visiveis.map((p) => p.id))].slice(0, LIMITE_DA_LISTA),
+    [visiveis],
+  );
+  React.useEffect(() => {
+    idsVisiveisRef.current = idsVisiveis;
+    const faltam = idsVisiveis.filter((id) => !fotosSolicitadas.current.has(id));
+    if (faltam.length === 0) return;
+    const chaveDoConjunto = [...faltam].sort().join(",");
+    // Falha do lote no mesmo conjunto não fica repetindo chamada; um conjunto
+    // diferente (busca nova) pode tentar de novo.
+    if (conjuntosFalhos.current.has(chaveDoConjunto)) return;
+    for (const id of faltam) fotosSolicitadas.current.add(id);
+    setFotosPendentes((atual) => new Set([...atual, ...faltam]));
+    setFotosFalhas((atual) => {
+      const proximo = new Set(atual);
+      for (const id of faltam) proximo.delete(id);
+      return proximo;
+    });
+    void buscarFotosEmLote(faltam)
+      .then((mapa) => {
+        const atuais = new Set(idsVisiveisRef.current);
+        const relevantes = faltam.filter((id) => atuais.has(id));
+        if (relevantes.length === 0) {
+          // Resposta de um termo/conjunto antigo: ignora e libera para uma
+          // próxima busca pedir de novo em vez de guardar foto fora de contexto.
+          for (const id of faltam) fotosSolicitadas.current.delete(id);
+          return;
+        }
+        const novas: Record<string, string> = {};
+        for (const id of relevantes) {
+          const url = mapa[id]?.[0]?.url;
+          if (url) novas[id] = url;
+        }
+        // Ids que saíram da tela durante a resposta não viram cache.
+        for (const id of faltam) {
+          if (!atuais.has(id)) fotosSolicitadas.current.delete(id);
+        }
+        if (Object.keys(novas).length > 0) {
+          setFotoPrincipal((atual) => ({ ...atual, ...novas }));
+        }
+      })
+      .catch(() => {
+        const atuais = new Set(idsVisiveisRef.current);
+        const relevantes = faltam.filter((id) => atuais.has(id));
+        for (const id of faltam) fotosSolicitadas.current.delete(id);
+        if (relevantes.length === 0) return;
+        conjuntosFalhos.current.add([...relevantes].sort().join(","));
+        setFotosFalhas((atual) => new Set([...atual, ...relevantes]));
+      })
+      .finally(() => {
+        setFotosPendentes((atual) => {
+          const proximo = new Set(atual);
+          for (const id of faltam) proximo.delete(id);
+          return proximo;
+        });
+      });
+  }, [idsVisiveis]);
   // Aviso de corte: mais de 100 no pool, ou o servidor devolveu o teto remoto
   // cheio (pode haver mais no banco; a resposta já vem cortada no limite).
   const listaCortada =
@@ -373,7 +526,8 @@ export function ProductSearch({
           aria-label={t("Resultados da busca de produtos")}
           className="max-h-80 overflow-y-auto rounded-lg border bg-background shadow-sm"
         >
-          {visiveis.map((p, i) => {            const ef = efetivo(p);
+          {visiveis.map((p, i) => {
+            const ef = efetivo(p);
             const ultimo = ultimosPrecos.get(p.id);
             return (
               <li key={p.id} role="presentation">
@@ -381,29 +535,40 @@ export function ProductSearch({
                   type="button"
                   role="option"
                   aria-selected={i === destaque}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
-                    i === destaque ? "bg-muted" : "hover:bg-muted/50"
+                  className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                    i === destaque ? "bg-muted ring-1 ring-inset ring-ring" : "hover:bg-muted/50"
                   }`}
                   onMouseEnter={() => setDestaque(i)}
                   onClick={() => adicionar(p)}
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{p.nome}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {p.codigo}
-                      {p.controla_estoque ? ` · ${t("estoque")}: ${p.quantidade}` : ""}
-                      {` · ${ef.origem}`}
-                    </span>
-                    {ultimo && (
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
+                    <ThumbDoProduto
+                      id={p.id}
+                      url={fotoPrincipal[p.id]}
+                      pendente={fotosPendentes.has(p.id)}
+                      falhou={fotosFalhas.has(p.id)}
+                      destacado={i === destaque}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{p.nome}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {t("Último")}: {comoMoeda(ultimo.preco_cents, p.moeda)}
-                        {ultimo.preco_cents !== ef.valor && (
-                          <> ({ef.valor > ultimo.preco_cents ? "↑" : "↓"})</>
-                        )}
+                        {p.codigo}
+                        {p.controla_estoque ? ` · ${t("estoque")}: ${p.quantidade}` : ""}
+                        {` · ${ef.origem}`}
                       </span>
-                    )}
+                      {ultimo && (
+                        <span className="block text-xs text-muted-foreground">
+                          {t("Último")}: {comoMoeda(ultimo.preco_cents, p.moeda)}
+                          {ultimo.preco_cents !== ef.valor && (
+                            <> ({ef.valor > ultimo.preco_cents ? "↑" : "↓"})</>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                  <span className="shrink-0 text-xs font-medium">{comoMoeda(ef.valor, p.moeda)}</span>
+                  <span className="shrink-0 text-xs font-medium tabular-nums">
+                    {comoMoeda(ef.valor, p.moeda)}
+                  </span>
                 </button>
               </li>
             );
