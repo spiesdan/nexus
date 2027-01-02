@@ -324,7 +324,7 @@ const schema = z.object({
    * código (white-label/multi-tenant). Vazio/inválida → item cai no fallback
    * interno `/app/expedicao`. Lida só no servidor.
    */
-  EXPEDICAO_ZONA_URL: z.string().optional().default(""),
+  EXPEDICAO_CONSOLE_EMBER_URL: z.string().optional().default(""),
   /**
    * Prévia F2 — montagem e despacho em `/app/expedicao/preview/montagem`
    * (e `/[id]`). 1 liga; ausente/0/inválido = 404 (fail-closed). Lida só no

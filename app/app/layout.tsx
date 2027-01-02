@@ -175,7 +175,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   // Item "Expedição" do menu: URL da zona quando o console novo está ativo
-  // para a org (flag + allowlist + EXPEDICAO_ZONA_URL); senão `/app/expedicao`.
+  // para a org (flag + allowlist + EXPEDICAO_CONSOLE_EMBER_URL); senão `/app/expedicao`.
   // Resolvido no servidor; o cliente recebe só o href final.
   const expedicaoHref = hrefDoMenuExpedicao(activeOrg?.orgId ?? null);
 

@@ -2,7 +2,7 @@
  * Item "Expedição" do menu do Nexus quando o console novo está ativo.
  *
  * Decisão do dono (02/01/2027, via CTO): o item do menu aponta para a zona
- * (`EXPEDICAO_ZONA_URL`) quando `EXPEDICAO_CONSOLE_EMBER_ENABLED=true` **e** a
+ * (`EXPEDICAO_CONSOLE_EMBER_URL`) quando `EXPEDICAO_CONSOLE_EMBER_ENABLED=true` **e** a
  * organização da sessão está em `EXPEDICAO_CONSOLE_EMBER_ORGS` — a mesma
  * regra/allowlist da porta do console Ember. Fora disso (flag desligada, org
  * fora da allowlist, URL ausente/inválida ou sem org/sessão) o item segue para
@@ -10,7 +10,7 @@
  * sem redirect (rollback seguro).
  *
  * O host da zona NUNCA é hardcoded (white-label/multi-tenant): vem da
- * configuração do servidor (`EXPEDICAO_ZONA_URL`). Resolvido no servidor
+ * configuração do servidor (`EXPEDICAO_CONSOLE_EMBER_URL`). Resolvido no servidor
  * (layout) e distribuído ao menu; o cliente recebe só a URL final ou o
  * fallback, nunca a flag/allowlist/org.
  */
@@ -29,7 +29,7 @@ export interface ConfigMenuExpedicao {
   habilitada?: string | null;
   /** `EXPEDICAO_CONSOLE_EMBER_ORGS` (default: env do servidor). */
   orgs?: string | null;
-  /** `EXPEDICAO_ZONA_URL` (default: env do servidor). */
+  /** `EXPEDICAO_CONSOLE_EMBER_URL` (default: env do servidor). */
   urlZona?: string | null;
 }
 
@@ -59,7 +59,7 @@ export function consoleEmberAtivoParaOrg(
 export function urlDaZonaExpedicao(
   config: Pick<ConfigMenuExpedicao, "urlZona"> = {},
 ): string | null {
-  const bruto = config.urlZona !== undefined ? config.urlZona : env.EXPEDICAO_ZONA_URL;
+  const bruto = config.urlZona !== undefined ? config.urlZona : env.EXPEDICAO_CONSOLE_EMBER_URL;
   const valor = (bruto ?? "").trim();
   if (!valor || /[\s\u0000-\u001f]/.test(valor)) return null;
   try {
@@ -76,7 +76,7 @@ export function urlDaZonaExpedicao(
 
 /**
  * `href` do item "Expedição" no menu:
- * - flag ligada + org da sessão na allowlist + `EXPEDICAO_ZONA_URL` válida →
+ * - flag ligada + org da sessão na allowlist + `EXPEDICAO_CONSOLE_EMBER_URL` válida →
  *   URL configurada da zona (ex.: `https://expedicao.exemplo.com`);
  * - caso contrário (flag off/ausente/inválida, org fora, sem sessão/org ou URL
  *   ausente/inválida) → `/app/expedicao`.

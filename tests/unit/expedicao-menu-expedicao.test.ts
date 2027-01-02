@@ -3,7 +3,7 @@
  *
  * Decisão do dono (02/01/2027): `/app/expedicao` continua sendo a tela antiga
  * (sem redirect). O item "Expedição" do menu aponta para a URL pública da zona
- * (`EXPEDICAO_ZONA_URL` — nunca hardcoded) quando
+ * (`EXPEDICAO_CONSOLE_EMBER_URL` — nunca hardcoded) quando
  * `EXPEDICAO_CONSOLE_EMBER_ENABLED=true` **e** a organização da sessão está em
  * `EXPEDICAO_CONSOLE_EMBER_ORGS`; com flag off, org fora ou URL ausente/inválida
  * o item segue para `/app/expedicao` (rollback seguro).
@@ -17,7 +17,7 @@ vi.mock("@/lib/env", () => ({
   env: {
     EXPEDICAO_CONSOLE_EMBER_ENABLED: "false",
     EXPEDICAO_CONSOLE_EMBER_ORGS: "",
-    EXPEDICAO_ZONA_URL: "",
+    EXPEDICAO_CONSOLE_EMBER_URL: "",
   },
 }));
 
@@ -50,7 +50,7 @@ function ler(relativo: string): string {
 afterEach(() => {
   env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "false";
   env.EXPEDICAO_CONSOLE_EMBER_ORGS = "";
-  env.EXPEDICAO_ZONA_URL = "";
+  env.EXPEDICAO_CONSOLE_EMBER_URL = "";
 });
 
 describe("PR-F — item Expedição do menu: flag + allowlist + URL configurada", () => {
@@ -119,7 +119,7 @@ describe("PR-F — item Expedição do menu: flag + allowlist + URL configurada"
     expect(hrefDoMenuExpedicao(ORG_A)).toBe("/app/expedicao");
     env.EXPEDICAO_CONSOLE_EMBER_ENABLED = "true";
     env.EXPEDICAO_CONSOLE_EMBER_ORGS = ORG_A;
-    env.EXPEDICAO_ZONA_URL = `${ZONA}/`;
+    env.EXPEDICAO_CONSOLE_EMBER_URL = `${ZONA}/`;
     expect(hrefDoMenuExpedicao(ORG_A)).toBe(ZONA);
     expect(hrefDoMenuExpedicao(ORG_B)).toBe("/app/expedicao");
   });
@@ -229,7 +229,7 @@ describe("PR-F — fiação no servidor/cliente e ausência de hardcode", () => 
   });
 
   it("variável de ambiente documentada no .env.example e em lib/env.ts", () => {
-    expect(ler(".env.example")).toMatch(/^EXPEDICAO_ZONA_URL=/m);
-    expect(ler("lib/env.ts")).toContain("EXPEDICAO_ZONA_URL");
+    expect(ler(".env.example")).toMatch(/^EXPEDICAO_CONSOLE_EMBER_URL=/m);
+    expect(ler("lib/env.ts")).toContain("EXPEDICAO_CONSOLE_EMBER_URL");
   });
 });
