@@ -4,8 +4,8 @@
  *
  * Sessão de console (`expedicao:read`), tenant só de `sessao.organizationId`;
  * id inválido, inexistente ou de outra organização → o MESMO 404 uniforme.
- * Devolve pedido (colunas canônicas + nome do contato), itens (colunas
- * canônicas), contato mínimo e totais derivados no servidor.
+ * Devolve pedido (colunas canônicas + nome do contato/vendedor/emitente),
+ * itens (colunas canônicas), contato mínimo e os totais gravados do pedido.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -14,10 +14,12 @@ import { ok } from "@/lib/api/wrappers";
 import { autenticarConsole } from "@/lib/expedicao-bff/console-auth";
 import {
   buscarPedidoConsole,
+  chavesDeQueryPedidos,
   comHeadersPedidosConsole,
   PEDIDOS_CONSOLE_HEADERS,
   respostaErroInternoPedidos,
   respostaNaoEncontradoPedidos,
+  respostaValidacaoPedidos,
 } from "@/lib/expedicao-bff/pedidos-console";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +30,18 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
-  const auth = await autenticarConsole(req, { requestId, escopo: "expedicao:read" });
+  const auth = await autenticarConsole(req, {
+    requestId,
+    escopo: "expedicao:read",
+    // O detalhe não aceita query: chaves de tenant/desconhecidas caem no 422
+    // `validacao` do handler, não no 400 do guard.
+    permitirQuery: chavesDeQueryPedidos(req),
+  });
   if (!auth.ok) return comHeadersPedidosConsole(auth.response);
+
+  if ([...req.nextUrl.searchParams.keys()].length > 0) {
+    return comHeadersPedidosConsole(respostaValidacaoPedidos(requestId));
+  }
 
   const { id } = await ctx.params;
   try {

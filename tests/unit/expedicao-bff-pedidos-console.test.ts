@@ -437,8 +437,19 @@ describe("GET /commercial-orders (lista)", () => {
       created_by: VENDEDOR_A,
       token_secreto: "nao-vazar",
     });
-    const o2 = pedido({ numero: 1, contact_id: c2.id, cliente_nome: "Snapshot antigo 1" });
-    const o3 = pedido({ numero: 2, contact_id: null, cliente_nome: "Cliente do snapshot" });
+    const o2 = pedido({
+      numero: 1,
+      contact_id: c2.id,
+      cliente_nome: "Snapshot antigo 1",
+      vendedor_user_id: VENDEDOR_A,
+      vendedor_nome: null,
+    });
+    const o3 = pedido({
+      numero: 2,
+      contact_id: null,
+      cliente_nome: "Cliente do snapshot",
+      vendedor_nome: "VENDEDOR JB",
+    });
     const oSemContatoVinculado = pedido({
       numero: 4,
       contact_id: "11111111-1111-4111-8111-111111111111",
@@ -474,6 +485,14 @@ describe("GET /commercial-orders (lista)", () => {
       "Só o Nome",
     ]);
     expect(body.data.pedidos.find((p: Row) => p.numero === 3).emitente_nome).toBe("Vendedora Ana");
+    // vendedor_user_id resolvido por nome (o console lê vendedor_nome); pedido
+    // Mercos sem usuário no CRM mantém o nome bruto da coluna.
+    expect(body.data.pedidos.find((p: Row) => p.numero === 1).vendedor_nome).toBe(
+      "Vendedora Ana",
+    );
+    expect(body.data.pedidos.find((p: Row) => p.numero === 2).vendedor_nome).toBe(
+      "VENDEDOR JB",
+    );
     expect(body.meta.gerado_em).toBeTruthy();
     expect(Number.isNaN(Date.parse(body.meta.gerado_em))).toBe(false);
     const cru = JSON.stringify(body);
@@ -521,6 +540,18 @@ describe("GET /commercial-orders (lista)", () => {
     const res3 = await getLista(reqLista("?cidade=Mafra"));
     expect(res3.status).toBe(200);
     expect((await res3.json()).data.pedidos.map((p: Row) => p.id)).toEqual([o2.id]);
+
+    const resUf = await getLista(reqLista("?uf=SC"));
+    expect(resUf.status).toBe(200);
+    const dataUf = (await resUf.json()).data;
+    expect(dataUf.pedidos.map((p: Row) => p.id).sort()).toEqual(
+      [o1.id, o2.id, o4.id, o5.id].sort(),
+    );
+    expect(dataUf.total).toBe(4);
+
+    const resCidadeUf = await getLista(reqLista("?cidade=Canoinhas&uf=SC"));
+    expect(resCidadeUf.status).toBe(200);
+    expect((await resCidadeUf.json()).data.pedidos.map((p: Row) => p.id)).toEqual([o1.id]);
 
     const res4 = await getLista(reqLista("?sem_cidade=1"));
     expect(res4.status).toBe(200);
@@ -585,6 +616,8 @@ describe("GET /commercial-orders (lista)", () => {
       "?vendedor=nao-e-uuid",
       "?cidade=",
       "?uf=sc",
+      "?uf=SC&sem_cidade=1",
+      "?cidade=Canoinhas&sem_cidade=1",
       "?sem_cidade=0",
       "?de=2026-02-31",
       "?ate=2026-13-01",
@@ -670,6 +703,8 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
       contact_id: c.id,
       cliente_nome: "Snapshot antigo",
       created_by: VENDEDOR_A,
+      vendedor_user_id: VENDEDOR_A,
+      vendedor_nome: null,
       subtotal_cents: 3500,
       desconto_cents: 100,
       desconto_pct: 5,
@@ -706,6 +741,7 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     expect(body.data.pedido.numero).toBe(42);
     expect(body.data.pedido.cliente_nome).toBe("Fantasia Ltda");
     expect(body.data.pedido.emitente_nome).toBe("Vendedora Ana");
+    expect(body.data.pedido.vendedor_nome).toBe("Vendedora Ana");
     expect(body.data.itens.map((i: Row) => i.produto_nome)).toEqual(["Item A", "Item B"]);
     expect(body.data.itens.map((i: Row) => i.id)).toEqual([i1.id, i2.id]);
     expect(body.data.contato).toEqual({
@@ -729,6 +765,33 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     expect(cru).not.toContain("nao-vazar");
     expect(cru).not.toContain("segredo_contato");
     expect(cru).not.toContain("token_secreto");
+  });
+
+  it("subtotal_cents dos totais é o campo gravado do pedido (legado), não a soma recalculada", async () => {
+    const id = randomUUID();
+    db.tabelas.commercial_orders = [
+      pedido({
+        id,
+        numero: 8,
+        subtotal_cents: 9999,
+        desconto_cents: 0,
+        frete_cents: 0,
+        total_cents: 9999,
+      }),
+    ];
+    db.tabelas.commercial_order_items = [
+      item({ order_id: id, quantidade: 1, preco_unit_cents: 1000, subtotal_cents: 1000 }),
+    ];
+    const res = await getDetalhe(reqDetalhe(id), CTX_DETALHE(id));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.totais).toEqual({
+      itens: 1,
+      subtotal_cents: 9999,
+      desconto_cents: 0,
+      frete_cents: 0,
+      total_cents: 9999,
+    });
   });
 
   it("sem contato vinculado mantém snapshot e contato null", async () => {
@@ -782,7 +845,7 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     });
   });
 
-  it("exige sessão/escopo e recusa tenant no header", async () => {
+  it("recusa qualquer query no detalhe com 422 validacao (e tenant no header com 400)", async () => {
     const id = randomUUID();
     db.tabelas.commercial_orders = [pedido({ id })];
 
@@ -801,6 +864,13 @@ describe("GET /commercial-orders/[id] (detalhe)", () => {
     const comTenant = await getDetalhe(reqDetalhe(id, "", { "x-tenant": ORG_A }), CTX_DETALHE(id));
     expect(comTenant.status).toBe(400);
     conferirHeaders(comTenant);
+
+    for (const query of ["?foo=1", `?organization_id=${ORG_A}`, "?Status=aprovado"]) {
+      const res = await getDetalhe(reqDetalhe(id, query), CTX_DETALHE(id));
+      expect(res.status, query).toBe(422);
+      conferirHeaders(res);
+      expect((await res.json()).error.code, query).toBe("validacao");
+    }
   });
 
   it("falha de banco vira 500 genérico sem detalhe", async () => {

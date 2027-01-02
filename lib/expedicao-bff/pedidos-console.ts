@@ -8,13 +8,12 @@
  * vendedor, cidade/UF/sem cidade pelos contatos da organização, período em
  * `created_at` pela janela do dia em `America/Sao_Paulo` e ordem `numero` desc.
  * O teto de leitura é 200 linhas (o total real vem do `count: "exact"`), e a
- * resposta só expõe as colunas dos schemas canônicos + os campos derivados
- * (nome do contato, emitente e totais do detalhe).
+ * resposta só expõe as colunas dos schemas canônicos + os campos resolvidos
+ * (nome do contato, emitente, vendedor e os totais gravados do pedido).
  */
 import type { NextRequest, NextResponse } from "next/server";
 
 import { fail } from "@/lib/api/wrappers";
-import { comNomeDoEmitente } from "@/lib/comercial/emitente";
 import { extremosDoPeriodo, FUSO_PADRAO, janelaDoDia } from "@/lib/comercial/janela-do-dia";
 import { cidadeEUfDoContato, enderecoEmLinha } from "@/lib/contacts/endereco-em-linha";
 import { comNomeDoContato, nomeDeExibicao } from "@/lib/contacts/nome-de-exibicao";
@@ -156,6 +155,35 @@ function normalizarLinha(
   return saida;
 }
 
+interface LinhaComNomesDoPedido {
+  created_by: string | null;
+  vendedor_user_id: string | null;
+  vendedor_nome?: string | null;
+}
+
+/**
+ * Anexa `emitente_nome` (mesma regra de `comNomeDoEmitente`) e resolve
+ * `vendedor_nome` pelo usuário de `vendedor_user_id` na MESMA leitura de
+ * nomes. Para pedido importado sem usuário no CRM (Mercos), o nome bruto da
+ * coluna `vendedor_nome` é preservado; sem nome resolvido, fica o da coluna.
+ */
+function comNomesDoPedido<T extends LinhaComNomesDoPedido>(
+  linhas: T[],
+  nomes: Map<string, string | null>,
+): Array<T & { emitente_nome: string | null; vendedor_nome: string | null }> {
+  const nomeDe = (id: string | null): string | null => (id ? (nomes.get(id) ?? null) : null);
+  return linhas.map((linha) => {
+    const nomeDaColuna = linha.vendedor_nome?.trim() || null;
+    const nomeDoVendedor = nomeDe(linha.vendedor_user_id);
+    const nomeDoCriador = nomeDe(linha.created_by);
+    return {
+      ...linha,
+      vendedor_nome: nomeDoVendedor ?? nomeDaColuna,
+      emitente_nome: nomeDoCriador ?? nomeDoVendedor ?? nomeDaColuna,
+    };
+  });
+}
+
 /** Chaves presentes na query, para o guard de console não recusar antes do parser estrito. */
 export function chavesDeQueryPedidos(req: NextRequest): string[] {
   // `requestTentaTenant` compara as chaves em minúsculas; passar a lista
@@ -290,6 +318,11 @@ export function lerFiltrosPedidosConsole(
     porPagina = n;
   }
 
+  // Decisão CTO (contrato cto-pedidos-console-fase1): `uf` vale sozinho ou
+  // com `cidade`; `sem_cidade=1` é o balde "sem cidade" e não se combina com
+  // cidade nem com uf (combinação contraditória → 422 `validacao`).
+  if (semCidade && (cidade !== null || uf !== null)) return invalido();
+
   return {
     ok: true,
     filtros: { status, origem, vendedor, cidade, uf, semCidade, de, ate, pagina, porPagina },
@@ -318,12 +351,12 @@ async function resolverCondicaoDeContato(
       .filter((id): id is string => typeof id === "string" && id.length > 0);
     return { tipo: "sem", ids };
   }
-  if (filtros.cidade) {
+  if (filtros.cidade || filtros.uf) {
     let query = admin
       .from("contacts")
       .select("id")
-      .eq("organization_id", organizationId)
-      .eq("cidade", filtros.cidade);
+      .eq("organization_id", organizationId);
+    if (filtros.cidade) query = query.eq("cidade", filtros.cidade);
     if (filtros.uf) query = query.eq("uf", filtros.uf);
     const { data, error } = await query;
     if (error) throw new LeituraPedidosConsoleError();
@@ -426,7 +459,6 @@ export async function listarPedidosConsole(input: {
     }
   }
   const pedidosComNome = comNomeDoContato(pedidosBase, contatosPorId);
-  const pedidos = await comNomeDoEmitente(pedidosComNome);
 
   const { data: membros, error: erroMembros } = await admin
     .from("user_organizations")
@@ -445,11 +477,15 @@ export async function listarPedidosConsole(input: {
         .filter((id): id is string => typeof id === "string" && id.length > 0),
     ),
   ];
-  const nomes = await nomesDosAtendentes(idsVendedores);
+  const nomes = await nomesDosAtendentes([
+    ...idsVendedores,
+    ...pedidosComNome.flatMap((pedido) => [pedido.created_by, pedido.vendedor_user_id ?? null]),
+  ]);
   const vendedores: VendedorConsole[] = idsVendedores.map((id) => ({
     id,
     nome: nomes.get(id) ?? "",
   }));
+  const pedidos = comNomesDoPedido(pedidosComNome, nomes);
 
   return {
     pedidos: pedidos as unknown as Array<Record<string, unknown>>,
@@ -551,12 +587,18 @@ export async function buscarPedidoConsole(input: {
     vendedor_nome?: string | null;
   };
   if (typeof pedidoComNome.cliente_nome !== "string") pedidoComNome.cliente_nome = "";
-  const [pedido] = await comNomeDoEmitente([pedidoComNome]);
+  const nomes = await nomesDosAtendentes([
+    pedidoComNome.created_by,
+    pedidoComNome.vendedor_user_id,
+  ]);
+  const [pedido] = comNomesDoPedido([pedidoComNome], nomes);
 
-  const subtotalItens = itens.reduce((soma, item) => soma + numero(item.subtotal_cents), 0);
+  // `subtotal_cents` é o campo GRAVADO do pedido (o mesmo que o legado exibe na
+  // lista/impressão e que criar-pedido/patch-itens mantêm como soma dos itens);
+  // não recalcular aqui evita divergir de pedido legado inconsistente.
   const totais: TotaisDoPedidoConsole = {
     itens: itens.length,
-    subtotal_cents: subtotalItens,
+    subtotal_cents: numero(row.subtotal_cents),
     desconto_cents: numero(row.desconto_cents),
     frete_cents: numero(row.frete_cents),
     total_cents: numero(row.total_cents),
