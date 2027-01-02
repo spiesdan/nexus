@@ -478,5 +478,53 @@
       "GET /api/v1/expedicao-bff/commercial-orders/:id"
     ],
     "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-36",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "sessão de console, RBAC (expedicao:read), isolamento de tenant, envelope e cabeçalhos no BFF de cargas do console Fase 1 leitura (GET /api/v1/expedicao-bff/cargas, GET /api/v1/expedicao-bff/cargas/:id e GET /api/v1/expedicao-bff/cargas/:id/rota; somente leitura, sem mutação)",
+    "ator": "anônimo; Bearer api_key/driver/exs_ da empresa A em rota de console; sessões de console viewer/agent/manager da empresa A; sessão de console suspensa/revogada/expirada; sessão de console da empresa B; atacante com header de tenant (X-Org/X-Organization-Id/X-Company-Uuid/X-Tenant)",
+    "acao": "chamar as 3 rotas sem sessão; com Bearer api_key/driver/exs_; com sessão viewer/agent/manager da empresa A (todos com expedicao:read); com sessão sem o escopo expedicao:read; com sessão suspensa/revogada/expirada; com org suspensa; com header de tenant; com sessão da empresa B tentando listar, ver o detalhe e a rota de carga da empresa A; conferir envelope, nomes e headers de todas as respostas",
+    "esperado": "sem sessão → 401 unauthenticated uniforme; Bearer api_key/driver/exs_ em rota de console → 403 forbidden_role; sessão suspensa/revogada/expirada → 401; org suspensa → 403 tenant_suspended; viewer/agent/manager com expedicao:read → 200 nas 3 rotas; sessão sem expedicao:read → 403 forbidden_role; header de tenant → 400 invalid_request; lista 200 com data.{cargas:[{id,numero,placa,veiculo_tipo,motorista_nome,status,created_at,updated_at,rota_em,rota_versao,started_at,finished_at,saida_prevista}],total,pagina,por_pagina,limite:200,opcoes:{status}} e meta.gerado_em ISO, sem organization_id nem rota_geojson; detalhe 200 com data.{carga,itens:[PedidoNaCarga com pedido.{numero,numero_mercos,cliente_nome,endereco_entrega,total_cents,status}],resumo:{total_pedidos,na_carga,em_rota,em_atendimento,entregues,devolvidos},rota:{versao,em,versao_confirmada,confirmada_em,tem_geometria,distancia_m,duracao_s},publicacao:{status,primeira_publicacao,iniciada_em,finalizada_em}}, sem organization_id/rota_geojson no cabeçalho; rota 200 com data.{carga,itens,paradas,google_checks,ultima_posicao,gps_sem_sinal_minutos,rota_versao,distribuicao,historico_rotas} somente da org da sessão; carga de outra org/inexistente → 404 uniforme sem dado de B; nome do cliente pelo contato (fantasia→display_name→name) com fallback no snapshot; headers Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff e X-Request-Id opaco em todas as respostas (inclusive 401/403/400/404); sem PII/segredo/tenant/stack/SQL em resposta ou log",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/cargas",
+      "GET /api/v1/expedicao-bff/cargas/:id",
+      "GET /api/v1/expedicao-bff/cargas/:id/rota"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-37",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "validação estrita de query/id/tenant, 400/404/422/500 e limites no BFF de cargas do console Fase 1 leitura (GET /api/v1/expedicao-bff/cargas, GET /api/v1/expedicao-bff/cargas/:id e GET /api/v1/expedicao-bff/cargas/:id/rota)",
+    "ator": "sessão de console da empresa A viewer/manager; atacante com query/header/id fora do contrato; carga de outra org/inexistente/malformada; falha de banco simulada",
+    "acao": "GET lista com query desconhecida/tenant (?foo=SEGREDO, ?organization_id=, ?company_uuid=, ?tenant=, ?filter[x]=), chave em caixa errada (?Status=), chave repetida (?status=montando&status=montando) e valores fora do contrato (status fora de STATUS_DA_CARGA, busca não numérica/vazia/zero, de/ate inexistente no fuso America/Sao_Paulo, pagina<1, por_pagina<1/>100) → 422 validacao; header de tenant → 400; filtros válidos de status e busca por número (3/003/Carga 003/#3) e período em created_at pela janela do dia em America/Sao_Paulo; ordem created_at desc, id desc; count exact com total real e teto cumulativo de 200 linhas (páginas além do teto retornam cargas: [] mantendo total); detalhe e rota com id malformado/inexistente/de outra org/correspondência manifest_ de outra org → mesmo 404 uniforme; query no detalhe e na rota (inclusive ?foo=, ?organization_id=, ?Status=) → 422 validacao sem tocar banco; falha de banco → 500 genérico; conferir corpo, headers, ausência de eco de valor/tenant/stack/SQL",
+    "esperado": "422 validacao uniforme para query fora da allowlist/valor inválido/data inexistente/repetição/caixa errada, sem eco do valor recebido (nem SEGREDO) e sem tocar o banco; 400 invalid_request para header de tenant; 200 somente com filtros válidos; lista ordenada por created_at desc e id desc com total real (count exact) e limite 200 anunciado em data; cargas além do teto retornam [] com total preservado; filtro de período usa America/Sao_Paulo (não UTC cru); busca por número é exata (aceita 3, 003, Carga 003, #3, case-insensitive) e não numérica → 422; detalhe aceita UUID Nexus ou manifest_... resolvido em expedicao_correspondencia da MESMA org; itens ordenados por sequencia no contrato PedidoNaCarga; rota é leitura pura (paradas/rota salva/última posição/versões/distribuição ativa/histórico) sem POST otimizar/distribuir; id inválido/inexistente/outra org → 404 not_found idêntico ({\"error\":{\"code\":\"not_found\",\"message\":\"Carga não encontrada.\"}}); falha de banco → 500 internal_error genérico sem stack/SQL; headers Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff e X-Request-Id opaco; sem tenant/segredo/PII/stack/SQL em resposta ou log",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/cargas",
+      "GET /api/v1/expedicao-bff/cargas/:id",
+      "GET /api/v1/expedicao-bff/cargas/:id/rota"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
   }
 ]
