@@ -289,12 +289,22 @@ test.describe("pedidos por cidade", () => {
     const carimbo = Date.now();
     await loginComoAdmin(page, lerCreds());
     const produtoId = await semearProdutoDoCenario(page, carimbo);
-    const hoje = new Date();
-    const dia = hoje.getDate();
+    // "Hoje" no app é America/Sao_Paulo, não o relógio UTC do runner: entre
+    // 00:00Z e 03:00Z o UTC já está no dia seguinte enquanto o app ainda trata
+    // o dia anterior como Hoje (flake pré-existente que também quebra a main).
+    // Deriva a data de Hoje no fuso do app para o pedido do outro dia nunca
+    // cair em Hoje.
+    const ymd = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const dia = Number(ymd.slice(8, 10));
     // Sempre um dia DIFERENTE de hoje e dentro do mês corrente. Se hoje é dia
     // 1, usa o 2; senão usa o 1. O pedido do outro dia entra no Mês e não em Hoje.
     const outroDia = dia === 1 ? 2 : 1;
-    const mes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+    const mes = ymd.slice(0, 7);
     const dataDoOutroDia = `${mes}-${String(outroDia).padStart(2, "0")}T12:00:00.000Z`;
 
     const doDia = await semearCidade(page, produtoId, {
