@@ -432,5 +432,51 @@
       "DELETE /api/v1/expedicao/turnos/ausencias/:id"
     ],
     "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-34",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "sessão de console, RBAC (expedicao:read), isolamento de tenant e cabeçalhos no BFF de pedidos do console Fase 1 (GET /api/v1/expedicao-bff/commercial-orders e GET /api/v1/expedicao-bff/commercial-orders/:id, somente leitura, sem mutation)",
+    "ator": "anônimo; Bearer api_key/driver/exs_ da empresa A em rota de console; sessões de console viewer/agent/manager da empresa A; sessão de console suspensa/revogada/expirada; sessão de console da empresa B; atacante com header de tenant (X-Org/X-Organization-Id/X-Company-Uuid/X-Tenant)",
+    "acao": "chamar as 2 rotas sem sessão; com Bearer api_key/driver/exs_; com sessão viewer/agent/manager da empresa A (todos com expedicao:read); com sessão sem o escopo expedicao:read; com sessão suspensa/revogada/expirada; com org suspensa; com header de tenant; com sessão da empresa B tentando ler pedido da empresa A e listar; conferir envelope, nomes e headers de todas as respostas",
+    "esperado": "sem sessão → 401 unauthenticated uniforme; Bearer api_key/driver/exs_ em rota de console → 403 forbidden_role; sessão suspensa/revogada/expirada → 401; org suspensa → 403 tenant_suspended; viewer/agent/manager com expedicao:read → 200 nas 2 rotas; sessão sem expedicao:read → 403 forbidden_role; header de tenant → 400 invalid_request; lista 200 com data.{pedidos,total,pagina,por_pagina,limite:200,vendedores:[{id,nome}],opcoes:{status,origens}} e meta.gerado_em ISO; detalhe 200 com data.{pedido,itens,contato:{id,nome,documento,fone,email,cidade,uf,endereco},totais:{itens,subtotal_cents,desconto_cents,frete_cents,total_cents}}; pedido de outra org/inexistente → 404 uniforme sem dado de B; cliente_nome pelo contato (fantasia→display_name→name) com fallback snapshot; vendedor_nome resolvido de vendedor_user_id (Mercos sem usuário preserva o nome bruto); contato projetado sem campos extras e sem source_metadata/token_secreto/segredo; headers Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff e X-Request-Id opaco em todas as respostas (inclusive 401/403/400/404); sem PII/segredo/tenant/stack/SQL em resposta ou log",
+    "efeito": "sem_escalada",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "S-05"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/commercial-orders",
+      "GET /api/v1/expedicao-bff/commercial-orders/:id"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
+  },
+  {
+    "id": "ADV-API-35",
+    "superficie": "api_v1_int_v1",
+    "tipo": "negativo",
+    "verbo": "GET",
+    "alvo": "validação estrita de query/id/tenant, 400/404/422/500 e limites no BFF de pedidos do console Fase 1 (GET /api/v1/expedicao-bff/commercial-orders e GET /api/v1/expedicao-bff/commercial-orders/:id)",
+    "ator": "sessão de console da empresa A viewer/manager; atacante com query/header/id fora do contrato; pedido de outra org/inexistente/malformado; falha de banco simulada",
+    "acao": "GET lista com query desconhecida/tenant (?foo=SEGREDO, ?organization_id=, ?company_uuid=, ?filter[x]=), chave em caixa errada (?Status=), chave repetida (?status=aprovado&status=aprovado) e valores fora do contrato (status/origem fora das listas, vendedor não-UUID, cidade vazia/>120, uf minúscula, sem_cidade≠1, combinação contraditória sem_cidade com cidade ou uf, de/ate inexistente no fuso America/Sao_Paulo, pagina<1, por_pagina<1/>100) → 422 validacao; header de tenant → 400; filtros válidos de status/origem/vendedor UUID (vendedor_user_id, nunca por nome)/cidade/uf/sem_cidade/de/ate; período em created_at pela janela do dia em America/Sao_Paulo; ordem numero desc; count exact com total real e teto cumulativo de 200 linhas (páginas além do teto retornam pedidos: [] mantendo total); detalhe com id malformado/inexistente/de outra org → mesmo 404 uniforme; query no detalhe (rota sem allowlist de query: ?foo=, ?organization_id=, ?Status=) → 422 validacao; falha de banco → 500 genérico; conferir corpo, headers, ausência de eco de valor/tenant/stack/SQL",
+    "esperado": "422 validacao uniforme para query fora da allowlist/valor inválido/data inexistente/repetição/caixa errada, sem eco do valor recebido (nem SEGREDO) e sem tocar o banco; 400 invalid_request para header de tenant; 200 somente com filtros válidos; lista ordenada por numero desc com total real (count exact) e limite 200 anunciado em data; pedidos além do teto retornam [] com total preservado; filtro de período usa America/Sao_Paulo (não UTC cru); vendedor filtra por vendedor_user_id UUID; cidade/uf/sem_cidade pelos contatos da organização (uf vale sozinho ou com cidade; cidade ou uf sem contato → lista vazia; sem_cidade=1 combinado com cidade/uf → 422 validacao); query no detalhe → 422 validacao sem eco e sem tocar o banco; detalhe com id inválido/inexistente/outra org → 404 not_found idêntico ({\"error\":{\"code\":\"not_found\",\"message\":\"Pedido não encontrado.\"}}); totais do detalhe usam os campos gravados do pedido (subtotal_cents/total_cents/desconto/frete) e itens ordenados por posicao; falha de banco → 500 internal_error genérico sem stack/SQL; headers Cache-Control: no-store, private, Pragma: no-cache, X-Content-Type-Options: nosniff e X-Request-Id opaco; sem tenant/segredo/PII/stack/SQL em resposta ou log",
+    "efeito": "rejeitado",
+    "parecer": [
+      "C-07",
+      "S-03",
+      "L7"
+    ],
+    "status": "PENDENTE",
+    "evidencia": null,
+    "rotas": [
+      "GET /api/v1/expedicao-bff/commercial-orders",
+      "GET /api/v1/expedicao-bff/commercial-orders/:id"
+    ],
+    "escopo_v1_11": "adendo_suplementar"
   }
 ]
