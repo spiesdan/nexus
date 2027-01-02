@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/auth/schemas";
 import { audit } from "@/lib/audit";
+import { revogarSessoesConsoleDoUsuario } from "@/lib/expedicao-bff/console-sessoes-revogacao";
 
 export type UpdatePasswordResult = {
   ok: false;
@@ -95,5 +96,8 @@ export async function updatePassword(
   });
 
   await supabase.auth.signOut();
+  // Troca de senha encerra a sessão: revoga também as sessões opacas do
+  // console Ember para o cookie nexus_session antigo não sobreviver ao logout.
+  await revogarSessoesConsoleDoUsuario(user.id, "senha_alterada");
   redirect("/login?reset=success");
 }

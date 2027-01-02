@@ -781,6 +781,7 @@ export const AUDIT_ACTIONS = [
   "expedicao.console_arquivo_alterado",
   "expedicao.console_arquivo_removido",
   "expedicao.console_bootstrap",
+  "expedicao.console_ember_sessao_emitida",
   "expedicao.console_logout_falhou",
   "expedicao.admin_auditoria_lida",
   "expedicao.frota_cadastro_criado",

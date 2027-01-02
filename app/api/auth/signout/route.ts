@@ -17,6 +17,8 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
+import { limparCookieSessao } from "@/lib/expedicao-bff/console-p3";
+import { revogarSessoesConsoleDoUsuario } from "@/lib/expedicao-bff/console-sessoes-revogacao";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -26,6 +28,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } = await supabase.auth.getUser();
 
   await supabase.auth.signOut();
+
+  // Logout único (§1-A): revoga as sessões opacas do console Ember do usuário
+  // e limpa o cookie nexus_session, além do cookie da org ativa.
+  if (user) {
+    await revogarSessoesConsoleDoUsuario(user.id, "logout");
+  }
 
   // A org ativa é cookie nosso, não da sessão do Supabase: sem apagar, o
   // próximo login herdaria a seleção de quem saiu.
@@ -43,5 +51,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
+  const res = NextResponse.redirect(new URL("/login", request.url), { status: 303 });
+  limparCookieSessao(res);
+  return res;
 }
