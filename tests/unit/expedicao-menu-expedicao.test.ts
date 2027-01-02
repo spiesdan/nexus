@@ -101,6 +101,7 @@ describe("PR-F — item Expedição do menu: flag + allowlist + URL configurada"
       undefined,
       "nao-e-url",
       "ftp://zona.exemplo.test",
+      "http://zona.exemplo.test",
       "javascript:alert(1)",
       "https://usuario:senha@zona.exemplo.test",
       "https://zona.exemplo.test?x=1",

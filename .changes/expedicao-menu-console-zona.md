@@ -9,7 +9,7 @@ allowlist `EXPEDICAO_CONSOLE_EMBER_ORGS`, o item **Expedição** do menu do Nexu
 (sidebar, dock mobile, ⌘K e busca) passa a levar para a URL pública da zona
 configurada em `EXPEDICAO_CONSOLE_EMBER_URL` (ex.: `https://expedicao.exemplo.com`), na
 mesma aba. A URL não é hardcoded — respeita white-label/multi-tenant — e só é
-aceita se for `http(s)` sem usuário/senha, query ou fragmento.
+aceita se for `https://` válido, sem usuário/senha, query ou fragmento.
 
 Com a flag desligada, a organização fora da allowlist, ou a URL ausente ou
 inválida, o item segue para `/app/expedicao`, que continua sendo a tela antiga

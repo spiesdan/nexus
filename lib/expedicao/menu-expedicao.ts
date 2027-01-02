@@ -53,7 +53,7 @@ export function consoleEmberAtivoParaOrg(
 
 /**
  * URL pública da zona, normalizada (sem barra final), ou `null` quando
- * ausente/inválida. Aceita só `http:`/`https:`, sem usuário/senha, query ou
+ * ausente/inválida. Aceita só `https:`, sem usuário/senha, query ou
  * fragmento — qualquer outra coisa cai no fallback interno.
  */
 export function urlDaZonaExpedicao(
@@ -64,7 +64,7 @@ export function urlDaZonaExpedicao(
   if (!valor || /[\s\u0000-\u001f]/.test(valor)) return null;
   try {
     const url = new URL(valor);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (url.protocol !== "https:") return null;
     if (url.username || url.password) return null;
     if (url.search || url.hash) return null;
     const caminho = url.pathname.replace(/\/+$/, "");
