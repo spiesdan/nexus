@@ -15,6 +15,12 @@ O cruzamento das 332 tags `v*` remotas com as 294 GitHub Releases do repositóri
 
 ## [Não lançado]
 
+## [5.10.1] — 2027-01-02
+
+### Corrigido
+
+- **Console Ember: contexto lê display_name da organização, login redireciona com Location relativo e APIs respeitam flag/allowlist** Corrige dois defeitos do console Ember em produção e fecha o escopo das APIs do console pela mesma flag/allowlist da porta: (1) `lib/expedicao-bff/console-p3.ts` pedia a coluna inexistente `organizations.name`, o que fazia o PostgREST responder erro 42703 e o `GET /api/v1/expedicao/console/context` cair em 503 — agora o select usa `status, display_name, legal_name, settings` e o nome da organização vem de `display_name` (fallback `legal_name`); (2) o redirect de login/MFA em `lib/expedicao-bff/console-ember-porta.ts` era montado com `new URL(destino, req.url)`, que atrás do proxy reverso vazava o host interno (`https://0.0.0.0:3000/login?...`) no `Location` — agora o `Location` é relativo (`/login?next=...`, `/login/mfa?next=...`), sem derivar de `req.url` nem confiar em `Host`/`X-Forwarded-Host`. Além disso, `GET /api/v1/expedicao/console/context` e `POST /api/v1/expedicao/console/bootstrap` passam a responder 404 uniforme (mesmo formato/headers `no-store` da porta, sem tocar banco quando a flag está desligada) com `EXPEDICAO_CONSOLE_EMBER_ENABLED` ausente/falsa/inválida ou quando a organização (da linha de sessão / org ativa via `resolveActiveOrg`) está fora de `EXPEDICAO_CONSOLE_EMBER_ORGS`; `POST /api/v1/expedicao/console/logout` responde 404 uniforme com a flag desligada e, com a flag ligada, segue limpando o cookie e revogando a própria linha mesmo com a org fora da allowlist. Regra compartilhada em `lib/expedicao-bff/console-ember-escopo.ts` (sem duplicar flag/allowlist). Testes de regressão cobrem o select sem `name` (fake que rejeita coluna desconhecida), fallback `legal_name`, `Location` relativo com `req.url` interno `http://0.0.0.0:3000`, flag/allowlist em context/bootstrap/logout e o caminho normal. Sem migration e sem mudança de schema.
+
 ## [5.10.0] — 2027-01-02
 
 ### Adicionado
@@ -11653,7 +11659,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.10.0...HEAD
+[Não lançado]: https://github.com/spiesdan/nexus/compare/v5.10.1...HEAD
+[5.10.1]: https://github.com/spiesdan/nexus/compare/v5.10.0...v5.10.1
 [5.10.0]: https://github.com/spiesdan/nexus/compare/v5.9.0...v5.10.0
 [5.9.0]: https://github.com/spiesdan/nexus/compare/v5.8.0...v5.9.0
 [5.8.0]: https://github.com/spiesdan/nexus/compare/v5.7.0...v5.8.0
