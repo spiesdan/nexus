@@ -55,6 +55,7 @@ interface Textos {
   embarcaveis: string;
   verRomaneio: string;
   frota: string;
+  novoConsole: string;
 }
 
 /** Quantas paradas a carga tem, quantas já tiveram desfecho e para onde ela vai. */
@@ -177,6 +178,7 @@ export function ExpedicaoClient({
   progresso = {},
   podeCriar,
   motorista = false,
+  novoConsoleHref = null,
   avisosNaFila = 0,
   erroInicial = false,
   causaSegura,
@@ -201,6 +203,12 @@ export function ExpedicaoClient({
   podeCriar: boolean;
   /** Entregador: o cartão da carga abre a cabine (mapa), não a ficha. */
   motorista?: boolean;
+  /**
+   * PR-F: href do botão "Novo console", resolvido no SERVIDOR com a mesma
+   * regra do item de menu (flag + allowlist + URL da zona). `null` = o botão
+   * não é renderizado; o cliente nunca conhece flag, allowlist ou org.
+   */
+  novoConsoleHref?: string | null;
   /**
    * Avisos de "saiu para entrega" esperando o número de expedição voltar
    * (migration 0299). Zero é o normal; acima de zero, a tela avisa — o
@@ -644,6 +652,17 @@ export function ExpedicaoClient({
                   {textos.frota}
                 </Link>
               </Button>
+              {novoConsoleHref ? (
+                // Mesma aba, como o item de menu; a URL vem do servidor,
+                // nunca hardcoded. Sem a condição completa o botão não é
+                // renderizado.
+                <Button asChild variant="outline">
+                  <a href={novoConsoleHref} data-testid="expedicao-novo-console">
+                    <ArrowRight size={16} aria-hidden />
+                    {textos.novoConsole}
+                  </a>
+                </Button>
+              ) : null}
               {podeCriar ? (
                 <Button asChild>
                   <Link href="/app/expedicao/nova">
